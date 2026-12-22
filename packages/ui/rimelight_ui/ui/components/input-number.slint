@@ -1,61 +1,107 @@
-// InputNumber (S5): a numeric field on Slint's TextInput, with labelled decrement and increment
-// buttons. min, max and step,
-// Up and Down step the value, and the value is clamped on Enter and on focus loss.
+// InputNumber (spec packages/design/spec/components/InputNumber.json). A numeric field on Slint's TextInput, with a vertical
+// stepper (increment above decrement) at its right edge, as the web component draws it.
+//
+// The look comes from the theme. The frame (border, background, focus ring, invalid) is the Input theme's "root" slot, as
+// the web's RLInputTheme draws it. The text, the placeholder and the stepper come from the "input-number" slots "input",
+// "stepper", "increment" and "decrement" through Ui.box and Ui.text, and the placeholder from the Input theme's "placeholder".
 //
 // Editing: TextInput does the caret, selection, clipboard, undo and IME. A key is rejected when the text would no longer be
 // a number (the edit is undone to the last good text), so only digits, one sign, one point and an exponent that
 // `is-float` accepts can be typed.
 //
-// Fixed: a click on the empty part of the field gives it focus (the frame's TouchArea calls `focus()`).
-//
-// Keyboard: Tab reaches the field, the decrement button and the increment button. Up and Down step the value from the
-// field. Enter clamps and commits. Space and Enter on a button step it. Disabled and read-only fields take no input.
+// Keyboard: the field takes focus; Up and Down step the value; Enter clamps and commits; losing focus clamps too. The
+// stepper buttons are not Tab stops (the web sets tabindex -1). The mouse wheel over the field steps the value.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { InputAction } from "input.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { InputFocus } from "input-focus.slint";
+import { FormValues } from "form.slint";
 
 export component InputNumber inherits Rectangle {
-    // The number. Changing it from outside updates the text too (see `init` and the sync below).
+    // The number. Controlled: the caller binds it and sets it from `update-value`. Changing it from outside updates the text.
     in-out property <float> value: 0;
     in property <float> min: -1000000;
     in property <float> max: 1000000;
     in property <float> step: 1;
-    in property <string> aria-label;
     // Hint shown while the field is empty.
     in property <string> placeholder;
-    // Caller-supplied words for the buttons.
-    in property <string> increase-label: "Increase";
-    in property <string> decrease-label: "Decrease";
+    // Form field name. The typed text is recorded with the enclosing Form under this name (see `form-register`).
+    in property <string> name;
     in property <Size> size: Size.md;
     in property <bool> disabled: false;
+    // Shows the value but blocks editing.
     in property <bool> readonly: false;
+    // Kept for the spec. Slint's accessibility API has no required flag, so nothing is drawn for it.
+    in property <bool> required: false;
     in property <bool> invalid: false;
-    // Forced look for captures: 0 none, 1 hover, 2 focus ring.
-    in property <int> forced-state: 0;
-    // The text shown in the field, as the user sees it.
-    in-out property <string> text;
-    out property <bool> has-focus: ti.has-focus;
+    // Accessible name.
+    in property <string> aria-label;
 
+    // Fires when the value changes by typing, stepping, the wheel or focus loss.
     callback update-value(float);
-    // Fire when the field gains and loses keyboard focus.
+    // Fires when the field gains keyboard focus.
     callback focused();
+    // Fires when the field loses keyboard focus.
     callback blurred();
 
+    // The text shown in the field, as the user sees it.
+    in-out property <string> text;
     property <string> last-good: "";
-    property <bool> editable: !root.disabled && !root.readonly;
-    property <bool> hovered: (hover-area.has-hover && !root.disabled && !root.readonly) || root.forced-state == 1;
-    property <bool> frame-focused: ti.has-focus || root.forced-state == 2;
-    property <color> fg: !root.disabled ? Tokens.text-primary : Tokens.disabled-text;
-    property <color> muted: !root.disabled ? Tokens.text-muted : Tokens.disabled-text;
-    property <length> control-height: root.size == Size.xs || root.size == Size.sm
-        ? Tokens.size-control-sm
-        : (root.size == Size.lg ? Tokens.size-control-lg
-        : (root.size == Size.xl ? Tokens.size-control-xl : Tokens.size-control-md));
-    property <length> icon-size: root.size == Size.lg ? Tokens.icon-medium : Tokens.icon-small;
 
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.md) { return "md"; }
+        if (s == Size.lg) { return "lg"; }
+        return "xl";
+    }
+
+    // The variant keys for the theme resolver: the Input frame (solid, size, invalid) and the InputNumber slots (size).
+    property <string> size-key: "size=" + root.size-name(root.size);
+    property <string> frame-key: "variant=solid size=" + root.size-name(root.size) + " invalid=" + (root.invalid ? "true" : "false");
+
+    property <bool> editable: !root.disabled && !root.readonly;
+    out property <bool> has-focus: ti.has-focus;
+
+    // The states the theme reads. The field is hovered while the pointer is over it and it is editable.
+    property <UiState> frame-state: {
+        hovered: hover-area.has-hover && root.editable,
+        focus-within: root.has-focus,
+        focus-visible: root.has-focus,
+        disabled: root.disabled,
+    };
+    property <UiState> increment-state: {
+        hovered: inc-area.has-hover && root.editable,
+        pressed: inc-area.pressed && root.editable,
+        focus-within: false,
+        focus-visible: false,
+        disabled: !root.editable,
+    };
+    property <UiState> decrement-state: {
+        hovered: dec-area.has-hover && root.editable,
+        pressed: dec-area.pressed && root.editable,
+        focus-within: false,
+        focus-visible: false,
+        disabled: !root.editable,
+    };
+
+    property <BoxStyle> frame-style: Ui.box("input", "root", root.frame-key, "", root.frame-state, root.frame-state, Ui.env);
+    property <BoxStyle> input-style: Ui.box("input-number", "input", root.size-key, "", root.frame-state, root.frame-state, Ui.env);
+    property <BoxStyle> stepper-style: Ui.box("input-number", "stepper", root.size-key, "", root.frame-state, root.frame-state, Ui.env);
+    property <BoxStyle> increment-style: Ui.box("input-number", "increment", root.size-key, "", root.increment-state, root.frame-state, Ui.env);
+    property <BoxStyle> decrement-style: Ui.box("input-number", "decrement", root.size-key, "", root.decrement-state, root.frame-state, Ui.env);
+    property <UiTextStyle> text-style: Ui.text("input-number", "input", root.size-key, "", root.frame-state, root.frame-state, Ui.env);
+    property <UiTextStyle> placeholder-style: Ui.text("input", "placeholder", root.frame-key, "", root.frame-state, root.frame-state, Ui.env);
+
+    // Stepper buttons: a theme width of 0 means not set, so the 24px button (the web size-6) applies. Icons are drawn at the
+    // web's xs icon size.
+    property <length> button-size: increment-style.width > 0px ? increment-style.width : 24px;
+    property <length> button-height: increment-style.height > 0px ? increment-style.height : root.button-size;
+    property <length> icon-size: Tokens.icon-small * 0.75;
+
+    // Clamp, commit and step. The field's text is kept in step with the value.
     function clamp-value(v: float) -> float {
         return v < root.min ? root.min : (v > root.max ? root.max : v);
     }
@@ -88,9 +134,29 @@ export component InputNumber inherits Rectangle {
         }
     }
 
+    // Records the typed text with the enclosing Form under `name`. A disabled field submits nothing.
+    function form-register() {
+        if (root.name != "") {
+            if (root.disabled) {
+                FormValues.clear-field(root.name);
+            } else {
+                FormValues.set-field(root.name, root.text);
+            }
+        }
+    }
+
     init => {
         root.text = "\{root.value}";
         root.last-good = root.text;
+        root.form-register();
+    }
+
+    changed text => {
+        root.form-register();
+    }
+
+    changed disabled => {
+        root.form-register();
     }
 
     // Test hooks: a click on the field focuses it; a click on the step buttons steps by `direction`.
@@ -101,122 +167,183 @@ export component InputNumber inherits Rectangle {
     }
     public function test-step(direction: float) { root.step-by(direction); }
 
-    accessible-role: spinbox;
+    accessible-role: AccessibleRole.spinbox;
     accessible-label: root.aria-label;
     accessible-enabled: !root.disabled;
     accessible-value: root.text;
     forward-focus: ti;
 
-    height: root.control-height;
+    // The field's height is the theme's input height (the size token), as the web's input is.
+    height: input-style.height > 0px ? input-style.height : Tokens.size-control-md;
     min-width: 120px;
     horizontal-stretch: 1;
-    border-radius: Tokens.radius-control;
-    background: root.disabled ? Tokens.disabled-surface : Tokens.surface-raised;
-    border-width: root.frame-focused ? 2px : 1px;
-    border-color: root.frame-focused ? Tokens.focus-ring
-        : (root.invalid ? Tokens.status-danger-border
-        : (root.disabled ? Tokens.disabled-border
-        : (root.hovered ? Tokens.border-strong : Tokens.border-subtle)));
 
-    // Behind the children: a click on the frame, including the empty part past the text, focuses the field.
-    hover-area := TouchArea {
-        mouse-cursor: !root.disabled ? MouseCursor.text : MouseCursor.not-allowed;
-        clicked => { ti.focus(); }
-    }
-
-    HorizontalLayout {
-        padding-left: Tokens.space-3;
-        padding-right: Tokens.space-1;
-        spacing: Tokens.space-2;
-
-        Rectangle {
-            horizontal-stretch: 1;
-            min-width: 1px;
-            clip: true;
-
-            ti := TextInput {
-                width: parent.width;
-                height: parent.height;
-                vertical-alignment: center;
-                text <=> root.text;
-                color: root.fg;
-                font-family: Type.body.family;
-                font-size: Type.body.size;
-                font-weight: Type.body.weight;
-                selection-background-color: Tokens.accent-fill;
-                selection-foreground-color: Tokens.text-on-accent;
-                read-only: !root.editable;
-                enabled: !root.disabled;
-                accessible-role: none;
-
-                key-pressed(event) => {
-                    if (event.text == Key.UpArrow) {
-                        root.step-by(1);
-                        return accept;
-                    }
-                    if (event.text == Key.DownArrow) {
-                        root.step-by(-1);
-                        return accept;
-                    }
-                    return reject;
-                }
-
-                // Keep only edits that leave a number-like text; anything else is undone.
-                edited => {
-                    if (self.text == "" || self.text == "-" || self.text == "." || self.text.is-float()) {
-                        root.last-good = self.text;
-                    } else {
-                        self.text = root.last-good;
-                    }
-                }
-
-                accepted => {
-                    root.commit-text();
-                }
-            }
-
-            // The placeholder: shown only while the field is empty.
-            Text {
-                visible: root.text == "";
-                width: parent.width;
-                height: parent.height;
-                text: root.placeholder;
-                color: Tokens.text-muted;
-                font-family: Type.body.family;
-                font-size: Type.body.size;
-                font-weight: Type.body.weight;
-                vertical-alignment: center;
-                accessible-role: none;
-            }
-        }
-
-        InputAction {
-            label: root.decrease-label;
-            icon: Icons.minus;
-            ink: root.muted;
-            enabled: !root.disabled && !root.readonly;
-            icon-size: root.icon-size;
-            activated => { root.step-by(-1); }
-        }
-
-        InputAction {
-            label: root.increase-label;
-            icon: Icons.plus;
-            ink: root.muted;
-            enabled: !root.disabled && !root.readonly;
-            icon-size: root.icon-size;
-            activated => { root.step-by(1); }
-        }
-    }
-
-    // Losing focus clamps the value, like Enter.
     changed has-focus => {
         InputFocus.focused-count += self.has-focus ? 1 : -1;
-        if (!ti.has-focus) {
+        if (self.has-focus) {
+            root.focused();
+        } else {
             root.commit-text();
             root.blurred();
-        } else {
-            root.focused();
+        }
+    }
+
+    // Behind the children: pointer hover, a click on the frame (including the empty part past the text) focusing the field,
+    // and the wheel stepping the value.
+    hover-area := TouchArea {
+        mouse-cursor: !root.editable ? MouseCursor.not-allowed : MouseCursor.text;
+        clicked => { ti.focus(); }
+        scroll-event(event) => {
+            if (!root.editable) {
+                return reject;
+            }
+            if (event.delta-y > 0px) {
+                root.step-by(1);
+                return accept;
+            }
+            if (event.delta-y < 0px) {
+                root.step-by(-1);
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    // The visible frame: the Input theme's root box, which draws the border, the background and the focus ring.
+    frame := Rectangle {
+        width: parent.width;
+        height: parent.height;
+        visible: frame-style.visible;
+        opacity: frame-style.opacity;
+        background: frame-style.background;
+        border-width: frame-style.border-width;
+        border-color: frame-style.border-color;
+        border-top-left-radius: frame-style.radius-top-left;
+        border-top-right-radius: frame-style.radius-top-right;
+        border-bottom-left-radius: frame-style.radius-bottom-left;
+        border-bottom-right-radius: frame-style.radius-bottom-right;
+    }
+
+    // The text. The padding is the theme's input padding; the right padding leaves room for the stepper.
+    ti := TextInput {
+        x: input-style.padding-left;
+        y: 0px;
+        width: parent.width - input-style.padding-left - input-style.padding-right;
+        height: parent.height;
+        vertical-alignment: center;
+        text <=> root.text;
+        color: text-style.color;
+        font-family: text-style.font-family;
+        font-size: text-style.font-size;
+        font-weight: text-style.font-weight;
+        selection-background-color: Tokens.accent-fill;
+        selection-foreground-color: Tokens.text-on-accent;
+        read-only: !root.editable;
+        enabled: !root.disabled;
+        accessible-role: AccessibleRole.none;
+
+        key-pressed(event) => {
+            if (event.text == Key.UpArrow) {
+                root.step-by(1);
+                return accept;
+            }
+            if (event.text == Key.DownArrow) {
+                root.step-by(-1);
+                return accept;
+            }
+            return reject;
+        }
+
+        // Keep only edits that leave a number-like text; anything else is undone.
+        edited => {
+            if (self.text == "" || self.text == "-" || self.text == "." || self.text.is-float()) {
+                root.last-good = self.text;
+            } else {
+                self.text = root.last-good;
+            }
+        }
+
+        accepted => {
+            root.commit-text();
+        }
+    }
+
+    // The placeholder: shown only while the field is empty.
+    if root.text == "" : Text {
+        x: input-style.padding-left;
+        width: parent.width - input-style.padding-left - input-style.padding-right;
+        height: parent.height;
+        text: root.placeholder;
+        color: placeholder-style.color;
+        font-family: placeholder-style.font-family;
+        font-size: placeholder-style.font-size;
+        font-weight: placeholder-style.font-weight;
+        vertical-alignment: center;
+        accessible-role: AccessibleRole.none;
+    }
+
+    // The stepper: increment above decrement, centred vertically at the right edge (the web's right-1 top-1/2 column).
+    stepper := Rectangle {
+        visible: stepper-style.visible;
+        width: root.button-size;
+        height: root.button-height * 2;
+        x: parent.width - self.width - Tokens.space-1;
+        y: (parent.height - self.height) / 2;
+
+        increment := Rectangle {
+            y: 0px;
+            width: parent.width;
+            height: root.button-height;
+            opacity: increment-style.opacity;
+            background: increment-style.background;
+            border-radius: increment-style.radius-top-left;
+
+            Image {
+                source: Icons.arrow-up;
+                colorize: increment-style.fill != transparent ? increment-style.fill : Tokens.text-muted;
+                width: root.icon-size;
+                height: root.icon-size;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+
+            inc-area := TouchArea {
+                enabled: root.editable;
+                mouse-cursor: root.editable ? MouseCursor.pointer : MouseCursor.not-allowed;
+                accessible-role: AccessibleRole.button;
+                accessible-label: UiStrings.input-number-increment;
+                accessible-enabled: root.editable;
+                accessible-action-default => { root.step-by(1); }
+                clicked => { root.step-by(1); }
+            }
+        }
+
+        decrement := Rectangle {
+            y: root.button-height;
+            width: parent.width;
+            height: root.button-height;
+            opacity: decrement-style.opacity;
+            background: decrement-style.background;
+            border-radius: decrement-style.radius-bottom-left;
+
+            Image {
+                source: Icons.arrow-down;
+                colorize: decrement-style.fill != transparent ? decrement-style.fill : Tokens.text-muted;
+                width: root.icon-size;
+                height: root.icon-size;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+
+            dec-area := TouchArea {
+                enabled: root.editable;
+                mouse-cursor: root.editable ? MouseCursor.pointer : MouseCursor.not-allowed;
+                accessible-role: AccessibleRole.button;
+                accessible-label: UiStrings.input-number-decrement;
+                accessible-enabled: root.editable;
+                accessible-action-default => { root.step-by(-1); }
+                clicked => { root.step-by(-1); }
+            }
         }
     }
 }

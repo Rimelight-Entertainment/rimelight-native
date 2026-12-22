@@ -95,6 +95,8 @@ pub fn right_press_at<C: slint::ComponentHandle>(ui: &C, x: f32, y: f32) {
 pub fn context_menu_with_real_key_and_pointer_events() {
     crate::support::init();
     let ui = ContextForm::new().expect("create the form");
+    style::install_ui(&ui, |_| {});
+    style::install_ui_strings(&ui, false);
     wire_nav(&ui.global::<MenuNav>());
     ui.show().expect("show the form");
 

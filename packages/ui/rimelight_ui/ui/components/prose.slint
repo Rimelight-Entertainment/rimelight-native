@@ -1,3 +1,49 @@
-// Prose (stub; spec packages/design/spec/components/Prose.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Prose { }
+// Prose (spec packages/design/spec/components/Prose.json; web RLProse). A typography wrapper: the content is `@children`
+// (the spec's `children` slot), and the root's box comes from the theme slot "root" through Ui.box. The web component is
+// a container with the theme's root classes only, so the native one is the same container.
+//
+// The utility string `class` and the per-slot `ui` strings (the `ProseUi` struct) are appended to the root slot, as on web.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { ProseUi } from "@rimelight_design/generated/structs.slint";
+
+export component Prose {
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <ProseUi> ui;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("prose", "root", "", root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+
+    width: Math.max(root-style.min-width, body.preferred-width);
+    height: Math.max(root-style.min-height, body.preferred-height);
+
+    // The root's own background, border and radius.
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        visible: root-style.visible;
+        opacity: root-style.opacity;
+        background: root-style.background;
+        border-width: root-style.border-width;
+        border-color: root-style.border-color;
+        border-top-left-radius: root-style.radius-top-left;
+        border-top-right-radius: root-style.radius-top-right;
+        border-bottom-left-radius: root-style.radius-bottom-left;
+        border-bottom-right-radius: root-style.radius-bottom-right;
+    }
+
+    body := VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: root-style.spacing;
+
+        @children
+    }
+}

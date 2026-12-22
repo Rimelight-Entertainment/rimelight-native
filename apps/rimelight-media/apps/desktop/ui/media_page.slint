@@ -7,12 +7,13 @@ import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { MediaStatusBar } from "widgets.slint";
-import { Popover, PopoverSide } from "@rimelight_ui/components/popover.slint";
+import { Popover } from "@rimelight_ui/components/popover.slint";
+import { PopoverSide } from "@rimelight_design/generated/enums.slint";
 import { Menu } from "@rimelight_ui/components/menu.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
 import { List } from "@rimelight_ui/components/list.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { Tooltip, TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+import { Tooltip } from "@rimelight_ui/components/tooltip.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { ToolDivider } from "@rimelight_ui/components/toolbar.slint";
 import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
@@ -60,18 +61,23 @@ component SpeedPanel inherits VerticalLayout {
         update-value(v) => { Player.set-speed(0.25 + v * 2.75); }
         value-commit(v) => { Player.set-speed(0.25 + v * 2.75); }
     }
-    // The speed presets: one segmented control of Buttons, the current speed selected.
+    // The speed presets: one segmented control, the current speed selected. Rust takes the value as the speed's text.
     FieldGroup {
         fill: true;
-        for s in [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3]: Button {
-            label: s + "";
-            variant: ButtonVariant.ghost;
-                        active: abs(Player.speed-value - s) < 0.001;
-            active-variant: ButtonActiveVariant.subtle;
-                        size: Size.sm;
-            block: true;
-            click => { Player.set-speed(s); }
-        }
+        size: Size.sm;
+        items: [
+            { value: "0.25", label: "0.25", icon: "", tooltip: "", aria-label: "0.25", disabled: false },
+            { value: "0.5", label: "0.5", icon: "", tooltip: "", aria-label: "0.5", disabled: false },
+            { value: "0.75", label: "0.75", icon: "", tooltip: "", aria-label: "0.75", disabled: false },
+            { value: "1", label: "1", icon: "", tooltip: "", aria-label: "1", disabled: false },
+            { value: "1.25", label: "1.25", icon: "", tooltip: "", aria-label: "1.25", disabled: false },
+            { value: "1.5", label: "1.5", icon: "", tooltip: "", aria-label: "1.5", disabled: false },
+            { value: "2", label: "2", icon: "", tooltip: "", aria-label: "2", disabled: false },
+            { value: "2.5", label: "2.5", icon: "", tooltip: "", aria-label: "2.5", disabled: false },
+            { value: "3", label: "3", icon: "", tooltip: "", aria-label: "3", disabled: false },
+        ];
+        value: "\{Player.speed-value}";
+        select(v) => { Player.set-speed(v.to-float()); }
     }
 }
 // A trim marker on the timeline. Drag it to move the start or end of the kept range.
@@ -401,7 +407,7 @@ export component MediaPage inherits Rectangle {
                             controlled: true;
                             max: 1;
                             step: 0;
-                            range-colour: #FFC14D80;
+                            range-color: #FFC14D80;
                             y: root.seek-y;
                             width: parent.width;
                             height: 24px;
@@ -642,7 +648,6 @@ export component MediaPage inherits Rectangle {
                         audio-menu := Menu {
                             accessible-name: "Audio track";
                             align-end: true;
-                            bottom-limit: TooltipBounds.height;
                             items: Player.audio-tracks;
                             trigger << Button {
                                 width: Tokens.size-control-md;
@@ -663,7 +668,6 @@ export component MediaPage inherits Rectangle {
                         sub-menu := Menu {
                             accessible-name: "Subtitles";
                             align-end: true;
-                            bottom-limit: TooltipBounds.height;
                             items: Player.subtitle-tracks;
                             trigger << Button {
                                 width: Tokens.size-control-md;

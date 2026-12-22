@@ -35,6 +35,8 @@ fn crumbs(items: &[&str]) -> ModelRc<BreadcrumbItem> {
 pub fn tier2_batch1_components_draw_and_breadcrumbs_navigate() {
     crate::support::init();
     let ui = B1Form::new().expect("create the form");
+    style::install_ui(&ui, |_| {});
+    style::install_ui_strings(&ui, false);
     ui.set_crumbs(crumbs(&["Projects", "Rimelight", "Launch plan"]));
     ui.show().expect("show the form");
 

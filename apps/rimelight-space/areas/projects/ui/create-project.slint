@@ -42,7 +42,7 @@ export component CreateProjectDialog inherits Rectangle {
 
     changed show => {
         if (root.show) {
-            dlg.open();
+            dlg.show();
         } else {
             dlg.close();
         }
@@ -141,11 +141,9 @@ export component CreateProjectDialog inherits Rectangle {
         }
 
         ModalFooter {
-            cancel-label: "Cancel";
-            cancel-disabled: !(!root.creating);
-            cancel-clicked => {
+            Button { label: "Cancel"; variant: ButtonVariant.outline; color: UiPalette.neutral; disabled: !(!root.creating); click => {
                 root.cancel();
-            }
+            }}
             Button {
                 label: "Create project";
                 color: UiPalette.primary;

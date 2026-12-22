@@ -11,15 +11,16 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { Tree, TreeRow } from "@rimelight_ui/components/tree.slint";
-import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
+import { Tree } from "@rimelight_ui/components/tree.slint";
+import { TreeItem } from "@rimelight_design/generated/structs.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
+import { PageState } from "@rimelight_ui/components/page-state.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 
-// The team list's view model: its columns, its rows, and the team id of each row (in the same order as the rows).
+// The team list's view model: its columns and its rows (each row's id is the team's id).
 export global TeamsTable {
     in-out property <[TableColumn]> columns;
     in-out property <[TableDataRow]> rows;
-    in-out property <[string]> ids;
 }
 
 // One team in the list. `lead-avatar` is empty until the lead's photo has loaded; the avatar then shows the initials.
@@ -37,16 +38,18 @@ export struct TeamRow {
 export component TeamsPage inherits Rectangle {
     in property <PageLoadState> state: PageLoadState.loading;
     in property <string> error;
-    // The org chart rows (the shared Tree), and the person each opens (empty for a seat with nobody in it).
-    in property <[TreeRow]> org-rows;
-    in property <[string]> org-persons;
+    // The org chart (the shared Tree): every seat in pre-order, and the ids of the open seats. A seat with nobody in it is
+    // disabled, so a press opens only a person.
+    in property <[TreeItem]> org-items;
+    in property <[string]> org-expanded;
     in property <string> find-note;
 
     callback opened();
     callback retry();
     callback open-team(string);
     callback open-person(string);
-    callback toggle(string);
+    // The open seats changed: the whole expanded list.
+    callback expanded([string]);
     callback find(string);
 
     // 0 is the team list, 1 the org chart (the Tree view). Two-way: the app sets it for the org chart review capture.
@@ -99,11 +102,11 @@ export component TeamsPage inherits Rectangle {
         // The team list, as a table.
         if root.state == PageLoadState.loaded && root.view == 0 : Table {
             vertical-stretch: 1;
-            accessible-name: "Teams";
+            caption: "Teams";
             columns: TeamsTable.columns;
-            rows: TeamsTable.rows;
-            picked(index, shift, ctrl) => {
-                root.open-team(TeamsTable.ids[index]);
+            data: TeamsTable.rows;
+            select(id, shift, ctrl) => {
+                root.open-team(id);
             }
         }
 
@@ -129,20 +132,19 @@ export component TeamsPage inherits Rectangle {
                 font-weight: Type.caption.weight;
             }
 
-            // The org chart is the shared Tree: each seat is a row (its key is the seat id, and its avatar the person). A
-            // press opens the person, if the seat has one; the chevron reports the seat for toggle.
+            // The org chart is the shared Tree: each seat is a node (its id is the seat id). A press on a seat with a person
+            // reports that seat (the Rust glue opens the person); a chevron reports the whole expanded list.
             Tree {
                 vertical-stretch: 1;
                 accessible-name: "Org chart";
-                rows: root.org-rows;
+                items: root.org-items;
+                expanded: root.org-expanded;
 
-                selected(node) => {
-                    if (root.org-persons[node] != "") {
-                        root.open-person(root.org-persons[node]);
-                    }
+                update-value(id) => {
+                    root.open-person(id);
                 }
-                toggled(node, expanded) => {
-                    root.toggle(root.org-rows[node].key);
+                update-expanded(ids) => {
+                    root.expanded(ids);
                 }
             }
         }

@@ -4,7 +4,7 @@
 //
 // The page reports `opened` from its `init`, so its first page loads whenever its route becomes active. The search box
 // reports each change; the Rust side waits 300 ms after the last change before it asks the server.
-import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
 import { ListPage } from "@rimelight_shell/templates/list-page.slint";
 import { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 
@@ -18,11 +18,10 @@ export struct EmployeeRow {
     avatar: image,
 }
 
-// The table's view model: its columns, its rows, and the person id of each row (in the same order as the rows).
+// The table's view model: its columns and its rows (each row's id is the person's id).
 export global EmployeesTable {
     in-out property <[TableColumn]> columns;
     in-out property <[TableDataRow]> rows;
-    in-out property <[string]> ids;
 }
 
 export component EmployeesPage inherits Rectangle {
@@ -59,8 +58,8 @@ export component EmployeesPage inherits Rectangle {
         search(text) => {
             root.search(text);
         }
-        picked(index, shift, ctrl) => {
-            root.open-person(EmployeesTable.ids[index]);
+        picked(id, shift, ctrl) => {
+            root.open-person(id);
         }
         load-more => {
             root.load-more();

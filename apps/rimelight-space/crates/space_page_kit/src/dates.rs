@@ -1,5 +1,5 @@
 //! Date rules of the date pickers (plain Rust): today, the ISO form of a date, the month titles, and the cells of one month
-//! with the chosen date selected. The window glue (`calendar_glue!`) turns the cells into the generated `CalendarDay` model.
+//! with the chosen date selected. The window glue (`calendar_glue!`) turns the cells into the generated `CalendarGridDay` model.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -90,21 +90,21 @@ pub fn cells(shown: (i32, u32), chosen: Option<Date>) -> Vec<CalendarCell> {
         .collect()
 }
 
-/// Expands, in the app crate, `calendar_cells`: the cells of a month as the generated `CalendarDay` model and its title.
+/// Expands, in the app crate, `calendar_cells`: the cells of a month as the generated `CalendarGridDay` model and its title.
 #[macro_export]
 macro_rules! calendar_glue {
-    ($CalendarDay:ident) => {
+    ($CalendarGridDay:ident) => {
         /// The 42 cells of the month `shown` as the window's model, and the month's title.
         pub fn calendar_cells(
             shown: (i32, u32),
             chosen: Option<$crate::calendar::Date>,
         ) -> (
-            $crate::__slint::ModelRc<$CalendarDay>,
+            $crate::__slint::ModelRc<$CalendarGridDay>,
             $crate::__slint::SharedString,
         ) {
-            let days: Vec<$CalendarDay> = $crate::dates::cells(shown, chosen)
+            let days: Vec<$CalendarGridDay> = $crate::dates::cells(shown, chosen)
                 .into_iter()
-                .map(|cell| $CalendarDay {
+                .map(|cell| $CalendarGridDay {
                     day: cell.day,
                     in_month: cell.in_month,
                     today: cell.today,

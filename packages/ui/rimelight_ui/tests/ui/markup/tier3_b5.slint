@@ -1,6 +1,9 @@
+export { TreeModel, TreeRowInfo } from "@rimelight_ui/components/tree.slint";
+export { TreeItem } from "@rimelight_design/generated/structs.slint";
 // Test markup for tests/ui/tier3_b5.rs, compiled once by crates/rimelight_ui_test_slint (decision 0037, BT.4).
-import { ListRow, List } from "@rimelight_ui/components/list.slint";
+import { List } from "@rimelight_ui/components/list.slint";
 import { TableColumn, TableDataRow, Table } from "@rimelight_ui/components/table.slint";
+import { ListRow } from "@rimelight_design/generated/structs.slint";
 export { Ui, Router, UiState, UiEnv, BoxStyle, UiTextStyle, CursorKind } from "@rimelight_ui/ui.slint";
 export { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 export { ListRow, TableColumn, TableDataRow }
@@ -12,41 +15,26 @@ export component B5Form inherits Window {
     in property <[ListRow]> list-rows;
     in property <[TableColumn]> columns;
     in property <[TableDataRow]> table-rows;
+    // The table's chosen row ids (controlled by the caller through `update-selected`).
+    in-out property <[string]> table-selected: [];
     in-out property <int> list-focus: 0;
-    in-out property <int> table-focus: 0;
-    in-out property <int> sort-column: -1;
+    in-out property <string> sort-column: "";
     in-out property <bool> sort-descending: false;
     callback list-picked(int, bool, bool);
-    callback table-sort(int);
-    callback table-picked(int, bool, bool);
-    callback table-resized(int, float);
+    callback table-sort(string, bool);
 
     // Gives the table header the keyboard (the test cannot Tab into it from the list without a known order).
     public function focus-table-header() {
         table.focus-header();
     }
 
-    // Test hooks: what a press on a List row or a Table row or sort label does, what is on screen, and the
-    // table's position in the window, for the header resize drag.
+    // Test hooks: what a press on a List row does, and whether a List row is in the view.
     public function test-list-pick(i: int) {
         entries.test-pick-row(i);
     }
     public function test-list-on-screen(i: int) -> bool {
         return entries.test-row-on-screen(i);
     }
-    public function test-table-pick(i: int) {
-        table.test-pick-row(i);
-    }
-    public function test-table-sort-click(c: int) {
-        table.test-sort-click(c);
-    }
-    public function test-table-row-on-screen(i: int) -> bool {
-        return table.test-body-row-on-screen(i);
-    }
-    out property <length> test-table-x: table.absolute-position.x;
-    out property <length> test-table-y: table.absolute-position.y;
-    out property <length> test-header-height: table.test-header-height;
-    out property <length> test-handle-width: table.test-handle-width;
 
     VerticalLayout {
         spacing: 12px;
@@ -62,15 +50,47 @@ export component B5Form inherits Window {
 
         table := Table {
             height: 340px;
+            caption: "Items";
             columns: root.columns;
-            rows: root.table-rows;
-            accessible-name: "Items";
-            focus-row <=> root.table-focus;
-            sort-column: root.sort-column;
-            sort-descending: root.sort-descending;
-            sort-requested(c) => { root.table-sort(c); }
-            picked(i, shift, ctrl) => { root.table-picked(i, shift, ctrl); }
-            column-resized(c, w) => { root.table-resized(c, w); }
+            data: root.table-rows;
+            selected: root.table-selected;
+            update-selected(ids) => { root.table-selected = ids; }
+            // One sort key, held as the harness's sort-column and sort-descending: the Table's sorting is that key.
+            sorting: root.sort-column == "" ? [] : [{ column: root.sort-column, descending: root.sort-descending }];
+            update-sorting(keys) => {
+                if (keys.length > 0) {
+                    root.sort-column = keys[keys.length - 1].column;
+                    root.sort-descending = keys[keys.length - 1].descending;
+                    root.table-sort(root.sort-column, root.sort-descending);
+                }
+            }
         }
     }
 }
+export { TableModel, TableSort, TableColumnFilter, TableCellSpan, TableAggregation } from "@rimelight_ui/components/table.slint";
+export { RadioNav } from "@rimelight_ui/components/radio-group.slint";
+export { RadioItem, SelectItem, LocaleItem, ListItem, TagItem, SidebarItem, SplitterPanel, CalendarDay, ChartDataPoint, MenuItem, FormValue } from "@rimelight_design/generated/structs.slint";
+export { InputDateModel } from "@rimelight_ui/components/input-date.slint";
+export { CalendarGridDay } from "@rimelight_ui/components/calendar-grid.slint";
+export { InputTimeModel } from "@rimelight_ui/components/input-time.slint";
+export { LocaleSelectorModel } from "@rimelight_ui/components/locale-selector.slint";
+export { CheckboxGroupModel } from "@rimelight_ui/components/checkbox-group.slint";
+export { ListboxModel } from "@rimelight_ui/components/listbox.slint";
+export { InputTagsModel } from "@rimelight_ui/components/input-tags.slint";
+export { InputPinModel } from "@rimelight_ui/components/input-pin.slint";
+export { FileUploadModel } from "@rimelight_ui/components/file-upload.slint";
+export { SidebarModel, SidebarRowInfo } from "@rimelight_ui/components/sidebar.slint";
+export { SidebarItemKind, MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
+export { InputMenuNav } from "@rimelight_ui/components/input-menu.slint";
+export { VideoModel } from "@rimelight_ui/components/video.slint";
+export { SplitterModel } from "@rimelight_ui/components/splitter.slint";
+export { DateModel } from "@rimelight_ui/components/date.slint";
+export { PackageManagersModel } from "@rimelight_ui/components/package-managers.slint";
+export { CalendarModel } from "@rimelight_ui/components/calendar.slint";
+export { ChartModel } from "@rimelight_ui/components/chart.slint";
+export { MenuRow, MenuNav } from "@rimelight_ui/components/menu.slint";
+export { AccordionModel } from "@rimelight_ui/components/accordion.slint";
+export { SelectNav } from "@rimelight_ui/components/select.slint";
+export { ColorHex } from "@rimelight_ui/components/color-picker.slint";
+export { FormValues } from "@rimelight_ui/components/form.slint";
+export { ChatPromptModel } from "@rimelight_ui/components/chat-prompt.slint";

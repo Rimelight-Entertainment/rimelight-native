@@ -1,53 +1,48 @@
-// Sidebar (S9.1, SF.4, option A). The navy contextual sidebar beside the rail (PLAN 6.1). It has two parts:
+// Sidebar (S9.1, SF.4, option A; spec packages/design/spec/components/Sidebar.json). The navy contextual sidebar beside the rail
+// (PLAN 6.1). It has two parts:
 //
-// Header. The area title on the left (13px semibold, with the area icon at the gutter when it has one). On the phone drawer
-// a close button (panel-left) sits at the right end of the row (`show-collapse`); desktop hides it, because its collapse
-// button is in the tab row above the top bar. The button only reports the click (`collapse-clicked`).
+// Header. The area title on the left (with the area icon at the gutter when it has one), or the logo text, or the project
+// switcher. On the phone drawer a close button (panel-left) sits at the right end of the row (`show-collapse`). A caller's
+// `header` slot replaces all of it.
 //
-// List. The headings, sub-rows and rows of the area in one scrolling list. Drawn from the Tokens global (sidebar colours)
-// and from the one set of sizes in SidebarSize. The Rust side fills `items` (src/slint_ui/shell.rs for the areas,
-// src/slint_ui/chat_sidebar.rs for Chat).
+// List. The headings, sub-rows and rows of the area in one scrolling list. The list is flat: `items` is pre-ordered, and each
+// item's `depth` gives its level (the web tree, flattened). `SidebarModel.rows` (Rust, src/sidebar.rs) computes the visible
+// rows: an item under a closed heading, pinned or group row is hidden.
 //
-// Hierarchy (option A, PROJECT.md section 6.6 "Sidebar hierarchy rule"). Three levels, told apart by size, colour and marks,
-// not by guide lines:
-//   - Heading: 12px uppercase, muted, with a chevron at the right end. Padding 12px top, 4px bottom.
-//   - Sub-row (Pinned, each Group): 14px, a lighter muted colour than the heading, a 16px icon (pin or folder) and a chevron
-//     at the right end. Collapsed, it shows its rolled-up unread count left of the chevron.
-//   - Row (page or conversation): 15px, a 17px icon, channel tile, chat avatar or room icon at the gutter, then the label. A
-//     row inside Pinned or a Group is pushed right by one fixed step (SidebarSize.child-indent). A row directly under a
-//     heading has none.
-// Every heading, sub-row and row is SidebarSize.row-height (32px) tall, so the rail is uniform.
+// Hierarchy (option A, PROJECT.md section 6.6). Three levels, told apart by the theme's slots, not by guide lines:
+//   - Heading (kind "heading"): the "itemSummary" slot, uppercase, with a chevron at the right end.
+//   - Pinned and Group sub-rows (kind "pinned" or "group"): the "subItemLink" slot, with a chevron. Collapsed, the row shows its
+//     rolled-up count left of the chevron.
+//   - Rows (kind "page" or "conversation"): the "itemLink" slot at the top level, "subItemLink" deeper. A row inside a Pinned
+//     or Group sub-row is pushed right by the "subItemChildren" margin.
 //
-// A header click calls `toggled(index)`; the Rust side flips the state and rebuilds. A row click sets `selected` and calls
-// `activated(index)`. The selected row has the selected background.
+// Every paint comes from the theme slots through Ui.box and Ui.text: "root", "header", "content", "footer", the item slots,
+// "logoWrapper", "logoIcon", "logoText" and the variant keys `collapsible` and `layout`.
 //
-// Scroll. The list is a ScrollView, so it scrolls when the rows overflow the height. The header stays fixed. The view is
-// clipped to the sidebar width.
+// Events. A collapsible row click calls `toggled(index)`; the caller flips its `open` and rebuilds the items. A row click sets
+// `selected` and calls `activated(index)`. Ctrl+click (Cmd on macOS) or a middle-button click calls `opened-in-new-tab(index)`.
+// `index` is the item's position in the flat `items` list. The selected row draws the selected state.
 //
-// Elision. Every label is one line (no-wrap) and elides, so a long label ends in an ellipsis and never widens the sidebar.
+// Scroll. The list is a ScrollView, so it scrolls when the rows overflow the height. The header stays fixed.
+//
+// Elision. Every label is one line and elides, so a long label never widens the sidebar.
+//
+// Not on Slint: `side` (the shell owns the sidebar's edge) and the item `href` and `children` (web only; the flat `depth` replaces
+// `children`, and the app routes from `activated`). `collapsible` selects the theme variant; the motion of a collapse belongs to
+// the app shell, which hides the sidebar and reports `collapse-clicked`.
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
-import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Type } from "@rimelight_ui/typography.slint";
+import { Size, ButtonVariant, BadgeVariant, UiPalette, SidebarCollapsible, SidebarLayout, SidebarItemKind, SidebarItemStatus, SidebarItemLeading } from "@rimelight_design/generated/enums.slint";
+import { SidebarItem } from "@rimelight_design/generated/structs.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-
+import { Badge } from "@rimelight_ui/components/badge.slint";
 import { Popover, PopoverTrigger } from "@rimelight_ui/components/popover.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 
-// What a row is. A heading is a collapsible section title (the top level of an area or a Chat section). A pinned or group
-// row is a collapsible sub-row inside a Chat section. A page is a route row (selected, activated). A conversation is a
-// route row inside the Chat tree. The three collapsible kinds are drawn by HeaderRow.
-export enum SidebarKind { heading, page, pinned, group, conversation }
-
-// The status of a live record row (OQ12): drawn as a dot with its word, left of the count. The four words are the
-// ones of rimelight_nav `Status` (OK, Attention, Failed, Idle). `none` draws nothing.
-export enum SidebarStatus { none, ok, attention, failed, idle }
-
-// The visual at the left of a conversation row. None for headings, groups, pinned rows and rooms (a room keeps the gutter
-// it draws its door-open icon there, so every label lines up with the others). A channel is a tile (its image, or its first
-// letter), with a lock when private. A chat is a round avatar (its image, or initials).
-export enum SidebarLeading { none, tile, avatar }
+// The generated item model, the kinds and the enums the caller names. Re-exported so an app imports them from here.
+export { SidebarItem, SidebarItemKind, SidebarItemStatus, SidebarItemLeading, SidebarCollapsible, SidebarLayout }
 
 // One project of the project switcher (tail C3): its key, its name and its picture (`has-image` false when it has none).
 export struct ProjectChoice {
@@ -59,203 +54,389 @@ export struct ProjectChoice {
     initials: string,
 }
 
-export struct SidebarItem {
-    label: string,
-    // true for a section heading, which is drawn muted and is collapsible. Same as kind == heading.
-    header: bool,
-    // The Lucide icon of the row (set by the Rust builders), or no image for a heading.
-    icon: image,
-    kind: SidebarKind,
-    // Collapsible rows (heading, pinned, group): true when their children show. Drawn as chevron-down, else chevron-right.
+// One visible row, as SidebarModel.rows computes it. `node` is the item's index in the flat `items` list; `indented` is true
+// when the row sits under a Pinned or Group sub-row (it is pushed right).
+export struct SidebarRowInfo {
+    node: int,
+    depth: int,
+    has-children: bool,
     expanded: bool,
-    // Unread count. Above zero it draws a badge; a collapsed collapsible row shows its rolled-up count.
-    count: int,
-    // Status of a live record (a dot and its word, OQ12). `none` for every row that is not a live record.
-    status: SidebarStatus,
-    // Bold label (unread conversations). Drawn at medium weight and a brighter colour.
-    bold: bool,
-    // The conversation's left visual (see SidebarLeading) and its picture (empty when none: the initials or first letter show).
-    leading: SidebarLeading,
-    image: image,
-    initials: string,
-    // true for a private channel (the lock marker on its tile).
-    private: bool,
-    // Member count shown on a room row (0 hides it).
-    people: int,
-    // true for a row inside a Pinned or Group sub-row: it is drawn one fixed step to the right (SidebarSize.child-indent).
     indented: bool,
 }
 
-// The one set of sizes for every heading, sub-row and row. Geometry is fixed in px at the 15px row base. Text sizes pass
-// through Type.scaled, so the text-scale setting still applies to the words.
+// Work Slint cannot do in markup (no recursion, no filtering of a flat list by state). The app installs it in Rust, as it
+// installs the Ui callbacks.
+export global SidebarModel {
+    // The visible rows of `items`, in order. An item under a closed collapsible item is hidden.
+    pure callback rows(items: [SidebarItem]) -> [SidebarRowInfo];
+}
+
+// The header's height from the theme (the default variant), so the app's tab row above the sidebar lines up with the header.
 export global SidebarSize {
-    out property <length> header-height: 64px * Tokens.zoom-factor;
-    // Every heading, sub-row and row. A heading is 12px + 16px line + 4px, so it fills the same height.
-    out property <length> row-height: 36px * Tokens.zoom-factor;
-    out property <length> pad-x: 10px * Tokens.zoom-factor;
-    out property <length> gap: 9px * Tokens.zoom-factor;
-    out property <length> icon: 17px * Tokens.zoom-factor;
-    out property <length> sub-icon: 16px * Tokens.zoom-factor;
-    out property <length> sub-gap: 7px * Tokens.zoom-factor;
-    // The one fixed step for rows inside Pinned or a Group: the icon-gutter width (icon plus 2px).
-    out property <length> child-indent: 19px * Tokens.zoom-factor;
-    out property <length> chevron: 15px * Tokens.zoom-factor;
-    out property <length> sub-font: 14px * Tokens.zoom-factor;
-    out property <length> row-font: 14px * Tokens.zoom-factor;
-    out property <length> count-font: 12px * Tokens.zoom-factor;
-    out property <length> count-height: 19px * Tokens.zoom-factor;
-    out property <length> count-pad-x: 6px * Tokens.zoom-factor;
-    out property <length> count-gap: 6px * Tokens.zoom-factor;
-    out property <length> status-dot: 8px * Tokens.zoom-factor;
-    out property <length> status-gap: 4px * Tokens.zoom-factor;
-    out property <length> tile: 17px * Tokens.zoom-factor;
-    out property <length> avatar: 18px * Tokens.zoom-factor;
-    out property <length> lock: 11px * Tokens.zoom-factor;
-    out property <length> people-icon: 12px * Tokens.zoom-factor;
-    out property <length> people-gap: 3px * Tokens.zoom-factor;
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    out property <length> header-height: Ui.box("sidebar", "header", "collapsible=none layout=sidebar", "", rest, rest, Ui.env).height > 0px
+        ? Ui.box("sidebar", "header", "collapsible=none layout=sidebar", "", rest, rest, Ui.env).height
+        : Tokens.size-sidebar-row-height * 2;
 }
 
-// The rolled-up or unread count: a pill (12px text, 19px tall, 6px side padding, fully rounded), accent-filled.
-component SidebarCount inherits Rectangle {
-    in property <int> count;
-    height: SidebarSize.count-height;
-    width: Math.max(SidebarSize.count-height, label.preferred-width + SidebarSize.count-pad-x * 2);
-    border-radius: Tokens.radius-pill;
-    background: Tokens.accent-fill;
-
-    label := Text {
-        width: parent.width;
-        height: parent.height;
-        text: "\{root.count}";
-        color: Tokens.text-on-accent;
-        font-family: Type.caption.family;
-        font-size: Type.scaled(SidebarSize.count-font);
-        font-weight: 600;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+// The variant name of each enum axis, for the theme resolver.
+global SidebarNames {
+    public pure function collapsible-name(c: SidebarCollapsible) -> string {
+        if (c == SidebarCollapsible.icon) { return "icon"; }
+        if (c == SidebarCollapsible.offcanvas) { return "offcanvas"; }
+        return "none";
+    }
+    public pure function layout-name(l: SidebarLayout) -> string {
+        if (l == SidebarLayout.floating) { return "floating"; }
+        if (l == SidebarLayout.inset) { return "inset"; }
+        return "sidebar";
+    }
+    public pure function kind-name(k: SidebarItemKind) -> string {
+        if (k == SidebarItemKind.heading) { return "heading"; }
+        if (k == SidebarItemKind.pinned) { return "pinned"; }
+        if (k == SidebarItemKind.group) { return "group"; }
+        if (k == SidebarItemKind.conversation) { return "conversation"; }
+        return "page";
+    }
+    public pure function status-name(s: SidebarItemStatus) -> string {
+        if (s == SidebarItemStatus.ok) { return "ok"; }
+        if (s == SidebarItemStatus.attention) { return "attention"; }
+        if (s == SidebarItemStatus.failed) { return "failed"; }
+        if (s == SidebarItemStatus.idle) { return "idle"; }
+        return "none";
+    }
+    public pure function leading-name(l: SidebarItemLeading) -> string {
+        if (l == SidebarItemLeading.tile) { return "tile"; }
+        if (l == SidebarItemLeading.avatar) { return "avatar"; }
+        return "none";
     }
 }
 
-// A heading, a Pinned sub-row or a Group sub-row. A heading is 12px uppercase (the caller uppercases the text) with its 12px
-// top pad. A sub-row is 14px, a lighter muted colour and an optional 16px icon at the gutter. Both have a chevron at the
-// right end (down when expanded, right when collapsed). A collapsed row shows its rolled-up count left of the chevron.
-component HeaderRow inherits Rectangle {
-    in property <string> text;
-    in property <image> icon;
-    in property <bool> expanded;
-    in property <int> count;
-    // true for a section heading; false for a Pinned or Group sub-row.
-    in property <bool> heading;
-    callback clicked();
+// The project switch: the header's name and its chevron open a list of every project, with a filter field above it. The
+// trigger, the list and its rows are painted from the "header", "logoIcon", "itemLink" and "itemText" slots.
+component ProjectSwitch inherits Rectangle {
+    in property <string> name;
+    in property <string> current-key;
+    in property <[ProjectChoice]> projects;
+    // The current item's picture, drawn left of its name when `current-has-image` is true.
+    in property <image> current-image;
+    in property <bool> current-has-image: false;
+    // The current item's initials, drawn in the trigger when it has no picture.
+    in property <string> current-initials;
+    // The labels the app names. The defaults are Space's project wording.
+    in property <string> list-label: "Projects";
+    in property <string> filter-label: "Filter projects";
+    in property <string> switch-label: "Switch project";
+    // The sidebar's width: the switcher's list is as wide as the sidebar header.
+    in property <length> sidebar-width;
+    // The most rows the list shows before it scrolls.
+    property <length> list-max-height: 320px;
+    callback filter-changed(string);
+    callback picked(string);
+    // "Create New Project" in the list: opens the create dialog (the shell owns it).
+    callback create-requested();
 
-    // The heading is muted. A sub-row is halfway to the brighter sidebar text, so it reads as lighter than the heading.
-    property <color> ink: root.heading ? Tokens.sidebar-text-muted : Tokens.sidebar-text-muted.mix(Tokens.sidebar-text, 0.5);
-    property <length> text-x: root.icon.width > 0 ? SidebarSize.pad-x + SidebarSize.sub-icon + SidebarSize.sub-gap : SidebarSize.pad-x;
-    // The width the rolled-up count takes (0 when hidden), with its gap.
-    property <length> count-slot: count-pill.visible ? count-pill.width + SidebarSize.count-gap : 0px;
-
-    background: ta.has-hover ? Tokens.sidebar-hover-bg : transparent;
-    border-radius: Tokens.radius-r6;
-    accessible-role: button;
-    accessible-label: root.text;
-    accessible-action-default => { root.clicked(); }
-
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+    // Closes the project list when it is open (the shell's Back key, gaps D7). True when it was open.
+    public function close-menu() -> bool {
+        if (pop.open) {
+            pop.hide();
+            return true;
+        }
+        return false;
     }
 
-    if root.icon.width > 0 : Image {
-        x: SidebarSize.pad-x;
-        y: (parent.height - self.height) / 2;
-        width: SidebarSize.sub-icon;
-        height: SidebarSize.sub-icon;
-        source: root.icon;
-        colorize: root.ink;
+    // True while the project list is open.
+    out property <bool> menu-open: pop.open;
+
+    // Opens or closes the project list, as a click on the switcher's name does.
+    public function test-open-menu() {
+        pop.toggle();
     }
 
-    Text {
-        x: root.text-x;
+    // The trigger's hover state, read from the PopoverTrigger.
+    property <bool> switch-hover: false;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <UiState> trigger-state: { hovered: root.switch-hover, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> trigger-style: Ui.box("sidebar", "header", "switcher=true", "", root.trigger-state, root.trigger-state, Ui.env);
+    property <UiTextStyle> trigger-text: Ui.text("sidebar", "header", "switcher=true", "", root.trigger-state, root.trigger-state, Ui.env);
+    property <BoxStyle> tile-style: Ui.box("sidebar", "logoIcon", "switcher=true", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> tile-text: Ui.text("sidebar", "logoIcon", "switcher=true", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> row-box: Ui.box("sidebar", "itemLink", "switcher=true", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> row-text: Ui.text("sidebar", "itemText", "switcher=true", "", root.rest, root.rest, Ui.env);
+
+    // The popover owns the trigger (the name and its chevron) and the list under it.
+    pop := Popover {
+        x: 0px;
         y: 0px;
-        width: parent.width - root.text-x - SidebarSize.pad-x - SidebarSize.chevron - SidebarSize.gap - root.count-slot;
-        height: parent.height;
-        text: root.text;
-        color: root.ink;
-        font-family: Type.caption.family;
-        font-size: Type.scaled(SidebarSize.sub-font);
-        font-weight: 500;
-        horizontal-alignment: left;
-        overflow: elide;
-        vertical-alignment: center;
-    }
+        width: root.width;
+        height: root.height;
+        aria-label: root.list-label;
+        panel-width: root.sidebar-width;
+        content-padding: Tokens.space-2;
 
-    count-pill := SidebarCount {
-        x: parent.width - SidebarSize.pad-x - SidebarSize.chevron - SidebarSize.count-gap - self.width;
-        // A heading's label sits in its own band below the top pad, so the count centres on that band, not the whole row.
-        y: (parent.height - self.height) / 2;
-        count: root.count;
-        visible: root.count > 0 && !root.expanded;
-    }
+        trigger << PopoverTrigger {
+            accessible-role: AccessibleRole.button;
+            accessible-label: "\{root.switch-label}, \{root.name}";
+            changed hovered => { root.switch-hover = self.hovered; }
+            background: trigger-style.background;
+            border-radius: trigger-style.radius-top-left;
 
-    Image {
-        x: parent.width - SidebarSize.pad-x - self.width;
-        // The chevron centres on the label line (see the count above), so it lines up with a heading's text.
-        y: (parent.height - self.height) / 2;
-        width: SidebarSize.chevron;
-        height: SidebarSize.chevron;
-        source: root.expanded ? Icons.chevron-down : Icons.chevron-right;
-        colorize: root.ink;
+            HorizontalLayout {
+                padding-left: trigger-style.padding-left;
+                padding-right: trigger-style.padding-right;
+                spacing: trigger-style.spacing;
+
+                if root.current-has-image : Image {
+                    width: tile-style.width;
+                    height: tile-style.height;
+                    y: (parent.height - self.height) / 2;
+                    source: root.current-image;
+                    image-fit: contain;
+                }
+
+                if !root.current-has-image : Rectangle {
+                    width: tile-style.width;
+                    height: tile-style.height;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: tile-style.radius-top-left;
+                    background: tile-style.background;
+
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: root.current-initials;
+                        color: tile-text.color;
+                        font-family: tile-text.font-family;
+                        font-size: tile-text.font-size;
+                        font-weight: tile-text.font-weight;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.name;
+                    color: trigger-text.color;
+                    font-family: trigger-text.font-family;
+                    font-size: trigger-text.font-size;
+                    font-weight: trigger-text.font-weight;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+
+                Image {
+                    width: Tokens.icon-small * Tokens.text-factor;
+                    height: Tokens.icon-small * Tokens.text-factor;
+                    y: (parent.height - self.height) / 2;
+                    source: Icons.chevrons-up-down;
+                    colorize: trigger-text.color;
+                }
+            }
+        }
+
+        VerticalLayout {
+            spacing: Tokens.space-2;
+
+            Input {
+                placeholder: root.filter-label;
+                aria-label: root.filter-label;
+                update-value(value) => { root.filter-changed(value); }
+            }
+
+            Rectangle {
+                height: Tokens.size-menu-row-height;
+                background: create-ta.has-hover ? row-box.background : transparent;
+                border-radius: row-box.radius-top-left;
+
+                HorizontalLayout {
+                    padding-left: Tokens.space-2;
+                    padding-right: Tokens.space-2;
+                    spacing: Tokens.space-2;
+
+                    Image {
+                        width: Tokens.icon-small * Tokens.text-factor;
+                        height: Tokens.icon-small * Tokens.text-factor;
+                        y: (parent.height - self.height) / 2;
+                        source: Icons.plus;
+                        colorize: row-text.color;
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: "Create New Project";
+                        color: row-text.color;
+                        font-family: row-text.font-family;
+                        font-size: row-text.font-size;
+                        font-weight: row-text.font-weight;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                }
+
+                create-ta := TouchArea {
+                    accessible-role: AccessibleRole.button;
+                    accessible-label: "Create New Project";
+                    clicked => {
+                        root.create-requested();
+                        pop.hide();
+                    }
+                }
+            }
+
+            // The list takes the height its rows need, up to `list-max-height`; beyond that it scrolls.
+            ScrollView {
+                height: min(root.projects.length * Tokens.size-menu-row-height, root.list-max-height);
+                horizontal-scrollbar-policy: always-off;
+                content-height: list.height;
+
+                list := VerticalLayout {
+                    width: parent.width;
+                    height: root.projects.length * Tokens.size-menu-row-height;
+
+                    for project in root.projects : Rectangle {
+                        height: Tokens.size-menu-row-height;
+                        background: row-ta.has-hover ? row-box.background : transparent;
+                        border-radius: row-box.radius-top-left;
+
+                        HorizontalLayout {
+                            padding-left: Tokens.space-2;
+                            padding-right: Tokens.space-2;
+                            spacing: Tokens.space-2;
+
+                            if project.has-image : Image {
+                                width: tile-style.width;
+                                height: tile-style.height;
+                                y: (parent.height - self.height) / 2;
+                                source: project.image;
+                                image-fit: contain;
+                            }
+
+                            if !project.has-image : Rectangle {
+                                width: tile-style.width;
+                                height: tile-style.height;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: tile-style.radius-top-left;
+                                background: tile-style.background;
+
+                                Text {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    text: project.initials;
+                                    color: tile-text.color;
+                                    font-family: tile-text.font-family;
+                                    font-size: tile-text.font-size;
+                                    font-weight: tile-text.font-weight;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            Text {
+                                horizontal-stretch: 1;
+                                text: project.name;
+                                color: row-text.color;
+                                font-family: row-text.font-family;
+                                font-size: row-text.font-size;
+                                font-weight: row-text.font-weight;
+                                overflow: elide;
+                                vertical-alignment: center;
+                            }
+
+                            if project.key == root.current-key : Image {
+                                width: Tokens.icon-small * Tokens.text-factor;
+                                height: Tokens.icon-small * Tokens.text-factor;
+                                y: (parent.height - self.height) / 2;
+                                source: Icons.check;
+                                colorize: row-text.color;
+                            }
+                        }
+
+                        row-ta := TouchArea {
+                            accessible-role: AccessibleRole.button;
+                            accessible-label: project.name;
+                            clicked => {
+                                root.picked(project.key);
+                                pop.hide();
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
-// A page or conversation row: a route button (selected, activated). The gutter holds the icon (a page, a room), the channel
-// tile or the chat avatar, all at the same left edge. The label follows it at 15px. At the right end sit the people count (rooms)
-// and the unread badge. A row inside a sub-row is pushed right by SidebarSize.child-indent.
-component SidebarRow inherits Rectangle {
-    in property <string> text;
-    in property <image> icon;
-    in property <SidebarLeading> leading;
-    in property <image> image;
-    in property <string> initials;
-    in property <bool> private;
-    in property <bool> bold;
-    in property <bool> selected;
+// One row of the list: a heading, a Pinned or Group sub-row, a page or a conversation. The row draws, in order: its indent, its
+// icon or leading visual (a tile or an avatar), its label, its people count, its status, its count, its badge and its chevron
+// (folding rows only). All paint is from the theme slots of the row's kind.
+component SidebarEntry inherits Rectangle {
+    in property <SidebarItem> item;
+    // The row's flat index (reported in `clicked`, `new-tab-clicked`).
+    in property <int> node;
+    // The item is at the top level: drawn with the item slots. Deeper items draw with the subItem slots.
+    in property <bool> top;
+    in property <bool> expanded;
     in property <bool> indented;
-    in property <int> count;
-    in property <SidebarStatus> status;
-    in property <int> people;
+    in property <bool> selected;
+    in property <string> item-classes;
     callback clicked();
     // A middle-button release, or a left click with Ctrl (Cmd on macOS) held, asks for the row in a new tab (IA section 9).
     callback new-tab-clicked();
     // Set on a press: true when the press should open the row in a new tab (read by the click, which comes after it).
     property <bool> new-tab-pending: false;
 
-    property <length> icon-x: (root.indented ? SidebarSize.child-indent : 0px) + SidebarSize.pad-x;
-    property <length> text-x: root.icon-x + SidebarSize.icon + SidebarSize.gap;
-    property <color> ink: (root.selected || root.bold) ? Tokens.sidebar-selected-text : Tokens.sidebar-text;
-    // The right side, from the right edge inwards: the unread badge, then the people count (rooms) before it.
-    // The status (dot and word) sits left of the badge. Both take room from the label, so the label elides first.
-    property <bool> has-status: root.status != SidebarStatus.none;
-    property <color> status-colour: root.status == SidebarStatus.ok ? Tokens.status-success
-        : (root.status == SidebarStatus.attention ? Tokens.status-warning
-        : (root.status == SidebarStatus.failed ? Tokens.status-danger : Tokens.sidebar-text-muted));
-    property <string> status-word: root.status == SidebarStatus.ok ? "OK"
-        : (root.status == SidebarStatus.attention ? "Attention"
-        : (root.status == SidebarStatus.failed ? "Failed" : (root.status == SidebarStatus.idle ? "Idle" : "")));
-    property <length> count-part: count-pill.visible ? count-pill.width + SidebarSize.count-gap : 0px;
-    property <length> status-width: root.has-status ? SidebarSize.status-dot + SidebarSize.status-gap + status-text.preferred-width + SidebarSize.count-gap : 0px;
-    property <length> count-slot: root.count-part + root.status-width;
-    property <length> people-end: root.width - SidebarSize.pad-x - root.count-slot;
-    property <length> left-tail: people-text.visible ? people-icon.x : root.people-end;
+    property <bool> is-heading: root.item.kind == SidebarItemKind.heading;
+    property <bool> is-sub: root.item.kind == SidebarItemKind.pinned || root.item.kind == SidebarItemKind.group;
+    property <bool> is-folding: root.is-heading || root.is-sub;
+    property <bool> is-current: root.selected || root.item.active;
 
-    background: root.selected ? Tokens.sidebar-selected-bg : (ta.has-hover ? Tokens.sidebar-hover-bg : transparent);
-    border-radius: Tokens.radius-r6;
-    border-width: fs.has-focus ? 2px : 0px;
-    border-color: Tokens.focus-ring;
-    accessible-role: button;
-    accessible-label: root.text;
-    accessible-checkable: true;
-    accessible-checked: root.selected;
+    property <string> variant: "selected=" + (root.is-current ? "true" : "false") + " kind=" + SidebarNames.kind-name(root.item.kind);
+    property <string> row-slot: root.is-heading ? "itemSummary" : ((root.top && !root.is-sub) ? "itemLink" : "subItemLink");
+    property <string> icon-slot: (root.top && !root.is-sub && !root.is-heading) ? "itemIcon" : "subItemIcon";
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <UiState> row-state: {
+        hovered: ta.has-hover,
+        pressed: ta.pressed,
+        focus-visible: fs.has-focus,
+        disabled: false,
+        selected: root.is-current,
+    };
+
+    property <BoxStyle> row-style: Ui.box("sidebar", root.row-slot, root.variant, root.item-classes, root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> row-text: Ui.text("sidebar", root.row-slot, root.variant, root.item-classes, root.row-state, root.row-state, Ui.env);
+    property <BoxStyle> icon-style: Ui.box("sidebar", root.icon-slot, root.variant, root.item-classes, root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> icon-text: Ui.text("sidebar", root.icon-slot, root.variant, root.item-classes, root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> label-text: Ui.text("sidebar", "itemText", root.variant, root.item-classes, root.row-state, root.row-state, Ui.env);
+    property <BoxStyle> chevron-style: Ui.box("sidebar", "itemChevron", root.variant, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> chevron-text: Ui.text("sidebar", "itemChevron", root.variant, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> indent-style: Ui.box("sidebar", "subItemChildren", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> count-style: Ui.box("sidebar", "itemBadge", root.variant, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> count-text: Ui.text("sidebar", "itemBadge", root.variant, "", root.rest, root.rest, Ui.env);
+    property <string> status-variant: "status=" + SidebarNames.status-name(root.item.status);
+    property <BoxStyle> status-style: Ui.box("sidebar", "itemBadge", root.status-variant, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> status-text: Ui.text("sidebar", "itemBadge", root.status-variant, "", root.rest, root.rest, Ui.env);
+    property <string> leading-variant: "leading=" + SidebarNames.leading-name(root.item.leading);
+    property <BoxStyle> leading-style: Ui.box("sidebar", "logoIcon", root.leading-variant, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> leading-text: Ui.text("sidebar", "logoIcon", root.leading-variant, "", root.rest, root.rest, Ui.env);
+
+    // The count shows on a row, and on a folded heading or sub-row it is the rolled-up count.
+    property <bool> count-shown: root.item.count > 0 && (!root.is-folding || !root.expanded);
+    property <bool> status-shown: root.item.status != SidebarItemStatus.none;
+    property <bool> leading-shown: root.item.leading != SidebarItemLeading.none;
+    property <length> indent: root.indented ? indent-style.margin-left : 0px;
+    property <color> ink: row-text.color;
+
+    background: row-style.background;
+    border-radius: row-style.radius-top-left;
+    height: Tokens.size-sidebar-row-height;
+    clip: true;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.item.label;
+    accessible-checkable: !root.is-folding;
+    accessible-checked: root.is-current;
     accessible-action-default => { root.clicked(); }
 
     // `clicked` comes from the left button only, after the press. The press records the modifier state, so a Ctrl or Cmd click
@@ -278,8 +459,7 @@ component SidebarRow inherits Rectangle {
         }
     }
 
-    // focus-on-click is false (as on Button): a pointer press must reach `ta`, not be taken here. Otherwise the first press
-    // gives this scope focus and is accepted here, so `ta` never sees it and the row is not activated.
+    // focus-on-click is false (as on Button): a pointer press must reach `ta`, not be taken here.
     fs := FocusScope {
         focus-on-click: false;
         key-pressed(event) => {
@@ -291,455 +471,189 @@ component SidebarRow inherits Rectangle {
         }
     }
 
-    // A page's Lucide icon.
-    if root.icon.width > 0 : Image {
-        x: root.icon-x;
-        y: (parent.height - self.height) / 2;
-        width: SidebarSize.icon;
-        height: SidebarSize.icon;
-        source: root.icon;
-        colorize: root.selected ? Tokens.sidebar-selected-text : Tokens.sidebar-icon;
-    }
+    HorizontalLayout {
+        padding-left: row-style.padding-left;
+        padding-right: row-style.padding-right;
+        padding-top: row-style.padding-top;
+        padding-bottom: row-style.padding-bottom;
+        spacing: row-style.spacing;
+        alignment: start;
 
-    // A channel: a 17px rounded tile with its picture or first letter, and an 11px lock marker on its corner when private.
-    if root.leading == SidebarLeading.tile : Rectangle {
-        x: root.icon-x;
-        y: (parent.height - self.height) / 2;
-        width: SidebarSize.tile;
-        height: SidebarSize.tile;
-
+        // The indent of a row under a Pinned or Group sub-row.
         Rectangle {
-            border-radius: Tokens.radius-r4;
-            background: Tokens.sidebar-hover-bg;
+            width: root.indent;
+        }
+
+        // The icon of the row, drawn from the item slot's icon style. A row without an icon takes no room.
+        if root.item.icon != "" : Image {
+            width: icon-style.width > 0px ? icon-style.width : Tokens.icon-small;
+            height: icon-style.height > 0px ? icon-style.height : Tokens.icon-small;
+            y: (parent.height - self.height) / 2;
+            source: Icons.icon-for(root.item.icon);
+            colorize: icon-text.color;
+        }
+
+        // A channel tile (its picture, or its first letter, with a lock when private) or a chat avatar (its picture or initials).
+        if root.leading-shown : Rectangle {
+            width: leading-style.width > 0px ? leading-style.width : Tokens.icon-small;
+            height: leading-style.height > 0px ? leading-style.height : Tokens.icon-small;
+            y: (parent.height - self.height) / 2;
+            border-radius: root.item.leading == SidebarItemLeading.avatar ? self.width / 2 : leading-style.radius-top-left;
+            background: leading-style.background;
             clip: true;
 
-            if root.image.width > 0 : Image {
+            if root.item.image.width > 0 : Image {
                 width: parent.width;
                 height: parent.height;
-                source: root.image;
+                source: root.item.image;
             }
-            if root.image.width <= 0 : Text {
+            if root.item.image.width <= 0 : Text {
                 width: parent.width;
                 height: parent.height;
-                text: root.initials;
-                color: Tokens.sidebar-text;
-                font-family: Type.caption.family;
-                font-size: Type.scaled(7px);
-                font-weight: 600;
+                text: root.item.initials;
+                color: leading-text.color;
+                font-family: leading-text.font-family;
+                font-size: leading-text.font-size;
+                font-weight: leading-text.font-weight;
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
         }
-        if root.private : Rectangle {
-            x: parent.width - SidebarSize.lock + 3px;
-            y: parent.height - SidebarSize.lock + 3px;
-            width: SidebarSize.lock;
-            height: SidebarSize.lock;
-            border-radius: SidebarSize.lock / 2;
-            background: Tokens.sidebar-bg;
 
-            Image {
-                width: 7px;
-                height: 7px;
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-                source: Icons.lock;
-                colorize: Tokens.sidebar-text;
+        // The label. A heading is shown in capitals.
+        Text {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            text: root.is-heading ? root.item.label.to-uppercase() : root.item.label;
+            color: root.ink;
+            font-family: label-text.font-family;
+            font-italic: label-text.font-italic;
+            font-size: label-text.font-size;
+            font-weight: root.item.bold ? 600 : label-text.font-weight;
+            letter-spacing: label-text.letter-spacing;
+            horizontal-alignment: left;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+
+        // The people count of a room, with its icon.
+        if root.item.people > 0 : Image {
+            width: count-text.font-size;
+            height: count-text.font-size;
+            y: (parent.height - self.height) / 2;
+            source: Icons.users;
+            colorize: count-text.color;
+        }
+        if root.item.people > 0 : Text {
+            text: "\{root.item.people}";
+            color: count-text.color;
+            font-family: count-text.font-family;
+            font-size: count-text.font-size;
+            font-weight: count-text.font-weight;
+            vertical-alignment: center;
+        }
+
+        // The live status: a dot, then its word.
+        if root.status-shown : Rectangle {
+            width: status-style.width > 0px ? status-style.width : Tokens.icon-small;
+            height: status-style.height > 0px ? status-style.height : Tokens.icon-small;
+            y: (parent.height - self.height) / 2;
+            border-radius: status-style.radius-top-left;
+            background: status-style.background;
+        }
+        if root.status-shown : Text {
+            text: SidebarNames.status-name(root.item.status) == "ok" ? "OK"
+                : (SidebarNames.status-name(root.item.status) == "attention" ? "Attention"
+                : (SidebarNames.status-name(root.item.status) == "failed" ? "Failed" : "Idle"));
+            color: status-text.color;
+            font-family: status-text.font-family;
+            font-size: status-text.font-size;
+            font-weight: status-text.font-weight;
+            vertical-alignment: center;
+        }
+
+        // The count pill (the unread count, or the rolled-up count of a folded row).
+        if root.count-shown : Rectangle {
+            width: Math.max(count-style.height, count-label.preferred-width + count-style.padding-left + count-style.padding-right);
+            height: count-style.height > 0px ? count-style.height : count-label.preferred-height;
+            y: (parent.height - self.height) / 2;
+            border-radius: count-style.radius-top-left;
+            background: count-style.background;
+
+            count-label := Text {
+                width: parent.width;
+                height: parent.height;
+                text: "\{root.item.count}";
+                color: count-text.color;
+                font-family: count-text.font-family;
+                font-size: count-text.font-size;
+                font-weight: count-text.font-weight;
+                horizontal-alignment: center;
+                vertical-alignment: center;
             }
         }
-    }
 
-    // A chat: an 18px round avatar with its picture or initials.
-    if root.leading == SidebarLeading.avatar : Rectangle {
-        x: root.icon-x;
-        y: (parent.height - self.height) / 2;
-        width: SidebarSize.avatar;
-        height: SidebarSize.avatar;
-        border-radius: SidebarSize.avatar / 2;
-        background: Tokens.sidebar-hover-bg;
-        clip: true;
-
-        if root.image.width > 0 : Image {
-            width: parent.width;
-            height: parent.height;
-            source: root.image;
+        // The badge after the label (the web `badge` string, drawn with the default palette and variant).
+        if root.item.badge != "" : Badge {
+            label: root.item.badge;
+            color: UiPalette.primary;
+            variant: BadgeVariant.soft;
+            size: Size.sm;
         }
-        if root.image.width <= 0 : Text {
-            width: parent.width;
-            height: parent.height;
-            text: root.initials;
-            color: Tokens.sidebar-text;
-            font-family: Type.caption.family;
-            font-size: Type.scaled(7px);
-            font-weight: 600;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-    }
 
-    label := Text {
-        x: root.text-x;
-        width: root.left-tail - root.text-x - (people-text.visible ? SidebarSize.count-gap : 0px);
-        height: parent.height;
-        text: root.text;
-        color: root.ink;
-        font-family: Type.body.family;
-        font-size: Type.scaled(SidebarSize.row-font);
-        font-weight: 500;
-        horizontal-alignment: left;
-        overflow: elide;
-        vertical-alignment: center;
-    }
-
-    // The room's people count, left of the badge: a 12px users icon and the number, both muted.
-    people-text := Text {
-        visible: root.people > 0;
-        x: root.people-end - self.preferred-width;
-        width: self.preferred-width;
-        height: parent.height;
-        text: "\{root.people}";
-        color: Tokens.sidebar-text-muted;
-        font-family: Type.caption.family;
-        font-size: Type.scaled(SidebarSize.count-font);
-        font-weight: 400;
-        vertical-alignment: center;
-    }
-
-    people-icon := Image {
-        visible: root.people > 0;
-        x: people-text.x - SidebarSize.people-gap - self.width;
-        y: (parent.height - self.height) / 2;
-        width: SidebarSize.people-icon;
-        height: SidebarSize.people-icon;
-        source: Icons.users;
-        colorize: Tokens.sidebar-text-muted;
-    }
-
-    count-pill := SidebarCount {
-        x: parent.width - SidebarSize.pad-x - self.width;
-        y: (parent.height - self.height) / 2;
-        count: root.count;
-        visible: root.count > 0;
-    }
-
-    // The live status: a dot, then its word, left of the badge. Hidden for `none`.
-    status-group := Rectangle {
-        visible: root.has-status;
-        x: root.width - SidebarSize.pad-x - root.count-part - root.status-width;
-        width: root.status-width;
-        height: parent.height;
-
-        status-mark := Rectangle {
-            x: 0px;
+        // The chevron of a folding row: down when open, right when closed.
+        if root.is-folding : Image {
+            width: chevron-style.width > 0px ? chevron-style.width : Tokens.icon-small;
+            height: chevron-style.height > 0px ? chevron-style.height : Tokens.icon-small;
             y: (parent.height - self.height) / 2;
-            width: SidebarSize.status-dot;
-            height: SidebarSize.status-dot;
-            border-radius: Tokens.radius-pill;
-            background: root.status-colour;
-        }
-
-        status-text := Text {
-            x: SidebarSize.status-dot + SidebarSize.status-gap;
-            width: self.preferred-width;
-            height: parent.height;
-            text: root.status-word;
-            color: Tokens.sidebar-text-muted;
-            font-family: Type.caption.family;
-            font-size: Type.scaled(SidebarSize.count-font);
-            font-weight: 400;
-            vertical-alignment: center;
+            source: Icons.icon-for(root.expanded ? "chevron-down" : "chevron-right");
+            colorize: chevron-text.color;
         }
     }
 }
 
 // The back row at the top of the phone drawer (tail C2): an arrow and "More", the way back from an area's tree to the More
-// list. Shown only when `Sidebar.back-row` is true. A click reports `back-clicked`; the shell shows the More list.
+// list. Shown only when `Sidebar.back-row` is true. A click reports `clicked`; the shell shows the More list.
 component BackRow inherits Rectangle {
     callback clicked();
 
-    height: SidebarSize.row-height;
-    background: ta.has-hover ? Tokens.sidebar-hover-bg : transparent;
-    border-radius: Tokens.radius-r6;
+    property <UiState> row-state: { hovered: ta.has-hover, pressed: ta.pressed, focus-visible: false, disabled: false };
+    property <BoxStyle> back-style: Ui.box("sidebar", "itemLink", "kind=back", "", root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> back-text: Ui.text("sidebar", "itemLink", "kind=back", "", root.row-state, root.row-state, Ui.env);
+
+    height: Tokens.size-sidebar-row-height;
+    background: back-style.background;
+    border-radius: back-style.radius-top-left;
 
     HorizontalLayout {
-        padding-left: SidebarSize.pad-x;
-        spacing: SidebarSize.gap;
+        padding-left: back-style.padding-left;
+        padding-right: back-style.padding-right;
+        spacing: back-style.spacing;
         alignment: start;
 
         Image {
-            width: SidebarSize.icon;
-            height: SidebarSize.icon;
+            width: Tokens.icon-small;
+            height: Tokens.icon-small;
             y: (parent.height - self.height) / 2;
             source: Icons.arrow-left;
-            colorize: Tokens.sidebar-text;
+            colorize: back-text.color;
         }
 
         Text {
             text: "More";
-            color: Tokens.sidebar-text;
-            font-family: Type.body.family;
-            font-size: Type.body.size;
-            font-weight: Type.body.weight;
+            color: back-text.color;
+            font-family: back-text.font-family;
+            font-size: back-text.font-size;
+            font-weight: back-text.font-weight;
             vertical-alignment: center;
             overflow: elide;
         }
     }
 
     ta := TouchArea {
-        accessible-role: button;
+        accessible-role: AccessibleRole.button;
         accessible-label: "Back to More";
         clicked => { root.clicked(); }
-    }
-}
-
-// The context switcher (tail C3; IA section 3, OQ9): the context header's name. The name and a chevrons-up-down
-// mark open a list of every item (a project, in Space), with a filter field above it. Picking an item reports its key. The
-// filter reports the field's text, and the app narrows `projects` to the matches.
-component ProjectSwitch inherits Rectangle {
-    in property <string> name;
-    in property <string> current-key;
-    in property <[ProjectChoice]> projects;
-    // The current item's picture, drawn left of its name when `current-has-image` is true.
-    in property <image> current-image;
-    in property <bool> current-has-image: false;
-    // The current item's initials, drawn in the trigger when it has no picture.
-    in property <string> current-initials;
-    // The labels the app names. The defaults are Space's project wording. `list-label` is the list's accessible name,
-    // `filter-label` the filter field's placeholder and accessible name, and `switch-label` the start of the trigger's
-    // accessible label (followed by the current name).
-    in property <string> list-label: "Projects";
-    in property <string> filter-label: "Filter projects";
-    in property <string> switch-label: "Switch project";
-    // The sidebar's width: the switcher's list is as wide as the sidebar header.
-    in property <length> sidebar-width;
-    // The most rows the list shows before it scrolls.
-    property <length> list-max-height: 320px;
-    callback filter-changed(string);
-    callback picked(string);
-    // "Create New Project" in the list: opens the create dialog (the shell owns it).
-    callback create-requested();
-
-    // Closes the project list when it is open (the shell's Back key, gaps D7). True when it was open.
-    public function close-menu() -> bool {
-        if (pop.open) {
-            pop.hide();
-            return true;
-        }
-        return false;
-    }
-
-    // True while the project list is open (read by tests).
-    out property <bool> menu-open: pop.open;
-
-    // Test hook: a click on the switcher's name, as its trigger does.
-    public function test-open-menu() {
-        pop.toggle();
-    }
-
-    // The trigger's hover state, read from the PopoverTrigger.
-    property <bool> switch-hover: false;
-
-    // The popover owns the trigger (the name and its chevron) and the list under it.
-    pop := Popover {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
-        aria-label: root.list-label;
-        panel-width: root.sidebar-width;
-        content-padding: Tokens.space-2;
-
-        trigger << PopoverTrigger {
-            accessible-role: button;
-            accessible-label: "\{root.switch-label}, \{root.name}";
-            changed hovered => { root.switch-hover = self.hovered; }
-            background: root.switch-hover ? Tokens.sidebar-hover-bg : transparent;
-            border-radius: Tokens.radius-r6;
-
-        HorizontalLayout {
-            padding-left: SidebarSize.pad-x;
-            padding-right: Tokens.space-1;
-            spacing: SidebarSize.gap;
-
-            if root.current-has-image : Image {
-                width: 24px;
-                height: 24px;
-                y: (parent.height - self.height) / 2;
-                source: root.current-image;
-                image-fit: contain;
-            }
-
-            if !root.current-has-image : Rectangle {
-                width: 24px;
-                height: 24px;
-                y: (parent.height - self.height) / 2;
-                border-radius: Tokens.radius-r6;
-                background: Tokens.sidebar-divider;
-
-                Text {
-                    width: parent.width;
-                    height: parent.height;
-                    text: root.current-initials;
-                    color: Tokens.sidebar-text-muted;
-                    font-family: Type.caption.family;
-                    font-size: Type.caption.size;
-                    font-weight: 600;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-            }
-
-            Text {
-                horizontal-stretch: 1;
-                text: root.name;
-                color: Tokens.sidebar-text;
-                font-family: Type.body-strong.family;
-                font-size: Type.scaled(SidebarSize.row-font);
-                font-weight: 600;
-                overflow: elide;
-                vertical-alignment: center;
-            }
-
-            Image {
-                width: SidebarSize.chevron;
-                height: SidebarSize.chevron;
-                y: (parent.height - self.height) / 2;
-                source: Icons.chevrons-up-down;
-                colorize: Tokens.sidebar-text-muted;
-            }
-        }
-
-        }
-
-        VerticalLayout {
-            spacing: Tokens.space-2;
-
-            Input {
-                placeholder: root.filter-label;
-                aria-label: root.filter-label;
-                update-value(value) => { root.filter-changed(value); }
-            }
-
-            Rectangle {
-                height: Tokens.size-menu-row-height;
-                background: create-ta.has-hover ? Tokens.button-ghost-bg-hover : transparent;
-                border-radius: Tokens.radius-r6;
-
-                HorizontalLayout {
-                    padding-left: Tokens.space-2;
-                    padding-right: Tokens.space-2;
-                    spacing: Tokens.space-2;
-
-                    Image {
-                        width: Tokens.icon-small * Tokens.text-factor;
-                        height: Tokens.icon-small * Tokens.text-factor;
-                        y: (parent.height - self.height) / 2;
-                        source: Icons.plus;
-                        colorize: Tokens.text-primary;
-                    }
-
-                    Text {
-                        horizontal-stretch: 1;
-                        text: "Create New Project";
-                        color: Tokens.text-primary;
-                        font-family: Type.body.family;
-                        font-size: Type.body.size;
-                        font-weight: Type.body.weight;
-                        overflow: elide;
-                        vertical-alignment: center;
-                    }
-                }
-
-                create-ta := TouchArea {
-                    accessible-role: button;
-                    accessible-label: "Create New Project";
-                    clicked => {
-                        root.create-requested();
-                        pop.hide();
-                    }
-                }
-            }
-
-            // The list takes the height its rows need, up to `list-max-height`; beyond that it scrolls.
-            ScrollView {
-                height: min(root.projects.length * Tokens.size-menu-row-height, root.list-max-height);
-                horizontal-scrollbar-policy: always-off;
-                content-height: list.height;
-
-                list := VerticalLayout {
-                    width: parent.width;
-                    height: root.projects.length * Tokens.size-menu-row-height;
-
-                    for project in root.projects : Rectangle {
-                        height: Tokens.size-menu-row-height;
-                        background: row-ta.has-hover ? Tokens.button-ghost-bg-hover : transparent;
-                        border-radius: Tokens.radius-r6;
-
-                        HorizontalLayout {
-                            padding-left: Tokens.space-2;
-                            padding-right: Tokens.space-2;
-                            spacing: Tokens.space-2;
-
-                            if project.has-image : Image {
-                                width: 24px;
-                                height: 24px;
-                                y: (parent.height - self.height) / 2;
-                                source: project.image;
-                                image-fit: contain;
-                            }
-
-                            if !project.has-image : Rectangle {
-                                width: 24px;
-                                height: 24px;
-                                y: (parent.height - self.height) / 2;
-                                border-radius: Tokens.radius-r6;
-                                background: Tokens.button-ghost-bg-hover;
-
-                                Text {
-                                    width: parent.width;
-                                    height: parent.height;
-                                    text: project.initials;
-                                    color: Tokens.text-muted;
-                                    font-family: Type.caption.family;
-                                    font-size: Type.caption.size;
-                                    font-weight: 600;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                }
-                            }
-
-                            Text {
-                                horizontal-stretch: 1;
-                                text: project.name;
-                                color: Tokens.text-primary;
-                                font-family: Type.body.family;
-                                font-size: Type.body.size;
-                                font-weight: Type.body.weight;
-                                overflow: elide;
-                                vertical-alignment: center;
-                            }
-
-                            if project.key == root.current-key : Image {
-                                width: Tokens.icon-small * Tokens.text-factor;
-                                height: Tokens.icon-small * Tokens.text-factor;
-                                y: (parent.height - self.height) / 2;
-                                source: Icons.check;
-                                colorize: Tokens.text-primary;
-                            }
-                        }
-
-                        row-ta := TouchArea {
-                            accessible-role: button;
-                            accessible-label: project.name;
-                            clicked => {
-                                root.picked(project.key);
-                                pop.hide();
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -747,6 +661,13 @@ export component Sidebar inherits Rectangle {
     // The phone drawer shows a back row above the header when it was opened from the More list (tail C2).
     in property <bool> back-row: false;
     callback back-clicked();
+    // The nesting level of the top-level items: items at this depth draw with the item slots, deeper ones with the subItem slots.
+    in property <int> depth: 1;
+    // Utility classes appended to every item slot (the resolved sidebar theme classes).
+    in property <string> item-classes: "";
+    // How the sidebar collapses and how its surface lays out. Both select the theme variant (see the header comment).
+    in property <SidebarCollapsible> collapsible: SidebarCollapsible.none;
+    in property <SidebarLayout> layout: SidebarLayout.sidebar;
     // The context switcher (tail C3): on the Projects area the header's name is the switcher, over `projects` (the list the
     // app narrows by the filter) with `project-key` the current item.
     in property <bool> switcher: false;
@@ -756,7 +677,7 @@ export component Sidebar inherits Rectangle {
     in property <image> project-image;
     in property <bool> project-has-image: false;
     in property <string> project-initials;
-    // The switcher's labels, named by the app (defaults are Space's wording). See ProjectSwitch.
+    // The switcher's labels, named by the app (defaults are Space's wording).
     in property <string> switcher-list-label: "Projects";
     in property <string> switcher-filter-label: "Filter projects";
     in property <string> switcher-switch-label: "Switch project";
@@ -764,8 +685,11 @@ export component Sidebar inherits Rectangle {
     callback project-picked(string);
     callback project-create-requested();
     in property <string> title;
-    // The area icon, drawn left of the title in the header (at the same gutter as the rows).
-    in property <image> icon;
+    // The header logo text. Drawn in place of the title when set (the web `logo` prop; the custom `header` slot replaces both).
+    in property <string> logo;
+    // The area icon (an icon name, see Icons.icon-for), drawn left of the title in the header at the rows' gutter.
+    in property <string> icon;
+    // The flat, pre-ordered items. See the header comment.
     in property <[SidebarItem]> items;
     in-out property <int> selected: -1;
     callback activated(int);
@@ -775,29 +699,146 @@ export component Sidebar inherits Rectangle {
     // collapse button sits in the tab row above the top bar (app-shell.slint).
     in property <bool> show-collapse: true;
     callback collapse-clicked();
-    // Whether the collapse button is drawn.
-    out property <bool> test-has-collapse: collapse.visible;
-    // A collapsible row (heading, pinned or group) was clicked: the Rust side flips its expanded state and rebuilds the rows.
+    // A collapsible row (heading, pinned or group) was clicked: the caller flips its `open` and rebuilds the items.
     callback toggled(int);
-    // How far the list is scrolled (0 at the top) and how far it can scroll (0 when every row fits). The tests read them.
-    out property <length> scroll-offset: -scroll.content-y;
     // Closes the project list of the switcher when it is open (the shell's Back key, gaps D7). True when it was open.
     public function close-switcher() -> bool {
-        return root.switcher && project-switch.close-menu();
+        if (!root.switcher || !root.switcher-menu-open) { return false; }
+        root.switcher-close-serial += 1;
+        return true;
     }
-    // True while the project list of the switcher is open (read by tests).
-    out property <bool> switcher-open: root.switcher && project-switch.menu-open;
-    // Test hook: opens the project list, as a click on the switcher's name does.
-    public function test-open-switcher() {
-        project-switch.test-open-menu();
-    }
+    // True while the project list of the switcher is open.
+    out property <bool> switcher-open: root.switcher && root.switcher-menu-open;
+    // How far the list is scrolled (0 at the top) and how far it can scroll (0 when every row fits).
+    out property <length> scroll-offset: -scroll.content-y;
     out property <length> scroll-extent: max(0px, scroll.content-height - scroll.height);
-    // Test state: the width of a page row in the list (the list's width less its side padding). A long label row must not be
-    // wider than the sidebar.
-    out property <length> test-row-width: list.width - Tokens.space-2 * 2;
+    // Test state: the width of a page row in the list (the list's width less its side padding).
+    out property <length> test-row-width: list.width - content-style.padding-left - content-style.padding-right;
+    // The switcher sits in the header slot, so these carry its state and commands across that boundary.
+    private property <bool> switcher-menu-open: false;
+    private property <int> switcher-close-serial: 0;
+    private property <int> switcher-open-serial: 0;
+    // Opens the project list, as a click on the switcher's name does.
+    public function test-open-switcher() {
+        root.switcher-open-serial += 1;
+    }
 
-    width: Tokens.size-sidebar-width;
-    background: Tokens.sidebar-bg;
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <string> variant: "collapsible=" + SidebarNames.collapsible-name(root.collapsible) + " layout=" + SidebarNames.layout-name(root.layout);
+    property <BoxStyle> root-style: Ui.box("sidebar", "root", root.variant, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> header-style: Ui.box("sidebar", "header", root.variant, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> header-text: Ui.text("sidebar", "header", root.variant, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> content-style: Ui.box("sidebar", "content", root.variant, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> footer-style: Ui.box("sidebar", "footer", root.variant, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> logo-wrapper-style: Ui.box("sidebar", "logoWrapper", root.variant, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> logo-icon-style: Ui.box("sidebar", "logoIcon", root.variant, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> logo-icon-text: Ui.text("sidebar", "logoIcon", root.variant, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> logo-text: Ui.text("sidebar", "logoText", root.variant, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> collapse-style: Ui.box("sidebar", "toggleButton", root.variant, "", root.rest, root.rest, Ui.env);
+
+    // The header's height: the theme's, else two rows.
+    property <length> header-height: header-style.height > 0px ? header-style.height : Tokens.size-sidebar-row-height * 2;
+    property <length> row-height: Tokens.size-sidebar-row-height;
+
+    // The rows that show, computed in Rust from `items`.
+    property <[SidebarRowInfo]> visible-rows: SidebarModel.rows(root.items);
+    property <int> count: root.visible-rows.length;
+
+    // The header: the area title (or the logo, or the switcher), with the collapse button at the right end. A caller's
+    // `header` slot replaces all of it. Declared here and placed in the layout below with `header {}`.
+    slot header << header-default := Rectangle {
+        height: root.header-height;
+        background: header-style.background;
+
+        if root.icon != "" && !root.switcher : Image {
+            x: header-style.padding-left;
+            y: (parent.height - self.height) / 2;
+            width: Tokens.icon-small;
+            height: Tokens.icon-small;
+            source: Icons.icon-for(root.icon);
+            colorize: header-text.color;
+        }
+
+        if root.logo != "" && !root.switcher : Rectangle {
+            x: header-style.padding-left;
+            y: (parent.height - self.height) / 2;
+            width: logo-wrapper-style.width;
+            height: logo-wrapper-style.height;
+            background: logo-wrapper-style.background;
+
+            Image {
+                x: 0px;
+                y: (parent.height - self.height) / 2;
+                width: logo-icon-style.width > 0px ? logo-icon-style.width : Tokens.icon-medium * Tokens.text-factor;
+                height: logo-icon-style.height > 0px ? logo-icon-style.height : Tokens.icon-medium * Tokens.text-factor;
+                source: Icons.icon-for("layers");
+                colorize: logo-icon-text.color;
+            }
+        }
+
+        if !root.switcher : Text {
+            x: (root.icon != "" ? header-style.padding-left + Tokens.icon-small + Tokens.space-2 : header-style.padding-left);
+            y: 0px;
+            width: parent.width - self.x - (root.show-collapse ? collapse.width : 0px) - Tokens.space-2 * 2;
+            height: parent.height;
+            text: root.logo != "" ? root.logo : root.title;
+            color: logo-text.color;
+            font-family: logo-text.font-family;
+            font-size: logo-text.font-size;
+            font-weight: logo-text.font-weight;
+            horizontal-alignment: left;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+
+        project-switch := ProjectSwitch {
+            changed menu-open => { root.switcher-menu-open = self.menu-open; }
+            property <int> close-serial: root.switcher-close-serial;
+            changed close-serial => { self.close-menu(); }
+            property <int> open-serial: root.switcher-open-serial;
+            changed open-serial => { self.test-open-menu(); }
+            visible: root.switcher;
+            x: 0px;
+            y: 0px;
+            width: parent.width - (root.show-collapse ? collapse.width + Tokens.space-2 * 3 : 0px);
+            height: parent.height;
+            name: root.title;
+            current-key: root.project-key;
+            current-image: root.project-image;
+            current-has-image: root.project-has-image;
+            current-initials: root.project-initials;
+            sidebar-width: root.width;
+            projects: root.projects;
+            list-label: root.switcher-list-label;
+            filter-label: root.switcher-filter-label;
+            switch-label: root.switcher-switch-label;
+            filter-changed(text) => { root.project-filter-changed(text); }
+            picked(key) => { root.project-picked(key); }
+            create-requested => { root.project-create-requested(); }
+        }
+
+        collapse := Button {
+            visible: root.show-collapse;
+            x: parent.width - self.width - Tokens.space-2;
+            y: (parent.height - self.height) / 2;
+            width: collapse-style.width > 0px ? collapse-style.width : Tokens.size-control-sm;
+            height: collapse-style.height > 0px ? collapse-style.height : Tokens.size-control-sm;
+            icon: "panel-left";
+            aria-label: "Collapse sidebar";
+            tooltip: "Collapse sidebar";
+            variant: ButtonVariant.ghost;
+            size: Size.sm;
+            click => { root.collapse-clicked(); }
+        }
+    }
+
+    // The footer: empty unless the caller fills the slot. It takes no room while empty. Placed below the list with `footer {}`.
+    slot footer << footer-default := Rectangle {
+        height: 0px;
+    }
+
+    width: root-style.width > 0px ? root-style.width : Tokens.size-sidebar-width;
+    background: root-style.background;
     clip: true;
 
     VerticalLayout {
@@ -805,129 +846,54 @@ export component Sidebar inherits Rectangle {
             clicked => { root.back-clicked(); }
         }
 
-        // Header row: the title (with the area icon), then the collapse button at the right end, both centred vertically.
-        header := Rectangle {
-            height: SidebarSize.header-height;
-
-            if root.icon.width > 0 && !root.switcher : Image {
-                x: SidebarSize.pad-x;
-                y: (parent.height - self.height) / 2;
-                width: SidebarSize.icon;
-                height: SidebarSize.icon;
-                source: root.icon;
-                colorize: Tokens.sidebar-text;
-            }
-
-            if !root.switcher : Text {
-                x: root.icon.width > 0 ? SidebarSize.pad-x + SidebarSize.icon + SidebarSize.gap : SidebarSize.pad-x;
-                y: 0px;
-                width: parent.width - self.x - (root.show-collapse ? collapse.width : 0px) - Tokens.space-2 * 2;
-                height: parent.height;
-                text: root.title;
-                color: Tokens.sidebar-text;
-                font-family: Type.body-strong.family;
-                font-size: Type.scaled(18px);
-                font-weight: 600;
-                horizontal-alignment: left;
-                overflow: elide;
-                vertical-alignment: center;
-            }
-
-            project-switch := ProjectSwitch {
-                visible: root.switcher;
-                x: 0px;
-                y: 0px;
-                width: parent.width - (root.show-collapse ? Tokens.size-control-sm + Tokens.space-2 * 3 : 0px);
-                height: parent.height;
-                name: root.title;
-                current-key: root.project-key;
-                current-image: root.project-image;
-                current-has-image: root.project-has-image;
-                current-initials: root.project-initials;
-                sidebar-width: root.width;
-                projects: root.projects;
-                list-label: root.switcher-list-label;
-                filter-label: root.switcher-filter-label;
-                switch-label: root.switcher-switch-label;
-                filter-changed(text) => { root.project-filter-changed(text); }
-                picked(key) => { root.project-picked(key); }
-                create-requested => { root.project-create-requested(); }
-            }
-
-            collapse := Button {
-                visible: root.show-collapse;
-                x: parent.width - self.width - Tokens.space-2;
-                y: (parent.height - self.height) / 2;
-                width: Tokens.size-control-sm;
-                height: Tokens.size-control-sm;
-                icon: "panel-left";
-                aria-label: "Collapse sidebar";
-                tooltip: "Collapse sidebar";
-                variant: ButtonVariant.ghost;
-                size: Size.sm;
-                click => { root.collapse-clicked(); }}
-        }
+        // Header row: the title (or the header logo, or the switcher), then the collapse button at the right end.
+        header {}
 
         Rectangle {
-            height: 1px;
-            background: Tokens.sidebar-divider;
+            height: header-style.border-width-bottom;
+            background: header-style.border-color;
         }
 
         scroll := ScrollView {
             horizontal-scrollbar-policy: always-off;
             content-height: list.height;
 
-            // Every heading, sub-row and row is the same height, so the list's height is its count times the row height. The
-            // rows sit inside a small inset on both sides, so the rounded row buttons float inside the sidebar.
+            // Every row is the same height, so the list's height is its count times the row height. The rows sit inside the
+            // content's padding, so the rounded row buttons float inside the sidebar.
             list := VerticalLayout {
                 width: parent.width;
-                padding-left: Tokens.space-2;
-                padding-right: Tokens.space-2;
-                height: root.items.length * SidebarSize.row-height;
-                for item[index] in root.items : Rectangle {
-                    height: SidebarSize.row-height;
-                    clip: true;
+                padding-left: content-style.padding-left;
+                padding-right: content-style.padding-right;
+                padding-top: content-style.padding-top;
+                padding-bottom: content-style.padding-bottom;
+                height: root.count * root.row-height + content-style.padding-top + content-style.padding-bottom;
+                alignment: start;
 
-                    // A collapsible header: a section heading, a Pinned row or a Group row. Toggled, not selected.
-                    if item.kind == SidebarKind.heading || item.kind == SidebarKind.pinned || item.kind == SidebarKind.group : HeaderRow {
-                        x: 0px;
-                        y: 0px;
-                        width: parent.width;
-                        height: parent.height;
-                        text: item.label;
-                        icon: item.icon;
-                        expanded: item.expanded;
-                        count: item.count;
-                        heading: item.kind == SidebarKind.heading;
-                        clicked => { root.toggled(index); }
-                    }
-
-                    // A page or conversation row: a route (selected, activated).
-                    if item.kind == SidebarKind.page || item.kind == SidebarKind.conversation : SidebarRow {
-                        x: 0px;
-                        y: 0px;
-                        width: parent.width;
-                        height: parent.height;
-                        text: item.label;
-                        icon: item.icon;
-                        leading: item.leading;
-                        image: item.image;
-                        initials: item.initials;
-                        private: item.private;
-                        bold: item.bold;
-                        selected: index == root.selected;
-                        indented: item.indented;
-                        count: item.count;
-                        status: item.status;
-                        people: item.people;
-                        clicked => {
-                            root.selected = index;
-                            root.activated(index);
+                for entry in root.visible-rows : SidebarEntry {
+                    item: root.items[entry.node];
+                    node: entry.node;
+                    top: root.items[entry.node].depth <= root.depth;
+                    expanded: entry.expanded;
+                    indented: entry.indented;
+                    selected: root.selected == entry.node;
+                    item-classes: root.item-classes;
+                    clicked => {
+                        if (root.items[entry.node].kind == SidebarItemKind.heading || root.items[entry.node].kind == SidebarItemKind.pinned || root.items[entry.node].kind == SidebarItemKind.group) {
+                            root.toggled(entry.node);
+                        } else {
+                            root.selected = entry.node;
+                            root.activated(entry.node);
                         }
-                        new-tab-clicked => { root.opened-in-new-tab(index); }
+                    }
+                    new-tab-clicked => {
+                        if (root.items[entry.node].kind != SidebarItemKind.heading && root.items[entry.node].kind != SidebarItemKind.pinned && root.items[entry.node].kind != SidebarItemKind.group) {
+                            root.opened-in-new-tab(entry.node);
+                        }
                     }
                 }
             }
         }
+
+        footer {}
     }
 }

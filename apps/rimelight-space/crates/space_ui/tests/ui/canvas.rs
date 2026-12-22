@@ -397,11 +397,11 @@ pub fn canvas_list_double_click_survives_pick() {
     let rows_before = state.get_table_rows();
     let names_before = names_of(&rows_before);
     assert_eq!(names_before, vec!["Plan", "Sketches"]);
-    assert!(rows_before.row_data(0).is_some_and(|row| !row.selected));
+    assert_eq!(state.get_selected_index(), -1);
 
     state.invoke_pick(1);
 
-    // The same rows model is kept and only the selected flags change, so the Table keeps its row elements and a
+    // The same rows model is kept and only the selection changes, so the Table keeps its row elements and a
     // double-click still reaches the row it started on.
     let rows_after = state.get_table_rows();
     let before_model = rows_before
@@ -422,8 +422,6 @@ pub fn canvas_list_double_click_survives_pick() {
         names_before,
         "the row ids are unchanged"
     );
-    assert!(!rows_after.row_data(0).expect("row 0").selected);
-    assert!(rows_after.row_data(1).expect("row 1").selected);
     assert_eq!(state.get_selected_id().as_str(), TEXT);
     assert_eq!(state.get_selected_index(), 1);
 }

@@ -1,3 +1,243 @@
-// InputPin (stub; spec packages/design/spec/components/InputPin.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component InputPin { }
+// InputPin (spec packages/design/spec/components/InputPin.json). A row of single-character cells for codes (one-time codes, PINs).
+// The look comes from the theme slots "root", "group", "cell" and "input" through Ui.box and Ui.text.
+//
+// Keyboard: each cell is a Tab stop. A typed character fills the focused cell and moves to the next one. Backspace clears a
+// filled cell; on an empty cell it moves back. Left and Right move one cell. The field is complete when every cell is filled.
+//
+// Controlled: `value` is set by the caller. Each edit fires `update-value` with the next value, and `complete` when every cell
+// holds a character. The cell rules (which characters a kind accepts, and where a character goes) are in InputPinModel (Rust),
+// since they index into the value.
+//
+// Limits: pasting (Ctrl+V) is not handled. Slint gives a key handler one key at a time and has no clipboard read here, so a
+// pasted code fills nothing; the caller can fill `value` from its own clipboard source.
+//
+// `type` decides the characters: numeric takes digits, alphanumeric letters and digits, and text takes any visible character
+// (the web text type only takes digits; that is the owner's call to change). `name` is carried for the caller's form. `required`
+// is carried for the form too. Slint has no form submission.
+//
+// Slots: `children-slot` is shown after the cells.
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Size, InputPinType } from "@rimelight_design/generated/enums.slint";
+import { FormValues } from "form.slint";
+
+// The cell rules, in Rust (packages/ui/rimelight_ui_kit/src/input_pin.rs). `kind` is the InputPinType order: 0 numeric, 1 text,
+// 2 alphanumeric.
+export global InputPinModel {
+    // The character in cell `index`, or an empty string.
+    pure callback char-at(value: string, index: int) -> string;
+    // The value with cell `index` set to `typed`. An empty `typed` clears the cell. A character the kind does not accept leaves
+    // the value unchanged.
+    pure callback put(value: string, length: int, index: int, typed: string, kind: int) -> string;
+    // True when `text` is one character that the kind accepts.
+    pure callback accepts(text: string, kind: int) -> bool;
+    // True when all `length` cells hold a character.
+    pure callback is-full(value: string, length: int) -> bool;
+}
+
+export component InputPin {
+    // Number of cells.
+    in property <int> length: 4;
+    // Accepted characters.
+    in property <InputPinType> type: InputPinType.numeric;
+    // Entered characters, one per cell. Controlled with `update-value`.
+    in property <string> value;
+    // Form field name. Each cell is recorded with the enclosing Form as `name-<index>`, as the web submits it.
+    in property <string> name;
+
+    // Records cell `index` with the enclosing Form. A disabled pin submits nothing, so its cells are cleared.
+    function form-register-cell(index: int, character: string) {
+        if (root.name != "") {
+            if (root.disabled) {
+                FormValues.clear-field("\{root.name}-\{index}");
+            } else {
+                FormValues.set-field("\{root.name}-\{index}", character);
+            }
+        }
+    }
+    // Cell size token.
+    in property <Size> size: Size.md;
+    // Blocks editing.
+    in property <bool> disabled: false;
+    // Marks the field as required for the form. Carried for the caller.
+    in property <bool> required: false;
+    // Accessible name of the group of cells.
+    in property <string> aria-label;
+    // Fired with the next value on each edit.
+    callback update-value(string);
+    // Fired when every cell is filled, with the value.
+    callback complete(string);
+
+    // Shown after the cells. Its default is empty.
+    slot children-slot << children-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
+
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.md) { return "md"; }
+        if (s == Size.lg) { return "lg"; }
+        return "xl";
+    }
+
+    pure function kind-of(t: InputPinType) -> int {
+        if (t == InputPinType.numeric) { return 0; }
+        if (t == InputPinType.text) { return 1; }
+        return 2;
+    }
+
+    // The variant key for the theme resolver.
+    property <string> variant-key: "size=" + root.size-name(root.size);
+
+    // The cell that holds the keyboard focus, by index. Cells follow it.
+    property <int> focus-index: 0;
+
+    property <UiState> own-state: { disabled: root.disabled };
+    property <BoxStyle> root-style: Ui.box("input-pin", "root", root.variant-key, "", root.own-state, root.own-state, Ui.env);
+    property <BoxStyle> group-style: Ui.box("input-pin", "group", root.variant-key, "", root.own-state, root.own-state, Ui.env);
+
+    // Writes `typed` into cell `i`, then reports the value, completes it and moves on. An edit on a disabled field, or a character
+    // the kind does not accept, does nothing.
+    function write(i: int, typed: string) {
+        let kind = root.kind-of(root.type);
+        if (root.disabled || i < 0 || i >= root.length) {
+            return;
+        }
+        if (typed != "" && !InputPinModel.accepts(typed, kind)) {
+            return;
+        }
+        let next = InputPinModel.put(root.value, root.length, i, typed, kind);
+        root.update-value(next);
+        if (typed != "") {
+            if (InputPinModel.is-full(next, root.length)) {
+                root.complete(next);
+            }
+            root.move(i + 1);
+        }
+    }
+
+    // Moves the keyboard focus to cell `j`, when it exists.
+    function move(j: int) {
+        if (j >= 0 && j < root.length) {
+            root.focus-index = j;
+        }
+    }
+
+    HorizontalLayout {
+        alignment: start;
+        spacing: root-style.spacing;
+        accessible-role: AccessibleRole.none;
+        accessible-label: root.aria-label;
+
+        group := HorizontalLayout {
+            alignment: start;
+            spacing: group-style.spacing;
+
+            for i in root.length : Rectangle {
+                property <UiState> cell-state: { focus-visible: fs.has-focus, disabled: root.disabled };
+                property <BoxStyle> cell-style: Ui.box("input-pin", "cell", root.variant-key, "", cell-state, root.own-state, Ui.env);
+                property <UiTextStyle> input-text: Ui.text("input-pin", "input", root.variant-key, "", cell-state, root.own-state, Ui.env);
+                property <bool> wants-focus: root.focus-index == i;
+                // The character of this cell, recorded with the form whenever it changes or the pin is disabled.
+                property <string> cell-char: InputPinModel.char-at(root.value, i);
+                property <bool> cell-disabled: root.disabled;
+
+                init => {
+                    root.form-register-cell(i, self.cell-char);
+                }
+
+                changed cell-char => {
+                    root.form-register-cell(i, self.cell-char);
+                }
+
+                changed cell-disabled => {
+                    root.form-register-cell(i, self.cell-char);
+                }
+
+                width: cell-style.width > 0px ? cell-style.width : Tokens.size-control-md;
+                height: cell-style.height > 0px ? cell-style.height : Tokens.size-control-md;
+                background: cell-style.background;
+                border-width: cell-style.border-width;
+                border-color: cell-style.border-color;
+                border-top-left-radius: cell-style.radius-top-left;
+                border-top-right-radius: cell-style.radius-top-right;
+                border-bottom-left-radius: cell-style.radius-bottom-left;
+                border-bottom-right-radius: cell-style.radius-bottom-right;
+                opacity: cell-style.opacity;
+
+                // A cell takes the keyboard when the field moves focus to it.
+                changed wants-focus => {
+                    if (self.wants-focus) {
+                        fs.focus();
+                    }
+                }
+
+                // The focus ring sits outside the cell (the theme's outline), as on the web.
+                ring := Rectangle {
+                    x: -(cell-style.outline-offset + cell-style.outline-width);
+                    y: -(cell-style.outline-offset + cell-style.outline-width);
+                    width: parent.width + 2 * (cell-style.outline-offset + cell-style.outline-width);
+                    height: parent.height + 2 * (cell-style.outline-offset + cell-style.outline-width);
+                    visible: fs.has-focus && cell-style.outline-width > 0px;
+                    border-width: cell-style.outline-width;
+                    border-color: cell-style.outline-color;
+                    border-radius: cell-style.radius-top-left;
+                }
+
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: InputPinModel.char-at(root.value, i);
+                    font-family: input-text.font-family;
+                    font-italic: input-text.font-italic;
+                    font-size: input-text.font-size;
+                    font-weight: input-text.font-weight;
+                    color: input-text.color;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    accessible-role: AccessibleRole.none;
+                }
+
+                fs := FocusScope {
+                    enabled: !root.disabled;
+                    width: parent.width;
+                    height: parent.height;
+
+                    changed has-focus => {
+                        if (self.has-focus) {
+                            root.focus-index = i;
+                        }
+                    }
+
+                    key-pressed(event) => {
+                        if (event.text == Key.Backspace) {
+                            if (InputPinModel.char-at(root.value, i) != "") {
+                                root.write(i, "");
+                            } else {
+                                root.move(i - 1);
+                            }
+                            return accept;
+                        }
+                        if (event.text == Key.LeftArrow) {
+                            root.move(i - 1);
+                            return accept;
+                        }
+                        if (event.text == Key.RightArrow) {
+                            root.move(i + 1);
+                            return accept;
+                        }
+                        if (InputPinModel.accepts(event.text, root.kind-of(root.type))) {
+                            root.write(i, event.text);
+                            return accept;
+                        }
+                        return reject;
+                    }
+                }
+            }
+        }
+
+        children-slot {}
+    }
+}

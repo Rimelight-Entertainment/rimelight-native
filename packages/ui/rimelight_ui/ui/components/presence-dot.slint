@@ -1,26 +1,42 @@
-// PresenceDot (P0.17 batch 1). A dot that shows whether a person is online, away, busy or offline. It uses the same
-// presence states as Avatar (the `Presence` enum in this file) and the same colours: online is success, away is
-// warning, busy is danger, offline is the strong border colour. `none` draws nothing and takes no space.
+// PresenceDot (spec packages/design/spec/components/PresenceDot.json). A dot that shows whether a person is online, away,
+// busy or offline. The states are the generated `Presence` enum, the same as Avatar's. `none` draws nothing and takes no
+// space. The colours come from the theme ("root", one variant per presence).
 //
 // The colour is never the only signal: set `accessible-name` to the text a screen reader should read, for example
-// "Ana, busy". A caller that shows the state as text should put the text next to the dot as well.
+// "Ana, busy". `children` is placed after the dot.
 //
 // Keyboard: no focus stop and no keys. It is a read-only indicator.
-import { Tokens } from "@rimelight_design/tokens.slint";
-// The presence states of a person. Avatar has no presence; this dot owns the enum.
-export enum Presence { none, online, away, busy, offline }
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { Presence } from "@rimelight_design/generated/enums.slint";
 
-export component PresenceDot inherits Rectangle {
+export component PresenceDot inherits HorizontalLayout {
+    // The presence state.
     in property <Presence> presence: Presence.online;
+    // Accessible name, for example "Ana, busy".
     in property <string> accessible-name;
 
-    width: root.presence == Presence.none ? 0px : Tokens.size-presence-dot;
-    height: root.presence == Presence.none ? 0px : Tokens.size-presence-dot;
-    border-radius: Tokens.radius-pill;
-    background: root.presence == Presence.online ? Tokens.status-success
-        : (root.presence == Presence.away ? Tokens.status-warning
-        : (root.presence == Presence.busy ? Tokens.status-danger : Tokens.border-strong));
+    // A presence dot takes no pointer or keyboard input: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <string> presence-key: "presence=" + (root.presence == Presence.online ? "online"
+        : root.presence == Presence.away ? "away"
+        : root.presence == Presence.busy ? "busy"
+        : root.presence == Presence.offline ? "offline"
+        : "none");
+    property <BoxStyle> root-style: Ui.box("presence-dot", "root", root.presence-key, "", root.rest, root.rest, Ui.env);
 
-    accessible-role: text;
+    spacing: root-style.spacing;
+    width: root.presence == Presence.none ? 0px : (root-style.width > 0px ? root-style.width : 8px);
+    height: root.presence == Presence.none ? 0px : (root-style.height > 0px ? root-style.height : 8px);
+    accessible-role: AccessibleRole.text;
     accessible-label: root.accessible-name;
+
+    Rectangle {
+        visible: root.presence != Presence.none;
+        width: parent.height;
+        height: parent.height;
+        border-radius: self.width / 2;
+        background: root-style.background;
+    }
+
+    @children
 }

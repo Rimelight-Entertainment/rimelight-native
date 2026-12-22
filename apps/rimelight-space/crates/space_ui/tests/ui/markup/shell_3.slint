@@ -1,31 +1,31 @@
 // Test markup for tests/ui/shell.rs, compiled once by crates/space_ui_test_slint (decision 0037, BT.4).
-import { CommandPalette, PaletteRow } from "@rimelight_ui/components/command-palette.slint";
+import { CommandPalette } from "@rimelight_ui/components/command-palette.slint";
+import { CommandItem } from "@rimelight_design/generated/structs.slint";
 import { StatusBar, StatusTimer } from "@rimelight_shell/components/status-bar.slint";
-export { PaletteRow }
+export { CommandItem }
 
 export component PaletteForm inherits Window {
     width: 640px;
     height: 480px;
 
-    in property <[PaletteRow]> rows;
-    in property <int> highlight: -1;
+    in property <[CommandItem]> rows;
+    in-out property <bool> open: true;
     in-out property <string> query;
     out property <length> list-height: palette.list-visible-height;
     callback query-changed(string);
-    callback move(int);
-    callback picked(int);
+    // The chosen row's value.
+    callback picked(string);
     callback closed();
 
     palette := CommandPalette {
         width: root.width;
         height: root.height;
-        rows: root.rows;
-        highlight: root.highlight;
+        items: root.rows;
+        open <=> root.open;
         query <=> root.query;
-        query-changed(value) => { root.query-changed(value); }
-        move(delta) => { root.move(delta); }
-        picked(index) => { root.picked(index); }
-        closed => { root.closed(); }
+        update-query(value) => { root.query-changed(value); }
+        select(value) => { root.picked(value); }
+        update-open(now-open) => { if (!now-open) { root.closed(); } }
     }
 
     // Stands in for the search text typed by a user (the field's `changed` callback).

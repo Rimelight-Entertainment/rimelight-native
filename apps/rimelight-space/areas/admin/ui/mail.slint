@@ -13,7 +13,8 @@ import { Select } from "@rimelight_ui/components/select.slint";
 import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
 import { CheckState } from "@rimelight_design/generated/enums.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
-import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
+import { PageState } from "@rimelight_ui/components/page-state.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Modal, ModalHeader, ModalBody, Confirm } from "@rimelight_ui/components/modal.slint";
@@ -37,10 +38,8 @@ export global AdminMailState {
     // The inboxes and the aliases as table rows, with the id of each row (the tables' picks use them).
     in-out property <[TableColumn]> inbox-columns;
     in-out property <[TableDataRow]> inbox-rows;
-    in-out property <[string]> inbox-ids;
     in-out property <[TableColumn]> alias-columns;
     in-out property <[TableDataRow]> alias-rows;
-    in-out property <[string]> alias-ids;
     in-out property <[SelectItem]> targets;
     in-out property <[AdminMailTeamPick]> team-picks;
     in-out property <bool> saving;
@@ -82,28 +81,28 @@ export component AdminMailPage inherits Rectangle {
     property <bool> edit-alias-shown: !AdminMailState.denied && AdminMailState.edit-alias-open;
     changed create-inbox-shown => {
         if (root.create-inbox-shown) {
-            create-inbox-dlg.open();
+            create-inbox-dlg.show();
         } else {
             create-inbox-dlg.close();
         }
     }
     changed edit-inbox-shown => {
         if (root.edit-inbox-shown) {
-            edit-inbox-dlg.open();
+            edit-inbox-dlg.show();
         } else {
             edit-inbox-dlg.close();
         }
     }
     changed create-alias-shown => {
         if (root.create-alias-shown) {
-            create-alias-dlg.open();
+            create-alias-dlg.show();
         } else {
             create-alias-dlg.close();
         }
     }
     changed edit-alias-shown => {
         if (root.edit-alias-shown) {
-            edit-alias-dlg.open();
+            edit-alias-dlg.show();
         } else {
             edit-alias-dlg.close();
         }
@@ -172,14 +171,14 @@ export component AdminMailPage inherits Rectangle {
                     Table {
                         min-height: 120px;
                         vertical-stretch: 1;
-                        accessible-name: "Inboxes";
+                        caption: "Inboxes";
                         columns: AdminMailState.inbox-columns;
-                        rows: AdminMailState.inbox-rows;
-                        picked(index, shift, ctrl) => {
-                            AdminMailState.pick-inbox(AdminMailState.inbox-ids[index]);
+                        data: AdminMailState.inbox-rows;
+                        select(id, shift, ctrl) => {
+                            AdminMailState.pick-inbox(id);
                         }
                     }
-                    if AdminMailState.inbox-ids.length == 0 : Text {
+                    if AdminMailState.inbox-rows.length == 0 : Text {
                         text: "No inboxes yet. Create a shared inbox, or add a person and their inbox is made for them.";
                         wrap: word-wrap;
                         color: Tokens.text-muted;
@@ -210,7 +209,7 @@ export component AdminMailPage inherits Rectangle {
                                 AdminMailState.new-alias();
                             }}
                     }
-                    if AdminMailState.alias-ids.length == 0 : Text {
+                    if AdminMailState.alias-rows.length == 0 : Text {
                         text: "No aliases yet.";
                         color: Tokens.text-muted;
                         font-family: Type.caption.family;
@@ -221,11 +220,11 @@ export component AdminMailPage inherits Rectangle {
                     Table {
                         min-height: 120px;
                         vertical-stretch: 1;
-                        accessible-name: "Aliases";
+                        caption: "Aliases";
                         columns: AdminMailState.alias-columns;
-                        rows: AdminMailState.alias-rows;
-                        picked(index, shift, ctrl) => {
-                            AdminMailState.pick-alias(AdminMailState.alias-ids[index]);
+                        data: AdminMailState.alias-rows;
+                        select(id, shift, ctrl) => {
+                            AdminMailState.pick-alias(id);
                         }
                     }
                 }
@@ -559,7 +558,7 @@ export component AdminMailPage inherits Rectangle {
                     color: UiPalette.error;
                     disabled: !(!AdminMailState.saving);
                     click => {
-                        alias-confirm.open();
+                        alias-confirm.show();
                     }}
             }
         }

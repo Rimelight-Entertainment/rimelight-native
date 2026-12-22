@@ -10,7 +10,8 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { Avatar } from "@rimelight_ui/components/avatar.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
-import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
+import { PageState } from "@rimelight_ui/components/page-state.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Link } from "@rimelight_ui/components/link.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
@@ -26,17 +27,15 @@ export struct DeptView {
     members: int,
     team-columns: [TableColumn],
     team-rows: [TableDataRow],
-    team-ids: [string],
     // Whether the department has child departments, and whether they are listed.
     expandable: bool,
     expanded: bool,
 }
 
-// The departments table's view model: its columns, its rows, and the department id of each row (in the same order as the rows).
+// The departments table's view model: its columns and its rows (each row's id is the department's id).
 export global DeptsTable {
     in-out property <[TableColumn]> columns;
     in-out property <[TableDataRow]> rows;
-    in-out property <[string]> ids;
 }
 
 export component DepartmentsPage inherits Rectangle {
@@ -81,11 +80,11 @@ export component DepartmentsPage inherits Rectangle {
         // one. Expand or Collapse for the selected department is below the table.
         if root.state == PageLoadState.loaded : Table {
             vertical-stretch: 2;
-            accessible-name: "Departments";
+            caption: "Departments";
             columns: DeptsTable.columns;
-            rows: DeptsTable.rows;
-            picked(index, shift, ctrl) => {
-                root.select(DeptsTable.ids[index]);
+            data: DeptsTable.rows;
+            select(id, shift, ctrl) => {
+                root.select(id);
             }
         }
 
@@ -168,7 +167,7 @@ export component DepartmentsPage inherits Rectangle {
                     font-size: Type.caption.size;
                     font-weight: Type.caption.weight;
                 }
-                if root.view.team-ids.length == 0 : Text {
+                if root.view.team-rows.length == 0 : Text {
                     text: "No teams in this department yet.";
                     color: Tokens.text-muted;
                     font-family: Type.body.family;
@@ -178,11 +177,11 @@ export component DepartmentsPage inherits Rectangle {
                 // The teams, one row each. A press opens the team.
                 Table {
                     min-height: 96px;
-                    accessible-name: "Teams";
+                    caption: "Teams";
                     columns: root.view.team-columns;
-                    rows: root.view.team-rows;
-                    picked(index, shift, ctrl) => {
-                        root.open-team(root.view.team-ids[index]);
+                    data: root.view.team-rows;
+                    select(id, shift, ctrl) => {
+                        root.open-team(id);
                     }
                 }
             }

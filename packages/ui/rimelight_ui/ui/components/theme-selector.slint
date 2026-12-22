@@ -1,3 +1,90 @@
-// ThemeSelector (stub; spec packages/design/spec/components/ThemeSelector.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component ThemeSelector { }
+// ThemeSelector (spec packages/design/spec/components/ThemeSelector.json). A picker of the colour theme: System (follow the OS),
+// Light or Dark. `mode` "icon" is the compact form, with the trigger drawn as a ghost button; the icon follows the choice.
+//
+// The choice is `value`, two-way: a caller sets it to the saved preference, and the picker writes each pick into it. Picking
+// calls `update-value(theme)`; the app applies the theme (the Tokens setters of wire_theme!) and saves it. The web cookie and
+// the document attribute have no native counterpart.
+//
+// The keyboard shortcut of the web (Cmd or Ctrl with Alt and T, cycling the three choices) is `cycle()`: the Shortcuts
+// registry calls it when that shortcut is pressed. The picker itself takes the shortcut only while it has the focus.
+import { Select } from "select.slint";
+import { ThemeSelectorMode, UiPalette, Size } from "@rimelight_design/generated/enums.slint";
+import { ThemePreference } from "@rimelight_design/generated/enums.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { SelectVariant, SelectLayout } from "@rimelight_design/generated/enums.slint";
+
+export component ThemeSelector inherits HorizontalLayout {
+    // The chosen theme. Two-way: a caller sets it, and the picker writes each pick into it.
+    in-out property <ThemePreference> value: ThemePreference.system;
+    // Display mode. "icon" renders a compact icon-only trigger.
+    in property <ThemeSelectorMode> mode: ThemeSelectorMode.select;
+    // Colour of the trigger.
+    in property <UiPalette> color: UiPalette.primary;
+    // Size of the trigger.
+    in property <Size> size: Size.md;
+
+    // Fires with the new preference after it is set.
+    callback update-value(ThemePreference);
+
+    pure function pref-name(p: ThemePreference) -> string {
+        if (p == ThemePreference.light) {
+            return "light";
+        }
+        if (p == ThemePreference.dark) {
+            return "dark";
+        }
+        return "system";
+    }
+
+    pure function pref-of(name: string) -> ThemePreference {
+        if (name == "light") {
+            return ThemePreference.light;
+        }
+        if (name == "dark") {
+            return ThemePreference.dark;
+        }
+        return ThemePreference.system;
+    }
+
+    // Sets the preference and emits it.
+    function choose(p: ThemePreference) {
+        root.value = p;
+        root.update-value(p);
+    }
+
+    // The next choice in the web cycle: System, then Light, then Dark, then System.
+    public function cycle() {
+        if (root.value == ThemePreference.system) {
+            root.choose(ThemePreference.light);
+        } else if (root.value == ThemePreference.light) {
+            root.choose(ThemePreference.dark);
+        } else {
+            root.choose(ThemePreference.system);
+        }
+    }
+
+    property <bool> icon-mode: root.mode == ThemeSelectorMode.icon;
+    property <[SelectItem]> theme-items: [
+        { value: "system", label: UiStrings.theme-system, icon: "laptop", disabled: false },
+        { value: "light", label: UiStrings.theme-light, icon: "sun", disabled: false },
+        { value: "dark", label: UiStrings.theme-dark, icon: "moon", disabled: false }
+    ];
+
+    alignment: start;
+
+    Select {
+        items: root.theme-items;
+        value: root.pref-name(root.value);
+        size: root.size;
+        color: root.color;
+        variant: root.icon-mode ? SelectVariant.ghost : SelectVariant.solid;
+        layout: root.icon-mode ? SelectLayout.icon : SelectLayout.default;
+        leading-icon: root.value == ThemePreference.light ? "sun" : (root.value == ThemePreference.dark ? "moon" : "laptop");
+        aria-label: UiStrings.theme-toggle;
+        update-value(v) => {
+            root.choose(root.pref-of(v));
+        }
+    }
+}

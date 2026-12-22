@@ -1,3 +1,67 @@
-// CopyMarkdown (stub; spec packages/design/spec/components/CopyMarkdown.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component CopyMarkdown { }
+// CopyMarkdown (spec packages/design/spec/components/CopyMarkdown.json). A button that copies a page's raw markdown to the
+// clipboard and shows "Copied!" for two seconds. The copy runs first; `click` is fired after it, so a caller's handler
+// cannot replace the copy (the web's order).
+//
+// Props. `raw` is the markdown text copied. The copy goes through ClipboardWriter (clipboard-writer.slint), which uses the
+// platform clipboard on desktop and Android. The button is the shared Button: its label and icon come from UiStrings
+// (copy-markdown-copy and copy-markdown-copied) and the "copy" icon.
+//
+// Not on Slint: the spec's `children` slot, which replaces the label. A Button's label is a string and it takes no content,
+// so the label cannot be replaced by a caller's element. Use another Button for custom content.
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { Button } from "button.slint";
+import { ClipboardWriter } from "clipboard-writer.slint";
+
+export component CopyMarkdown inherits Rectangle {
+    // The raw markdown copied to the clipboard (spec `raw`).
+    in property <string> raw;
+
+    // Fired after the markdown is copied (spec event `click`).
+    callback click();
+
+    // The text was copied; the label says so for two seconds.
+    property <bool> copied: false;
+
+    function copy-markdown() {
+        writer.copy-text(root.raw);
+        root.copied = true;
+        copied-timer.running = false;
+        copied-timer.running = true;
+        root.click();
+    }
+
+    // The clipboard writer. Zero-sized, it takes no focus and draws nothing.
+    writer := ClipboardWriter { }
+
+    // Hides "Copied!" again after two seconds.
+    copied-timer := Timer {
+        interval: 2s;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.copied = false;
+        }
+    }
+
+    width: button.preferred-width;
+    height: button.preferred-height;
+
+    accessible-role: AccessibleRole.none;
+
+    button := Button {
+        x: 0px;
+        y: 0px;
+        variant: ButtonVariant.outline;
+        color: UiPalette.neutral;
+        size: Size.sm;
+        leading-icon: "copy";
+        label: root.copied ? UiStrings.copy-markdown-copied : UiStrings.copy-markdown-copy;
+        click => {
+            root.copy-markdown();
+        }
+        activated => {
+            root.copy-markdown();
+        }
+    }
+}

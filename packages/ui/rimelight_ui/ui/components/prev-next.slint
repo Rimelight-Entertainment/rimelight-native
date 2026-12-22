@@ -1,3 +1,33 @@
-// PrevNext (stub; spec packages/design/spec/components/PrevNext.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component PrevNext { }
+// PrevNext (spec packages/design/spec/components/PrevNext.json). The previous and next pager. The web part layout is not written
+// yet, so the Slint pager is its root with the children in it, as the web one is: a row of the caller's content, painted from
+// the theme "prev-next" slot "root" through Ui.box.
+//
+// Props. `class` is the utility string of the root element.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+
+export component PrevNext inherits Rectangle {
+    // The utility strings of the root element (spec `class`).
+    in property <string> class;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("prev-next", "root", "", root.class, root.rest, root.rest, Ui.env);
+
+    background: root.root-style.background;
+    width: lay.preferred-width;
+    height: lay.preferred-height;
+
+    accessible-role: AccessibleRole.none;
+
+    lay := HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        padding-left: root.root-style.padding-left;
+        padding-top: root.root-style.padding-top;
+        padding-right: root.root-style.padding-right;
+        padding-bottom: root.root-style.padding-bottom;
+        spacing: root.root-style.spacing;
+        alignment: space-between;
+
+        @children
+    }
+}

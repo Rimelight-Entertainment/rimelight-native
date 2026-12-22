@@ -1,3 +1,319 @@
-// Listbox (stub; spec packages/design/spec/components/Listbox.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Listbox { }
+// Listbox (spec packages/design/spec/components/Listbox.json). A vertical list of selectable rows that scrolls. The built-in rows are a
+// ListView: only the rows on screen exist. The look comes from the theme slots "root", "item", "icon", "label"
+// and "description" through Ui.box and Ui.text. The row variants are `selected` and `disabled`.
+//
+// Keyboard: the list is one Tab stop. Down and Up move the focus row by one, Home and End go to the first and last row, and
+// Page Up and Page Down move by the rows that fit. The focus row is scrolled into view. Enter selects the focus row alone and
+// fires `activate`. Space toggles it (a single-select list selects it). Keys on a disabled row do nothing.
+//
+// Pointer: a click selects the row alone, Shift-click selects the rows from the last clicked row, and Ctrl-click toggles the
+// row. Double-click fires `activate`. A disabled row takes no pick.
+//
+// Controlled: the list never changes `value` itself. Each pick fires `update-value` with the next selection, and the caller
+// sets `value`. The selection work (ranges and toggles) is ListboxModel in Rust, since Slint has no array push.
+//
+// Slot `items`. The built-in rows are the `items` slot's default. A caller that fills the slot draws the rows itself,
+// from the readouts of this element: `items` and `value` (the selection), `multiple`, and `focus-row` (the keyboard row,
+// -1 when the list has no rows). A caller row takes the picks through `pick(index, shift, ctrl)` and `activate-row(index)`,
+// the same functions the built-in rows call, and `ListboxModel.includes` tells whether a row is selected. The exported part
+// ListboxItem is an optional helper for one row.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { ListItem } from "@rimelight_design/generated/structs.slint";
+import { ScrollThumb } from "scroll-area.slint";
+import { ListView } from "std-widgets.slint";
+
+// The selection work, in Rust (packages/ui/rimelight_ui_kit/src/listbox.rs).
+export global ListboxModel {
+    // The selection after a pick on row `index`. `anchor` is the row a Shift range starts from (-1 for none). `toggle` is
+    // Ctrl-click or Space. A single-select list selects only the row. Disabled rows are never selected.
+    pure callback select(items: [ListItem], value: [string], anchor: int, index: int, shift: bool, toggle: bool, multiple: bool) -> [string];
+    // True when `item` is one of the selected values.
+    pure callback includes(value: [string], item: string) -> bool;
+}
+
+// One row: the spec part `ListboxItem`. The Listbox draws one per item.
+export component ListboxItem inherits Rectangle {
+    in property <ListItem> item;
+    in property <bool> selected;
+    in property <bool> focused;
+    in property <UiState> list-state;
+    in property <length> row-height;
+    // Shift and Ctrl state of a click on the row.
+    callback picked(bool, bool);
+    // Double-click on the row.
+    callback activated();
+
+    property <UiState> row-state: {
+        hovered: ta.has-hover,
+        pressed: ta.pressed,
+        focus-visible: root.focused,
+        selected: root.selected,
+        unselected: !root.selected,
+        disabled: root.item.disabled,
+    };
+    property <string> variant-key: "selected=" + (root.selected ? "true" : "false") + " disabled=" + (root.item.disabled ? "true" : "false");
+    property <BoxStyle> item-style: Ui.box("listbox", "item", root.variant-key, "", root.row-state, root.list-state, Ui.env);
+    property <BoxStyle> icon-style: Ui.box("listbox", "icon", root.variant-key, "", root.row-state, root.list-state, Ui.env);
+    property <UiTextStyle> icon-text: Ui.text("listbox", "icon", root.variant-key, "", root.row-state, root.list-state, Ui.env);
+    property <UiTextStyle> label-style: Ui.text("listbox", "label", root.variant-key, "", root.row-state, root.list-state, Ui.env);
+    property <UiTextStyle> description-style: Ui.text("listbox", "description", root.variant-key, "", root.row-state, root.list-state, Ui.env);
+
+    // The icon is drawn at the theme's width, or the small icon size when the theme sets none.
+    property <length> icon-size: root.icon-style.width > 0px ? root.icon-style.width : Tokens.icon-small;
+
+    height: root.row-height;
+    background: root.item-style.background;
+    border-width: root.item-style.border-width;
+    border-color: root.item-style.border-color;
+    border-top-left-radius: root.item-style.radius-top-left;
+    border-top-right-radius: root.item-style.radius-top-right;
+    border-bottom-left-radius: root.item-style.radius-bottom-left;
+    border-bottom-right-radius: root.item-style.radius-bottom-right;
+    opacity: root.item-style.opacity;
+
+    HorizontalLayout {
+        padding-left: root.item-style.padding-left;
+        padding-top: root.item-style.padding-top;
+        padding-right: root.item-style.padding-right;
+        padding-bottom: root.item-style.padding-bottom;
+        spacing: root.item-style.spacing;
+        alignment: start;
+
+        if root.item.icon != "" : VerticalLayout {
+            alignment: center;
+            Image {
+                source: Icons.icon-for(root.item.icon);
+                colorize: root.icon-text.color;
+                width: root.icon-size;
+                height: root.icon-size;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+
+            Text {
+                text: root.item.label;
+                font-family: root.label-style.font-family;
+                font-italic: root.label-style.font-italic;
+                color: root.label-style.color;
+                font-size: root.label-style.font-size;
+                line-height-factor: UiText.line-height-factor(root.label-style.line-height, root.label-style.font-size);
+                font-weight: root.label-style.font-weight;
+                letter-spacing: root.label-style.letter-spacing;
+                overflow: elide;
+                horizontal-alignment: left;
+            }
+
+            if root.item.description != "" : Text {
+                text: root.item.description;
+                font-family: root.description-style.font-family;
+                font-italic: root.description-style.font-italic;
+                color: root.description-style.color;
+                font-size: root.description-style.font-size;
+                line-height-factor: UiText.line-height-factor(root.description-style.line-height, root.description-style.font-size);
+                font-weight: root.description-style.font-weight;
+                letter-spacing: root.description-style.letter-spacing;
+                overflow: elide;
+                horizontal-alignment: left;
+            }
+        }
+    }
+
+    ta := TouchArea {
+        enabled: !root.item.disabled;
+
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                root.picked(event.modifiers.shift, event.modifiers.control);
+            }
+        }
+
+        double-clicked => {
+            root.activated();
+        }
+    }
+}
+
+export component Listbox inherits Rectangle {
+    // Rows, in order.
+    in property <[ListItem]> items;
+    // Selected values. Controlled: bind with `update-value`.
+    in property <[string]> value;
+    // Allows several selected rows (Shift and Ctrl clicks, Space).
+    in property <bool> multiple: false;
+    // Accessible name of the list.
+    in property <string> aria-label;
+    // Fired with the next selection after a pick.
+    callback update-value([string]);
+    // Fired on Enter or double-click, with the row's value.
+    callback activate(string);
+
+    property <int> count: root.items.length;
+    // The row with the keyboard focus, -1 when the list has no rows. The list moves it.
+    out property <int> focus-row: root.count > 0 ? root.focus-index : -1;
+    property <int> focus-index: 0;
+    // The scroll offset of the built-in rows.
+    property <length> scroll-y;
+    // The row a Shift range starts from: the last row picked without Shift.
+    property <int> anchor-row: -1;
+    property <length> row-height: Tokens.size-control-md;
+    property <bool> ring-on: fs.has-focus;
+
+    property <UiState> list-state: { focus-visible: root.ring-on };
+    property <BoxStyle> root-style: Ui.box("listbox", "root", "", "", root.list-state, root.list-state, Ui.env);
+
+    // Rows are sized by their theme height; the list keeps the sizes of its caller.
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    opacity: root-style.opacity;
+    visible: root-style.visible;
+    clip: true;
+    min-width: 160px;
+
+    accessible-role: AccessibleRole.list;
+    accessible-label: root.aria-label;
+
+    changed focus-index => {
+        root.reveal(root.focus-index);
+    }
+
+    // The rows that fit in the view, at least one. Page Up and Page Down move by this many.
+    function page-rows() -> int {
+        return max(1, Math.floor(root.height / root.row-height));
+    }
+
+    // Moves the focus to row `i`, clamped to the list.
+    function move-to(i: int) {
+        if (root.count > 0) {
+            root.focus-index = i < 0 ? 0 : (i >= root.count ? root.count - 1 : i);
+        }
+    }
+
+    // Scrolls the list in whole rows so that row `i` is fully in view.
+    function reveal(i: int) {
+        if (i * root.row-height < -root.scroll-y) {
+            root.scroll-y = -(i * root.row-height);
+        } else if ((i + 1) * root.row-height > root.height - root.scroll-y) {
+            root.scroll-y = -(max(0, i + 1 - root.page-rows()) * root.row-height);
+        }
+    }
+
+    // A pick on row `index`: the list takes the keyboard, and the next selection is reported.
+    function pick(index: int, shift: bool, toggle: bool) {
+        if (index >= 0 && index < root.count) {
+            fs.focus();
+            root.focus-index = index;
+            root.update-value(ListboxModel.select(root.items, root.value, root.anchor-row, index, shift, toggle, root.multiple));
+            if (!shift) {
+                root.anchor-row = index;
+            }
+        }
+    }
+
+    // Enter on row `index`: selects it alone and activates it. A disabled row does nothing.
+    public function activate-row(index: int) {
+        if (index >= 0 && index < root.count && !root.items[index].disabled) {
+            root.pick(index, false, false);
+            root.activate(root.items[index].value);
+        }
+    }
+
+    // Enter on the focus row: select it alone and activate it.
+    function activate-focus() {
+        root.activate-row(root.focus-index);
+    }
+
+    // Focuses the list, so a caller can give it the keyboard.
+    public function focus-list() {
+        fs.focus();
+    }
+
+    fs := FocusScope {
+        enabled: root.count > 0;
+        focus-on-click: false;
+        width: parent.width;
+        height: parent.height;
+
+        key-pressed(event) => {
+            if (event.text == Key.DownArrow) {
+                root.move-to(root.focus-index + 1);
+                return accept;
+            }
+            if (event.text == Key.UpArrow) {
+                root.move-to(root.focus-index - 1);
+                return accept;
+            }
+            if (event.text == Key.Home) {
+                root.move-to(0);
+                return accept;
+            }
+            if (event.text == Key.End) {
+                root.move-to(root.count - 1);
+                return accept;
+            }
+            if (event.text == Key.PageDown) {
+                root.move-to(root.focus-index + root.page-rows());
+                return accept;
+            }
+            if (event.text == Key.PageUp) {
+                root.move-to(root.focus-index - root.page-rows());
+                return accept;
+            }
+            if (event.text == Key.Space) {
+                root.pick(root.focus-index, false, true);
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                root.activate-focus();
+                return accept;
+            }
+            return reject;
+        }
+
+        // The default rows: a ListView, so only the rows on screen exist, with the shared scrollbar.
+        slot items << items-default := Rectangle {
+            width: parent.width;
+            height: parent.height;
+
+            lv := ListView {
+                width: parent.width;
+                height: parent.height;
+                content-y <=> root.scroll-y;
+
+                for entry[i] in root.items : ListboxItem {
+                    width: root.width;
+                    row-height: root.row-height;
+                    item: entry;
+                    selected: ListboxModel.includes(root.value, entry.value);
+                    focused: root.focus-index == i && root.ring-on;
+                    list-state: root.list-state;
+                    picked(shift, ctrl) => {
+                        root.pick(i, shift, ctrl);
+                    }
+                    activated => {
+                        root.focus-index = i;
+                        root.activate(entry.value);
+                    }
+                }
+            }
+
+            ScrollThumb {
+                width: lv.width;
+                height: lv.height;
+                content-length: lv.content-height;
+                visible-length: lv.height;
+                content-offset <=> lv.content-y;
+            }
+        }
+        items {}
+    }
+}

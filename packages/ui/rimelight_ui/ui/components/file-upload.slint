@@ -1,3 +1,212 @@
-// FileUpload (stub; spec packages/design/spec/components/FileUpload.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component FileUpload { }
+// FileUpload (spec packages/design/spec/components/FileUpload.json). A dropzone: a click, Enter or Space opens the file picker, and
+// the chosen files are named under the drop area. The look comes from the theme slots "root", "content", "icon", "title",
+// "description", "accepted", "acceptedValue" and "filelist" through Ui.box and Ui.text. The root's variants are `disabled` and
+// `dragging`.
+//
+// Picker: Slint has no file dialog. A pick calls FileUploadModel.pick(accept, multiple), which the host sets (a native dialog, in
+// the app). With no host handler the pick returns no files and nothing changes. A pick replaces the selection, as the browser
+// file input does. The selection is reported with `update-value`, as a list of file paths.
+//
+// Drop: Slint has no drop target for files dragged in from the desktop. The host sets `dragging` while files hover the window
+// over this field, and it cannot hand the dropped paths to this component yet. A drop is therefore not handled in this file.
+//
+// Keyboard: the field is one Tab stop. Enter and Space open the picker. Disabled fields take no keys and no clicks.
+//
+// Limits: the web's dashed border cannot be drawn: Slint borders are solid. The web's `input` slot (the hidden file input) has no
+// Slint counterpart and is not drawn. The web's children replace the default text, which the spec does not list, so they are not
+// supported. `multiple` and `accept` go to the host's picker.
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+
+// The file rules and the picker, in Rust (packages/ui/rimelight_ui_kit/src/file_upload.rs) and the host.
+export global FileUploadModel {
+    // The text under the drop area: the file name for one file, else the count followed by `suffix`. Empty for no files.
+    pure callback label(files: [string], suffix: string) -> string;
+    // The selection after a pick: a pick replaces it, and a single-file field keeps only the first file.
+    pure callback selection(picked: [string], multiple: bool) -> [string];
+    // Opens the native file picker for `accept` (a list such as "image/*, application/pdf") and returns the chosen paths. The
+    // host sets this callback. With no handler the pick returns no files.
+    callback pick(accept: string, multiple: bool) -> [string];
+}
+
+export component FileUpload inherits Rectangle {
+    // Accepted file types (e.g. 'image/*', 'application/pdf'). Empty accepts all.
+    in property <string> accept;
+    // Allows selecting several files.
+    in property <bool> multiple: false;
+    // Heading inside the drop area. Empty uses the locale string.
+    in property <string> title;
+    // Helper text under the title.
+    in property <string> description;
+    // Icon name rendered inside the drop area. Ignored when the icon slot is filled.
+    in property <string> icon: "cloud-upload";
+    // Blocks interaction.
+    in property <bool> disabled: false;
+    // Files are hovering over the field (set by the host while a drag is over the window).
+    in property <bool> dragging: false;
+    // Fired with the chosen file paths whenever the selection changes.
+    callback update-value([string]);
+
+    // Replaces the default icon. Its default is the `icon` name.
+    slot icon << icon-default := Image {
+        source: Icons.icon-for(root.icon);
+        colorize: root.icon-text.color;
+        width: root.icon-size;
+        height: root.icon-size;
+    }
+
+    // The files chosen so far. The field keeps the selection itself (uncontrolled).
+    property <[string]> files;
+    property <string> file-label: FileUploadModel.label(root.files, UiStrings.file-upload-files-selected);
+
+    property <string> variant-key: "disabled=" + (root.disabled ? "true" : "false") + " dragging=" + (root.dragging ? "true" : "false");
+
+    property <UiState> own-state: { disabled: root.disabled, dragging: root.dragging, focus-visible: fs.has-focus };
+    property <BoxStyle> root-style: Ui.box("file-upload", "root", root.variant-key, "", root.own-state, root.own-state, Ui.env);
+    property <BoxStyle> content-style: Ui.box("file-upload", "content", root.variant-key, "", root.own-state, root.own-state, Ui.env);
+    property <BoxStyle> icon-style: Ui.box("file-upload", "icon", root.variant-key, "", root.own-state, root.own-state, Ui.env);
+    property <UiTextStyle> icon-text: Ui.text("file-upload", "icon", root.variant-key, "", root.own-state, root.own-state, Ui.env);
+    property <UiTextStyle> title-text: Ui.text("file-upload", "title", root.variant-key, "", root.own-state, root.own-state, Ui.env);
+    property <UiTextStyle> description-text: Ui.text("file-upload", "description", root.variant-key, "", root.own-state, root.own-state, Ui.env);
+    property <UiTextStyle> accepted-text: Ui.text("file-upload", "accepted", root.variant-key, "", root.own-state, root.own-state, Ui.env);
+    property <UiTextStyle> accepted-value-text: Ui.text("file-upload", "acceptedValue", root.variant-key, "", root.own-state, root.own-state, Ui.env);
+    property <UiTextStyle> filelist-text: Ui.text("file-upload", "filelist", root.variant-key, "", root.own-state, root.own-state, Ui.env);
+
+    // The icon is drawn at the theme's width, or the 32px default when the theme sets none.
+    property <length> icon-size: icon-style.width > 0px ? icon-style.width : 32px;
+
+    // Opens the picker and takes its files as the selection. A cancelled pick (no files) changes nothing.
+    function open-picker() {
+        if (!root.disabled) {
+            let picked = FileUploadModel.pick(root.accept, root.multiple);
+            if (picked.length > 0) {
+                root.files = FileUploadModel.selection(picked, root.multiple);
+                root.update-value(root.files);
+            }
+        }
+    }
+
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    opacity: root-style.opacity;
+    visible: root-style.visible;
+    clip: true;
+    min-height: max(root-style.min-height, content.min-height);
+    min-width: content.min-width;
+
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.title != "" ? root.title : UiStrings.file-upload-title;
+    accessible-enabled: !root.disabled;
+    accessible-action-default => {
+        root.open-picker();
+    }
+
+    // The click target is the whole field. It sits under the content, which takes no pointer.
+    ta := TouchArea {
+        enabled: !root.disabled;
+        clicked => {
+            fs.focus();
+            root.open-picker();
+        }
+    }
+
+    // Keyboard focus: the field is one Tab stop. It is zero-sized, so the pointer goes to the TouchArea above.
+    fs := FocusScope {
+        enabled: !root.disabled;
+        focus-on-click: false;
+        width: 0px;
+        height: 0px;
+
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == Key.Space) {
+                root.open-picker();
+                return EventResult.accept;
+            }
+            return EventResult.reject;
+        }
+    }
+
+    content := VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        padding-left: content-style.padding-left;
+        padding-top: content-style.padding-top;
+        padding-right: content-style.padding-right;
+        padding-bottom: content-style.padding-bottom;
+        spacing: content-style.spacing;
+        alignment: center;
+
+        HorizontalLayout {
+            alignment: center;
+            icon {}
+        }
+
+        Text {
+            text: root.title != "" ? root.title : UiStrings.file-upload-title;
+            font-family: title-text.font-family;
+            font-italic: title-text.font-italic;
+            color: title-text.color;
+            font-size: title-text.font-size;
+            font-weight: title-text.font-weight;
+            letter-spacing: title-text.letter-spacing;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.none;
+        }
+
+        if root.description != "" : Text {
+            text: root.description;
+            font-family: description-text.font-family;
+            font-italic: description-text.font-italic;
+            color: description-text.color;
+            font-size: description-text.font-size;
+            font-weight: description-text.font-weight;
+            letter-spacing: description-text.letter-spacing;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.none;
+        }
+
+        if root.accept != "" : HorizontalLayout {
+            alignment: center;
+            spacing: 4px;
+
+            Text {
+                text: UiStrings.file-upload-accepted;
+                font-family: accepted-text.font-family;
+                font-size: accepted-text.font-size;
+                font-weight: accepted-text.font-weight;
+                color: accepted-text.color;
+                accessible-role: AccessibleRole.none;
+            }
+
+            Text {
+                text: root.accept;
+                font-family: accepted-value-text.font-family;
+                font-size: accepted-value-text.font-size;
+                font-weight: accepted-value-text.font-weight;
+                color: accepted-value-text.color;
+                accessible-role: AccessibleRole.none;
+            }
+        }
+
+        // The chosen files: the file name, or the count. Takes no room while empty.
+        if root.file-label != "" : Text {
+            text: root.file-label;
+            font-family: filelist-text.font-family;
+            font-size: filelist-text.font-size;
+            font-weight: filelist-text.font-weight;
+            color: filelist-text.color;
+            horizontal-alignment: center;
+            accessible-role: AccessibleRole.none;
+        }
+    }
+}

@@ -1,3 +1,65 @@
-// DashboardToolbar (stub; spec packages/design/spec/components/DashboardToolbar.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component DashboardToolbar { }
+// DashboardToolbar (spec packages/design/spec/components/DashboardToolbar.json). A bar under a dashboard header: `leading` on the
+// start edge, `trailing` on the end edge, with the `children` between them. The look comes from the theme slots "root",
+// "leading" and "trailing" through Ui.box. The web `class` and `ui` strings append to them.
+//
+// Gap against the web. The web shows `children` alone when they are given and drops the leading and trailing regions. Slint
+// cannot tell whether @children is empty, so all three are drawn: leading, children, then trailing. An empty slot takes no room.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { DashboardToolbarUi } from "@rimelight_design/generated/structs.slint";
+
+export component DashboardToolbar inherits Rectangle {
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <DashboardToolbarUi> ui;
+
+    // The content of the start edge. Empty until the caller fills it.
+    slot leading;
+    // The content of the end edge. Empty until the caller fills it.
+    slot trailing;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("dashboard-toolbar", "root", "", root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+    property <BoxStyle> leading-style: Ui.box("dashboard-toolbar", "leading", "", root.ui.leading, root.rest, root.rest, Ui.env);
+    property <BoxStyle> trailing-style: Ui.box("dashboard-toolbar", "trailing", "", root.ui.trailing, root.rest, root.rest, Ui.env);
+
+    visible: root-style.visible;
+    background: root-style.background;
+    min-height: root-style.min-height;
+    horizontal-stretch: 1;
+
+    // The bottom border (`border-b-1`): drawn as a line along the bottom edge.
+    border-line := Rectangle {
+        x: 0px;
+        y: parent.height - root-style.border-width-bottom;
+        width: parent.width;
+        height: root-style.border-width-bottom;
+        background: root-style.border-color;
+    }
+
+    HorizontalLayout {
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: root-style.spacing;
+        alignment: space-between;
+
+        leading-area := HorizontalLayout {
+            spacing: leading-style.spacing;
+            alignment: start;
+
+            leading {}
+        }
+
+        @children
+
+        trailing-area := HorizontalLayout {
+            spacing: trailing-style.spacing;
+            alignment: end;
+
+            trailing {}
+        }
+    }
+}

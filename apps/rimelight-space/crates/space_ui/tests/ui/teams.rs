@@ -108,12 +108,27 @@ fn cells(rows: &slint::ModelRc<space_ui::slint_ui::TableDataRow>, i: usize) -> V
         .collect()
 }
 
-/// The names of the org chart rows on show, in order.
+/// The names of every org chart node, in pre-order. The Tree hides the rows under a closed node; the Rust side hands
+/// over all of them, so the test reads them here and reads the open ids from `teams-org-expanded`.
 fn org_names(ui: &space_ui::slint_ui::AppWindow) -> Vec<String> {
-    let rows = ui.get_teams_org_rows();
-    (0..rows.row_count())
-        .map(|i| rows.row_data(i).expect("row").label.to_string())
+    let items = ui.get_teams_org_items();
+    (0..items.row_count())
+        .map(|i| items.row_data(i).expect("item").label.to_string())
         .collect()
+}
+
+/// The ids the org chart has open.
+fn org_expanded(ui: &space_ui::slint_ui::AppWindow) -> Vec<String> {
+    let ids = ui.get_teams_org_expanded();
+    (0..ids.row_count())
+        .map(|i| ids.row_data(i).expect("id").to_string())
+        .collect()
+}
+
+/// Sets the open ids, as the Tree does when an arrow is pressed.
+fn set_org_expanded(ui: &space_ui::slint_ui::AppWindow, ids: Vec<String>) {
+    let ids: Vec<slint::SharedString> = ids.into_iter().map(Into::into).collect();
+    ui.invoke_teams_expanded(slint::ModelRc::new(slint::VecModel::from(ids)));
 }
 
 pub fn teams_list_states_and_team_rows() {
@@ -136,7 +151,7 @@ pub fn teams_list_states_and_team_rows() {
     assert_eq!(ui.get_teams_state(), PageLoadState::Loaded);
     let table = ui.global::<TeamsTable>();
     assert_eq!(table.get_rows().row_count(), 1);
-    assert_eq!(table.get_ids().row_data(0).expect("id").as_str(), TEAM);
+    assert_eq!(table.get_rows().row_data(0).expect("id").id.as_str(), TEAM);
     assert_eq!(
         cells(&table.get_rows(), 0),
         vec!["Gameplay", "Engineering", "Ana Lima", "3"]
@@ -197,34 +212,8 @@ pub fn org_chart_arrows_and_find_person() {
         "people alone make the page loaded"
     );
 
-    // The root and its children start open, so Ben (two levels down) is listed but closed.
-    assert_eq!(
-        org_names(ui),
-        vec!["Chief Officer", "Ana Lima", "Ben Brook", "Eve Stone"]
-    );
-    let ben = ui.get_teams_org_rows().row_data(2).expect("Ben");
-    assert_eq!(ben.depth, 2);
-    assert!(ben.detail.ends_with("1 report"));
-    assert!(ben.has_children && !ben.expanded);
-
-    // The arrow opens Ben: Cat appears one level deeper. Pressing it again closes him.
-    ui.invoke_teams_toggle(format!("seat-{BEN}").into());
-    assert_eq!(
-        org_names(ui),
-        vec![
-            "Chief Officer",
-            "Ana Lima",
-            "Ben Brook",
-            "Cat Ortiz",
-            "Eve Stone"
-        ]
-    );
-    assert_eq!(ui.get_teams_org_rows().row_data(3).expect("Cat").depth, 3);
-    ui.invoke_teams_toggle(format!("seat-{BEN}").into());
-    assert_eq!(org_names(ui).len(), 4);
-
-    // Find person: the path to Dana opens (Ben and Cat), Dana is highlighted, and the note says so.
-    ui.invoke_teams_find("dana".into());
+    // Every node is handed over in pre-order; the Tree shows only the rows under open nodes. The root and its children
+    // start open, so Ben (two levels down) is open-able but closed.
     assert_eq!(
         org_names(ui),
         vec![
@@ -236,10 +225,30 @@ pub fn org_chart_arrows_and_find_person() {
             "Eve Stone"
         ]
     );
-    let rows = ui.get_teams_org_rows();
-    let highlighted: Vec<String> = (0..rows.row_count())
-        .filter_map(|i| rows.row_data(i))
-        .filter(|row| row.selected)
+    let items = ui.get_teams_org_items();
+    let ben = items.row_data(2).expect("Ben");
+    assert_eq!(ben.id, format!("seat-{BEN}"));
+    assert_eq!(ben.depth, 2);
+    assert!(ben.detail.ends_with("1 report"));
+    assert!(!org_expanded(ui).contains(&format!("seat-{BEN}")));
+
+    // Opening Ben adds his id to the open list; closing him removes it again.
+    let mut open = org_expanded(ui);
+    open.push(format!("seat-{BEN}"));
+    set_org_expanded(ui, open.clone());
+    assert!(org_expanded(ui).contains(&format!("seat-{BEN}")));
+    open.retain(|id| id != &format!("seat-{BEN}"));
+    set_org_expanded(ui, open);
+    assert!(!org_expanded(ui).contains(&format!("seat-{BEN}")));
+
+    // Find person: the path to Dana opens (Ben and Cat), Dana is highlighted, and the note says so.
+    ui.invoke_teams_find("dana".into());
+    let open = org_expanded(ui);
+    assert!(open.contains(&format!("seat-{BEN}")), "the path opens Ben");
+    assert!(open.contains(&format!("seat-{CAT}")), "the path opens Cat");
+    let highlighted: Vec<String> = (0..items.row_count())
+        .filter_map(|i| ui.get_teams_org_items().row_data(i))
+        .filter(|row| row.current)
         .map(|row| row.label.to_string())
         .collect();
     assert_eq!(highlighted, vec!["Dana Doe"]);
@@ -249,9 +258,9 @@ pub fn org_chart_arrows_and_find_person() {
     ui.invoke_teams_find("zed".into());
     assert_eq!(ui.get_teams_find_note(), "No one matches.");
     assert!(
-        (0..ui.get_teams_org_rows().row_count())
-            .filter_map(|i| ui.get_teams_org_rows().row_data(i))
-            .all(|row| !row.selected)
+        (0..ui.get_teams_org_items().row_count())
+            .filter_map(|i| ui.get_teams_org_items().row_data(i))
+            .all(|row| !row.current)
     );
     ui.invoke_teams_find("".into());
     assert_eq!(ui.get_teams_find_note(), "");

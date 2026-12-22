@@ -1,3 +1,81 @@
-// SearchDialog (stub; spec packages/design/spec/components/SearchDialog.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component SearchDialog { }
+// SearchDialog (spec packages/design/spec/components/SearchDialog.json). A dialog opened from a trigger that holds the search
+// field and its results (the caller's children). It is a Modal (modal.slint) of size lg: the scrim, the centred panel, the
+// close control, Escape and Android Back all come from the Modal. The content padding comes from the theme "search-dialog"
+// slot "root" through Ui.box.
+//
+// Open state. `open` is the controlled state. The trigger (spec slot `trigger`) opens the dialog on the press edge and on
+// Enter or Space, and focus goes back to it on close. `update-open` fires whenever the dialog opens or closes.
+//
+// Not on Slint: the web component's endpoint-backed results are the app's job (the children are the results). The web
+// part layout is not written on the web either, so the Slint dialog is the Modal with the children in it.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
+import { Modal } from "modal.slint";
+
+export component SearchDialog inherits Rectangle {
+    // Controlled open state (spec `open`). `update-open` reports each change.
+    in-out property <bool> open: false;
+
+    // Fires whenever the dialog opens or closes (spec `updateOpen`).
+    callback update-open(open: bool);
+
+    // The element that opens the dialog (spec slot `trigger`). The caller fills it: `trigger << Button { ... }`.
+    slot trigger << trigger-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("search-dialog", "root", "", "", root.rest, root.rest, Ui.env);
+
+    // The trigger is the size of its content.
+    width: trigger-line.preferred-width;
+    height: trigger-line.preferred-height;
+
+    accessible-role: AccessibleRole.none;
+
+    // Opens the dialog with focus remembered on the trigger, so closing returns the focus there.
+    function show-dialog() {
+        if (!dlg.open) {
+            dlg.show();
+        }
+    }
+
+    // A write to `open` opens or closes the dialog.
+    changed open => {
+        if (root.open && !dlg.open) {
+            root.show-dialog();
+        } else if (!root.open && dlg.open) {
+            dlg.close();
+        }
+    }
+
+    trigger-line := HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+
+        trigger { }
+    }
+
+    dlg := Modal {
+        size: Size.lg;
+        update-open(now-open) => {
+            if (root.open != now-open) {
+                root.open = now-open;
+                root.update-open(now-open);
+            }
+        }
+
+        VerticalLayout {
+            padding-left: root.root-style.padding-left;
+            padding-top: root.root-style.padding-top;
+            padding-right: root.root-style.padding-right;
+            padding-bottom: root.root-style.padding-bottom;
+            spacing: root.root-style.spacing;
+
+            @children
+        }
+    }
+}

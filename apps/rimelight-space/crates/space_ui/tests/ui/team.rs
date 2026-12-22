@@ -98,7 +98,11 @@ pub fn team_page_states_and_retry() {
         .collect();
     assert_eq!(cells, vec!["Ben Brook", "Developer"]);
     assert_eq!(
-        ui.get_team_member_ids().row_data(1).expect("id").as_str(),
+        ui.get_team_member_rows()
+            .row_data(1)
+            .expect("id")
+            .id
+            .as_str(),
         BEN
     );
 

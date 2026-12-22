@@ -1,117 +1,279 @@
-// InputMenu (S6): one choice from a list that a filter field narrows. The menu is a PopupWindow
-// like Select's: it opens below the trigger, or above it when there is no room below (`bottom-limit`), and its rows are
-// Select's SelectRow. The filter field at the top of the menu is our Input (tokens, not the std LineEdit).
+// InputMenu (spec packages/design/spec/components/InputMenu.json). A combobox: a trigger that shows the chosen label, and a
+// popup menu with a filter field at the top and the result rows under it. `multiple` picks several items.
 //
-// a trigger that shows the chosen label, a
-// search box at the top of the menu, and a no-results line. The search box is styled here (S6).
+// The look comes from the theme slots "root", "label", "placeholder", "wrapper", "trigger", "trigger-icon", "input", "content",
+// "items", "item", "item-text" and "item-icon" through Ui.box and Ui.text, for the `size` prop. The filter field is the Input
+// component, framed by the "input" slot.
 //
-// Keyboard. Focus moves into the filter field when the menu opens (Input forwards focus to its text field), so typing goes
-// to the filter. The popup's own FocusScope captures the list keys before the text field sees them (capture-key-pressed
-// runs from the window down to the focused item), so:
+// The popup is a PopupWindow like Select's. It opens below the trigger, or above it when there is no room below
+// (`bottom-limit`). Focus moves into the filter field when the menu opens.
+//
+// Keyboard. The popup's FocusScope captures the list keys before the filter's text field sees them, so:
 //   - Down and Up move the highlight through the results and skip disabled rows (SelectNav.next-enabled);
-//   - Enter chooses the highlighted row and closes (with no results it does nothing and the menu stays open);
-//   - Escape closes with no change, and focus returns to the trigger (Slint restores the focus the popup took);
+//   - Enter chooses the highlighted row (a single choice closes the menu; a multiple choice toggles it and the menu stays open);
+//   - Escape closes with no change, and focus returns to the trigger;
 //   - Tab closes with no change and lets focus move on;
-//   - every other key (letters, Backspace, Left, Right, Home, End) is the text field's: typing filters, and Home and End
-//     move the caret, not the highlight (Select uses them for the list; here they edit the filter).
+//   - every other key (letters, Backspace, Left, Right, Home, End) is the filter's: typing filters.
 // Closed: Enter, Space and Alt+Down open. Clicking the trigger opens it too.
 //
-// Filtering runs in Rust (SelectNav.filter-options) because Slint 1.18.1 has no loops in functions. The results are a
-// model of the matching options; the highlight and the search helpers run on that model.
+// Filtering runs in Rust (SelectNav.filter-options) and multiple selection in Rust (InputMenuNav), because Slint 1.18.1 has
+// no loops in functions. `value` holds the chosen values joined with "," when `multiple`.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
 import { TooltipHub } from "tooltip.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type, TextStyle } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Input } from "input.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
 import { SelectItem } from "@rimelight_design/generated/structs.slint";
-import { SelectNav, SelectRow } from "select.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { SelectNav } from "select.slint";
+import { FormValues } from "form.slint";
 
-export component InputMenu inherits Rectangle {
-    // The value of the chosen option, two-way. Empty means nothing is chosen.
+// Multiple-selection work that needs loops (Rust, rimelight_ui_kit, as SelectNav does). `value` is the chosen values joined
+// with ",".
+export global InputMenuNav {
+    // `value` with `item` toggled: removed when it is chosen, added at the end when it is not.
+    pure callback toggle(value: string, item: string) -> string;
+    // True when `item` is one of the values in `value`.
+    pure callback has(value: string, item: string) -> bool;
+    // The labels of the chosen items, joined with ", ", in the items' order.
+    pure callback labels(items: [SelectItem], value: string) -> string;
+}
+
+// One popup row: the theme's "item" slot, with its text and icon. The group heading is shown above the first item of a group.
+component InputMenuRow inherits Rectangle {
+    in property <SelectItem> option;
+    in property <string> variant-key;
+    in property <length> row-height;
+    in property <length> icon-size;
+    in property <bool> selected;
+    in property <bool> highlighted;
+    in property <bool> heading-visible;
+    // Top of the list in window coordinates, so the row can ask for itself to be scrolled into view.
+    in property <length> list-top;
+    callback picked();
+    callback hovered();
+    callback revealed(top: length, height: length);
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <UiState> row-state: {
+        hovered: root.highlighted && !root.option.disabled,
+        pressed: false,
+        focus-visible: false,
+        disabled: root.option.disabled,
+    };
+    property <BoxStyle> item-style: Ui.box("input-menu", "item", root.variant-key, "", root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> item-text-style: Ui.text("input-menu", "item-text", root.variant-key, "", root.row-state, root.row-state, Ui.env);
+    property <BoxStyle> item-icon-style: Ui.box("input-menu", "item-icon", root.variant-key, "", root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> heading-style: Ui.text("input-menu", "item-text", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <length> heading-h: root.row-height * 0.75;
+
+    height: (root.heading-visible ? root.heading-h : 0px) + root.row-height;
+
+    changed highlighted => {
+        if (root.highlighted) {
+            root.revealed(bar.absolute-position.y - root.list-top, bar.height);
+        }
+    }
+
+    VerticalLayout {
+        if root.heading-visible : Text {
+            height: root.heading-h;
+            text: root.option.group;
+            color: root.heading-style.color;
+            font-family: root.heading-style.font-family;
+            font-size: root.heading-style.font-size;
+            font-weight: root.heading-style.font-weight;
+            vertical-alignment: bottom;
+            accessible-role: AccessibleRole.none;
+        }
+
+        bar := Rectangle {
+            height: root.row-height;
+            opacity: root.item-style.opacity;
+            background: root.item-style.background;
+            border-radius: root.item-style.radius-top-left;
+
+            HorizontalLayout {
+                padding-left: root.item-style.padding-left;
+                padding-right: root.item-style.padding-right;
+                padding-top: root.item-style.padding-top;
+                padding-bottom: root.item-style.padding-bottom;
+                spacing: Tokens.space-2;
+
+                if root.option.avatar.width > 0 : Rectangle {
+                    width: root.icon-size;
+                    Rectangle {
+                        width: root.icon-size;
+                        height: root.icon-size;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: root.icon-size / 2;
+                        clip: true;
+
+                        Image {
+                            source: root.option.avatar;
+                            width: parent.width;
+                            height: parent.height;
+                            image-fit: cover;
+                        }
+                    }
+                }
+                if root.option.avatar.width <= 0 && root.option.icon != "" : Rectangle {
+                    width: root.icon-size;
+                    Image {
+                        source: Icons.icon-for(root.option.icon);
+                        colorize: root.item-text-style.color;
+                        width: root.icon-size;
+                        height: root.icon-size;
+                        y: (parent.height - self.height) / 2;
+                    }
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.option.label;
+                    color: root.item-text-style.color;
+                    font-family: root.item-text-style.font-family;
+                    font-size: root.item-text-style.font-size;
+                    font-weight: root.item-text-style.font-weight;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    accessible-role: AccessibleRole.none;
+                }
+
+                // The check mark slot at the trailing edge: drawn on the chosen rows; the slot keeps the labels aligned.
+                Rectangle {
+                    width: root.icon-size;
+                    if root.selected : Image {
+                        source: Icons.check;
+                        colorize: root.item-icon-style.fill != transparent ? root.item-icon-style.fill : root.item-text-style.color;
+                        width: root.icon-size;
+                        height: root.icon-size;
+                        y: (parent.height - self.height) / 2;
+                    }
+                }
+            }
+        }
+    }
+
+    accessible-role: AccessibleRole.list-item;
+    accessible-label: root.option.label;
+    accessible-checked: root.selected;
+    accessible-enabled: !root.option.disabled;
+
+    ta := TouchArea {
+        enabled: !root.option.disabled;
+        clicked => { root.picked(); }
+        pointer-event(pe) => {
+            if (pe.kind == PointerEventKind.move && !root.option.disabled) {
+                root.hovered();
+            }
+        }
+    }
+}
+
+export component InputMenu {
+    // The chosen value, two-way. Empty means nothing is chosen. With `multiple`, the chosen values joined with ",".
     in-out property <string> value;
     // The choices, in order (spec `items`).
     in property <[SelectItem]> items;
-    // Shown on the trigger while nothing is chosen.
-    in property <string> placeholder: "Select an option";
+    // Visible label above the field (spec `label`). Empty means none.
+    in property <string> label;
+    // Shown on the trigger while nothing is chosen (spec `placeholder`).
+    in property <string> placeholder;
+    // Form field name. The value is recorded with the enclosing Form under this name (see `form-register`).
+    in property <string> name;
+    // Allows several selections (spec `multiple`).
+    in property <bool> multiple: false;
     // Placeholder of the filter field at the top of the menu.
     in property <string> filter-placeholder: "Search";
-    // Shown in the menu when the filter matches nothing. The caller supplies the words.
-    in property <string> no-results-text: "No results";
+    // Shown when the filter matches nothing. Empty uses the shared locale string.
+    in property <string> no-results-text;
+    property <string> no-results-label: root.no-results-text == "" ? UiStrings.input-menu-no-results : root.no-results-text;
     // Accessible name of the control (spec `ariaLabel`). Required when no visible label sits next to it.
     in property <string> aria-label;
     in property <Size> size: Size.md;
     // Blocks interaction (spec `disabled`).
     in property <bool> disabled: false;
+    // Shows the error styling (spec `invalid`).
     in property <bool> invalid: false;
     // Largest number of result rows the menu shows before it scrolls.
     in property <int> max-visible: 8;
     // Window y the menu must stay above; the menu opens upward when there is no room below. 0 disables the flip.
     in property <length> bottom-limit: 0px;
-    // Forced look for captures: 0 none, 1 hover, 2 focus ring. Real input takes precedence.
-    in property <int> forced-state: 0;
-    // Opens the menu when the component is first shown (captures and the open variants of the stories).
-    in property <bool> forced-open: false;
-    // With forced-open: the text in the filter when it opens, and the result row to highlight (-1: the chosen row or the first).
-    in property <string> forced-filter: "";
-    in property <int> forced-highlight: -1;
-    // Highlight of the open menu among the results, or -1. Read by tests.
-    out property <int> highlight: -1;
-    // True while the menu is shown.
-    out property <bool> menu-open: popup.is-open;
-    // True while the trigger holds keyboard focus (the menu is closed and the trigger is the focus stop).
-    out property <bool> has-focus: fs.has-focus;
-    // Number of options that match the filter now. Read by tests.
-    out property <int> result-count: root.shown.length;
+    // The filter text, two-way with the filter field in the menu (spec `query`, controlled with update-query). It lives here
+    // because a PopupWindow's children cannot be reached from outside it.
+    in-out property <string> query;
 
     // Fires when the chosen value changes (spec `updateValue`).
     callback update-value(string);
     // Fires as the filter text changes (spec `updateQuery`).
     callback update-query(string);
-    callback opened();
-    callback closed();
+    // Fires when the menu opens (true) or closes (false).
+    callback update-open(bool);
 
-    property <bool> hovered: (hover-area.has-hover && !root.disabled) || root.forced-state == 1;
-    property <bool> focused: fs.has-focus || root.forced-state == 2;
-    // True when the press now being released began with the menu open (see Select).
-    property <bool> pressed-open: false;
-
-    // The filter text, two-way with the filter field in the menu. It lives here because a PopupWindow's children cannot be
-    // reached from outside it (Slint: "Cannot access property or callback inside of a PopupWindow").
-    // Spec `query`: controlled with update-query.
-    in-out property <string> query;
     // Counts up each time the menu opens, so the filter field (inside the popup) takes keyboard focus.
     property <int> focus-tick: 0;
-
     // The options that match the filter, in order. Set by refresh-shown() rather than bound: a binding evaluated before the
-    // host wires the SelectNav callbacks keeps the empty list it got then, and nothing re-evaluates it until the query
-    // changes. refresh-shown runs at init, on open, on each filter edit and when the options change.
+    // host wires the SelectNav callbacks keeps the empty list it got then.
     property <[SelectItem]> shown: [];
+    // The highlighted result row, or -1. Read by tests.
+    out property <int> highlight: -1;
+    // True while the trigger holds keyboard focus (the menu is closed and the trigger is the focus stop).
+    out property <bool> has-focus: fs.has-focus;
+    // Number of options that match the filter now. Read by tests.
+    out property <int> result-count: root.shown.length;
+    // True when the press now being released began with the menu open (a press outside closes it, so the click must not reopen it).
+    property <bool> pressed-open: false;
 
-    function refresh-shown() {
-        root.shown = SelectNav.filter-options(root.items, root.query);
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.md) { return "md"; }
+        if (s == Size.lg) { return "lg"; }
+        return "xl";
     }
 
-    property <length> control-height: root.size == Size.sm
-        ? Tokens.size-control-sm
-        : (root.size == Size.lg ? Tokens.size-control-lg : Tokens.size-control-md);
-    property <length> menu-row-height: root.size == Size.lg ? 32px : Tokens.size-menu-row-height;
-    // The large size is the subheading size at regular weight, as in Select.
-    property <TextStyle> text-style: root.size == Size.sm ? Type.label
-        : (root.size == Size.lg
-            ? { family: Type.subheading.family, size: Type.subheading.size, line-height: Type.subheading.line-height, weight: Type.body.weight }
-            : Type.body);
-    property <length> text-size: root.text-style.size;
-    property <length> icon-size: root.size == Size.lg ? Tokens.icon-medium : Tokens.icon-small;
-    property <color> fg: !root.disabled ? Tokens.text-primary : Tokens.disabled-text;
-    property <color> muted: !root.disabled ? Tokens.text-muted : Tokens.disabled-text;
+    // The variant key for the theme resolver: the size and the invalid state.
+    property <string> variant-key: "size=" + root.size-name(root.size) + " invalid=" + (root.invalid ? "true" : "false");
 
-    property <bool> has-choice: SelectNav.index-of(root.items, root.value) >= 0;
-    property <string> shown-label: root.has-choice ? root.items[SelectNav.index-of(root.items, root.value)].label : "";
-    property <string> shown-icon: root.has-choice ? root.items[SelectNav.index-of(root.items, root.value)].icon : "check";
+    property <bool> has-choice: root.multiple ? root.value != "" : SelectNav.index-of(root.items, root.value) >= 0;
+    property <string> shown-label: root.multiple
+        ? InputMenuNav.labels(root.items, root.value)
+        : (SelectNav.index-of(root.items, root.value) >= 0 ? root.items[SelectNav.index-of(root.items, root.value)].label : "");
+    property <string> shown-icon: (!root.multiple && SelectNav.index-of(root.items, root.value) >= 0)
+        ? root.items[SelectNav.index-of(root.items, root.value)].icon : "";
 
-    // The menu: the filter field, then the result rows (or the no-results line), with a little padding.
-    property <length> heading-h: Tokens.size-menu-row-height * 0.75;
+    // The states the theme reads.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <UiState> trigger-state: {
+        hovered: hover-area.has-hover && !root.disabled,
+        pressed: hover-area.pressed && !root.disabled,
+        focus-within: fs.has-focus,
+        focus-visible: fs.has-focus,
+        disabled: root.disabled,
+    };
+
+    property <BoxStyle> root-style: Ui.box("input-menu", "root", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> label-style: Ui.text("input-menu", "label", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> trigger-style: Ui.box("input-menu", "trigger", root.variant-key, "", root.trigger-state, root.trigger-state, Ui.env);
+    property <UiTextStyle> trigger-text: Ui.text("input-menu", "trigger", root.variant-key, "", root.trigger-state, root.trigger-state, Ui.env);
+    property <UiTextStyle> placeholder-style: Ui.text("input-menu", "placeholder", root.variant-key, "", root.trigger-state, root.trigger-state, Ui.env);
+    property <BoxStyle> trigger-icon-style: Ui.box("input-menu", "trigger-icon", root.variant-key, "", root.trigger-state, root.trigger-state, Ui.env);
+    property <BoxStyle> content-style: Ui.box("input-menu", "content", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> items-style: Ui.box("input-menu", "items", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> item-style: Ui.box("input-menu", "item", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> item-text-style: Ui.text("input-menu", "item-text", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> wrapper-style: Ui.box("input-menu", "wrapper", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> input-style: Ui.box("input-menu", "input", root.variant-key, "", root.rest, root.rest, Ui.env);
+
+    // Sizes from the theme; a theme size of 0 means not set, so the fallback applies.
+    property <length> control-height: trigger-style.height > 0px ? trigger-style.height : Tokens.size-control-md;
+    property <length> menu-row-height: Tokens.size-menu-row-height;
+    property <length> heading-h: root.menu-row-height * 0.75;
+    property <length> icon-size: Tokens.icon-small;
+
+    // The menu: the filter field, then the result rows (or the no-results line), with the theme's padding.
     property <length> list-h: root.shown.length == 0
         ? root.menu-row-height
         : min(root.max-visible * root.menu-row-height,
@@ -121,18 +283,20 @@ export component InputMenu inherits Rectangle {
         && root.absolute-position.y + root.height + Tokens.space-1 + root.menu-h > root.bottom-limit
         && root.absolute-position.y - Tokens.space-1 - root.menu-h >= 0px;
 
+    // The filter text is the query; a new query refilters the results.
+    function refresh-shown() {
+        root.shown = SelectNav.filter-options(root.items, root.query);
+    }
+
     function open-menu() {
         if (!root.disabled && root.items.length > 0 && !popup.is-open) {
-            root.query = root.forced-filter;
+            root.query = "";
             root.refresh-shown();
             let chosen = SelectNav.index-of(root.shown, root.value);
             root.highlight = chosen >= 0 ? chosen : SelectNav.next-enabled(root.shown, -1, 1);
             popup.show();
-            // The filter field takes keyboard focus when this changes (see `changed focus-tick` below), so typing goes to it.
+            // The filter field takes keyboard focus when this changes (see the filter's `changed tick` below).
             root.focus-tick += 1;
-            if (root.forced-highlight >= 0) {
-                root.highlight = root.forced-highlight;
-            }
         }
     }
 
@@ -142,10 +306,14 @@ export component InputMenu inherits Rectangle {
         }
     }
 
-    // Chooses result row i (an index into `shown`), unless it is out of range or disabled.
+    // Chooses result row i (an index into `shown`), unless it is out of range or disabled. A multiple choice toggles it.
     function choose(i: int) {
         if (i >= 0 && i < root.shown.length && !root.shown[i].disabled) {
-            root.value = root.shown[i].value;
+            if (root.multiple) {
+                root.value = InputMenuNav.toggle(root.value, root.shown[i].value);
+            } else {
+                root.value = root.shown[i].value;
+            }
             root.update-value(root.value);
         }
     }
@@ -155,16 +323,14 @@ export component InputMenu inherits Rectangle {
         root.highlight = SelectNav.next-enabled(root.shown, root.highlight, dir);
     }
 
+    // True while the menu is shown. Read by tests and by `changed` below.
+    out property <bool> menu-open: popup.is-open;
     changed menu-open => {
         TooltipHub.popup-event();
-        if (root.menu-open) {
-            root.opened();
-        } else {
-            root.closed();
-        }
+        root.update-open(root.menu-open);
     }
 
-    // Gives keyboard focus to the trigger, for tests and for a caller that moves focus in code.
+    // Gives keyboard focus to the trigger, for a caller that moves focus in code.
     public function focus-trigger() {
         fs.focus();
     }
@@ -178,7 +344,7 @@ export component InputMenu inherits Rectangle {
         }
     }
 
-    accessible-role: combobox;
+    accessible-role: AccessibleRole.combobox;
     accessible-label: root.aria-label;
     accessible-value: root.shown-label;
     accessible-enabled: !root.disabled;
@@ -190,122 +356,186 @@ export component InputMenu inherits Rectangle {
         root.refresh-shown();
     }
 
+    // Records the value with the enclosing Form under `name`. A disabled input menu submits nothing.
+    function form-register() {
+        if (root.name != "") {
+            if (root.disabled) {
+                FormValues.clear-field(root.name);
+            } else {
+                FormValues.set-field(root.name, root.value);
+            }
+        }
+    }
+
     init => {
         root.refresh-shown();
-        if (root.forced-open) {
-            root.open-menu();
-        }
+        root.form-register();
     }
 
+    changed value => {
+        root.form-register();
+    }
+
+    changed disabled => {
+        root.form-register();
+    }
+
+    // The root is the label above and the trigger below, with the theme's gap between them.
     forward-focus: fs;
-    height: root.control-height;
     min-width: 160px;
     horizontal-stretch: 1;
-    border-radius: Tokens.radius-control;
-    background: root.disabled ? Tokens.disabled-surface : Tokens.surface-raised;
-    border-width: root.focused ? 2px : 1px;
-    border-color: root.focused ? Tokens.focus-ring
-        : (root.invalid ? Tokens.status-danger-border
-        : (root.disabled ? Tokens.disabled-border
-        : (root.hovered || popup.is-open ? Tokens.border-strong : Tokens.border-subtle)));
+    min-height: root.field-h;
+    preferred-height: root.field-h;
+    property <length> label-h: label-text.preferred-height;
+    property <length> field-h: root.control-height + (root.label != "" ? root-style.spacing + label-h : 0px);
 
-    // The trigger's pointer area: a press opens the menu, which moves focus into the filter.
-    hover-area := TouchArea {
-        x: 0px;
-        y: 0px;
-        enabled: !root.disabled;
-        mouse-cursor: root.disabled ? MouseCursor.not-allowed : MouseCursor.pointer;
-        pointer-event(pe) => {
-            if (pe.kind == PointerEventKind.down) {
-                root.pressed-open = popup.is-open;
-            }
-        }
-        clicked => {
-            if (root.pressed-open) {
-                root.pressed-open = false;
-            } else {
-                root.open-menu();
-            }
-        }
-    }
+    VerticalLayout {
+        spacing: root-style.spacing;
 
-    HorizontalLayout {
-        padding-left: Tokens.space-3;
-        padding-right: Tokens.space-2;
-        spacing: Tokens.space-2;
-
-        if root.has-choice && root.shown-icon != "" : Rectangle {
-            width: root.icon-size;
-            Image {
-                source: Icons.icon-for(root.shown-icon);
-                colorize: root.muted;
-                width: root.icon-size;
-                height: root.icon-size;
-                y: (parent.height - self.height) / 2;
-            }
-        }
-
-        Text {
-            horizontal-stretch: 1;
-            min-width: 1px;
-            text: root.has-choice ? root.shown-label : root.placeholder;
-            color: root.has-choice ? root.fg : root.muted;
-            font-family: root.text-style.family;
-            font-size: root.text-size;
-            font-weight: root.text-style.weight;
+        label-text := Text {
+            visible: root.label != "";
+            text: root.label;
+            color: label-style.color;
+            font-family: label-style.font-family;
+            font-size: label-style.font-size;
+            font-weight: label-style.font-weight;
             vertical-alignment: center;
-            overflow: elide;
-            accessible-role: none;
+            accessible-role: AccessibleRole.none;
         }
 
-        Rectangle {
-            width: root.icon-size;
-            Image {
-                source: Icons.chevrons-up-down;
-                colorize: root.muted;
-                width: root.icon-size;
-                height: root.icon-size;
-                y: (parent.height - self.height) / 2;
+        // The wrapper: the theme's "wrapper" box around the trigger. It takes the row's width.
+        wrapper := Rectangle {
+            horizontal-stretch: 1;
+            height: root.control-height;
+            visible: wrapper-style.visible;
+            opacity: wrapper-style.opacity;
+            background: wrapper-style.background;
+            border-radius: wrapper-style.radius-top-left;
+
+        // The trigger: the theme's "trigger" box (border, background, ring) and its contents.
+        trigger-box := Rectangle {
+            width: parent.width;
+            height: root.control-height;
+            visible: trigger-style.visible;
+            opacity: trigger-style.opacity;
+            background: trigger-style.background;
+            border-width: trigger-style.border-width;
+            border-color: (root.invalid && !fs.has-focus) ? Tokens.status-danger-border : trigger-style.border-color;
+            border-radius: trigger-style.radius-top-left;
+
+            ring := Rectangle {
+                x: -(trigger-style.outline-offset + trigger-style.outline-width);
+                y: -(trigger-style.outline-offset + trigger-style.outline-width);
+                width: parent.width + 2 * (trigger-style.outline-offset + trigger-style.outline-width);
+                height: parent.height + 2 * (trigger-style.outline-offset + trigger-style.outline-width);
+                visible: trigger-style.outline-width > 0px;
+                border-width: trigger-style.outline-width;
+                border-color: trigger-style.outline-color;
+                border-radius: trigger-style.radius-top-left;
+            }
+
+            // The trigger's pointer area: a press opens the menu, which moves focus into the filter.
+            hover-area := TouchArea {
+                enabled: !root.disabled;
+                mouse-cursor: root.disabled ? MouseCursor.not-allowed : MouseCursor.pointer;
+                pointer-event(pe) => {
+                    if (pe.kind == PointerEventKind.down) {
+                        root.pressed-open = popup.is-open;
+                    }
+                }
+                clicked => {
+                    if (root.pressed-open) {
+                        root.pressed-open = false;
+                    } else {
+                        fs.focus();
+                        root.open-menu();
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                padding-left: trigger-style.padding-left;
+                padding-right: trigger-style.padding-right;
+                padding-top: trigger-style.padding-top;
+                padding-bottom: trigger-style.padding-bottom;
+                spacing: Tokens.space-2;
+
+                if root.has-choice && root.shown-icon != "" : Rectangle {
+                    width: root.icon-size;
+                    Image {
+                        source: Icons.icon-for(root.shown-icon);
+                        colorize: trigger-text.color;
+                        width: root.icon-size;
+                        height: root.icon-size;
+                        y: (parent.height - self.height) / 2;
+                    }
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    min-width: 1px;
+                    text: root.has-choice ? root.shown-label : root.placeholder;
+                    color: root.has-choice ? trigger-text.color : placeholder-style.color;
+                    font-family: root.has-choice ? trigger-text.font-family : placeholder-style.font-family;
+                    font-size: root.has-choice ? trigger-text.font-size : placeholder-style.font-size;
+                    font-weight: root.has-choice ? trigger-text.font-weight : placeholder-style.font-weight;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    accessible-role: AccessibleRole.none;
+                }
+
+                Rectangle {
+                    width: root.icon-size;
+                    Image {
+                        source: Icons.chevrons-up-down;
+                        colorize: trigger-text.color;
+                        opacity: trigger-icon-style.opacity;
+                        width: root.icon-size;
+                        height: root.icon-size;
+                        y: (parent.height - self.height) / 2;
+                    }
+                }
+            }
+
+            fs := FocusScope {
+                // The trigger takes focus in its own click handler, so the scope itself must not swallow the press.
+                focus-on-click: false;
+                enabled: !root.disabled;
+                key-pressed(event) => {
+                    if (root.disabled) {
+                        return reject;
+                    }
+                    // The menu is closed here: the trigger is the focus stop, and these keys open it.
+                    if (event.text == Key.Return || event.text == Key.Space
+                        || (event.text == Key.DownArrow && event.modifiers.alt)) {
+                        root.open-menu();
+                        return accept;
+                    }
+                    return reject;
+                }
             }
         }
-    }
-
-    fs := FocusScope {
-        // The trigger takes focus in its own click handler (hover-area), so the scope itself must not swallow the press.
-        focus-on-click: false;
-        enabled: !root.disabled;
-        key-pressed(event) => {
-            if (root.disabled) {
-                return reject;
-            }
-            // The menu is closed here: the trigger is the focus stop, and these keys open it.
-            if (event.text == Key.Return || event.text == Key.Space
-                || (event.text == Key.DownArrow && event.modifiers.alt)) {
-                root.open-menu();
-                return accept;
-            }
-            return reject;
         }
     }
 
     // The popup menu. It is a child of the trigger, so its x and y are relative to the trigger's top left.
     popup := PopupWindow {
         x: 0px;
-        y: root.menu-above ? -(root.menu-h + Tokens.space-1) : root.height + Tokens.space-1;
-        width: root.width;
+        y: root.menu-above ? -(root.menu-h + Tokens.space-1) : trigger-box.height + Tokens.space-1;
+        width: trigger-box.width;
         height: root.menu-h;
         close-policy: PopupClosePolicy.close-on-click-outside;
 
         Rectangle {
-            background: Tokens.surface-overlay;
-            border-color: Tokens.border-subtle;
-            border-width: 1px;
-            border-radius: Tokens.radius-surface;
-            drop-shadow-color: Tokens.shadow-overlay;
-            drop-shadow-offset-y: Tokens.shadow-overlay-offset-y;
-            drop-shadow-blur: Tokens.shadow-overlay-blur;
+            background: content-style.background;
+            border-color: content-style.border-color;
+            border-width: content-style.border-width;
+            border-radius: content-style.radius-top-left;
+            drop-shadow-color: content-style.shadow-color;
+            drop-shadow-offset-y: content-style.shadow-offset-y;
+            drop-shadow-blur: content-style.shadow-blur;
             clip: true;
-            accessible-role: list;
+            accessible-role: AccessibleRole.list;
             accessible-label: root.aria-label + " options";
 
             // Captures the list keys before the filter's text field sees them. Declared as an ancestor of the field.
@@ -325,7 +555,9 @@ export component InputMenu inherits Rectangle {
                     if (event.text == Key.Return) {
                         if (root.highlight >= 0 && root.highlight < root.shown.length) {
                             root.choose(root.highlight);
-                            root.close-menu();
+                            if (!root.multiple) {
+                                root.close-menu();
+                            }
                         }
                         return accept;
                     }
@@ -344,7 +576,19 @@ export component InputMenu inherits Rectangle {
                     padding: 4px;
                     spacing: 4px;
 
+                    // The filter's frame: the theme's "input" box, behind the field that draws the text.
+                    filter-frame := Rectangle {
+                        height: Tokens.size-control-sm;
+                        background: input-style.background;
+                        border-color: input-style.border-color;
+                        border-width: input-style.border-width;
+                        border-radius: input-style.radius-top-left;
+
                     filter := Input {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: parent.height;
                         size: Size.sm;
                         leading-icon: "search";
                         placeholder: root.filter-placeholder;
@@ -357,34 +601,34 @@ export component InputMenu inherits Rectangle {
                             root.highlight = SelectNav.next-enabled(root.shown, -1, 1);
                         }
                     }
+                    }
 
                     list-box := Rectangle {
                         height: root.list-h;
                         clip: true;
 
-                        // A thin scroll thumb from the tokens (as in Select), shown only when the results overflow.
+                        // A thin scroll thumb, shown only when the results overflow.
                         if popup-flick.content-height > popup-flick.height : Rectangle {
                             x: parent.width - 6px;
                             width: 4px;
                             height: max(24px, popup-flick.height * popup-flick.height / popup-flick.content-height);
                             y: (popup-flick.height - self.height) * (-popup-flick.content-y) / (popup-flick.content-height - popup-flick.height);
                             border-radius: Tokens.radius-pill;
-                            background: Tokens.border-strong;
+                            background: item-text-style.color;
                         }
 
                         if root.shown.length == 0 : Text {
                             x: Tokens.space-2;
                             width: parent.width - Tokens.space-4;
                             height: parent.height;
-                            text: root.no-results-text;
-                            color: Tokens.text-muted;
-                            font-family: root.text-style.family;
-                            font-size: root.text-size;
-                            font-weight: root.text-style.weight;
+                            text: root.no-results-label;
+                            color: placeholder-style.color;
+                            font-family: item-text-style.font-family;
+                            font-size: item-text-style.font-size;
+                            font-weight: item-text-style.font-weight;
                             vertical-alignment: center;
                             wrap: word-wrap;
-                            // Labelled so a test or a screen reader finds the words the caller supplied.
-                            accessible-label: root.no-results-text;
+                            accessible-label: root.no-results-label;
                         }
 
                         popup-flick := Flickable {
@@ -397,18 +641,20 @@ export component InputMenu inherits Rectangle {
                             popup-list := VerticalLayout {
                                 width: parent.width;
 
-                                for opt[i] in root.shown : SelectRow {
+                                for opt[i] in root.shown : InputMenuRow {
                                     option: opt;
-                                    selected: root.value == opt.value;
+                                    variant-key: root.variant-key;
+                                    row-height: root.menu-row-height;
+                                    icon-size: root.icon-size;
+                                    selected: root.multiple ? InputMenuNav.has(root.value, opt.value) : root.value == opt.value;
                                     highlighted: root.highlight == i;
                                     heading-visible: opt.group != "" && (i == 0 || opt.group != root.shown[max(0, i - 1)].group);
-                                    row-height: root.menu-row-height;
-                                    ui: { root: "", select: "", trigger: "", leading: "", icon: "", label: "", option: "", chevron: "" };
-                                    icon-size: root.icon-size;
                                     list-top: popup-list.absolute-position.y;
                                     picked => {
                                         root.choose(i);
-                                        root.close-menu();
+                                        if (!root.multiple) {
+                                            root.close-menu();
+                                        }
                                     }
                                     hovered => { root.highlight = i; }
                                     revealed(top, h) => {

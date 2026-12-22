@@ -1,3 +1,30 @@
-// FloatingAction (stub; spec packages/design/spec/components/FloatingAction.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component FloatingAction { }
+// FloatingAction (spec packages/design/spec/components/FloatingAction.json). A floating action button. The web component has no
+// styles of its own in its theme root, so the Slint one is the root with the caller's action in it, painted from the theme
+// "floating-action" slot "root" through Ui.box. Placing it over the page (its corner, its stacking) is the caller's job.
+//
+// Children. The spec's `children` slot: the action content, placed by the caller.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+
+export component FloatingAction inherits Rectangle {
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("floating-action", "root", "", "", root.rest, root.rest, Ui.env);
+
+    background: root.root-style.background;
+    border-radius: root.root-style.radius-top-left;
+    width: lay.preferred-width;
+    height: lay.preferred-height;
+
+    accessible-role: AccessibleRole.none;
+
+    lay := HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        padding-left: root.root-style.padding-left;
+        padding-top: root.root-style.padding-top;
+        padding-right: root.root-style.padding-right;
+        padding-bottom: root.root-style.padding-bottom;
+        spacing: root.root-style.spacing;
+
+        @children
+    }
+}

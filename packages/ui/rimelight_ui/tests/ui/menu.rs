@@ -10,67 +10,6 @@ use slint::platform::{Key, PointerEventButton, WindowEvent};
 
 pub use rimelight_ui_test_slint::menu::*;
 
-/// Wires the `MenuNav` callbacks of this test window to the plain-Rust rules in `rimelight_ui_kit::menu`. The test
-/// window has its own generated types, so the conversion is here (an app expands the `wire_menu!` macro of `rimelight_ui_kit` in its own crate).
-fn wire_nav(nav: &MenuNav) {
-    use rimelight_ui_kit::menu::{self as rules, Entry, Kind, Row};
-    use slint::Model as _;
-
-    fn entries(items: &slint::ModelRc<MenuItem>) -> Vec<Entry> {
-        let list: Vec<MenuItem> = items.iter().collect();
-        list.iter()
-            .map(|item| Entry {
-                id: item.id.to_string(),
-                kind: match item.kind {
-                    MenuItemKind::Separator => Kind::Separator,
-                    MenuItemKind::Group => Kind::Heading,
-                    _ if !item.id.is_empty()
-                        && list.iter().any(|other| other.parent == item.id) =>
-                    {
-                        Kind::Submenu
-                    }
-                    _ => Kind::Item,
-                },
-                disabled: item.disabled,
-                parent: item.parent.to_string(),
-            })
-            .collect()
-    }
-    fn rows(rows: &slint::ModelRc<MenuRow>) -> Vec<Row> {
-        rows.iter()
-            .map(|row| Row {
-                index: row.index,
-                depth: row.depth,
-                expanded: row.expanded,
-                submenu: row.submenu,
-            })
-            .collect()
-    }
-
-    nav.on_flatten(|items, expanded| {
-        let out: Vec<MenuRow> = rules::flatten(&entries(&items), expanded.as_str())
-            .into_iter()
-            .map(|row| MenuRow {
-                index: row.index,
-                depth: row.depth,
-                expanded: row.expanded,
-                submenu: row.submenu,
-            })
-            .collect();
-        slint::ModelRc::new(slint::VecModel::from(out))
-    });
-    nav.on_next_row(|items, rs, from, dir| {
-        rules::next_row(&entries(&items), &rows(&rs), from, dir)
-    });
-    nav.on_row_of_id(|items, rs, id| rules::row_of_id(&entries(&items), &rows(&rs), id.as_str()));
-    nav.on_first_child_row(|items, rs, parent| {
-        rules::first_child_row(&entries(&items), &rows(&rs), parent)
-    });
-    nav.on_list_height(|items, rs, item_height, rule_height| {
-        rules::list_height(&entries(&items), &rows(&rs), item_height, rule_height)
-    });
-}
-
 pub fn press_special<C: slint::ComponentHandle>(ui: &C, key: Key) {
     let text: SharedString = key.into();
     ui.window()
@@ -96,8 +35,6 @@ pub fn menu_with_real_key_and_pointer_events() {
     let ui = MenuForm::new().expect("create the form");
     style::install_ui(&ui, |_| {});
     style::install_ui_strings(&ui, false);
-    // The Rust side wires the row callbacks of the window, as the gallery does.
-    wire_nav(&ui.global::<MenuNav>());
     ui.show().expect("show the form");
 
     assert!(!ui.get_open(), "the menu starts closed");

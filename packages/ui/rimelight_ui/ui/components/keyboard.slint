@@ -1,3 +1,259 @@
-// Keyboard (stub; spec packages/design/spec/components/Keyboard.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Keyboard { }
+// Keyboard (spec packages/design/spec/components/Keyboard.json). An on-screen keyboard diagram: the key rows with the keys
+// in `highlighted-keys` and the keys of each `groups` entry drawn in the group's colour, and a legend for the groups. The
+// keys' labels follow the `os` (Windows or Mac modifier names). The look comes from the theme slots "root", "key-cap",
+// "key-cap-active", "key-label", "key-label-active" and "legend-label" through Ui.box and Ui.text.
+//
+// Coverage. The main block of the keyboard (the 60% layout: the keys without the function row or the numpad) is drawn here.
+// The function row and the numpad of the full layout are not drawn yet (see the report).
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { CheckboxGroupModel } from "checkbox-group.slint";
+import { ColorHex } from "color-picker.slint";
+import { KeyboardOs, KeyboardLayout } from "@rimelight_design/generated/enums.slint";
+import { KeyboardHighlightGroup } from "@rimelight_design/generated/structs.slint";
+
+export component Keyboard inherits Rectangle {
+    // Key labels to highlight.
+    in property <[string]> highlighted-keys;
+    // Groups of keys, each drawn in its own colour and listed in the legend.
+    in property <[KeyboardHighlightGroup]> groups;
+    // Gap between keys.
+    in property <length> key-gap: 8px;
+    // Gap between key sections.
+    in property <length> section-gap: 40px;
+    // Size of a single key.
+    in property <length> key-size: 40px;
+    // Keyboard layout.
+    in property <KeyboardLayout> layout: KeyboardLayout.full;
+    // Operating system whose modifier labels are shown.
+    in property <KeyboardOs> os: KeyboardOs.windows;
+    // Fill colour applied to highlighted keys. Transparent uses the theme's active key fill.
+    in property <color> highlight-color;
+    // Fill colour of the diagram background. Transparent uses the theme background.
+    in property <color> background-color: transparent;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("keyboard", "root", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> key-cap-style: Ui.box("keyboard", "key-cap", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> key-cap-active-style: Ui.box("keyboard", "key-cap-active", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> key-label-style: Ui.text("keyboard", "key-label", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> key-label-active-style: Ui.text("keyboard", "key-label-active", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> legend-label-style: Ui.text("keyboard", "legend-label", "", "", root.rest, root.rest, Ui.env);
+
+    // The modifier labels for the operating system.
+    property <string> win-key: root.os == KeyboardOs.mac ? "Cmd" : "Win";
+    property <string> alt-key: root.os == KeyboardOs.mac ? "Opt" : "Alt";
+
+    // Width of a key in key units: the wide keys span several.
+    pure function key-units(k: string) -> float {
+        if (k == "Backspace" || k == "Shift" || k == "Enter") { return 2.25; }
+        if (k == "Tab" || k == "\\" || k == "Caps") { return 1.75; }
+        if (k == "Ctrl" || k == "Fn" || k == "Win" || k == "Cmd" || k == "Alt" || k == "Opt") { return 1.25; }
+        if (k == "Space") { return 6.25; }
+        return 1;
+    }
+
+    // Whether a key is in the highlighted list.
+    pure function is-highlighted(k: string) -> bool {
+        return CheckboxGroupModel.includes(root.highlighted-keys, k);
+    }
+
+
+    accessible-role: AccessibleRole.none;
+
+    background: root.background-color != transparent ? root.background-color : root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    opacity: root-style.opacity;
+    visible: root-style.visible;
+
+    min-width: content.min-width;
+    min-height: content.min-height;
+
+    content := VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: root.section-gap;
+        alignment: start;
+
+        keys := VerticalLayout {
+            spacing: root.key-gap;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: root.key-gap;
+                for k in ["`", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "Backspace"] : Rectangle {
+            width: root.key-size * root.key-units(k);
+            height: root.key-size;
+            border-radius: key-cap-style.radius-top-left;
+            background: root.is-highlighted(k) ? (root.highlight-color != transparent ? root.highlight-color : key-cap-active-style.background) : key-cap-style.background;
+            for g in root.groups : Rectangle {
+                visible: CheckboxGroupModel.includes(g.keys, k);
+                width: 100%;
+                height: 100%;
+                border-radius: parent.border-radius;
+                background: ColorHex.parse-hex(g.color);
+            }
+        
+            Text {
+                text: k;
+                width: parent.width;
+                height: parent.height;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                color: root.is-highlighted(k) ? key-label-active-style.color : key-label-style.color;
+                font-size: key-label-style.font-size;
+                font-family: key-label-style.font-family;
+                font-weight: key-label-style.font-weight;
+            }
+                }
+            }
+            HorizontalLayout {
+                spacing: root.key-gap;
+                for k in ["Tab", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "[", "]", "\\"] : Rectangle {
+            width: root.key-size * root.key-units(k);
+            height: root.key-size;
+            border-radius: key-cap-style.radius-top-left;
+            background: root.is-highlighted(k) ? (root.highlight-color != transparent ? root.highlight-color : key-cap-active-style.background) : key-cap-style.background;
+            for g in root.groups : Rectangle {
+                visible: CheckboxGroupModel.includes(g.keys, k);
+                width: 100%;
+                height: 100%;
+                border-radius: parent.border-radius;
+                background: ColorHex.parse-hex(g.color);
+            }
+        
+            Text {
+                text: k;
+                width: parent.width;
+                height: parent.height;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                color: root.is-highlighted(k) ? key-label-active-style.color : key-label-style.color;
+                font-size: key-label-style.font-size;
+                font-family: key-label-style.font-family;
+                font-weight: key-label-style.font-weight;
+            }
+                }
+            }
+            HorizontalLayout {
+                spacing: root.key-gap;
+                for k in ["Caps", "A", "S", "D", "F", "G", "H", "J", "K", "L", ";", "'", "Enter"] : Rectangle {
+            width: root.key-size * root.key-units(k);
+            height: root.key-size;
+            border-radius: key-cap-style.radius-top-left;
+            background: root.is-highlighted(k) ? (root.highlight-color != transparent ? root.highlight-color : key-cap-active-style.background) : key-cap-style.background;
+            for g in root.groups : Rectangle {
+                visible: CheckboxGroupModel.includes(g.keys, k);
+                width: 100%;
+                height: 100%;
+                border-radius: parent.border-radius;
+                background: ColorHex.parse-hex(g.color);
+            }
+        
+            Text {
+                text: k;
+                width: parent.width;
+                height: parent.height;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                color: root.is-highlighted(k) ? key-label-active-style.color : key-label-style.color;
+                font-size: key-label-style.font-size;
+                font-family: key-label-style.font-family;
+                font-weight: key-label-style.font-weight;
+            }
+                }
+            }
+            HorizontalLayout {
+                spacing: root.key-gap;
+                for k in ["Shift", "Z", "X", "C", "V", "B", "N", "M", ",", ".", "/", "Shift"] : Rectangle {
+            width: root.key-size * root.key-units(k);
+            height: root.key-size;
+            border-radius: key-cap-style.radius-top-left;
+            background: root.is-highlighted(k) ? (root.highlight-color != transparent ? root.highlight-color : key-cap-active-style.background) : key-cap-style.background;
+            for g in root.groups : Rectangle {
+                visible: CheckboxGroupModel.includes(g.keys, k);
+                width: 100%;
+                height: 100%;
+                border-radius: parent.border-radius;
+                background: ColorHex.parse-hex(g.color);
+            }
+        
+            Text {
+                text: k;
+                width: parent.width;
+                height: parent.height;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                color: root.is-highlighted(k) ? key-label-active-style.color : key-label-style.color;
+                font-size: key-label-style.font-size;
+                font-family: key-label-style.font-family;
+                font-weight: key-label-style.font-weight;
+            }
+                }
+            }
+            HorizontalLayout {
+                spacing: root.key-gap;
+                for k in ["Ctrl", root.win-key, root.alt-key, "Space", root.alt-key, "Fn", "Ctrl"] : Rectangle {
+        width: root.key-size * root.key-units(k);
+        height: root.key-size;
+        border-radius: key-cap-style.radius-top-left;
+        background: root.is-highlighted(k) ? (root.highlight-color != transparent ? root.highlight-color : key-cap-active-style.background) : key-cap-style.background;
+        for g in root.groups : Rectangle {
+            visible: CheckboxGroupModel.includes(g.keys, k);
+            width: 100%;
+            height: 100%;
+            border-radius: parent.border-radius;
+            background: ColorHex.parse-hex(g.color);
+        }
+    
+        Text {
+            text: k;
+            width: parent.width;
+            height: parent.height;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            color: root.is-highlighted(k) ? key-label-active-style.color : key-label-style.color;
+            font-size: key-label-style.font-size;
+            font-family: key-label-style.font-family;
+            font-weight: key-label-style.font-weight;
+        }
+                }
+            }
+        }
+
+        // The legend of the groups.
+        legend := HorizontalLayout {
+            visible: root.groups.length > 0;
+            spacing: root.key-gap * 2;
+            alignment: start;
+
+            for g in root.groups : HorizontalLayout {
+                spacing: root.key-gap;
+
+                Rectangle {
+                    width: root.key-gap * 2;
+                    height: root.key-gap * 2;
+                    background: ColorHex.parse-hex(g.color);
+                    border-radius: self.width / 2;
+                }
+                Text {
+                    text: g.label;
+                    color: legend-label-style.color;
+                    font-size: legend-label-style.font-size;
+                    font-family: legend-label-style.font-family;
+                }
+            }
+        }
+
+        // The children are drawn after the legend.
+        @children
+    }
+}

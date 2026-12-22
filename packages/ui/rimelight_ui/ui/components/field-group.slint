@@ -1,31 +1,164 @@
-// FieldGroup. Spec: packages/design/spec/components/FieldGroup.json. It folds ButtonGroup and SegmentedControl (D9).
-// A row of attached controls with one shared border and radius, clipped to the frame. The children are Buttons. Each
-// Button shows the selection with its own `active` prop, and the caller updates its selection in the Button's `click`.
-// The spec has no controlled value, so the group holds no selection state.
+// FieldGroup (tier 1; spec packages/design/spec/components/FieldGroup.json). A row or column of attached items with one shared
+// border and radius, clipped to the frame. The items are data (`items`, a model of FieldGroupItem), so the group draws each
+// one itself: the joined edges are separators between the cells, inside the frame, and the group knows each item's position.
+// The selected item is `value` (controlled): a press on an item fires `select` with its value, and the caller sets `value`.
 //
-// The look comes from the theme slots "root", "leading" and "trailing" through Ui.box. The web `ui` strings and `class`
-// append to them.
+// The look comes from the theme slots "root", "item", "label" and "icon" through Ui.box and Ui.text, for the `variant`,
+// `size`, `orientation`, `active` and `active-variant` keys. The web `class` and `ui` (FieldGroupUi) strings append to them.
 //
-// Gaps against the spec (not expressible in Slint here): `orientation` is not built, because Slint allows one @children per
-// component and a vertical layout cannot hold the same children; `size` does not reach the children (a component cannot set
-// another's props), so it only selects the theme's sizes for this group; the joined-edge styling of children is not drawn,
-// because a child Button has no input for its position in the group.
-import { Ui, UiState, BoxStyle } from "../ui.slint";
-import { Size } from "@rimelight_design/generated/enums.slint";
+// Keyboard: each item is a Tab stop. Space and Enter press it. A disabled item is not a Tab stop and ignores presses.
+//
+// Tooltips: each item with a `tooltip` is wrapped in the Tooltip component, which shows the text on hover. The item is the
+// Tooltip's trigger, so it reports its hover and focus through the TooltipTriggerContext properties below.
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Size, FieldGroupOrientation, FieldGroupVariant, FieldGroupActiveVariant } from "@rimelight_design/generated/enums.slint";
+import { FieldGroupItem, FieldGroupUi } from "@rimelight_design/generated/structs.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { Tooltip } from "tooltip.slint";
 
-// The web `ui` prop: one utility string per theme slot, appended after the theme's own classes.
-export struct FieldGroupUi {
-    root: string,
-    leading: string,
-    trailing: string,
+// One item: its box with the icon and the label, the separator that joins it to the item before, and its press. Private.
+component FieldGroupCell inherits Rectangle {
+    in property <FieldGroupItem> entry;
+    // The variant key of the group (variant, size, orientation, active-variant); `active` is added here.
+    in property <string> variant-key;
+    in property <bool> active;
+    // The first item has no separator before it.
+    in property <bool> first;
+    // The group fills its row: the item takes the free width.
+    in property <bool> stretch;
+    in property <bool> vertical;
+    // The separator's colour and width, from the frame's border.
+    in property <color> separator-color;
+    in property <length> separator-width;
+    // The web `ui` and `class` strings for each slot, already merged with the group's.
+    in property <string> item-extra;
+    in property <string> label-extra;
+    in property <string> icon-extra;
+    callback picked();
+    // The trigger state a Tooltip reads (TooltipTriggerContext): hover over the enabled item, and keyboard focus.
+    out property <bool> hovered: ta.has-hover && !root.entry.disabled;
+    out property <bool> focused: fs.has-focus;
+    out property <bool> pressed: ta.pressed && !root.entry.disabled;
+    callback restore-focus();
+    restore-focus => { fs.focus(); }
+
+    property <string> cell-key: root.variant-key + " active=" + (root.active ? "true" : "false");
+
+    property <UiState> ui-state: {
+        hovered: ta.has-hover && !root.entry.disabled,
+        pressed: ta.pressed && !root.entry.disabled,
+        focus-visible: fs.has-focus,
+        disabled: root.entry.disabled,
+        checked: root.active,
+        unchecked: !root.active,
+    };
+
+    property <BoxStyle> item-style: Ui.box("field-group", "item", root.cell-key, root.item-extra, root.ui-state, root.ui-state, Ui.env);
+    // The label inherits from the item, so the item's strings come first.
+    property <UiTextStyle> label-style: Ui.text("field-group", "label", root.cell-key, root.item-extra + " " + root.label-extra, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> icon-style: Ui.box("field-group", "icon", root.cell-key, root.icon-extra, root.ui-state, root.ui-state, Ui.env);
+
+    horizontal-stretch: root.stretch ? 1 : 0;
+    preferred-width: row.preferred-width;
+    preferred-height: row.preferred-height;
+    min-height: row.preferred-height;
+    opacity: item-style.opacity;
+    background: item-style.background;
+    accessible-description: root.entry.tooltip;
+
+    // The separator that joins this item to the one before: a line on its leading edge (its top when vertical).
+    separator := Rectangle {
+        visible: !root.first;
+        x: 0px;
+        y: 0px;
+        width: root.vertical ? parent.width : root.separator-width;
+        height: root.vertical ? root.separator-width : parent.height;
+        background: root.separator-color;
+    }
+
+    row := HorizontalLayout {
+        padding-left: item-style.padding-left;
+        padding-top: item-style.padding-top;
+        padding-right: item-style.padding-right;
+        padding-bottom: item-style.padding-bottom;
+        spacing: item-style.spacing;
+        alignment: center;
+
+        if root.entry.icon != "" : Image {
+            source: Icons.icon-for(root.entry.icon);
+            colorize: label-style.color;
+            width: icon-style.width > 0px ? icon-style.width : Tokens.icon-small;
+            height: icon-style.height > 0px ? icon-style.height : Tokens.icon-small;
+        }
+        if root.entry.label != "" : Text {
+            text: root.entry.label;
+            color: label-style.color;
+            font-family: label-style.font-family;
+            font-italic: label-style.font-italic;
+            font-size: label-style.font-size;
+            font-weight: label-style.font-weight;
+            letter-spacing: label-style.letter-spacing;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            wrap: no-wrap;
+            accessible-role: AccessibleRole.none;
+        }
+    }
+
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.entry.aria-label != "" ? root.entry.aria-label : root.entry.label;
+    accessible-enabled: !root.entry.disabled;
+    accessible-checked: root.active;
+    accessible-action-default => { root.picked(); }
+
+    ta := TouchArea {
+        enabled: !root.entry.disabled;
+        clicked => { root.picked(); }
+    }
+
+    // The focus is not moved by a pointer press, so the ring shows only for keyboard focus.
+    fs := FocusScope {
+        enabled: !root.entry.disabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                root.picked();
+                return accept;
+            }
+            return reject;
+        }
+    }
 }
 
 export component FieldGroup inherits Rectangle {
-    // Size of the group's theme variant.
+    // The items, in order. The group draws each as a button.
+    in property <[FieldGroupItem]> items;
+    // The selected item's value. Controlled: the caller sets it from `select`. Empty means nothing is selected.
+    in property <string> value;
+    // Direction of the items. Sets the joined edges.
+    in property <FieldGroupOrientation> orientation: FieldGroupOrientation.horizontal;
+    // Size of every item.
     in property <Size> size: Size.md;
-    // Per-slot utility strings (web `ui` prop) and extra root classes (web `class` prop).
-    in property <FieldGroupUi> ui;
+    // Item style.
+    in property <FieldGroupVariant> variant: FieldGroupVariant.ghost;
+    // How the selected item is shown.
+    in property <FieldGroupActiveVariant> active-variant: FieldGroupActiveVariant.soft;
+    // Takes the full width of its row. Off, the group hugs its content.
+    in property <bool> fill: false;
+    // The web `class` prop: utilities appended to the root slot.
     in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <FieldGroupUi> ui;
+    // Fired with the value of the item that was pressed.
+    callback select(string);
+
+    // Test hook: a press on item i, as its pointer area does (a disabled item does nothing).
+    public function test-pick(i: int) {
+        if (i >= 0 && i < root.items.length && !root.items[i].disabled) {
+            root.select(root.items[i].value);
+        }
+    }
 
     pure function size-name(s: Size) -> string {
         if (s == Size.xs) { return "xs"; }
@@ -35,18 +168,32 @@ export component FieldGroup inherits Rectangle {
         return "xl";
     }
 
-    out property <string> variant-key: "size=" + root.size-name(root.size);
+    pure function orientation-name(o: FieldGroupOrientation) -> string {
+        if (o == FieldGroupOrientation.vertical) { return "vertical"; }
+        return "horizontal";
+    }
+
+    pure function variant-name(v: FieldGroupVariant) -> string {
+        if (v == FieldGroupVariant.solid) { return "solid"; }
+        return "ghost";
+    }
+
+    pure function active-variant-name(v: FieldGroupActiveVariant) -> string {
+        if (v == FieldGroupActiveVariant.solid) { return "solid"; }
+        if (v == FieldGroupActiveVariant.soft) { return "soft"; }
+        return "subtle";
+    }
+
+    // The variant key for the theme resolver. The item adds `active` for each cell.
+    property <string> variant-key: "variant=" + root.variant-name(root.variant)
+        + " size=" + root.size-name(root.size)
+        + " orientation=" + root.orientation-name(root.orientation)
+        + " activeVariant=" + root.active-variant-name(root.active-variant);
 
     property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("field-group", "root", root.variant-key, root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
 
-    property <BoxStyle> root-style: Ui.box("field-group", "root", root.variant-key,
-        root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
-    property <BoxStyle> leading-style: Ui.box("field-group", "leading", root.variant-key,
-        root.ui.leading, root.rest, root.rest, Ui.env);
-    property <BoxStyle> trailing-style: Ui.box("field-group", "trailing", root.variant-key,
-        root.ui.trailing, root.rest, root.rest, Ui.env);
-
-    // The frame: one border and radius shared by the children, and the children are clipped to it.
+    // The frame: one border and radius shared by the items, and the items are clipped to it.
     background: root-style.background;
     border-width: root-style.border-width;
     border-color: root-style.border-color;
@@ -55,34 +202,66 @@ export component FieldGroup inherits Rectangle {
     border-bottom-left-radius: root-style.radius-bottom-left;
     border-bottom-right-radius: root-style.radius-bottom-right;
     clip: true;
-    // Hugs its content, as a group in a toolbar or a column should. The theme root carries `w-full`, which would stretch the
-    // group across the row and leave the controls at one end. `fill` (true) takes the full width instead.
-    in property <bool> fill: false;
+    // Hugs its content unless `fill` is set (the theme root carries `w-full`; `fill` is the only way to take the full row).
     horizontal-stretch: root.fill ? 1 : 0;
-    max-width: root.fill ? 100000px : row.preferred-width;
-    min-height: row.preferred-height;
-    max-height: row.preferred-height;
+    max-width: root.fill ? 100000px : (root.orientation == FieldGroupOrientation.vertical ? vertical-list.preferred-width : horizontal-list.preferred-width);
+    height: root.orientation == FieldGroupOrientation.vertical ? vertical-list.preferred-height : horizontal-list.preferred-height;
 
-    // The leading slot: content before the group. Empty by default.
-    slot leading << leading-default := Rectangle {
-        width: 0px;
-        background: leading-style.background;
-    }
-
-    // The trailing slot: content after the group. Empty by default.
-    slot trailing << trailing-default := Rectangle {
-        width: 0px;
-        background: trailing-style.background;
-    }
-
-    row := HorizontalLayout {
+    // A row of items. Each item is a tooltip around its cell, so its size is the cell's.
+    horizontal-list := HorizontalLayout {
+        visible: root.orientation == FieldGroupOrientation.horizontal;
+        x: 0px;
+        y: 0px;
+        width: parent.width;
         alignment: start;
 
-        leading {}
+        for it[i] in root.items : Tooltip {
+            body: it.tooltip;
+            horizontal-stretch: root.fill ? 1 : 0;
 
-        // The attached controls (Buttons).
-        @children
+            trigger << FieldGroupCell {
+                entry: it;
+                variant-key: root.variant-key;
+                active: root.value == it.value;
+                first: i == 0;
+                stretch: root.fill;
+                vertical: false;
+                separator-color: root-style.border-color;
+                separator-width: root-style.border-width;
+                item-extra: root.ui.item;
+                label-extra: root.ui.label;
+                icon-extra: root.ui.icon;
+                picked => { root.select(it.value); }
+            }
+        }
+    }
 
-        trailing {}
+    // A column of items, with the separators between them drawn across.
+    vertical-list := VerticalLayout {
+        visible: root.orientation == FieldGroupOrientation.vertical;
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        alignment: start;
+
+        for it[i] in root.items : Tooltip {
+            body: it.tooltip;
+            vertical-stretch: root.fill ? 1 : 0;
+
+            trigger << FieldGroupCell {
+                entry: it;
+                variant-key: root.variant-key;
+                active: root.value == it.value;
+                first: i == 0;
+                stretch: root.fill;
+                vertical: true;
+                separator-color: root-style.border-color;
+                separator-width: root-style.border-width;
+                item-extra: root.ui.item;
+                label-extra: root.ui.label;
+                icon-extra: root.ui.icon;
+                picked => { root.select(it.value); }
+            }
+        }
     }
 }

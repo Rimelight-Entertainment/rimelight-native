@@ -1,3 +1,68 @@
-// Fieldset (stub; spec packages/design/spec/components/Fieldset.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Fieldset { }
+// Fieldset (spec packages/design/spec/components/Fieldset.json). Groups related controls under one legend.
+//
+// The legend is the `label` text, drawn with the root slot's text style. The `disabled` flag blocks pointer input to the
+// grouped controls with a covering TouchArea that exists only while disabled. Slint has no way to set `enabled` on every
+// control inside a subtree, so a control under a disabled fieldset still takes keyboard focus; the control's own `disabled`
+// (set by the caller) is what stops it.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
+
+export component Fieldset inherits Rectangle {
+    // Legend text.
+    in property <string> label;
+    // Disables every control inside.
+    in property <bool> disabled: false;
+
+    // The fieldset takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("fieldset", "root", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> legend-style: Ui.text("fieldset", "root", "", "", root.rest, root.rest, Ui.env);
+
+    accessible-role: AccessibleRole.none;
+    visible: root-style.visible;
+    opacity: root-style.opacity;
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+
+    min-width: content.min-width;
+    min-height: content.min-height;
+
+    content := VerticalLayout {
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: root-style.spacing;
+
+        if root.label != "" : legend := Text {
+            text: root.label;
+            visible: legend-style.visible;
+            font-family: legend-style.font-family;
+            font-italic: legend-style.font-italic;
+            color: legend-style.color;
+            font-size: legend-style.font-size;
+            line-height-factor: UiText.line-height-factor(legend-style.line-height, legend-style.font-size);
+            font-weight: legend-style.font-weight;
+            letter-spacing: legend-style.letter-spacing;
+            wrap: word-wrap;
+            overflow: legend-style.overflow;
+            horizontal-alignment: left;
+            accessible-role: AccessibleRole.text;
+            accessible-label: root.label;
+        }
+
+        @children
+    }
+
+    // Blocks the pointer over the grouped controls while disabled.
+    if root.disabled : block := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        mouse-cursor: MouseCursor.not-allowed;
+    }
+}

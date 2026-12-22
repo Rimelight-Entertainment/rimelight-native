@@ -1,56 +1,52 @@
-// Quick action (SF.4 mock, IA section 4). A round primary button with a plus icon, anchored to the bottom right of the
-// window content area (above the status bar, above the phone tab bar). It opens a Popover menu of category sections.
-// The menu opens upward and leftward, clamped inside the window (Popover align-end and bounds-width).
+// QuickAction (spec packages/design/spec/components/QuickAction.json). A round primary button with a plus icon, anchored to
+// the bottom right of the window content area (above the status bar, above the phone tab bar). It opens a Popover menu of
+// category sections. The menu opens upward and leftward, clamped inside the window (Popover side top, align end, and Ui.viewport-width).
 //
-// The model is fed from Rust: `categories` holds the sections, each with its items (id, label, icon). Picking an item
-// fires `item-picked(id)` and closes the menu. The Rust side only records the pick (mock: nothing is created yet).
+// The menu is fed by `categories`: each category has a title and its items (id, label, icon, enabled, hint). Picking an
+// enabled item fires `item-picked(id)` and closes the menu. A disabled item draws disabled and shows its `hint` as a tooltip.
+// `open-request` opens the menu each time it changes (the shell's Ctrl+Alt+N shortcut). `children` are placed inside the
+// round button, after its icon.
 //
 // Keyboard. The button takes Tab focus. Enter and Space open the menu. Escape and an outside click close it (Popover).
 // Accessibility. The button is labelled "Quick action" and has a tooltip with the same text.
 //
 // Layout. The key scope wraps the tooltip and the popover. The tooltip sits under the popover's trigger, so the trigger
 // takes the press and the tooltip still sees the hover.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, PopoverAlign, PopoverSide, Size } from "@rimelight_design/generated/enums.slint";
+import { QuickCategory } from "@rimelight_design/generated/structs.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Popover, PopoverAlign, PopoverTrigger } from "@rimelight_ui/components/popover.slint";
+import { Popover, PopoverTrigger } from "@rimelight_ui/components/popover.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { Tooltip, TooltipBounds, TooltipHub } from "@rimelight_ui/components/tooltip.slint";
-import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
-
-export struct QuickItem {
-    id: string,
-    label: string,
-    // A Lucide icon name.
-    icon: string,
-    // false draws the item disabled; `hint` is its tooltip then (why it cannot be picked).
-    enabled: bool,
-    hint: string,
-}
-
-export struct QuickCategory {
-    title: string,
-    items: [QuickItem],
-}
+import { Tooltip, TooltipHub } from "@rimelight_ui/components/tooltip.slint";
 
 export component QuickAction inherits Rectangle {
+    // The menu sections, each with its items.
     in property <[QuickCategory]> categories;
     // Total number of items in all categories (the menu height is computed from it).
     in property <int> item-count: 0;
-    // Fired when an item is picked. The menu closes in the markup.
-    callback item-picked(string);
     // Each change opens the menu (AppShell raises it for the Ctrl+Alt+N shortcut). Opening an open menu changes nothing.
     in property <int> open-request: 0;
+
+    // Fired when an enabled item is picked. The menu closes in the markup.
+    callback item-picked(value: string);
+
     changed open-request => { pop.show(); }
     // True while the "Quick action" tooltip is drawn (read by tests).
     out property <bool> tooltip-shown;
     // True while the menu is open (its items are in the tree then; read by tests).
     out property <bool> menu-open: pop.open;
+
     // The trigger's state, read from the PopoverTrigger: the primary button's look and focus ring.
     property <bool> btn-pressed: false;
     property <bool> btn-hovered: false;
     property <bool> btn-focused: false;
+
+    // The round button's surface comes from the theme "root" slot, in the trigger's interaction state.
+    property <UiState> st: { hovered: root.btn-hovered, pressed: root.btn-pressed, focus-visible: root.btn-focused, disabled: false };
+    property <BoxStyle> root-style: Ui.box("quick-action", "root", "", "", root.st, root.st, Ui.env);
 
     // Whole-pixel size, so the circle's edge lands on the pixel grid.
     width: round(Tokens.size-control-lg / 1px) * 1px;
@@ -82,19 +78,18 @@ export component QuickAction inherits Rectangle {
         }
 
         // The menu. It owns the round button (the trigger), so the panel opens above the button, right-aligned to it, and
-        // stays inside the window. `bottom-limit` is the button's bottom edge, so the panel never opens below the button.
+        // stays inside the window. `side: top` keeps it above (Popover flips it below only when there is no room above),
+        // and the popover clamps it to the window's viewport (Ui.viewport-width and Ui.viewport-height) on both axes.
         pop := Popover {
             x: 0px;
             y: 0px;
             width: root.width;
             height: root.height;
             aria-label: "Quick action menu";
+            side: PopoverSide.top;
             align: PopoverAlign.end;
-            bounds-width: TooltipBounds.width;
-            bottom-limit: root.absolute-position.y + root.height;
             panel-width: 240px;
-            content-padding: Tokens.space-2;
-            content-spacing: Tokens.space-3;
+            size: Size.sm;
 
             // The round button. The primary colours of the Button family (rest, hover, pressed), round instead of rounded
             // corners. The radius is exactly half the height (a true circle); the focus ring is a border on this rectangle.
@@ -112,8 +107,7 @@ export component QuickAction inherits Rectangle {
                     width: root.width;
                     height: root.height;
                     border-radius: self.height / 2;
-                    background: root.btn-pressed ? Tokens.button-primary-bg-active
-                        : (root.btn-hovered ? Tokens.button-primary-bg-hover : Tokens.button-primary-bg);
+                    background: root-style.background;
                     border-width: root.btn-focused ? 2px : 0px;
                     border-color: Tokens.focus-ring;
                     drop-shadow-color: Tokens.shadow-overlay;
@@ -128,6 +122,9 @@ export component QuickAction inherits Rectangle {
                         source: Icons.plus;
                         colorize: Tokens.button-primary-text;
                     }
+
+                    // The caller's own content, placed over the icon.
+                    @children
                 }
             }
 
@@ -159,7 +156,8 @@ export component QuickAction inherits Rectangle {
                             root.item-picked(item.id);
                             pop.hide();
                             keys.focus();
-                        }}
+                        }
+                    }
 
                     // A disabled entry shows its hint as a tooltip (it cannot be clicked).
                     if !item.enabled : Tooltip {

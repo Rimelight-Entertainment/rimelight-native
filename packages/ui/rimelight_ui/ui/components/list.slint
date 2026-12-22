@@ -1,6 +1,7 @@
-// List (P0.17 batch 5). A vertical list of text rows that scrolls. The rows are a `for` loop inside a `ListView`, so Slint
-// creates only the rows on screen: 10,000 rows cost about what 20 do. The selection flags are on the rows (see
-// src/slint_ui/table.rs, `Selection`), so the caller applies each pick and sets `selected` again.
+// List (spec packages/design/spec/components/List.json). A vertical list of text rows that scrolls. The rows are a `for` loop
+// inside a `ListView`, so Slint creates only the rows on screen: 10,000 rows cost about what 20 do. The selection flags are on
+// the rows (see src/slint_ui/table.rs, `Selection`), so the caller applies each pick and sets `selected` again. `children`
+// are placed after the rows, for content the caller draws itself.
 //
 // Keyboard: the list is one Tab stop. Down and Up move the focus row by one, Home and End go to the first and last row,
 // and Page Up and Page Down move by the rows that fit. The focus row is scrolled into view. Space calls
@@ -9,32 +10,40 @@
 //
 // Limits: Shift with the keys does not extend a selection (only a shift-click does). The list does not scroll to a
 // selected row on its own; `focus-row` is the only row it moves to. It has no type-ahead.
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "../typography.slint";
+import { ListRow } from "@rimelight_design/generated/structs.slint";
 import { ListView } from "std-widgets.slint";
 import { ScrollThumb } from "scroll-area.slint";
 
-export struct ListRow {
-    label: string,
-    selected: bool,
-}
-
 export component List inherits Rectangle {
+    // Rows, top to bottom.
     in property <[ListRow]> rows;
     // Accessible name of the list.
     in property <string> accessible-name;
     // The row with the keyboard focus. Two-way, so the caller can read or move it.
     in-out property <int> focus-row: 0;
-    // Forced look for captures: 2 shows the focus ring on the focus row. Real keyboard focus takes precedence.
-    in property <int> forced-state: 0;
     // True while the list holds keyboard focus.
     out property <bool> has-focus: fs.has-focus;
+
+    // The focus row moved.
+    callback update-focus-row(row: int);
     // Row index, shift, ctrl. Ctrl stands for a toggle (Space). See the header comment.
-    callback picked(int, bool, bool);
+    callback picked(index: int, shift: bool, ctrl: bool);
+
+    // A list takes no pointer or keyboard input of its own beyond its rows: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("list", "root", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> selected-style: Ui.box("list", "root", "selected=true", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> row-text: Ui.text("list", "root", "", "", root.rest, root.rest, Ui.env);
 
     property <int> count: root.rows.length;
     property <length> row-height: Tokens.size-tree-row-height;
-    property <bool> ring-on: fs.has-focus || root.forced-state == 2;
+    property <bool> ring-on: fs.has-focus;
+
+    changed focus-row => {
+        root.update-focus-row(root.focus-row);
+    }
 
     // The rows that fit in the view, at least one. Page Up and Page Down move by this many.
     function page-rows() -> int {
@@ -59,13 +68,13 @@ export component List inherits Rectangle {
         }
     }
 
-    // Focuses the list, so a caller (or a test) can give it the keyboard.
+    // Focuses the list, so a caller can give it the keyboard.
     public function focus-list() {
         fs.focus();
     }
 
-    // Test hooks. `test-pick-row` is a press on row `i` (what its TouchArea does, with no modifiers). `test-row-on-screen`
-    // reports whether row `i` lies in the view, which is the part of the list the ListView creates rows for.
+    // Test hooks. `test-pick-row` is a press on row i with no modifiers (what its row TouchArea does). `test-row-on-screen`
+    // is true when row i lies in the view.
     public function test-pick-row(i: int) {
         root.focus-row = i;
         fs.focus();
@@ -73,9 +82,10 @@ export component List inherits Rectangle {
     }
     public function test-row-on-screen(i: int) -> bool {
         let top = i * root.row-height + lv.content-y;
-        return top + root.row-height > 0px && top < root.height;
+        return i >= 0 && i < root.count && top >= 0px && top + root.row-height <= lv.visible-height;
     }
 
+    background: root-style.background;
     min-width: 160px;
 
     fs := FocusScope {
@@ -128,7 +138,7 @@ export component List inherits Rectangle {
             for entry[i] in root.rows : Rectangle {
                 height: root.row-height;
                 width: root.width;
-                background: entry.selected ? Tokens.selection : transparent;
+                background: entry.selected ? selected-style.background : transparent;
                 border-radius: Tokens.radius-control;
                 border-width: root.ring-on && root.focus-row == i ? 2px : 0px;
                 border-color: Tokens.focus-ring;
@@ -138,16 +148,16 @@ export component List inherits Rectangle {
                     width: parent.width - Tokens.space-6;
                     height: parent.height;
                     text: entry.label;
-                    color: Tokens.text-primary;
-                    font-family: Type.body.family;
-                    font-size: Type.body.size;
-                    font-weight: Type.body.weight;
+                    color: row-text.color;
+                    font-family: row-text.font-family;
+                    font-size: row-text.font-size;
+                    font-weight: row-text.font-weight;
                     vertical-alignment: center;
                     overflow: elide;
                 }
 
                 TouchArea {
-                    accessible-role: button;
+                    accessible-role: AccessibleRole.button;
                     accessible-label: entry.label;
                     pointer-event(event) => {
                         if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
@@ -159,6 +169,9 @@ export component List inherits Rectangle {
                 }
             }
         }
+
+        // Caller content, drawn after the rows (a ListView takes only its one `for`).
+        @children
 
         ScrollThumb {
             width: lv.width;

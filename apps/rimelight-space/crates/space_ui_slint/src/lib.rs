@@ -24,7 +24,7 @@ space_area_company::wire_company!(
     EmployeesTable,
     EmployeeRow,
     TeamsTable,
-    TreeRow,
+    TreeItem,
     TeamRow,
     TeamView,
     DeptsTable,
@@ -52,7 +52,7 @@ space_area_admin::wire_admin!(
     SelectItem,
     TableColumn,
     TableDataRow,
-    CalendarDay,
+    CalendarGridDay,
     AdminRow,
     AdminOrgState,
     AdminUsersState,
@@ -112,7 +112,7 @@ space_area_projects::wire_projects!(
     PageLoadState,
     SelectItem,
     MultiOption,
-    CalendarDay,
+    CalendarGridDay,
     BoardChip,
     BoardItem,
     BoardLane,
@@ -186,9 +186,9 @@ space_area_content::wire_content!(
 /// `swap_controller`).
 pub mod block_editor {
     use crate::{
-        AppWindow, ChartPalette, CommentItem, EditorBridge, EditorRow, EmojiItem, InsertItem,
-        InspectorField, KeyOutcome, ListCell, ListRow, LocaleItem, MentionItem, PresenceItem,
-        RadarSeries, RemoteCaret,
+        AppWindow, ChartPalette, CommentItem, EditorBridge, EditorListRow, EditorLocaleItem,
+        EditorRow, EmojiItem, InsertItem, InspectorField, KeyOutcome, ListCell, MentionItem,
+        PresenceItem, RadarSeries, RemoteCaret,
     };
     rimelight_editor::wire_block_editor!(
         AppWindow,
@@ -200,10 +200,10 @@ pub mod block_editor {
         InspectorField,
         KeyOutcome,
         EmojiItem,
-        LocaleItem,
+        EditorLocaleItem,
         CommentItem,
         PresenceItem,
-        ListRow,
+        EditorListRow,
         ListCell,
         RadarSeries,
         ChartPalette

@@ -266,7 +266,12 @@ pub fn build(compiled: &CompilationResult, options: &Options) -> Result<Componen
         Viewport::Tablet => 768.0,
         Viewport::Phone => 390.0,
     };
-    nav::wire_ui(&ui, frame_width);
+    let frame_height = match options.viewport {
+        Viewport::Desktop => options.size.1 as f32,
+        Viewport::Tablet => 1024.0,
+        Viewport::Phone => 844.0,
+    };
+    nav::wire_ui(&ui, frame_width, frame_height);
     nav::wire_ui_strings(&ui, options.portuguese);
     if options.foundations {
         set(&ui, "pt", Value::Bool(options.portuguese));
@@ -277,6 +282,7 @@ pub fn build(compiled: &CompilationResult, options: &Options) -> Result<Componen
     nav::wire_select(&ui);
     nav::wire_menu(&ui);
     nav::wire_colour(&ui);
+    nav::wire_models(&ui);
     set(&ui, "rows", list(sidebar_rows(&options.apps, &[])));
     set(&ui, "nav-items", list(sidebar_items(&options.apps, &[])));
     set(
@@ -376,13 +382,17 @@ pub fn list_rows(count: usize) -> Vec<Value> {
         .collect()
 }
 
-/// The columns of the Table story, from [`table::SAMPLE_COLUMNS`]. All sortable, each 160 px wide.
+/// The columns of the Table story, from [`table::SAMPLE_COLUMNS`]. All sortable, each 160 px wide. A column's `id` is its
+/// lower-case header, and its `field` is the same id.
 pub fn table_columns() -> Vec<Value> {
     table::SAMPLE_COLUMNS
         .iter()
-        .map(|title| {
+        .map(|header| {
+            let id = header.to_lowercase();
             record([
-                ("title", Value::String((*title).into())),
+                ("id", Value::String(id.clone().into())),
+                ("header", Value::String((*header).into())),
+                ("field", Value::String(id.into())),
                 ("width", Value::Number(160.0)),
                 ("sortable", Value::Bool(true)),
             ])
@@ -390,16 +400,27 @@ pub fn table_columns() -> Vec<Value> {
         .collect()
 }
 
-/// The rows of the Table story: `count` generated rows from [`table::sample_rows`], none selected.
+/// The rows of the Table story: `count` generated rows from [`table::sample_rows`], none selected. A row's `id` is its
+/// first cell (the generated name, unique per row).
 pub fn table_rows(count: usize) -> Vec<Value> {
     table::sample_rows(count)
         .into_iter()
         .map(|cells| {
+            let id = cells[0].clone();
             let cells = cells
                 .into_iter()
                 .map(|cell| Value::String(cell.into()))
                 .collect();
-            record([("cells", list(cells)), ("selected", Value::Bool(false))])
+            record([
+                ("id", Value::String(id.into())),
+                ("cells", list(cells)),
+                ("disabled", Value::Bool(false)),
+                ("icon", Value::String("".into())),
+                ("depth", Value::Number(0.0)),
+                ("expandable", Value::Bool(false)),
+                ("expanded", Value::Bool(false)),
+                ("drop-target", Value::Bool(false)),
+            ])
         })
         .collect()
 }
@@ -713,25 +734,26 @@ pub fn sidebar_items(apps: &[AppStory], collapsed: &[String]) -> Vec<Value> {
             let header = flag(field(row, "header"));
             record([
                 ("label", field(row, "title")),
-                ("header", Value::Bool(header)),
-                ("icon", Value::Image(slint::Image::default())),
+                ("icon", Value::String("".into())),
+                ("badge", Value::String("".into())),
+                ("active", Value::Bool(false)),
                 (
-                    "kind",
-                    enumeration("SidebarKind", if header { "heading" } else { "page" }),
-                ),
-                (
-                    "expanded",
+                    "open",
                     Value::Bool(header && !flag_collapsed(row, collapsed)),
                 ),
+                (
+                    "kind",
+                    enumeration("SidebarItemKind", if header { "heading" } else { "page" }),
+                ),
+                ("depth", Value::Number(1.0)),
                 ("count", Value::Number(0.0)),
-                ("status", enumeration("SidebarStatus", "none")),
+                ("status", enumeration("SidebarItemStatus", "none")),
                 ("bold", Value::Bool(false)),
-                ("leading", enumeration("SidebarLeading", "none")),
+                ("leading", enumeration("SidebarItemLeading", "none")),
                 ("image", Value::Image(slint::Image::default())),
                 ("initials", Value::String("".into())),
                 ("private", Value::Bool(false)),
                 ("people", Value::Number(0.0)),
-                ("indented", Value::Bool(false)),
             ])
         })
         .collect()

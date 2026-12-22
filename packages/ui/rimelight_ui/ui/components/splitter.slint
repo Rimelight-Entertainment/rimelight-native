@@ -1,121 +1,379 @@
-// Splitter (P0.17 batch 3). One panel whose width the user can change with a drag handle on one of its vertical edges.
-// The panel draws its content (children) and the handle. It has no state beyond its size, and it does not save the size: the
-// caller reads `resized` and stores the value if it wants it kept.
+// Splitter (spec packages/design/spec/components/Splitter.json). Resizable panels separated by grips, any number of them.
+// The Splitter places no content: the caller fills the `content` slot with each panel's content, from the layout readouts of
+// this element (`split.sizes[i]`, `split.offsets[i]`, `split.percentages[i]`, `split.collapsed[i]`, `split.resizing`), so
+// the caller gives the Splitter an id. The slot is the same as the web's `contentSlot`, with the same context. Panels are the `panels` rules; the widths are the `value` sizes ("240px", "50%", or an
+// empty entry for an equal share of what is left).
 //
-// Size. `size` is the requested width, two-way. The width shown is `shown`: `size` clamped to [`min-size`, `max-size`].
-// A drag or a key cannot go past the limits, and a size set from outside is clamped the same way.
+//     split := Splitter {
+//         height: 200px;
+//         panels: [{ id: "nav", min: "120px", max: "50%", resizable: true, collapsible: true,
+//                    collapsible-min: "48px", collapsed: root.nav-collapsed },
+//                  { id: "main", min: "", max: "", resizable: true, collapsible: false, collapsible-min: "", collapsed: false }];
+//         value <=> root.sizes;               // bind the sizes (strings), or leave it to the splitter
+//         update-value(px) => { root.sizes-px = px; }
+//         collapse(i) => { root.nav-collapsed = true; }
+//         expand(i) => { root.nav-collapsed = false; }
+//         content << Rectangle {
+//             Rectangle { x: split.offsets[0]; width: split.sizes[0]; height: parent.height; }
+//             Rectangle { x: split.offsets[1]; width: split.sizes[1]; height: parent.height; }
+//         }
+//     }
 //
-// Edge. `edge: end` puts the handle on the right edge (dragging right widens the panel). `edge: start` puts it on the left
-// edge (dragging left widens it). Only the width is resizable; a vertical panel is not supported (see the README gaps).
+// Grips. One grip sits on each boundary between two neighbouring panels. A drag moves the boundary; the panels on both
+// sides change, and a `collapsible` panel can collapse (it goes to its `collapsible-min`) and expand (back to its saved
+// share). `action: collapse` makes a press on the grip (without a move) collapse or expand the collapsible panel.
 //
-// Keyboard (window splitter pattern): the handle is ONE Tab stop. Right widens the panel by space-4 and Left narrows it,
-// mirrored for `edge: start`. Home sets the panel to `min-size` and End to `max-size`. A key that does not change the size
-// still shows the focus ring.
+// Keyboard (window splitter pattern): each grip is one Tab stop. Left and Up narrow the pair, Right and Down widen it by
+// `keyboard-delta`. Shift + arrow moves the pair to its far end; Home and End do the same for the smaller and larger
+// ends. Enter and Space collapse or expand when `action` is collapse. A press on a grip focuses it.
 //
-// Pointer: press the handle and move. A click without a move does not change the size. `resized(width)` fires on each
-// change, from keys and drags alike, with the new width. `size` is set before it runs.
+// Collapse state is controlled per panel: the splitter reports `collapse` and `expand`, and the caller writes the new
+// state to its panel's `collapsed`. `update-value` reports the sizes in px after each change; the splitter also writes the
+// sizes to `value` as percentages, so the panels keep their shares when the container resizes.
+//
+// The sizing, drag and collapse maths is `SplitterModel` (Rust: rimelight_ui_kit splitter.rs, a port of the web maths).
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { SplitterOrientation, SplitterAction } from "@rimelight_design/generated/enums.slint";
+import { SplitterPanel } from "@rimelight_design/generated/structs.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 
-export enum PanelEdge { start, end }
+// The layout rules of the Splitter, in Rust. `count` is the number of panels; `total` the container length along the
+// orientation; `base` and `lengths` are px sizes; a `float` ratio is a share of `total`; an index outside the panels
+// does nothing. Lengths in `panels` and `value` are the strings of the spec.
+export global SplitterModel {
+    // The px size of each panel from `value` and the panel rules. Shares what is left among the panels without a size.
+    pure callback sizes(value: [string], panels: [SplitterPanel], count: int, total: length) -> [length];
+    // The start of each panel: the sum of the sizes before it.
+    pure callback offsets(lengths: [length]) -> [length];
+    pure callback percentages(lengths: [length], total: length) -> [float];
+    // The sizes as percent strings, the value the splitter writes after a change.
+    pure callback percent-values(lengths: [length], total: length) -> [string];
+    // The sizes rounded to whole px, for `update-value`.
+    pure callback rounded(lengths: [length]) -> [length];
+    // The collapsed state of each panel.
+    pure callback collapsed(panels: [SplitterPanel], count: int) -> [bool];
+    // The grip indices: one between each pair of neighbouring panels.
+    pure callback boundaries(count: int) -> [int];
+    // Whether the grip after panel `index` can be used: both panels must be resizable.
+    pure callback enabled(panels: [SplitterPanel], count: int, index: int) -> bool;
+    // The sizes after the grip after panel `index` moves by `delta`.
+    pure callback pair-sizes(base: [length], panels: [SplitterPanel], count: int, total: length, index: int, delta: length, symmetric: bool) -> [length];
+    // The collapsed state of the two panels around that grip after the move, as [before, after].
+    pure callback pair-collapsed(base: [length], panels: [SplitterPanel], count: int, total: length, index: int, delta: length) -> [bool];
+    // The size the panel before the grip takes at its smallest (to-min) or largest end, for Home, End and Shift + arrow.
+    pure callback pair-extent(base: [length], panels: [SplitterPanel], count: int, total: length, index: int, to-min: bool) -> length;
+    // One arrow key step, from the `keyboard-delta` string.
+    pure callback key-step(keyboard-delta: string, total: length) -> length;
+    // The panel the collapse action of the grip works on, or -1 when neither panel can collapse.
+    pure callback toggle-target(panels: [SplitterPanel], count: int, index: int) -> int;
+    // The share of `total` the target panel has now, to remember for its expand; -1 when it is already collapsed.
+    pure callback toggle-ratio(base: [length], panels: [SplitterPanel], count: int, total: length, target: int) -> float;
+    // The sizes after the collapse action of the grip. `saved` is the share to expand to, or -1 for the default.
+    pure callback toggle-sizes(base: [length], panels: [SplitterPanel], count: int, total: length, index: int, saved: float) -> [length];
+    // `saved` with `ratio` stored at `index`. A negative ratio keeps the saved value.
+    pure callback remember(saved: [float], index: int, ratio: float) -> [float];
+}
 
 export component Splitter inherits Rectangle {
-    in property <PanelEdge> edge: PanelEdge.end;
-    // The requested width, two-way.
-    in-out property <length> size: 240px;
-    in property <length> min-size: 120px;
-    in property <length> max-size: 480px;
-    // Accessible name of the handle.
-    in property <string> accessible-name: "Resize panel";
-    // Forced look for captures: 2 shows the focus ring on the handle. Real keyboard focus takes precedence.
-    in property <int> forced-state: 0;
-    // The width shown: `size` clamped to the limits.
-    out property <length> shown: max(root.min-size, min(root.size, root.max-size));
-    // True while the handle holds keyboard focus.
-    out property <bool> has-focus: fs.has-focus;
-    callback resized(length);
+    // Panel rules, in order. Any number; a panel with no rule takes the defaults.
+    in property <[SplitterPanel]> panels: [];
+    // Panel sizes ("240px", "50%"). An empty entry shares what is left. The splitter writes its sizes here, as percentages.
+    in-out property <[string]> value: [];
+    in property <SplitterOrientation> orientation: SplitterOrientation.horizontal;
+    // Step of one arrow key press.
+    in property <string> keyboard-delta: "10%";
+    // What a press on a grip does by default.
+    in property <SplitterAction> action: SplitterAction.resize;
+    // Icon on the grip. Empty uses grip-vertical (horizontal) or grip-horizontal (vertical).
+    in property <string> handle-icon: "";
+    // Accessible name of the grips.
+    in property <string> aria-label: "";
 
-    property <length> grab: Tokens.space-2;
-    property <length> step: Tokens.space-4;
-    property <length> drag-origin;
-    property <length> drag-start;
-    property <bool> ring-on: fs.has-focus || root.forced-state == 2;
-    // +1 when moving the handle right widens the panel, -1 when it narrows it.
-    property <int> sign: root.edge == PanelEdge.end ? 1 : -1;
+    callback update-value([length]);
+    callback resize-start(int);
+    callback resize-end(int);
+    callback collapse(int);
+    callback expand(int);
 
-    // Sets the size inside the limits. `resized` fires only when the size changes.
-    function set-size(s: length) {
-        let next = max(root.min-size, min(s, root.max-size));
-        if (next != root.size) {
-            root.size = next;
-            root.resized(next);
+    property <bool> is-horizontal: root.orientation == SplitterOrientation.horizontal;
+    property <string> variant-key: "orientation=" + (root.is-horizontal ? "horizontal" : "vertical");
+    // A splitter takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    // The grip thickness, from the theme's size along the orientation.
+    property <BoxStyle> grab-probe: Ui.box("splitter", "handle", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <length> grab: root.is-horizontal
+        ? (root.grab-probe.width > 0px ? root.grab-probe.width : Tokens.space-2)
+        : (root.grab-probe.height > 0px ? root.grab-probe.height : Tokens.space-2);
+
+    // The panel count: the rules, else the values (at least one panel).
+    property <int> count: root.panels.length > 0 ? root.panels.length : Math.max(1, root.value.length);
+    // The container length along the orientation.
+    property <length> total: root.is-horizontal ? root.width : root.height;
+
+    // The readouts the caller places its content from: one entry per panel.
+    out property <[length]> sizes: SplitterModel.sizes(root.value, root.panels, root.count, root.total);
+    out property <[length]> offsets: SplitterModel.offsets(root.sizes);
+    out property <[float]> percentages: SplitterModel.percentages(root.sizes, root.total);
+    out property <[bool]> collapsed: SplitterModel.collapsed(root.panels, root.count);
+    // True while a grip is dragged.
+    out property <bool> resizing: root.drag-index >= 0;
+
+    property <[int]> boundaries: SplitterModel.boundaries(root.count);
+
+    // The drag in progress: the grip, the sizes at the press, the pointer position at the press and whether it moved.
+    property <int> drag-index: -1;
+    property <[length]> drag-base: [];
+    property <length> drag-origin: 0px;
+    property <bool> drag-moved: false;
+    // The shares to expand collapsed panels to, per panel (-1 for none).
+    property <[float]> saved-ratios: [];
+
+    clip: true;
+
+    // Whether the panel at `index` is collapsed (only a collapsible panel can be).
+    function is-collapsed(index: int) -> bool {
+        if (index < 0 || index >= root.count) {
+            return false;
+        }
+        return root.panels[index].collapsible && root.panels[index].collapsed;
+    }
+
+    // Writes new px sizes: the splitter's `value` as percentages, and `update-value` in px.
+    function commit(next: [length]) {
+        root.value = SplitterModel.percent-values(next, root.total);
+        root.update-value(SplitterModel.rounded(next));
+    }
+
+    // Reports collapse or expand for the two panels of a grip where the state changed. `flags` is [first, second].
+    function emit-collapse(index: int, flags: [bool]) {
+        if (flags[0] != root.is-collapsed(index)) {
+            if (flags[0]) {
+                root.collapse(index);
+            } else {
+                root.expand(index);
+            }
+        }
+        if (flags[1] != root.is-collapsed(index + 1)) {
+            if (flags[1]) {
+                root.collapse(index + 1);
+            } else {
+                root.expand(index + 1);
+            }
         }
     }
 
-    // dir is +1 for Right and -1 for Left; the handle's edge decides which way that widens.
-    function resize-by(dir: int) {
-        root.set-size(root.shown + root.step * (dir * root.sign));
+    // Moves the grip after panel `index` by `dist` px from `base`, then commits the sizes and the collapse changes.
+    function apply-pair(base: [length], index: int, dist: length) {
+        let flags = SplitterModel.pair-collapsed(base, root.panels, root.count, root.total, index, dist);
+        root.commit(SplitterModel.pair-sizes(base, root.panels, root.count, root.total, index, dist, false));
+        root.emit-collapse(index, flags);
     }
 
-    // Test hooks: the handle's window geometry, so a test can press it with real pointer events.
-    out property <length> test-handle-x: handle.absolute-position.x;
-    out property <length> test-handle-y: handle.absolute-position.y;
-    out property <length> test-handle-width: handle.width;
-    out property <length> test-handle-height: handle.height;
+    // A press on the grip: the drag starts, from the current sizes.
+    function begin-drag(index: int, origin: length) {
+        root.drag-index = index;
+        root.drag-base = root.sizes;
+        root.drag-origin = origin;
+        root.drag-moved = false;
+        if (root.action == SplitterAction.resize) {
+            root.resize-start(index);
+        }
+    }
 
-    width: root.shown;
-    clip: true;
-    background: Tokens.surface-raised;
+    // The pointer moved `dist` px from the press. A collapse grip moves only after more than 3 px, as the web does.
+    function drag-to(index: int, dist: length) {
+        if (!root.drag-moved && (dist > 3px || dist < -3px)) {
+            root.drag-moved = true;
+            if (root.action == SplitterAction.collapse) {
+                root.resize-start(index);
+            }
+        }
+        if (root.drag-moved || root.action == SplitterAction.resize) {
+            root.apply-pair(root.drag-base, index, dist);
+        }
+    }
 
-    @children
+    // The release (or cancel) of a drag. A press without a move on a collapse grip toggles the panel; otherwise the drag ends.
+    function end-drag(index: int) {
+        let was-moved = root.drag-moved;
+        root.drag-index = -1;
+        if (!was-moved && root.action == SplitterAction.collapse) {
+            root.toggle(index);
+        } else {
+            root.resize-end(index);
+        }
+    }
 
-    // The handle. Declared after the children, so it draws and takes pointer input above them.
-    handle := Rectangle {
-        x: root.edge == PanelEdge.end ? root.width - root.grab : 0px;
-        y: 0px;
-        width: root.grab;
-        height: root.height;
-        background: Tokens.border-subtle;
-        border-width: root.ring-on ? 2px : 0px;
-        border-color: Tokens.focus-ring;
+    // Collapses or expands the collapsible panel of the grip. A collapsing panel remembers its share, so its expand restores it.
+    function toggle(index: int) {
+        let target = SplitterModel.toggle-target(root.panels, root.count, index);
+        if (target < 0) {
+            return;
+        }
+        let was = root.is-collapsed(target);
+        if (!was) {
+            root.saved-ratios = SplitterModel.remember(
+                root.saved-ratios,
+                target,
+                SplitterModel.toggle-ratio(root.sizes, root.panels, root.count, root.total, target));
+        }
+        let saved = target < root.saved-ratios.length ? root.saved-ratios[target] : -1.0;
+        root.commit(SplitterModel.toggle-sizes(root.sizes, root.panels, root.count, root.total, index, saved));
+        if (was) {
+            root.expand(target);
+        } else {
+            root.collapse(target);
+        }
+    }
 
-        // The one Tab stop of the handle: it takes focus and keys.
+    // An arrow key on the grip: one step, or the far end with Shift.
+    function key-move(index: int, dir: int, shift: bool) {
+        if (shift) {
+            root.key-extent(index, dir < 0);
+            return;
+        }
+        let step = SplitterModel.key-step(root.keyboard-delta, root.total);
+        root.apply-pair(root.sizes, index, dir > 0 ? step : -step);
+    }
+
+    // Home and End: the pair moves to its smallest or largest size.
+    function key-extent(index: int, to-min: bool) {
+        let base = root.sizes;
+        let target = SplitterModel.pair-extent(base, root.panels, root.count, root.total, index, to-min);
+        root.apply-pair(base, index, target - base[index]);
+    }
+
+    // The `content` slot: the caller's panel content, drawn below the grips. It is the same slot as the web's `contentSlot`,
+    // with the same context: the readouts above (sizes, offsets, percentages, collapsed, resizing).
+    slot content << content-default := Rectangle {
+        width: parent.width;
+        height: parent.height;
+    }
+    content {}
+
+    // One grip per boundary, drawn above the content. Each grip is one Tab stop.
+    for index in root.boundaries : grip := Rectangle {
+        property <bool> usable: SplitterModel.enabled(root.panels, root.count, index);
+        property <UiState> st: {
+            hovered: ta.has-hover,
+            pressed: ta.pressed,
+            focus-visible: fs.has-focus,
+            disabled: !usable,
+            dragging: root.drag-index == index,
+            selected: ta.has-hover || fs.has-focus || root.drag-index == index,
+        };
+        property <BoxStyle> box-style: Ui.box("splitter", "handle", root.variant-key, "", st, st, Ui.env);
+        property <BoxStyle> control-style: Ui.box("splitter", "handle-control", root.variant-key, "", st, st, Ui.env);
+        property <UiTextStyle> icon-text: Ui.text("splitter", "handle-icon", root.variant-key, "", st, st, Ui.env);
+        property <BoxStyle> icon-style: Ui.box("splitter", "handle-icon", root.variant-key, "", st, st, Ui.env);
+        property <length> control-size: control-style.width > 0px ? control-style.width : Tokens.icon-small;
+        property <string> icon-name: root.handle-icon != ""
+            ? root.handle-icon
+            : (root.is-horizontal ? "grip-vertical" : "grip-horizontal");
+        property <length> icon-size: icon-style.width > 0px ? icon-style.width : Tokens.icon-small;
+
+        // The grip sits on the boundary after panel `index`, centred on it.
+        x: root.is-horizontal ? root.offsets[index + 1] - root.grab / 2 : 0px;
+        y: root.is-horizontal ? 0px : root.offsets[index + 1] - root.grab / 2;
+        width: root.is-horizontal ? root.grab : root.width;
+        height: root.is-horizontal ? root.height : root.grab;
+        visible: box-style.visible;
+        background: box-style.background;
+        opacity: box-style.opacity;
+        border-width: box-style.border-width;
+        border-color: box-style.border-color;
+        border-radius: box-style.radius-top-left;
+
+        // The focus ring, drawn outside the grip.
+        ring := Rectangle {
+            x: -(grip.box-style.outline-offset + grip.box-style.outline-width);
+            y: -(grip.box-style.outline-offset + grip.box-style.outline-width);
+            width: parent.width + 2 * (grip.box-style.outline-offset + grip.box-style.outline-width);
+            height: parent.height + 2 * (grip.box-style.outline-offset + grip.box-style.outline-width);
+            visible: fs.has-focus && grip.box-style.outline-width > 0px;
+            border-width: grip.box-style.outline-width;
+            border-color: grip.box-style.outline-color;
+            border-radius: grip.box-style.radius-top-left;
+            background: transparent;
+        }
+
+        // The one Tab stop of the grip: it takes focus and keys.
         fs := FocusScope {
+            enabled: usable;
             width: parent.width;
             height: parent.height;
             key-pressed(event) => {
-                if (event.text == Key.RightArrow) {
-                    root.resize-by(1);
-                    return accept;
-                }
-                if (event.text == Key.LeftArrow) {
-                    root.resize-by(-1);
+                if ((event.text == Key.Return || event.text == Key.Space) && root.action == SplitterAction.collapse) {
+                    root.toggle(index);
                     return accept;
                 }
                 if (event.text == Key.Home) {
-                    root.set-size(root.min-size);
+                    root.key-extent(index, true);
                     return accept;
                 }
                 if (event.text == Key.End) {
-                    root.set-size(root.max-size);
+                    root.key-extent(index, false);
+                    return accept;
+                }
+                if (event.text == Key.LeftArrow || event.text == Key.UpArrow) {
+                    root.key-move(index, -1, event.modifiers.shift);
+                    return accept;
+                }
+                if (event.text == Key.RightArrow || event.text == Key.DownArrow) {
+                    root.key-move(index, 1, event.modifiers.shift);
                     return accept;
                 }
                 return reject;
             }
         }
 
+        // The grip's icon, on the theme's handle-control box.
+        control := Rectangle {
+            width: grip.control-size;
+            height: grip.control-size;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            visible: grip.control-style.visible;
+            background: grip.control-style.background;
+            opacity: grip.control-style.opacity;
+            border-width: grip.control-style.border-width;
+            border-color: grip.control-style.border-color;
+            border-radius: grip.control-style.radius-top-left;
+
+            Image {
+                width: grip.icon-size;
+                height: grip.icon-size;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                source: Icons.icon-for(grip.icon-name);
+                colorize: grip.icon-text.color;
+            }
+        }
+
+        // The pointer: a press starts a drag, a move drags, a release ends it. Its label is the accessible name.
         ta := TouchArea {
-            mouse-cursor: ew-resize;
-            accessible-role: button;
-            accessible-label: root.accessible-name;
+            enabled: usable;
+            mouse-cursor: root.is-horizontal ? MouseCursor.ew-resize : MouseCursor.ns-resize;
+            accessible-role: AccessibleRole.button;
+            accessible-label: root.aria-label != "" ? root.aria-label : "Resize panel";
             pointer-event(event) => {
                 if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
-                    root.drag-origin = self.absolute-position.x + self.mouse-x;
-                    root.drag-start = root.shown;
+                    fs.focus();
+                    root.begin-drag(index, root.is-horizontal ? ta.absolute-position.x + ta.mouse-x : ta.absolute-position.y + ta.mouse-y);
+                }
+                if (event.kind == PointerEventKind.up && root.drag-index == index) {
+                    root.end-drag(index);
+                }
+                if (event.kind == PointerEventKind.cancel && root.drag-index == index) {
+                    root.end-drag(index);
                 }
             }
             moved => {
-                if (self.pressed) {
-                    root.set-size(root.drag-start + (self.absolute-position.x + self.mouse-x - root.drag-origin) * root.sign);
+                if (self.pressed && root.drag-index == index) {
+                    // The pointer's window position, so the move holds while the grip itself moves with the panels.
+                    root.drag-to(index, (root.is-horizontal ? ta.absolute-position.x + ta.mouse-x : ta.absolute-position.y + ta.mouse-y) - root.drag-origin);
                 }
             }
         }

@@ -13,8 +13,8 @@ use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
 
 use crate::AppWindow;
 use crate::generated::{
-    CalendarDay, FinanceChip, FinanceField, FinanceRow, FinanceSection, FinanceStat, FinancesState,
-    SelectItem, TableDataRow,
+    CalendarGridDay, FinanceChip, FinanceField, FinanceRow, FinanceSection, FinanceStat,
+    FinancesState, SelectItem, TableDataRow,
 };
 
 rimelight_ui_kit::wire_clipboard!(crate::AppWindow);
@@ -112,26 +112,26 @@ fn show_view(ui: &AppWindow, view: &FinancesView) {
                     copy_text: r.copy_text.as_str().into(),
                 })
                 .collect();
-            // The table's rows, in the same order: the item, its details (subtitle, then note) and the value.
+            // The table's rows, in the same order: the item, its details (subtitle, then note) and the value. A row's id is
+            // its index in `rows`: the table reports the index back, and the menu reads the row from it.
             let table_rows: Vec<TableDataRow> = section
                 .rows
                 .iter()
-                .map(|r| {
+                .enumerate()
+                .map(|(index, r)| {
                     let details = if r.note.is_empty() {
                         r.subtitle.clone()
                     } else {
                         format!("{} · {}", r.subtitle, r.note)
                     };
                     TableDataRow {
+                        id: index.to_string().into(),
                         cells: ModelRc::new(VecModel::from(vec![
                             SharedString::from(r.title.as_str()),
                             SharedString::from(details),
                             SharedString::from(r.value.as_str()),
                         ])),
-                        selected: false,
-                        indent: 0,
-                        expandable: false,
-                        expanded: false,
+                        ..Default::default()
                     }
                 })
                 .collect();
@@ -177,7 +177,7 @@ fn form_fields(form: &FormView) -> Vec<FinanceField> {
             calendar: ModelRc::new(VecModel::from(
                 f.calendar
                     .iter()
-                    .map(|c| CalendarDay {
+                    .map(|c| CalendarGridDay {
                         day: c.day,
                         in_month: c.in_month,
                         today: c.today,

@@ -1,3 +1,327 @@
-// Compare (stub; spec packages/design/spec/components/Compare.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Compare { }
+// Compare (spec packages/design/spec/components/Compare.json). A before and after slider: the before image is clipped to
+// the divider's position over the after image. The divider moves by drag, by hover (`hover`), by keyboard on the handle
+// (Left and Right or Up and Down, PageUp and PageDown for the large step, Home and End for the ends) and by autoplay.
+// `update-value(value)` fires whenever the value changes. The look comes from the theme slots "root", "container",
+// "before", "after", "image", "before-label", "after-label", "divider", "handle" and "handle-icon" through Ui.box and Ui.text.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { CompareOrientation, CompareVariant, Size } from "@rimelight_design/generated/enums.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+
+export component Compare inherits Rectangle {
+    // The divider position as a percentage (0 to 100). Controlled: the app sets it and listens to `update-value`.
+    in-out property <float> value: 50;
+    // Lowest and highest percentage allowed.
+    in property <int> min: 0;
+    in property <int> max: 100;
+    // Step for the arrow keys, in percent.
+    in property <float> step: 1;
+    // Step for PageUp and PageDown, in percent.
+    in property <float> large-step: 10;
+    // Image of the before side, drawn in the clipped top layer.
+    in property <image> before-src;
+    // Image of the after side, drawn in the base layer.
+    in property <image> after-src;
+    // Alt text of the before image; also the before label's text.
+    in property <string> before-alt: UiStrings.compare-before-alt;
+    // Alt text of the after image; also the after label's text.
+    in property <string> after-alt: UiStrings.compare-after-alt;
+    // Shows the before and after labels.
+    in property <bool> show-labels: true;
+    // Corner of the before label: top-left, top-right, bottom-left or bottom-right.
+    in property <string> before-label-position: "top-left";
+    // Corner of the after label: top-left, top-right, bottom-left or bottom-right.
+    in property <string> after-label-position: "top-right";
+    // Icon of the centre handle, looked up by Icons.icon-for.
+    in property <string> handle-icon: "arrow-left-right";
+    // Draws the centre handle.
+    in property <bool> has-handle: true;
+    // Draws the divider line.
+    in property <bool> has-divider: true;
+    // Moves the divider as the pointer moves over the comparison, without a press.
+    in property <bool> hover: false;
+    // Moves the divider back and forth by itself.
+    in property <bool> autoplay: false;
+    // Time for one back-and-forth cycle, in milliseconds.
+    in property <float> autoplay-duration: 3000;
+    // Locks the comparison: pointer and keyboard input are ignored.
+    in property <bool> disabled: false;
+    // Horizontal moves the divider left and right; vertical moves it up and down.
+    in property <CompareOrientation> orientation: CompareOrientation.horizontal;
+    // Size token, for the handle.
+    in property <Size> size: Size.md;
+    // Visual style.
+    in property <CompareVariant> variant: CompareVariant.solid;
+    // Accessible name of the slider handle.
+    in property <string> aria-label: UiStrings.compare-label;
+
+    // Fired whenever the value changes.
+    callback update-value(float);
+
+    pure function variant-name(v: CompareVariant) -> string {
+        if (v == CompareVariant.outline) { return "outline"; }
+        if (v == CompareVariant.subtle) { return "subtle"; }
+        if (v == CompareVariant.ghost) { return "ghost"; }
+        return "solid";
+    }
+
+    property <bool> vertical: root.orientation == CompareOrientation.vertical;
+    property <float> span: Math.max(1, root.max - root.min);
+    // The divider's position as a fraction (0 to 1).
+    property <float> fraction: Math.max(0, Math.min(1, (root.value - root.min) / root.span));
+    // Autoplay direction: 1 moves towards the max, -1 towards the min.
+    property <float> autoplay-direction: 1;
+
+    // The variant key for the theme resolver.
+    property <string> variant-key: "variant=" + root.variant-name(root.variant)
+        + " orientation=" + (root.vertical ? "vertical" : "horizontal")
+        + " size=" + (root.size == Size.xs ? "xs" : root.size == Size.sm ? "sm" : root.size == Size.lg ? "lg" : root.size == Size.xl ? "xl" : "md");
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: root.disabled };
+
+    property <BoxStyle> root-style: Ui.box("compare", "root", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> container-style: Ui.box("compare", "container", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> divider-style: Ui.box("compare", "divider", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> handle-style: Ui.box("compare", "handle", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> handle-icon-style: Ui.text("compare", "handle-icon", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> before-label-style: Ui.text("compare", "before-label", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> before-label-box: Ui.box("compare", "before-label", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> after-label-box: Ui.box("compare", "after-label", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> after-label-style: Ui.text("compare", "after-label", root.variant-key, "", root.rest, root.rest, Ui.env);
+
+    // The handle's size: the theme width, else the icon token doubled.
+    property <length> handle-size: handle-style.width > 0px ? handle-style.width : Tokens.icon-small * 2;
+
+    // The value at a point of the comparison, from the orientation.
+    public pure function value-at(x: length, y: length) -> float {
+        let f = root.vertical ? y / Math.max(1px, root.height) : x / Math.max(1px, root.width);
+        return root.min + f * root.span;
+    }
+
+    // Moves the divider to a value, clamped and reported.
+    public function set-value(v: float) {
+        let clamped = Math.max(root.min, Math.min(root.max, v));
+        if (clamped != root.value) {
+            root.value = clamped;
+            root.update-value(clamped);
+        }
+    }
+
+    accessible-role: AccessibleRole.slider;
+    accessible-label: root.aria-label;
+    accessible-value: root.value;
+    accessible-value-minimum: root.min;
+    accessible-value-maximum: root.max;
+
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    opacity: root-style.opacity;
+    visible: root-style.visible;
+    clip: true;
+
+    min-width: 0px;
+    min-height: 0px;
+
+    // Autoplay: sweeps the value between the ends, one cycle per `autoplay-duration`.
+    Timer {
+        interval: 16ms;
+        running: root.autoplay && !root.disabled && !Ui.env.reduced-motion && root.span > 0;
+        triggered => {
+            let delta = root.span * 16 / Math.max(1, root.autoplay-duration) * root.autoplay-direction;
+            let next = root.value + delta;
+            if (next >= root.max) {
+                root.autoplay-direction = -1;
+                root.set-value(root.max);
+            } else if (next <= root.min) {
+                root.autoplay-direction = 1;
+                root.set-value(root.min);
+            } else {
+                root.set-value(next);
+            }
+        }
+    }
+
+    // The after image: the base layer, full size.
+    slot after-layer << after-layer-default := Rectangle {
+        clip: true;
+
+        Image {
+            width: parent.width;
+            height: parent.height;
+            source: root.after-src;
+            image-fit: cover;
+            accessible-role: AccessibleRole.image;
+            accessible-label: root.after-alt;
+        }
+    }
+
+    after-layer {}
+
+    // The before image: the default fills the full size of the comparison.
+    slot before-layer << before-layer-default := Rectangle {
+        width: root.width;
+        height: root.height;
+
+        Image {
+            width: parent.width;
+            height: parent.height;
+            source: root.before-src;
+            image-fit: cover;
+            accessible-role: AccessibleRole.image;
+            accessible-label: root.before-alt;
+        }
+    }
+
+    // The before image: the top layer, clipped to the divider side. Its image keeps the full size.
+    before-clip := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.vertical ? root.width : root.fraction * root.width;
+        height: root.vertical ? root.fraction * root.height : root.height;
+        clip: true;
+
+        before-layer {}
+    }
+
+    // The before label, in its corner.
+    slot before-label << before-label-default := Rectangle {
+        visible: root.show-labels && root.before-alt != "";
+        width: self.visible ? label-before-text.preferred-width + 16px : 0px;
+        height: self.visible ? label-before-text.preferred-height + 8px : 0px;
+        x: (root.before-label-position == "top-right" || root.before-label-position == "bottom-right") ? root.width - self.width - 8px : 8px;
+        y: (root.before-label-position == "bottom-left" || root.before-label-position == "bottom-right") ? root.height - self.height - 8px : 8px;
+        background: before-label-box.background;
+        border-radius: before-label-box.radius-top-left;
+
+        label-before-text := Text {
+            x: 8px;
+            y: (parent.height - self.height) / 2;
+            text: root.before-alt;
+            color: before-label-style.color;
+            font-size: before-label-style.font-size;
+            font-family: before-label-style.font-family;
+            font-weight: before-label-style.font-weight;
+            accessible-role: AccessibleRole.text;
+            accessible-label: root.before-alt;
+        }
+    }
+
+    // The after label, in its corner.
+    slot after-label << after-label-default := Rectangle {
+        visible: root.show-labels && root.after-alt != "";
+        width: self.visible ? label-after-text.preferred-width + 16px : 0px;
+        height: self.visible ? label-after-text.preferred-height + 8px : 0px;
+        x: (root.after-label-position == "top-right" || root.after-label-position == "bottom-right") ? root.width - self.width - 8px : 8px;
+        y: (root.after-label-position == "bottom-left" || root.after-label-position == "bottom-right") ? root.height - self.height - 8px : 8px;
+        background: after-label-box.background;
+        border-radius: after-label-box.radius-top-left;
+
+        label-after-text := Text {
+            x: 8px;
+            y: (parent.height - self.height) / 2;
+            text: root.after-alt;
+            color: after-label-style.color;
+            font-size: after-label-style.font-size;
+            font-family: after-label-style.font-family;
+            font-weight: after-label-style.font-weight;
+            accessible-role: AccessibleRole.text;
+            accessible-label: root.after-alt;
+        }
+    }
+
+    // Pointer input: a press or, with `hover`, the pointer's position sets the value.
+    area := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        enabled: !root.disabled;
+        mouse-cursor: root.vertical ? MouseCursor.ns-resize : MouseCursor.ew-resize;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                root.set-value(root.value-at(self.mouse-x, self.mouse-y));
+            }
+        }
+        moved => {
+            if (self.pressed || root.hover) {
+                root.set-value(root.value-at(self.mouse-x, self.mouse-y));
+            }
+        }
+    }
+
+
+    // The labels sit above the divider, in their corners.
+    before-label {}
+    after-label {}
+
+    // The divider line.
+    divider := Rectangle {
+        visible: root.has-divider;
+        x: root.vertical ? 0px : root.fraction * root.width - self.width / 2;
+        y: root.vertical ? root.fraction * root.height - self.height / 2 : 0px;
+        width: root.vertical ? root.width : (divider-style.width > 0px ? divider-style.width : 2px);
+        height: root.vertical ? (divider-style.width > 0px ? divider-style.width : 2px) : root.height;
+        background: divider-style.background;
+    }
+
+    // The centre handle: the default thumb with the handle icon. Its keys move the value.
+    slot handle << handle-default := Rectangle {
+        visible: root.has-handle;
+        width: parent.width;
+        height: parent.height;
+        border-radius: self.width / 2;
+        background: handle-style.background;
+        border-width: handle-style.border-width;
+        border-color: handle-style.border-color;
+
+        Image {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: parent.width / 2;
+            height: parent.height / 2;
+            source: Icons.icon-for(root.handle-icon);
+            colorize: handle-icon-style.color;
+        }
+    }
+
+    handle-focus := FocusScope {
+        enabled: !root.disabled;
+        x: root.vertical ? root.width / 2 - self.width / 2 : root.fraction * root.width - self.width / 2;
+        y: root.vertical ? root.fraction * root.height - self.height / 2 : root.height / 2 - self.height / 2;
+        width: root.handle-size;
+        height: root.handle-size;
+        key-pressed(event) => {
+            if (event.text == Key.LeftArrow || event.text == Key.UpArrow) {
+                root.set-value(root.value - root.step);
+                return accept;
+            }
+            if (event.text == Key.RightArrow || event.text == Key.DownArrow) {
+                root.set-value(root.value + root.step);
+                return accept;
+            }
+            if (event.text == Key.PageUp) {
+                root.set-value(root.value - root.large-step);
+                return accept;
+            }
+            if (event.text == Key.PageDown) {
+                root.set-value(root.value + root.large-step);
+                return accept;
+            }
+            if (event.text == Key.Home) {
+                root.set-value(root.min);
+                return accept;
+            }
+            if (event.text == Key.End) {
+                root.set-value(root.max);
+                return accept;
+            }
+            return reject;
+        }
+
+        handle {}
+    }
+}

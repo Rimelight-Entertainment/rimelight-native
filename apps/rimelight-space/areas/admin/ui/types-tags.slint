@@ -8,11 +8,12 @@ import { Button } from "@rimelight_ui/components/button.slint";
 import { Label } from "@rimelight_ui/components/label.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
-import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
+import { PageState } from "@rimelight_ui/components/page-state.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
-import { ColorField, ColorMath } from "@rimelight_ui/components/color-picker.slint";
+import { ColorField, ColorMath, ColorHex } from "@rimelight_ui/components/color-picker.slint";
 import { TableRow, TableCell } from "@rimelight_ui/components/table.slint";
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
 
@@ -40,7 +41,7 @@ export global AdminTypesTagsState {
     in-out property <[AreaRow]> areas;
     in-out property <string> new-name;
     // The colour of the New area dialog. Set by Rust to the default and read by `add`.
-    in-out property <color> new-colour;
+    in-out property <string> new-colour;
 
     callback opened();
     callback retry();
@@ -77,16 +78,15 @@ export component AdminTypesTagsPage inherits Rectangle {
                 }
                 ColorField {
                     aria-label: "Area colour";
-                    color <=> AdminTypesTagsState.new-colour;
+                    value <=> AdminTypesTagsState.new-colour;
                 }
             }
         }
 
         ModalFooter {
-            cancel-label: "Cancel";
-            cancel-clicked => {
+            Button { label: "Cancel"; variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 area-dlg.close();
-            }
+            }}
 
             Button {
                 label: "Add";
@@ -183,10 +183,10 @@ export component AdminTypesTagsPage inherits Rectangle {
                             width: 200px;
                             ColorField {
                                 horizontal-stretch: 1;
-                                color: type-row.shade;
+                                value: ColorMath.color-to-hex(type-row.shade);
                                 aria-label: "Colour of " + type-row.label;
                                 update-value(c) => {
-                                    AdminTypesTagsState.set-type-colour(type-row.name, ColorMath.color-to-hex(c));
+                                    AdminTypesTagsState.set-type-colour(type-row.name, ColorMath.color-to-hex(ColorHex.parse-hex(c)));
                                 }
                             }
                         }
@@ -208,7 +208,7 @@ export component AdminTypesTagsPage inherits Rectangle {
                             label: "New area";
                             aria-label: "New area";
                             click => {
-                                area-dlg.open();
+                                area-dlg.show();
                             }}
                     }
                     Text {
@@ -250,10 +250,10 @@ export component AdminTypesTagsPage inherits Rectangle {
                             width: 200px;
                             ColorField {
                                 horizontal-stretch: 1;
-                                color: area.shade;
+                                value: ColorMath.color-to-hex(area.shade);
                                 aria-label: "Colour of " + area.name;
                                 update-value(c) => {
-                                    AdminTypesTagsState.set-area-colour(area.id, ColorMath.color-to-hex(c));
+                                    AdminTypesTagsState.set-area-colour(area.id, ColorMath.color-to-hex(ColorHex.parse-hex(c)));
                                 }
                             }
                         }

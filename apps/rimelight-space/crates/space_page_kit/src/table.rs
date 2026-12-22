@@ -1,49 +1,53 @@
 //! A list's table: the plain rows and columns of the table component. The window glue (`table_glue!`) turns them into the
-//! generated `TableColumn`, `TableDataRow` and id model, in the app crate where those types are in scope.
+//! generated `TableColumn` and `TableDataRow`, in the app crate where those types are in scope.
 
-/// Expands, in the app crate, `Table` (the columns, the rows and the id of each row) and `table`, which builds a `Table`
-/// from the columns (title and width) and the rows (id, selected, cells). The row ids are in the same order as the rows.
+/// Expands, in the app crate, `Table` (the columns, the rows and the ids of the selected rows) and `table`, which builds
+/// a `Table` from the columns (title and width) and the rows (id, selected, cells). A row's id is its id; a column's id is
+/// its position ("0", "1", ...), so a cell reads by column position.
 #[macro_export]
 macro_rules! table_glue {
     ($TableColumn:ident, $TableDataRow:ident) => {
-        /// A list's table: its columns, its rows, and the id of each row (in the same order as the rows).
+        /// A list's table: its columns, its rows (each with its id), and the ids of the selected rows.
         pub struct Table {
             pub columns: $crate::__slint::ModelRc<$TableColumn>,
             pub rows: $crate::__slint::ModelRc<$TableDataRow>,
-            pub ids: $crate::__slint::ModelRc<$crate::__slint::SharedString>,
+            pub selected: $crate::__slint::ModelRc<$crate::__slint::SharedString>,
         }
 
         /// Builds a [`Table`] from the columns (title and width) and the rows (id, selected, cells).
         pub fn table(columns: &[(&str, f32)], rows: Vec<(String, bool, Vec<String>)>) -> Table {
             let columns: Vec<$TableColumn> = columns
                 .iter()
-                .map(|(title, width)| $TableColumn {
-                    title: (*title).into(),
+                .enumerate()
+                .map(|(index, (title, width))| $TableColumn {
+                    id: index.to_string().into(),
+                    header: (*title).into(),
                     width: *width,
-                    sortable: false,
+                    ..Default::default()
                 })
                 .collect();
-            let mut ids = Vec::with_capacity(rows.len());
-            let mut table_rows = Vec::with_capacity(rows.len());
-            for (id, selected, cells) in rows {
-                ids.push($crate::__slint::SharedString::from(id));
-                table_rows.push($TableDataRow {
+            let selected: Vec<$crate::__slint::SharedString> = rows
+                .iter()
+                .filter(|(_, selected, _)| *selected)
+                .map(|(id, _, _)| $crate::__slint::SharedString::from(id.as_str()))
+                .collect();
+            let table_rows: Vec<$TableDataRow> = rows
+                .into_iter()
+                .map(|(id, _, cells)| $TableDataRow {
+                    id: id.into(),
                     cells: $crate::__slint::ModelRc::new($crate::__slint::VecModel::from(
                         cells
                             .into_iter()
                             .map($crate::__slint::SharedString::from)
                             .collect::<Vec<_>>(),
                     )),
-                    selected,
-                    indent: 0,
-                    expandable: false,
-                    expanded: false,
-                });
-            }
+                    ..Default::default()
+                })
+                .collect();
             Table {
                 columns: $crate::__slint::ModelRc::new($crate::__slint::VecModel::from(columns)),
                 rows: $crate::__slint::ModelRc::new($crate::__slint::VecModel::from(table_rows)),
-                ids: $crate::__slint::ModelRc::new($crate::__slint::VecModel::from(ids)),
+                selected: $crate::__slint::ModelRc::new($crate::__slint::VecModel::from(selected)),
             }
         }
     };

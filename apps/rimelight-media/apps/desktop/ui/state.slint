@@ -4,7 +4,7 @@ import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { RecentItem } from "@rimelight_shell/components/recent-list.slint";
-import { ListRow } from "@rimelight_ui/components/list.slint";
+import { ListRow } from "@rimelight_design/generated/structs.slint";
 import { TableDataRow } from "@rimelight_ui/components/table.slint";
 import { KeyboardShortcutSection } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
 export { RecentItem, ListRow, TableDataRow }
@@ -424,8 +424,10 @@ export global Voice {
     in property <bool> paused;
     in property <string> time-text: "00:00";
     in property <float> level;
-    // One row per take: the name and the file size. Rust keeps the selected flags (see take-picked).
+    // One row per take: the name and the file size. Each row's id is its index. Rust keeps the selection (see take-picked).
     in property <[TableDataRow]> takes;
+    // The id of the picked take, as the table's selection: "" or the index.
+    in property <[string]> takes-selected: [];
     in property <string> folder;
     // The microphones (the first is the default one) and the file formats; the index of the one picked.
     in property <[SelectItem]> mics;

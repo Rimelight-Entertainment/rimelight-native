@@ -89,6 +89,8 @@ pub struct ExplorerState {
     rows_model: Option<Rc<VecModel<ui::FileRow>>>,
     /// The folders the tree has open.
     expanded: HashSet<PathBuf>,
+    /// The id of each sidebar row, in sidebar order (what the Tree reports back when a row is picked).
+    side_ids: Vec<String>,
     /// The folder each sidebar row stands for (None for headers, hints and the Recycle Bin), in sidebar order.
     side_paths: Vec<Option<PathBuf>>,
     /// The kind of each sidebar row, in the same order (for the page's icon, and to tell the Recycle Bin apart).
@@ -119,9 +121,12 @@ pub fn wire(app: &Rc<App>) {
     f.on_picked(|row, shift, ctrl| with_app(move |a| pick(a, row as usize, shift, ctrl)));
     f.on_activated(|row| with_app(move |a| activate(a, row as usize)));
     f.on_sort_requested(|col| with_app(move |a| sort_by(a, col)));
-    f.on_side_clicked(|i, shift, ctrl| with_app(move |a| side_clicked(a, i as usize, shift, ctrl)));
-    f.on_side_toggled(|i| with_app(move |a| side_toggled(a, i as usize)));
-    f.on_side_unpin(|i| with_app(move |a| side_unpin(a, i as usize)));
+    f.on_side_clicked(|id, shift, ctrl| with_app(move |a| side_clicked(a, &id, shift, ctrl)));
+    f.on_side_expand(|ids| {
+        let ids: Vec<String> = ids.iter().map(|id| id.to_string()).collect();
+        with_app(move |a| side_expand(a, ids))
+    });
+    f.on_side_unpin(|id| with_app(move |a| side_unpin(a, &id)));
     f.on_pin_toggle(|| with_app(pin_toggle));
     f.on_new_folder_start(|| {
         with_app(|a| {
@@ -425,10 +430,10 @@ fn push(app: &Rc<App>) {
         let model = Rc::new(VecModel::from(file_rows(&st)));
         st.rows_model = Some(model.clone());
         f.set_rows(ModelRc::new(model));
-        let (items, paths, kinds) = split_entries(sidebar_rows(&st));
-        st.side_paths = paths;
-        st.side_kinds = kinds;
-        f.set_side_rows(ModelRc::new(VecModel::from(items)));
+        let entries = sidebar_rows(&st);
+        drop(st);
+        set_sidebar(app, entries);
+        let st = explorer(app);
         let crumbs: Vec<ui::BreadcrumbItem> = st
             .crumbs
             .iter()
@@ -603,7 +608,10 @@ fn recycle_rows() -> Vec<Row> {
 }
 
 /// One sidebar row with its path (None for headers, hints and the Recycle Bin) and its kind for the page's icon.
-type SideEntry = (ui::TreeRow, Option<PathBuf>, &'static str);
+type SideEntry = (ui::TreeItem, Option<PathBuf>, &'static str);
+
+/// The id of the Recycle Bin row in the sidebar tree. A folder row's id is its path; a header or a hint has `row:<index>`.
+const RECYCLE_ID: &str = "recycle";
 
 /// The sidebar, top to bottom: Drives (every drive with its folders, cloud folders, the Recycle Bin), Quick access
 /// (the user's standard folders), and Pinned (folders the user pinned). Headers and hints have no path.
@@ -625,7 +633,6 @@ fn sidebar_rows(st: &ExplorerState) -> Vec<SideEntry> {
                 0,
                 "Drive",
                 &st.expanded,
-                &st.tree_selected,
                 current.as_deref(),
                 &mut out,
             );
@@ -639,44 +646,25 @@ fn sidebar_rows(st: &ExplorerState) -> Vec<SideEntry> {
             0,
             "Cloud",
             &st.expanded,
-            &st.tree_selected,
             current.as_deref(),
             &mut out,
         );
     }
     out.push((
-        side_item(
-            "Recycle Bin",
-            "Recycle",
-            0,
-            false,
-            false,
-            false,
-            false,
-            false,
-        ),
+        side_item("Recycle Bin", "Recycle", 0, false, false),
         None,
         "Recycle",
     ));
 
     push_header(&mut out, "Quick access");
     for (label, kind, path) in quick_access() {
-        push_flat(&mut out, &label, kind, path, st, current.as_deref(), false);
+        push_flat(&mut out, &label, kind, path, current.as_deref(), false);
     }
 
     push_header(&mut out, "Pinned");
     if st.pinned.is_empty() {
         out.push((
-            side_item(
-                "Pin a folder with the pin button",
-                "hint",
-                0,
-                false,
-                false,
-                false,
-                false,
-                false,
-            ),
+            side_item("Pin a folder with the pin button", "hint", 0, false, false),
             None,
             "hint",
         ));
@@ -687,85 +675,11 @@ fn sidebar_rows(st: &ExplorerState) -> Vec<SideEntry> {
             &file_name_of(path),
             "Folder",
             path.clone(),
-            st,
             current.as_deref(),
             true,
         );
     }
     out
-}
-
-#[allow(clippy::too_many_arguments)]
-fn side_item(
-    label: &str,
-    kind: &str,
-    depth: i32,
-    expanded: bool,
-    has_children: bool,
-    current: bool,
-    selected: bool,
-    unpinnable: bool,
-) -> ui::TreeRow {
-    // A header or a hint is a text row of the Tree; any other kind is a node with its file-type tile.
-    let text_row = kind == "header" || kind == "hint";
-    ui::TreeRow {
-        label: label.into(),
-        icon: Default::default(),
-        depth,
-        expanded,
-        has_children,
-        parent_row: -1,
-        node: 0,
-        key: Default::default(),
-        kind: if text_row {
-            kind.into()
-        } else {
-            Default::default()
-        },
-        selected,
-        action: unpinnable,
-        tile_kind: if text_row {
-            Default::default()
-        } else {
-            kind.into()
-        },
-        current,
-        avatar: false,
-        avatar_text: Default::default(),
-        avatar_src: Default::default(),
-        detail: Default::default(),
-    }
-}
-
-fn push_header(out: &mut Vec<SideEntry>, title: &str) {
-    out.push((
-        side_item(title, "header", 0, false, false, false, false, false),
-        None,
-        "header",
-    ));
-}
-
-/// A flat sidebar row (no arrow) for a folder with a known kind, such as a quick access folder or a pinned one.
-fn push_flat(
-    out: &mut Vec<SideEntry>,
-    label: &str,
-    kind: &'static str,
-    path: PathBuf,
-    st: &ExplorerState,
-    current: Option<&Path>,
-    unpinnable: bool,
-) {
-    let item = side_item(
-        label,
-        kind,
-        0,
-        false,
-        false,
-        current == Some(path.as_path()),
-        st.tree_selected.contains(&path),
-        unpinnable,
-    );
-    out.push((item, Some(path), kind));
 }
 
 fn file_name_of(path: &Path) -> String {
@@ -833,71 +747,137 @@ fn cloud_folders() -> Vec<PathBuf> {
     out
 }
 
-#[allow(clippy::too_many_arguments)]
+fn side_item(label: &str, kind: &str, depth: i32, current: bool, unpinnable: bool) -> ui::TreeItem {
+    // A header or a hint is a text row of the Tree; any other kind is a node with its file-type tile. The id is set by
+    // `split_entries`, once the row's place is known.
+    let text_row = kind == "header" || kind == "hint";
+    let row_kind = match kind {
+        "header" | "hint" => kind,
+        _ => "node",
+    };
+    ui::TreeItem {
+        id: Default::default(),
+        label: label.into(),
+        icon: Default::default(),
+        disabled: false,
+        kind: row_kind.into(),
+        current,
+        action: unpinnable,
+        tile: if text_row {
+            Default::default()
+        } else {
+            kind.into()
+        },
+        avatar: false,
+        avatar_text: Default::default(),
+        avatar_src: Default::default(),
+        avatar_image: Default::default(),
+        detail: Default::default(),
+        has_children: false,
+        depth,
+    }
+}
+
+fn push_header(out: &mut Vec<SideEntry>, title: &str) {
+    out.push((side_item(title, "header", 0, false, false), None, "header"));
+}
+
+/// A flat sidebar row (no arrow) for a folder with a known kind, such as a quick access folder or a pinned one.
+fn push_flat(
+    out: &mut Vec<SideEntry>,
+    label: &str,
+    kind: &'static str,
+    path: PathBuf,
+    current: Option<&Path>,
+    unpinnable: bool,
+) {
+    let item = side_item(label, kind, 0, current == Some(path.as_path()), unpinnable);
+    out.push((item, Some(path), kind));
+}
+
+/// A folder row of the tree, and below it its subfolders when it is open. The row's `has_children` flag draws the chevron
+/// whether or not its subfolders are listed, so a closed folder with subfolders shows one. Open folders are listed one
+/// level at a time, as before.
 fn add_tree_node(
     path: &Path,
     label: &str,
     depth: i32,
     kind: &'static str,
     expanded: &HashSet<PathBuf>,
-    selection: &HashSet<PathBuf>,
     current: Option<&Path>,
     out: &mut Vec<SideEntry>,
 ) {
     let open = expanded.contains(path);
-    let has_children = has_subfolder(path);
-    out.push((
-        side_item(
-            label,
-            kind,
-            depth,
-            open,
-            has_children,
-            current == Some(path),
-            selection.contains(path),
-            false,
-        ),
-        Some(path.to_path_buf()),
-        kind,
-    ));
-    if open {
-        for child in subfolders(path) {
-            let name = file_name_of(&child);
-            add_tree_node(
-                &child,
-                &name,
-                depth + 1,
-                "Folder",
-                expanded,
-                selection,
-                current,
-                out,
-            );
-        }
+    let children = if open { subfolders(path) } else { Vec::new() };
+    let has_children = if open {
+        !children.is_empty()
+    } else {
+        has_subfolder(path)
+    };
+    let mut item = side_item(label, kind, depth, current == Some(path), false);
+    item.has_children = has_children;
+    out.push((item, Some(path.to_path_buf()), kind));
+    for child in children {
+        let name = file_name_of(&child);
+        add_tree_node(&child, &name, depth + 1, "Folder", expanded, current, out);
     }
 }
 
-/// Splits the sidebar rows into what the page shows, and the paths and kinds the controller keeps for each row.
+/// Gives each sidebar row its id and keeps what the controller needs per row: the path (None for headers, hints and the
+/// Recycle Bin), the kind, and the id (see `RECYCLE_ID`; a folder's id is its path, so an open folder stays open).
+#[allow(clippy::type_complexity)]
 fn split_entries(
     entries: Vec<SideEntry>,
-) -> (Vec<ui::TreeRow>, Vec<Option<PathBuf>>, Vec<&'static str>) {
-    let mut rows = Vec::with_capacity(entries.len());
+) -> (
+    Vec<ui::TreeItem>,
+    Vec<String>,
+    Vec<Option<PathBuf>>,
+    Vec<&'static str>,
+) {
+    let mut items = Vec::with_capacity(entries.len());
+    let mut ids = Vec::with_capacity(entries.len());
     let mut paths = Vec::with_capacity(entries.len());
     let mut kinds = Vec::with_capacity(entries.len());
-    // The Tree's node is the row's position, and its parent is the nearest earlier row one level up.
-    let mut open: Vec<(i32, i32)> = Vec::new();
     for (index, (mut item, path, kind)) in entries.into_iter().enumerate() {
-        while open.last().is_some_and(|&(depth, _)| depth >= item.depth) {
-            open.pop();
-        }
-        item.parent_row = open.last().map_or(-1, |&(_, row)| row);
-        item.node = index as i32;
-        open.push((item.depth, index as i32));
-        rows.push(item);
+        let id = match &path {
+            Some(path) => path.to_string_lossy().into_owned(),
+            None if kind == "Recycle" => RECYCLE_ID.to_string(),
+            None => format!("row:{index}"),
+        };
+        item.id = id.as_str().into();
+        items.push(item);
+        ids.push(id);
         paths.push(path);
         kinds.push(kind);
     }
-    (rows, paths, kinds)
+    (items, ids, paths, kinds)
+}
+
+/// Sends the sidebar to the page: its rows, the open folders and the picked folders. The controller keeps the rows'
+/// ids, paths and kinds, so a click can find its row.
+fn set_sidebar(app: &Rc<App>, entries: Vec<SideEntry>) {
+    let (items, expanded, selected) = {
+        let mut st = explorer(app);
+        let (items, ids, paths, kinds) = split_entries(entries);
+        st.side_ids = ids;
+        st.side_paths = paths;
+        st.side_kinds = kinds;
+        let expanded: Vec<SharedString> = st
+            .expanded
+            .iter()
+            .map(|p| SharedString::from(p.to_string_lossy().as_ref()))
+            .collect();
+        let selected: Vec<SharedString> = st
+            .tree_selected
+            .iter()
+            .map(|p| SharedString::from(p.to_string_lossy().as_ref()))
+            .collect();
+        (items, expanded, selected)
+    };
+    let f = files_global(app);
+    f.set_side_rows(ModelRc::new(VecModel::from(items)));
+    f.set_side_expanded(ModelRc::new(VecModel::from(expanded)));
+    f.set_side_selected(ModelRc::new(VecModel::from(selected)));
 }
 
 /// Sends the sidebar again, for a change of its selection, its pins or its open folders.
@@ -906,13 +886,7 @@ fn refresh_sidebar(app: &Rc<App>) {
         let st = explorer(app);
         sidebar_rows(&st)
     };
-    let (rows, paths, kinds) = split_entries(entries);
-    {
-        let mut st = explorer(app);
-        st.side_paths = paths;
-        st.side_kinds = kinds;
-    }
-    files_global(app).set_side_rows(ModelRc::new(VecModel::from(rows)));
+    set_sidebar(app, entries);
 }
 
 fn has_subfolder(path: &Path) -> bool {
@@ -944,10 +918,14 @@ fn subfolders(path: &Path) -> Vec<PathBuf> {
 
 /// A sidebar row was clicked. A plain click opens its folder (the Recycle Bin opens Windows' own view). Ctrl adds or
 /// removes it from the folder selection; Shift selects every folder from the anchor to it, in sidebar order.
-fn side_clicked(app: &Rc<App>, index: usize, shift: bool, ctrl: bool) {
-    let (kind, path) = {
+fn side_clicked(app: &Rc<App>, id: &str, shift: bool, ctrl: bool) {
+    let (index, kind, path) = {
         let st = explorer(app);
+        let Some(index) = st.side_ids.iter().position(|i| i == id) else {
+            return;
+        };
         (
+            index,
             st.side_kinds.get(index).copied().unwrap_or("header"),
             st.side_paths.get(index).cloned().flatten(),
         )
@@ -1007,17 +985,10 @@ fn side_clicked(app: &Rc<App>, index: usize, shift: bool, ctrl: bool) {
     reload(app);
 }
 
-/// A sidebar row's arrow was clicked: open or close that folder.
-fn side_toggled(app: &Rc<App>, index: usize) {
-    {
-        let mut st = explorer(app);
-        let path = st.side_paths.get(index).cloned().flatten();
-        if let Some(path) = path
-            && !st.expanded.remove(&path)
-        {
-            st.expanded.insert(path);
-        }
-    }
+/// The Tree's open folders changed (an arrow was clicked, or Left or Right on a row): `ids` is the whole new list, and
+/// only folders have ids that are paths. The sidebar is sent again so the rows below the open folders follow.
+fn side_expand(app: &Rc<App>, ids: Vec<String>) {
+    explorer(app).expanded = ids.iter().map(PathBuf::from).collect();
     refresh_sidebar(app);
 }
 
@@ -1048,10 +1019,14 @@ fn pin_toggle(app: &Rc<App>) {
 }
 
 /// The x on a pinned folder: removes it from the sidebar.
-fn side_unpin(app: &Rc<App>, index: usize) {
+fn side_unpin(app: &Rc<App>, id: &str) {
     {
         let mut st = explorer(app);
-        let path = st.side_paths.get(index).cloned().flatten();
+        let path = st
+            .side_ids
+            .iter()
+            .position(|i| i == id)
+            .and_then(|index| st.side_paths.get(index).cloned().flatten());
         if let Some(path) = path {
             st.pinned.retain(|p| p != &path);
             prefs::save_pinned(&st.pinned);
@@ -1819,22 +1794,27 @@ fn batch_preview(app: &Rc<App>, pattern: &str, find: &str, replace: &str, start:
     let problems = plan.iter().filter(|p| p.error.is_some()).count();
     let rows: Vec<ui::TableDataRow> = plan
         .iter()
-        .map(|p| {
+        .enumerate()
+        .map(|(i, p)| {
             let old = p
                 .from
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
             ui::TableDataRow {
+                id: SharedString::from(i.to_string()),
                 cells: ModelRc::new(VecModel::from(vec![
                     SharedString::from(old.as_str()),
                     SharedString::from(p.new_name.as_str()),
                     SharedString::from(p.error.clone().unwrap_or_else(|| "OK".into()).as_str()),
                 ])),
-                selected: false,
-                indent: 0,
+                disabled: false,
+                icon: SharedString::default(),
+                depth: 0,
                 expandable: false,
                 expanded: false,
+                drop_target: false,
+                ..Default::default()
             }
         })
         .collect();

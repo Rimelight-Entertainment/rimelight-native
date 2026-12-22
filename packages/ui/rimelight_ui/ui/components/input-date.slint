@@ -1,3 +1,299 @@
-// InputDate (stub; spec packages/design/spec/components/InputDate.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component InputDate { }
+// InputDate (spec packages/design/spec/components/InputDate.json). A date field: a text field that shows and takes an ISO date
+// (YYYY-MM-DD), with a calendar button that opens a month grid to pick a day. With `range`, a start field and an end field
+// (the folded DateRangePicker); the days from the start to the end are shaded in the grid.
+//
+// Typing. The text is checked on Enter and when the field loses focus: a date that exists and lies between `min` and `max`
+// is written into `value`; anything else is undone. Empty clears the date. The grid refuses a day outside `min` and `max`.
+//
+// Keyboard. The field is a Tab stop, then the calendar button. In the grid, Left, Right, Up and Down move the focus by day and
+// by week, Page Up and Page Down change the month, and Enter or Space picks the focus day (see CalendarGrid).
+//
+// Limits. The month and weekday names are English by default; the caller passes its own in `month-names` and
+// `weekday-labels`. The week starts on Sunday. The dates are the caller's: the native field has no time zone, so `today`
+// is the UTC date (InputDateModel.today-key). The web `name` is a form field name with no native counterpart; it is kept for
+// the API.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
+import { Input } from "input.slint";
+import { FormValues } from "form.slint";
+import { Button } from "button.slint";
+import { Popover } from "popover.slint";
+import { CalendarGrid, CalendarGridDay } from "calendar-grid.slint";
+
+// The date rules of the field, answered by Rust (rimelight_ui_kit::date_input). A date is a key `yyyymmdd`, 0 for none. The
+// Rust side is wired in `wire_ui!`. Pure: the markup calls them and keeps no date arithmetic of its own.
+export global InputDateModel {
+    // The key of an ISO date text, 0 when the text is not a date that exists.
+    pure callback key-of(text: string) -> int;
+    // The ISO text of a key, empty for 0.
+    pure callback text-of(key: int) -> string;
+    // Today's key (UTC).
+    pure callback today-key() -> int;
+    pure callback year-of(key: int) -> int;
+    pure callback month-of(key: int) -> int;
+    pure callback day-of(key: int) -> int;
+    // The key of the first day of the month of `key`.
+    pure callback first-of-month(key: int) -> int;
+    // The key of the first day of the month `delta` months away from the month of `key`.
+    pure callback step-month(key: int, delta: int) -> int;
+    // The weekday of a key: 0 for Sunday through 6 for Saturday.
+    pure callback weekday(key: int) -> int;
+    // The key of cell `index` (0 to 41) of the grid of the month of `view`, whose first column is `week-start` (0 to 6).
+    pure callback cell-key(view: int, week-start: int, index: int) -> int;
+    // The cell index of `key` in that grid, or -1 when it is not on the grid.
+    pure callback index-of(view: int, week-start: int, key: int) -> int;
+    // The 42 cells of that grid, each with its day, whether it is in the month, today, selected and in the range `from` to `to`.
+    pure callback cells(view: int, week-start: int, selected: int, today: int, from: int, to: int) -> [CalendarGridDay];
+}
+
+// One date field: the text input and the calendar popover. Not exported: InputDate composes it.
+component DateField inherits Rectangle {
+    // The ISO date of the field. Two-way through `picked`: the parent writes it back.
+    in property <string> value;
+    in property <string> min;
+    in property <string> max;
+    in property <string> placeholder;
+    in property <string> aria-label;
+    in property <Size> size: Size.md;
+    in property <bool> disabled: false;
+    in property <bool> readonly: false;
+    in property <bool> required: false;
+    in property <bool> invalid: false;
+    // The range shaded in the grid, as keys (0 for none).
+    in property <int> range-from: 0;
+    in property <int> range-to: 0;
+    // The grid's labels, from the caller.
+    in property <[string]> month-names: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    in property <[string]> weekday-labels: ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+    // Fires with the new ISO text when the date changes. The text is empty when the date is cleared.
+    callback picked(string);
+
+    // The text being typed. It is checked on Enter and on losing focus.
+    property <string> text;
+    property <int> min-key: InputDateModel.key-of(root.min);
+    property <int> max-key: InputDateModel.key-of(root.max);
+    property <int> selected-key: InputDateModel.key-of(root.value);
+    property <int> today-key: InputDateModel.today-key();
+    property <int> week-start: 0;
+    property <int> view-key: InputDateModel.first-of-month(root.selected-key > 0 ? root.selected-key : root.today-key);
+    in-out property <int> focus-index: Math.max(0, InputDateModel.index-of(root.view-key, root.week-start, root.selected-key > 0 ? root.selected-key : root.today-key));
+    property <string> title-text: root.month-names[InputDateModel.month-of(root.view-key) - 1] + " " + InputDateModel.year-of(root.view-key);
+
+    init => {
+        root.text = root.value;
+    }
+
+    changed value => {
+        root.text = root.value;
+    }
+
+    changed selected-key => {
+        if (root.selected-key > 0) {
+            root.view-key = InputDateModel.first-of-month(root.selected-key);
+        }
+    }
+
+    // Checks the typed text: a date inside the limits is written, anything else is undone. Empty clears the date.
+    function commit() {
+        if (root.text == "") {
+            if (root.value != "") {
+                root.picked("");
+            }
+            return;
+        }
+        let k = InputDateModel.key-of(root.text);
+        let inside = k > 0 && (root.min-key <= 0 || k >= root.min-key) && (root.max-key <= 0 || k <= root.max-key);
+        if (!inside) {
+            root.text = root.value;
+            return;
+        }
+        root.text = InputDateModel.text-of(k);
+        if (root.text != root.value) {
+            root.picked(root.text);
+        }
+    }
+
+    // A day picked in the grid, by its index. A day outside the limits is refused and the popover stays open.
+    function pick-cell(index: int) {
+        let k = InputDateModel.cell-key(root.view-key, root.week-start, index);
+        if ((root.min-key > 0 && k < root.min-key) || (root.max-key > 0 && k > root.max-key)) {
+            return;
+        }
+        root.text = InputDateModel.text-of(k);
+        root.picked(root.text);
+        pop.hide();
+    }
+
+    height: layout.preferred-height;
+
+    layout := HorizontalLayout {
+        spacing: Tokens.space-1;
+
+        field := Input {
+            horizontal-stretch: 1;
+            value <=> root.text;
+            placeholder: root.placeholder;
+            size: root.size;
+            disabled: root.disabled;
+            readonly: root.readonly;
+            required: root.required;
+            invalid: root.invalid;
+            aria-label: root.aria-label;
+            submit(text) => {
+                root.commit();
+            }
+            blurred => {
+                root.commit();
+            }
+        }
+
+        pop := Popover {
+            width: Tokens.size-control-md;
+            aria-label: root.aria-label;
+            size: root.size;
+            panel-width: 320px;
+
+            trigger << Button {
+                width: parent.width;
+                icon: "calendar";
+                variant: ButtonVariant.ghost;
+                size: root.size;
+                disabled: root.disabled || root.readonly;
+                aria-label: root.aria-label;
+            }
+
+            CalendarGrid {
+                width: 100%;
+                height: 304px;
+                days: InputDateModel.cells(root.view-key, root.week-start, root.selected-key, root.today-key, root.range-from, root.range-to);
+                weekday-labels: root.weekday-labels;
+                title: root.title-text;
+                accessible-name: root.aria-label;
+                focus-index <=> root.focus-index;
+                picked(index) => {
+                    root.pick-cell(index);
+                }
+                month-step(step) => {
+                    root.view-key = InputDateModel.step-month(root.view-key, step);
+                }
+            }
+        }
+    }
+}
+
+export component InputDate inherits Rectangle {
+    // The ISO date (YYYY-MM-DD), or the range start. Controlled: a caller sets it, and the field writes each change into it.
+    in-out property <string> value;
+    // The ISO date of the range end, when `range` is set. Controlled with `update-value-end`.
+    in-out property <string> value-end;
+    // Picks a start and an end date.
+    in property <bool> range: false;
+    // Earliest and latest allowed ISO dates. Empty means none.
+    in property <string> min;
+    in property <string> max;
+    // Hint shown while empty.
+    in property <string> placeholder;
+    // Form field name. The ISO date is recorded with the enclosing Form under this name (see `form-register`).
+    in property <string> name;
+    // Control size token.
+    in property <Size> size: Size.md;
+    // Blocks editing.
+    in property <bool> disabled: false;
+
+    // Records the date with the enclosing Form under `name`. A disabled field submits nothing.
+    function form-register() {
+        if (root.name != "") {
+            if (root.disabled) {
+                FormValues.clear-field(root.name);
+            } else {
+                FormValues.set-field(root.name, root.value);
+            }
+        }
+    }
+
+    init => {
+        root.form-register();
+    }
+
+    changed value => {
+        root.form-register();
+    }
+
+    changed disabled => {
+        root.form-register();
+    }
+    // Shows the value but blocks editing.
+    in property <bool> readonly: false;
+    // Marks the field as required for the form.
+    in property <bool> required: false;
+    // Shows the error styling.
+    in property <bool> invalid: false;
+    // Accessible name of the field.
+    in property <string> aria-label;
+
+    // Fires when the start date changes.
+    callback update-value(string);
+    // Fires when the end date changes (range only).
+    callback update-value-end(string);
+
+    property <int> start-key: InputDateModel.key-of(root.value);
+    property <int> end-key: InputDateModel.key-of(root.value-end);
+
+    layout := HorizontalLayout {
+        spacing: Tokens.space-2;
+
+        start := DateField {
+            horizontal-stretch: 1;
+            value: root.value;
+            min: root.min;
+            max: root.max;
+            placeholder: root.placeholder;
+            aria-label: root.range ? root.aria-label + ", start" : root.aria-label;
+            size: root.size;
+            disabled: root.disabled;
+            readonly: root.readonly;
+            required: root.required;
+            invalid: root.invalid;
+            range-from: root.range ? root.start-key : 0;
+            range-to: root.range ? root.end-key : 0;
+            picked(text) => {
+                root.value = text;
+                root.update-value(text);
+                if (root.range && root.end-key > 0 && InputDateModel.key-of(text) > root.end-key) {
+                    root.value-end = "";
+                    root.update-value-end("");
+                }
+            }
+        }
+
+        if root.range : Text {
+            text: "–";
+            color: root.disabled ? Tokens.disabled-text : Tokens.text-muted;
+            vertical-alignment: center;
+        }
+
+        if root.range : end := DateField {
+            horizontal-stretch: 1;
+            value: root.value-end;
+            min: root.min;
+            max: root.max;
+            placeholder: root.placeholder;
+            aria-label: root.aria-label + ", end";
+            size: root.size;
+            disabled: root.disabled;
+            readonly: root.readonly;
+            required: root.required;
+            invalid: root.invalid;
+            range-from: root.start-key;
+            range-to: root.end-key;
+            picked(text) => {
+                root.value-end = text;
+                root.update-value-end(text);
+            }
+        }
+
+        @children
+    }
+
+    height: layout.preferred-height;
+}

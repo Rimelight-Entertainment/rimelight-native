@@ -1,3 +1,213 @@
-// LayoutGrid (stub; spec packages/design/spec/components/LayoutGrid.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component LayoutGrid { }
+// LayoutGrid (spec packages/design/spec/components/LayoutGrid.json). A development overlay that draws the page's column grid
+// over the window, with a small indicator of the breakpoint, the window width and the column count.
+//
+// The column maths is the web's (layout-grid.helpers.ts): the breakpoint is the largest one the viewport width reaches; the
+// column count, gutter and margin come from that breakpoint (a list gives one value per breakpoint, the last value repeats);
+// the main container is at most `container-max-width` wide and centred; the inner region is at most `inner-max-width` wide. Columns
+// inside the inner region take the inner colour; columns outside the main container (full width) take the full-width colour.
+//
+// The overlay is shown with `overlay-visible`, or toggled by `toggle()`. Slint has no keyboard shortcut registry and no
+// local storage, so the shortcut and the remembered visibility are the app's to wire (see the report).
+//
+// Limits: at most 24 columns and 40 full-width columns on each side are drawn. Slint has no z-index: the overlay is drawn
+// after the content that is declared before it, so an app declares it last.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+
+export component LayoutGrid inherits Rectangle {
+    // Number of columns at the base breakpoint.
+    in property <int> cols: 4;
+    // Number of columns at the sm, md, lg and xl breakpoints.
+    in property <float> sm-cols: 4;
+    in property <float> md-cols: 8;
+    in property <float> lg-cols: 12;
+    in property <float> xl-cols: 12;
+    // Minimum viewport width in pixels for each breakpoint.
+    in property <float> sm-breakpoint: 640;
+    in property <float> md-breakpoint: 768;
+    in property <float> lg-breakpoint: 1024;
+    in property <float> xl-breakpoint: 1280;
+    // Gutter and margin in rem, one value per breakpoint (base, sm, md, lg, xl). A single value serves every breakpoint.
+    in property <[float]> gutter: [0.75, 1, 1.5, 2, 2];
+    in property <[float]> margin: [0.75, 1, 1.5, 2, 2];
+    // Colour and opacity of the main column guides.
+    in property <color> grid-color: Tokens.ramp-error-500;
+    in property <float> grid-opacity: 0.1;
+    // Maximum width of the main container, and of the inner (content) region.
+    in property <length> container-max-width: 1440px;
+    in property <length> inner-max-width: 768px;
+    // Colour and opacity of the columns that fall inside the inner region.
+    in property <color> inner-grid-color: Tokens.ramp-success-500;
+    in property <float> inner-grid-opacity: 0.1;
+    // Whether the inner column and main column backgrounds are painted.
+    in property <bool> show-inner-background: true;
+    in property <bool> show-background: true;
+    // Whether full-width columns are drawn outside the main container, their colour and opacity, and whether they are filled.
+    in property <bool> show-full-width: true;
+    in property <color> full-width-grid-color: Tokens.ramp-info-500;
+    in property <float> full-width-grid-opacity: 0.05;
+    in property <bool> show-full-width-background: true;
+    // Stacking order of the overlay. Declared for the spec: Slint has no z-index (see the note above).
+    in property <int> z-index: 1000;
+    // Keyboard shortcut that toggles the overlay. Declared for the spec: the app binds it and calls `toggle()`.
+    in property <string> shortcut: "meta_shift_g";
+    // Render only in development builds. Declared for the spec: the build flag is not yet passed to Slint.
+    in property <bool> dev-only: true;
+
+    // Whether the overlay is drawn. Starts hidden, as the web does before the stored choice is read.
+    in-out property <bool> overlay-visible: false;
+
+    // Shows or hides the overlay (the shortcut's action).
+    public function toggle() {
+        root.overlay-visible = !root.overlay-visible;
+    }
+
+    // The breakpoint index: 0 base, 1 sm, 2 md, 3 lg, 4 xl. The largest threshold the viewport reaches wins.
+    property <float> vw-px: Ui.viewport-width / 1px;
+    property <int> bp: vw-px >= root.xl-breakpoint ? 4 : (vw-px >= root.lg-breakpoint ? 3 : (vw-px >= root.md-breakpoint ? 2 : (vw-px >= root.sm-breakpoint ? 1 : 0)));
+    property <float> threshold: bp == 4 ? root.xl-breakpoint : (bp == 3 ? root.lg-breakpoint : (bp == 2 ? root.md-breakpoint : (bp == 1 ? root.sm-breakpoint : 0)));
+    property <string> bp-name: bp == 4 ? "xl" : (bp == 3 ? "lg" : (bp == 2 ? "md" : (bp == 1 ? "sm" : "base")));
+
+    // One rem is the root font size (16 px, scaled by the zoom).
+    property <length> root-font: 16px * Tokens.zoom-factor;
+    property <length> gutter-px: (root.gutter.length == 0 ? 1 : root.gutter[min(root.bp, root.gutter.length - 1)]) * root.root-font;
+    property <length> margin-px: (root.margin.length == 0 ? 1 : root.margin[min(root.bp, root.margin.length - 1)]) * root.root-font;
+
+    property <int> col-count: round(bp == 4 ? root.xl-cols : (bp == 3 ? root.lg-cols : (bp == 2 ? root.md-cols : (bp == 1 ? root.sm-cols : root.cols * 1.0))));
+    property <length> active-width: min(Ui.viewport-width, root.container-max-width);
+    property <length> col-width: (root.active-width - 2 * root.margin-px - (root.col-count - 1) * root.gutter-px) / max(1, root.col-count);
+    property <length> step: root.col-width + root.gutter-px;
+    property <bool> wide-screen: Ui.viewport-width > root.container-max-width;
+    property <length> container-left: (Ui.viewport-width - root.container-max-width) / 2;
+    property <length> container-right: (Ui.viewport-width + root.container-max-width) / 2;
+    property <length> container-start: root.wide-screen ? root.container-left + root.margin-px : root.margin-px;
+    property <length> inner-left: (Ui.viewport-width - root.inner-max-width) / 2;
+    property <length> inner-right: (Ui.viewport-width + root.inner-max-width) / 2;
+
+    // The indicator's text in the web's form: "LG (1024px) | 1200px | 12 Cols".
+    property <string> indicator-text: root.bp-name.to-uppercase() + " (" + round(root.threshold) + "px) | " + round(root.vw-px) + "px | " + root.col-count + " Cols";
+
+    // The root has no box of its own (the web root is `contents`): the overlay covers the window.
+    accessible-role: AccessibleRole.none;
+    width: 0px;
+    height: 0px;
+
+    // Theme styles for the indicator.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> indicator-style: Ui.box("layout-grid", "indicator", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> indicator-text-style: Ui.text("layout-grid", "indicator", "", "", root.rest, root.rest, Ui.env);
+
+    overlay := Rectangle {
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: Ui.viewport-width;
+        height: Ui.viewport-height;
+        visible: root.overlay-visible;
+
+        // The inner columns: the main container's columns, each one `col-count` of them.
+        for i in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23] : Rectangle {
+            property <length> col-x: root.container-start + i * root.step;
+            property <bool> inside: col-x >= root.inner-left - 1px && col-x + root.col-width <= root.inner-right + 1px;
+            property <color> line-color: inside ? root.inner-grid-color : root.grid-color;
+            visible: i < root.col-count;
+            x: col-x;
+            y: 0px;
+            width: root.col-width;
+            height: parent.height;
+            background: (inside ? root.show-inner-background : root.show-background) ? line-color.with-alpha(inside ? root.inner-grid-opacity : root.grid-opacity) : transparent;
+
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: 1px;
+                height: parent.height;
+                background: parent.line-color;
+            }
+            Rectangle {
+                x: parent.width - 1px;
+                y: 0px;
+                width: 1px;
+                height: parent.height;
+                background: parent.line-color;
+            }
+        }
+
+        // The full-width columns to the left of the main container.
+        for k in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39] : Rectangle {
+            property <length> left-x: root.margin-px + k * root.step;
+            visible: root.show-full-width && root.wide-screen && root.step > 0px && left-x + root.col-width < root.container-left;
+            x: left-x;
+            y: 0px;
+            width: root.col-width;
+            height: parent.height;
+            background: root.show-full-width-background ? root.full-width-grid-color.with-alpha(root.full-width-grid-opacity) : transparent;
+
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: 1px;
+                height: parent.height;
+                background: root.full-width-grid-color;
+            }
+            Rectangle {
+                x: parent.width - 1px;
+                y: 0px;
+                width: 1px;
+                height: parent.height;
+                background: root.full-width-grid-color;
+            }
+        }
+
+        // The full-width columns to the right of the main container.
+        for k in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39] : Rectangle {
+            property <length> left-x: Ui.viewport-width - root.margin-px - root.col-width - k * root.step;
+            visible: root.show-full-width && root.wide-screen && root.step > 0px && left-x > root.container-right;
+            x: left-x;
+            y: 0px;
+            width: root.col-width;
+            height: parent.height;
+            background: root.show-full-width-background ? root.full-width-grid-color.with-alpha(root.full-width-grid-opacity) : transparent;
+
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: 1px;
+                height: parent.height;
+                background: root.full-width-grid-color;
+            }
+            Rectangle {
+                x: parent.width - 1px;
+                y: 0px;
+                width: 1px;
+                height: parent.height;
+                background: root.full-width-grid-color;
+            }
+        }
+
+        // The indicator, at the bottom right of the window.
+        indicator := Rectangle {
+            width: indicator-label.preferred-width + 2 * Tokens.space-3;
+            height: indicator-label.preferred-height + 2 * Tokens.space-1;
+            x: Ui.viewport-width - self.width - Tokens.space-5;
+            y: Ui.viewport-height - self.height - Tokens.space-5;
+            background: indicator-style.background;
+            border-width: indicator-style.border-width;
+            border-color: indicator-style.border-color;
+            border-radius: indicator-style.radius-top-left;
+
+            indicator-label := Text {
+                x: Tokens.space-3;
+                y: Tokens.space-1;
+                text: root.indicator-text;
+                font-family: indicator-text-style.font-family;
+                color: indicator-text-style.color;
+                font-size: indicator-text-style.font-size;
+                font-weight: indicator-text-style.font-weight;
+                letter-spacing: indicator-text-style.letter-spacing;
+                line-height-factor: UiText.line-height-factor(indicator-text-style.line-height, indicator-text-style.font-size);
+                wrap: no-wrap;
+                accessible-role: AccessibleRole.none;
+            }
+        }
+    }
+}

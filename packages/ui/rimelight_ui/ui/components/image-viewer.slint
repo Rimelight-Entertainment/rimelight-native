@@ -1,25 +1,25 @@
-// ImageViewer (new). A modal that shows one image of a list at a time, scaled to fit the window, over a dimmed backdrop.
-// Drawn from the Tokens global.
+// ImageViewer (spec packages/design/spec/components/ImageViewer.json). A modal that shows one image of a list at a time, scaled
+// to fit the window, over a dimmed backdrop. Its surfaces come from the theme "root" slot (the scrim) and the Tokens global.
 //
-// Layer and focus: the same model as Modal (ui/components/modal.slint): a PopupWindow sized to the host window and
-// placed at its top left, so it covers the window and takes every press, with a focus scope as its first stop. Core
-// gives the focus back to the opener when it closes. Caller contract: focus the opener before `is-open` becomes true, as
-// the Modal trigger does. A page can place one anywhere: the component is zero-sized in the layout and its popup covers
-// the window.
+// Layer and focus: the same model as Modal (ui/components/modal.slint): a PopupWindow sized to the host window and placed at
+// its top left, so it covers the window and takes every press, with a focus scope as its first stop. Core gives the focus back
+// to the opener when it closes. Caller contract: focus the opener before `is-open` becomes true, as the Modal trigger does.
+// A page can place one anywhere: the component is zero-sized in the layout and its popup covers the window.
 //
-// Dismissal. Escape, Android Back, the close control and a backdrop click close it. Left and Right move to the previous
-// and next image. Those controls and the "n of m" counter are drawn only when there is more than one image.
+// Dismissal. Escape, Android Back, the close control and a backdrop click close it. Left and Right move to the previous and
+// next image (wrapping at both ends). Those controls and the "n of m" counter are drawn only when there is more than one image.
 //
-// Open state. `is-open` is two-way: set it to true to show the viewer, read it back to see whether it is shown. (The
-// name is not `visible`, which every Element already has.) `current-index` is two-way too; `index-changed` fires when the
-// user moves to another image, and `closed` and `opened` fire on each change of `is-open`.
+// Open state. `is-open` is two-way: set it to true to show the viewer, read it back to see whether it is shown. (The name is
+// not `visible`, which every Element already has.) `current-index` is two-way too; `index-changed` fires when the user moves
+// to another image, and `closed` and `opened` fire on each change of `is-open`. The web `children` slot is not offered: Slint
+// cannot place children inside a PopupWindow, which is the viewer's layer (report).
+import { Ui, UiState, BoxStyle } from "../ui.slint";
 import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { TooltipHub, TooltipBounds } from "tooltip.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-
 import { Button } from "button.slint";
 
 // One image of the viewer. `image` is the decoded picture; `title` is shown above it (the file name, for example).
@@ -29,30 +29,41 @@ export struct ImageViewerItem {
 }
 
 export component ImageViewer inherits Rectangle {
+    // The images, in order.
     in property <[ImageViewerItem]> images: [];
     // The image shown. Clamped to the list when read, so an out-of-range value shows the nearest image.
     in-out property <int> current-index: 0;
     // true shows the viewer; false closes it.
     in-out property <bool> is-open: false;
-    // Accessible names of the controls (they show icons).
-    in property <string> aria-label: UiStrings.image-viewer-close;
+    // Accessible name of the close control. Empty uses the built-in close string.
+    in property <string> aria-label;
+    // Accessible names of the previous and next controls (they show icons).
     in property <string> previous-label: "Previous image";
     in property <string> next-label: "Next image";
-    // Size of the window the viewer covers. The popup is clipped to the window (see modal.slint). Defaults to the window
-    // size from TooltipBounds, which the window root MUST set. Pass host-width and host-height to override it.
+    // Size of the window the viewer covers. The popup is clipped to the window (see modal.slint). Defaults to the window size
+    // from TooltipBounds, which the window root MUST set. Pass host-width and host-height to override it.
     in property <length> host-width: TooltipBounds.width;
     in property <length> host-height: TooltipBounds.height;
 
+    // The viewer opened.
     callback opened();
+    // The viewer closed.
     callback closed();
-    // The index of the image the user moved to with the arrows (or the keys). Fires after current-index is set.
-    callback index-changed(int);
+    // The user moved to another image: its index. Fires after current-index is set.
+    callback index-changed(index: int);
 
     // The image actually shown: current-index clamped to the list (-1 when the list is empty).
     out property <int> shown-index: max(-1, min(root.current-index, root.images.length - 1));
     // Incremented on each open: moves focus to the key scope once the popup is shown.
     property <int> focus-request: 0;
     property <bool> multiple: root.images.length > 1;
+
+    // The scrim comes from the theme "root" slot.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("image-viewer", "root", "", "", root.rest, root.rest, Ui.env);
+
+    // The close control's accessible name: the prop, else the built-in string.
+    property <string> close-label: root.aria-label != "" ? root.aria-label : UiStrings.image-viewer-close;
 
     // Moves by `delta` (-1 previous, 1 next), wrapping at both ends. Does nothing with fewer than two images.
     function step(delta: int) {
@@ -72,11 +83,6 @@ export component ImageViewer inherits Rectangle {
 
     public function close() {
         root.is-open = false;
-    }
-
-    // Test hooks: the arrows, as their buttons run them.
-    public function test-step(delta: int) {
-        root.step(delta);
     }
 
     changed is-open => {
@@ -99,7 +105,7 @@ export component ImageViewer inherits Rectangle {
     width: 0px;
     height: 0px;
 
-    accessible-role: none;
+    accessible-role: AccessibleRole.none;
 
     pop := PopupWindow {
         x: 0px;
@@ -139,7 +145,7 @@ export component ImageViewer inherits Rectangle {
             Rectangle {
                 x: 0px;
                 y: 0px;
-                background: Tokens.scrim;
+                background: root-style.background;
             }
 
             backdrop := TouchArea {
@@ -158,7 +164,7 @@ export component ImageViewer inherits Rectangle {
                 height: parent.height - 2 * Tokens.space-12;
                 source: root.images[root.shown-index].image;
                 image-fit: contain;
-                accessible-role: image;
+                accessible-role: AccessibleRole.image;
                 accessible-label: root.images[root.shown-index].title;
             }
 
@@ -212,13 +218,14 @@ export component ImageViewer inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     icon: "x";
-                    aria-label: root.aria-label;
-                    tooltip: root.aria-label;
+                    aria-label: root.close-label;
+                    tooltip: root.close-label;
                     variant: ButtonVariant.ghost;
                     size: Size.sm;
                     click => {
                         root.close();
-                    }}
+                    }
+                }
             }
 
             // The previous and next controls, at the middle of each side. Only with more than one image.
@@ -244,7 +251,8 @@ export component ImageViewer inherits Rectangle {
                     size: Size.sm;
                     click => {
                         root.step(-1);
-                    }}
+                    }
+                }
             }
 
             if root.multiple : Rectangle {
@@ -269,7 +277,8 @@ export component ImageViewer inherits Rectangle {
                     size: Size.sm;
                     click => {
                         root.step(1);
-                    }}
+                    }
+                }
             }
 
             // The "n of m" counter, bottom centre. Only with more than one image.

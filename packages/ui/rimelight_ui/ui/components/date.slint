@@ -1,3 +1,86 @@
-// Date (stub; spec packages/design/spec/components/Date.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Date { }
+// Date (spec packages/design/spec/components/Date.json; web RLDate). A `time` element that shows a formatted date. The web
+// `date` prop takes a Date, a string or a number; native takes an ISO 8601 string (`2026-12-21` or `2026-12-21T14:30`).
+// The text comes from `DateModel.format`, which formats with the `en-US` pattern (other locales fall back to en-US).
+//
+// The web `options` prop is `Intl.DateTimeFormatOptions`. Native takes the options that the en-US pattern uses, as the
+// `DateOptions` struct of strings: "" leaves one unset, "numeric" / "2-digit" for numbers, "short" / "long" / "narrow" for
+// month and weekday. With every option empty the default is `{ year: numeric, month: short, day: numeric }`.
+//
+// Paint comes only from the theme slot "root" through Ui.box and Ui.text. The content is `@children`, placed after the
+// formatted text, as on web.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
+
+// The date text rules (`rimelight_ui_kit::date_format`).
+export global DateModel {
+    // Formats an ISO 8601 date (or date and time). An empty string when `date` is not a valid date.
+    pure callback format(date: string, locale: string, weekday: string, year: string, month: string, day: string, hour: string, minute: string) -> string;
+}
+
+// The `Intl.DateTimeFormatOptions` subset native formatting takes.
+export struct DateOptions {
+    weekday: string,
+    year: string,
+    month: string,
+    day: string,
+    hour: string,
+    minute: string,
+}
+
+export component Date {
+    // The date to show: an ISO 8601 string.
+    in property <string> date;
+    // BCP 47 locale. Only en-US is laid out; other locales fall back to it.
+    in property <string> locale: "en-US";
+    // The `Intl.DateTimeFormat` options.
+    in property <DateOptions> options: { weekday: "", year: "numeric", month: "short", day: "numeric", hour: "", minute: "" };
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("date", "root", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> root-text: Ui.text("date", "root", "", "", root.rest, root.rest, Ui.env);
+
+    property <string> text: DateModel.format(root.date, root.locale, root.options.weekday, root.options.year,
+        root.options.month, root.options.day, root.options.hour, root.options.minute);
+
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+
+    width: Math.max(root-style.min-width, body.preferred-width);
+    height: Math.max(root-style.min-height, body.preferred-height);
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        visible: root-style.visible;
+        opacity: root-style.opacity;
+        background: root-style.background;
+        border-width: root-style.border-width;
+        border-color: root-style.border-color;
+        border-top-left-radius: root-style.radius-top-left;
+        border-top-right-radius: root-style.radius-top-right;
+        border-bottom-left-radius: root-style.radius-bottom-left;
+        border-bottom-right-radius: root-style.radius-bottom-right;
+    }
+
+    body := HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: root-style.spacing;
+
+        if root.text != "" : Text {
+            text: root.text;
+            vertical-alignment: center;
+            font-family: root-text.font-family;
+            font-size: root-text.font-size;
+            font-weight: root-text.font-weight;
+            color: root-text.color;
+            line-height-factor: UiText.line-height-factor(root-text.line-height, root-text.font-size);
+        }
+
+        @children
+    }
+}

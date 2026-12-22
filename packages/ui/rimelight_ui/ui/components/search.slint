@@ -23,8 +23,8 @@ import { SearchResult, SearchUi } from "@rimelight_design/generated/structs.slin
 import { Modal } from "modal.slint";
 
 export component Search inherits HorizontalLayout {
-    // Hint in the query field. Empty is not used: the default is the locale string.
-    in property <string> placeholder: UiStrings.search-placeholder;
+    // Hint in the query field. Empty uses the locale string.
+    in property <string> placeholder;
     // Results for the current query. The caller supplies them.
     in property <[SearchResult]> results;
     // Whether the dialog is open. Controlled: set on open and close, and reported through `update-open`.
@@ -90,7 +90,7 @@ export component Search inherits HorizontalLayout {
                 font-family: trigger-text.font-family;
                 font-size: trigger-text.font-size;
                 font-weight: trigger-text.font-weight;
-                accessible-role: none;
+                accessible-role: AccessibleRole.none;
             }
         }
 
@@ -172,13 +172,13 @@ export component Search inherits HorizontalLayout {
                         width: parent.width;
                         height: parent.height;
                         visible: root.query == "";
-                        text: root.placeholder;
+                        text: root.placeholder != "" ? root.placeholder : UiStrings.search-placeholder;
                         vertical-alignment: center;
                         color: placeholder-style.color;
                         font-family: placeholder-style.font-family;
                         font-size: placeholder-style.font-size;
                         font-weight: placeholder-style.font-weight;
-                        accessible-role: none;
+                        accessible-role: AccessibleRole.none;
                     }
 
                     ti := TextInput {
@@ -193,7 +193,7 @@ export component Search inherits HorizontalLayout {
                         font-weight: input-style.font-weight;
                         selection-background-color: Tokens.accent-fill;
                         selection-foreground-color: Tokens.text-on-accent;
-                        accessible-role: none;
+                        accessible-role: AccessibleRole.none;
                         edited => {
                             root.update-query(self.text);
                         }
@@ -227,13 +227,24 @@ export component Search inherits HorizontalLayout {
                         spacing: item-style.spacing;
                         alignment: start;
 
-                        Text {
+                        HorizontalLayout {
+                            spacing: item-style.spacing;
+                            alignment: start;
+
+                            if result.icon != "" : Image {
+                                source: Icons.icon-for(result.icon);
+                                colorize: result-title-style.color;
+                                width: Tokens.icon-small;
+                                height: Tokens.icon-small;
+                            }
+                            Text {
                             text: result.label;
                             color: result-title-style.color;
                             font-family: result-title-style.font-family;
                             font-size: result-title-style.font-size;
                             font-weight: result-title-style.font-weight;
                             wrap: word-wrap;
+                            }
                         }
                         if result.description != "" : Text {
                             text: result.description;
@@ -270,7 +281,7 @@ export component Search inherits HorizontalLayout {
                     font-weight: empty-text.font-weight;
                     horizontal-alignment: center;
                     wrap: word-wrap;
-                    accessible-role: none;
+                    accessible-role: AccessibleRole.none;
                 }
             }
         }
@@ -279,7 +290,7 @@ export component Search inherits HorizontalLayout {
     // Keeps the dialog in step with `open`: a caller's (or the trigger's) change opens or closes it.
     changed open => {
         if (root.open) {
-            dlg.open();
+            dlg.show();
         } else {
             dlg.close();
         }

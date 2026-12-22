@@ -46,7 +46,7 @@ pub fn app_shell_palette_about_and_theme_work_headless() {
         .route
         .to_string();
 
-    ui.invoke_palette_picked(0);
+    ui.invoke_palette_picked("0".into());
     assert!(!ui.get_palette_open(), "a pick closes the palette");
     assert_eq!(ui.get_page_route().as_str(), expected);
 

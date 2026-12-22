@@ -10,6 +10,7 @@ import { Input } from "@rimelight_ui/components/input.slint";
 import { Select, SelectNav } from "@rimelight_ui/components/select.slint";
 import { Switch } from "@rimelight_ui/components/switch.slint";
 import { Progress } from "@rimelight_ui/components/progress.slint";
+import { Ui } from "@rimelight_ui/ui.slint";
 
 export { SelectItem, SelectNav }
 
@@ -40,6 +41,7 @@ export component SetupWindow inherits Window {
     min-height: 450px;
     background: Tokens.surface-base;
     default-font-family: Type.body.family;
+    // Popups flip and clamp inside this window on both axes (the Popover and Select read the viewport).
 
     VerticalLayout {
         padding: Tokens.space-6;
@@ -124,5 +126,11 @@ export component SetupWindow inherits Window {
                 click => { root.start(); }
             }
         }
+    }
+    changed width => { Ui.viewport-width = self.width; }
+    changed height => { Ui.viewport-height = self.height; }
+    init => {
+        Ui.viewport-width = root.width;
+        Ui.viewport-height = root.height;
     }
 }

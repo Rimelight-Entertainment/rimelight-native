@@ -7,26 +7,26 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { InputMenu } from "@rimelight_ui/components/input-menu.slint";
 import { Table, TableDataRow } from "@rimelight_ui/components/table.slint";
+import { TableAggregation } from "@rimelight_design/generated/enums.slint";
 import { ContextMenu } from "@rimelight_ui/components/menu.slint";
 import { PopoverTrigger } from "@rimelight_ui/components/popover.slint";
 
-import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
+import { PageState } from "@rimelight_ui/components/page-state.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Banner } from "@rimelight_ui/components/banner.slint";
 import { MenuItem, SelectItem } from "@rimelight_design/generated/structs.slint";
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
 
 // The roles page's state, set by src/roles.rs. `pick-admin` and `pick-hr` are the person chosen for each role.
-// `admins` and `hr` are the members' table rows; `admin-ids` and `hr-ids` hold each row's person id, in the same order.
+// `admins` and `hr` are the members' table rows; each row's id is the person's id.
 export global AdminRolesState {
     in-out property <PageLoadState> state: PageLoadState.loading;
     in-out property <string> error;
     in-out property <bool> denied;
     in-out property <string> action-error;
     in-out property <[TableDataRow]> admins;
-    in-out property <[string]> admin-ids;
     in-out property <[TableDataRow]> hr;
-    in-out property <[string]> hr-ids;
     in-out property <[SelectItem]> person-options;
     in-out property <string> pick-admin;
     in-out property <string> pick-hr;
@@ -43,13 +43,12 @@ component RoleList inherits VerticalLayout {
     in property <string> role-name;
     in property <string> role-key;
     in property <[TableDataRow]> members;
-    in property <[string]> member-ids;
     in-out property <string> pick;
     in property <[SelectItem]> options;
     in property <string> description;
 
-    // The member whose ⋯ menu is open (an index into the rows).
-    property <int> menu-row: -1;
+    // The member whose ⋯ menu is open (the person's id, the row's id). Empty when none.
+    property <string> menu-id: "";
     property <[MenuItem]> menu-items: [
         { id: "remove", kind: MenuItemKind.action, label: "Remove", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
     ];
@@ -57,8 +56,8 @@ component RoleList inherits VerticalLayout {
     spacing: Tokens.space-2;
     alignment: start;
 
-    function open-menu(index: int, x: length, y: length) {
-        root.menu-row = index;
+    function open-menu(id: string, x: length, y: length) {
+        root.menu-id = id;
         ctx-menu.open-at(x, y);
     }
 
@@ -80,28 +79,26 @@ component RoleList inherits VerticalLayout {
     Table {
         vertical-stretch: 1;
         min-height: 120px;
-        accessible-name: root.role-name + " members";
+        caption: root.role-name + " members";
         columns: [
-            { title: "Name", width: 240px, sortable: false },
-            { title: "Title", width: 280px, sortable: false },
+            { id: "0", header: "Name", field: "", width: 240px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+            { id: "1", header: "Title", field: "", width: 280px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
         ];
-        rows: root.members;
+        data: root.members;
         row-menu: true;
-        row-menu-requested(index, x, y) => { root.open-menu(index, x, y); }
-        context-requested(index, x, y) => { root.open-menu(index, x, y); }
+        row-menu-requested(id, x, y) => { root.open-menu(id, x, y); }
+        context-menu(id, x, y) => { root.open-menu(id, x, y); }
     }
     // The ⋯ menu of a member row. Remove takes the person off the role.
     ctx-menu := ContextMenu {
         width: 0px;
         height: 0px;
-        bounds-width: root.width;
-        bounds-height: root.height;
         aria-label: root.role-name + " member actions";
         trigger << PopoverTrigger { }
         items: root.menu-items;
         select(id) => {
-            if (id == "remove" && root.menu-row >= 0 && root.menu-row < root.member-ids.length) {
-                AdminRolesState.remove(root.role-key, root.member-ids[root.menu-row]);
+            if (id == "remove" && root.menu-id != "") {
+                AdminRolesState.remove(root.role-key, root.menu-id);
             }
         }
     }
@@ -176,7 +173,6 @@ export component AdminRolesPage inherits Rectangle {
                 role-key: "admin";
                 description: "Full access, including users, the organisation and roles.";
                 members: AdminRolesState.admins;
-                member-ids: AdminRolesState.admin-ids;
                 pick <=> AdminRolesState.pick-admin;
                 options: AdminRolesState.person-options;
             }
@@ -186,7 +182,6 @@ export component AdminRolesPage inherits Rectangle {
                 role-key: "hr";
                 description: "Sees the personal contact fields of everyone.";
                 members: AdminRolesState.hr;
-                member-ids: AdminRolesState.hr-ids;
                 pick <=> AdminRolesState.pick-hr;
                 options: AdminRolesState.person-options;
             }

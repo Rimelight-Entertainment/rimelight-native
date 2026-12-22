@@ -1,36 +1,30 @@
-// ActivityFeed (P0.17 batch 4). Rows of "who did what" with an avatar and a time. An optional "Load more" button at the end
-// asks the caller for the next page.
+// ActivityFeed (spec packages/design/spec/components/ActivityFeed.json). Rows of "who did what" with an avatar and a time.
+// An optional "Load more" button at the end asks the caller for the next page. `children` are placed after the rows, for
+// entries the caller draws itself.
 //
 // Each row is an avatar (small, with initials), the actor's name and the action on one line, and the time below. The
-// caller formats the time (for example "2 min ago"); Slint 1.18.1 has no relative-time formatting. The actor's name is
-// not bold, because Slint 1.18.1 has no rich text in one Text.
+// caller formats the time (for example "2 min ago"). The actor's name is not bold, because Slint has no rich text in one
+// Text.
 //
 // Keyboard: the feed has one Tab stop, the "Load more" button, shown only while `has-more` is true. Tab reaches it, and
 // Enter or Space calls `load-more()`. The rows are not focusable. A click on the button also calls `load-more()`. The
 // caller sets `has-more` to false when there is no next page, which removes the button.
 //
 // Limits: the caller appends the rows; the feed does not keep a page cursor or track which rows are new.
-import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "../typography.slint";
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { Avatar } from "avatar.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
+import { ActivityItem } from "@rimelight_design/generated/structs.slint";
 import { Button } from "button.slint";
-
-export struct ActivityItem {
-    actor: string,
-    // The actor's initials, shown in the avatar.
-    initials: string,
-    // What the actor did, for example "moved DOC-12 to Done". The feed shows the actor's name before it.
-    action: string,
-    // The time, already formatted relative to now.
-    when: string,
-}
 
 // One row: the avatar, then the text beside it.
 component ActivityRow inherits HorizontalLayout {
     in property <ActivityItem> item;
+    in property <UiTextStyle> body-style;
+    in property <UiTextStyle> when-style;
+    in property <length> gap;
 
-    spacing: Tokens.space-3;
+    spacing: root.gap;
     alignment: start;
 
     Avatar {
@@ -41,45 +35,64 @@ component ActivityRow inherits HorizontalLayout {
     VerticalLayout {
         horizontal-stretch: 1;
         alignment: start;
-        spacing: Tokens.space-1;
+        spacing: root.gap / 3;
 
         Text {
             text: "\{root.item.actor} \{root.item.action}";
-            color: Tokens.text-primary;
-            font-family: Type.body.family;
-            font-size: Type.body.size;
-            font-weight: Type.body.weight;
+            color: root.body-style.color;
+            font-family: root.body-style.font-family;
+            font-size: root.body-style.font-size;
+            font-weight: root.body-style.font-weight;
             wrap: word-wrap;
         }
         Text {
             text: root.item.when;
-            color: Tokens.text-muted;
-            font-family: Type.caption.family;
-            font-size: Type.caption.size;
-            font-weight: Type.caption.weight;
+            color: root.when-style.color;
+            font-family: root.when-style.font-family;
+            font-size: root.when-style.font-size;
+            font-weight: root.when-style.font-weight;
         }
     }
 }
 
 export component ActivityFeed inherits VerticalLayout {
+    // Rows, newest first as the caller orders them.
     in property <[ActivityItem]> items;
     // True shows the "Load more" button at the end of the rows.
     in property <bool> has-more: false;
+
     // Asks the caller for the next page. Fires on a click, Enter or Space on the button.
     callback load-more();
 
-    spacing: Tokens.space-4;
+    // A feed takes no pointer or keyboard input of its own beyond the button: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("activity-feed", "root", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> body-style: Ui.text("activity-feed", "root", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> when-style: Ui.text("activity-feed", "root", "", "text-muted", root.rest, root.rest, Ui.env);
+
+    spacing: root-style.spacing;
+    padding-left: root-style.padding-left;
+    padding-right: root-style.padding-right;
+    padding-top: root-style.padding-top;
+    padding-bottom: root-style.padding-bottom;
     alignment: start;
 
     for entry in root.items : ActivityRow {
         item: entry;
+        body-style: root.body-style;
+        when-style: root.when-style;
+        gap: root-style.spacing;
     }
+
+    @children
+
     if root.has-more : HorizontalLayout {
         alignment: start;
 
         Button {
             label: "Load more";
             aria-label: "Load more activity";
-            click => { root.load-more(); }}
+            click => { root.load-more(); }
+        }
     }
 }

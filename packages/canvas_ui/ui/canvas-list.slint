@@ -9,7 +9,8 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
+import { PageState } from "@rimelight_ui/components/page-state.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { FormField } from "@rimelight_ui/components/field.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
@@ -129,7 +130,7 @@ export component CanvasListPage inherits Rectangle {
         CanvasListState.opened(root.route);
         // A New canvas request made before the page was shown (the app's quick action) opens its dialog now.
         if CanvasListState.create-open {
-            create-dlg.open();
+            create-dlg.show();
         }
     }
 
@@ -137,7 +138,7 @@ export component CanvasListPage inherits Rectangle {
     property <bool> create-shown: CanvasListState.create-open;
     changed create-shown => {
         if (root.create-shown) {
-            create-dlg.open();
+            create-dlg.show();
         } else {
             create-dlg.close();
         }
@@ -147,7 +148,7 @@ export component CanvasListPage inherits Rectangle {
     property <bool> rename-shown: CanvasListState.rename-open;
     changed rename-shown => {
         if (root.rename-shown) {
-            rename-dlg.open();
+            rename-dlg.show();
         } else {
             rename-dlg.close();
         }
@@ -157,7 +158,7 @@ export component CanvasListPage inherits Rectangle {
     property <bool> delete-shown: CanvasListState.delete-open;
     changed delete-shown => {
         if (root.delete-shown) {
-            delete-dlg.open();
+            delete-dlg.show();
         } else {
             delete-dlg.close();
         }
@@ -259,8 +260,6 @@ export component CanvasListPage inherits Rectangle {
                 height: 0px;
                 aria-label: "Canvas actions";
                 trigger << PopoverTrigger { }
-                bounds-width: root.host-width;
-                bounds-height: root.host-height;
                 items: root.row-menu-items;
                 select(id) => {
                     if (id == "open" || id == "rename" || id == "archive" || id == "unarchive" || id == "delete") {
@@ -276,30 +275,38 @@ export component CanvasListPage inherits Rectangle {
                 y: 0px;
                 width: parent.width;
                 height: parent.height;
-                accessible-name: CanvasListState.show-archived ? "Archived canvases" : "Canvases";
+                caption: CanvasListState.show-archived ? "Archived canvases" : "Canvases";
                 columns: CanvasListState.table-columns;
-                rows: CanvasListState.table-rows;
-                sort-column: CanvasListState.sort-column;
-                sort-descending: CanvasListState.sort-descending;
-                sort-requested(column) => {
-                    CanvasListState.sort-by(column);
+                data: CanvasListState.table-rows;
+                // Column and row ids are their places (column index, row index), as the list's state counts them.
+                // The sort is one key: the page's column and direction.
+                sorting: CanvasListState.sort-column < 0 ? [] : [{ column: "\{CanvasListState.sort-column}", descending: CanvasListState.sort-descending }];
+                selected: CanvasListState.selected-index < 0 ? [] : ["\{CanvasListState.selected-index}"];
+                update-sorting(keys) => {
+                    // A header press reports the key the Table made. A press that clears the sort re-sorts the same column,
+                    // so the list keeps its two-step order (ascending, then descending).
+                    if (keys.length > 0) {
+                        CanvasListState.sort-by(round(keys[keys.length - 1].column.to-float()));
+                    } else {
+                        CanvasListState.sort-by(CanvasListState.sort-column);
+                    }
                 }
-                picked(index, shift, ctrl) => {
-                    CanvasListState.pick(index);
+                select(id, shift, ctrl) => {
+                    CanvasListState.pick(round(id.to-float()));
                 }
-                activated(index) => {
-                    CanvasListState.open-row(index);
+                row-activate(id) => {
+                    CanvasListState.open-row(round(id.to-float()));
                 }
-                column-resized(column, width) => {
-                    CanvasListState.resize-column(column, width);
+                column-resized(id, width) => {
+                    CanvasListState.resize-column(round(id.to-float()), width / 1px);
                 }
-                context-requested(index, x, y) => {
-                    CanvasListState.pick(index);
+                context-menu(id, x, y) => {
+                    CanvasListState.pick(round(id.to-float()));
                     ctx-menu.open-at(x, y);
                 }
                 row-menu: true;
-                row-menu-requested(index, x, y) => {
-                    CanvasListState.pick(index);
+                row-menu-requested(id, x, y) => {
+                    CanvasListState.pick(round(id.to-float()));
                     ctx-menu.open-at(x, y);
                 }
             }
@@ -344,11 +351,10 @@ export component CanvasListPage inherits Rectangle {
         }
 
         ModalFooter {
-            cancel-label: "Cancel";
-            cancel-clicked => {
+            Button { label: "Cancel"; variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 CanvasListState.create-open = false;
                 create-dlg.close();
-            }
+            }}
 
             Button {
                 label: "Create";
@@ -398,11 +404,10 @@ export component CanvasListPage inherits Rectangle {
         }
 
         ModalFooter {
-            cancel-label: "Cancel";
-            cancel-clicked => {
+            Button { label: "Cancel"; variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 CanvasListState.rename-open = false;
                 rename-dlg.close();
-            }
+            }}
 
             Button {
                 label: "Rename";
@@ -431,11 +436,10 @@ export component CanvasListPage inherits Rectangle {
         }
 
         ModalFooter {
-            cancel-label: "Cancel";
-            cancel-clicked => {
+            Button { label: "Cancel"; variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 CanvasListState.delete-open = false;
                 delete-dlg.close();
-            }
+            }}
 
             Button {
                 label: "Delete";
@@ -462,7 +466,7 @@ export component CanvasSharingDialogs inherits Rectangle {
     property <bool> share-shown: CanvasListState.share-open;
     changed share-shown => {
         if (root.share-shown) {
-            share-dlg.open();
+            share-dlg.show();
         } else {
             share-dlg.close();
         }
@@ -472,7 +476,7 @@ export component CanvasSharingDialogs inherits Rectangle {
     property <bool> move-shown: CanvasListState.move-open;
     changed move-shown => {
         if (root.move-shown) {
-            move-dlg.open();
+            move-dlg.show();
         } else {
             move-dlg.close();
         }
@@ -631,11 +635,10 @@ export component CanvasSharingDialogs inherits Rectangle {
         }
 
         ModalFooter {
-            cancel-label: "Cancel";
-            cancel-clicked => {
+            Button { label: "Cancel"; variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 CanvasListState.move-open = false;
                 move-dlg.close();
-            }
+            }}
 
             Button {
                 label: "Move";

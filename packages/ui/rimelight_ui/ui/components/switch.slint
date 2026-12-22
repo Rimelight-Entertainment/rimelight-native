@@ -1,7 +1,6 @@
 // Switch (tier 1; spec packages/design/spec/components/Switch.json). An on or off toggle with an optional label and
-// description. The look comes from the theme slots "root", "track", "thumb" and "label" through Ui.box and Ui.text. The
-// utility string `class` applies to the root slot. The description has no theme slot in the spec, so it is drawn with the
-// caption type style and the muted text colour.
+// description. The look comes from the theme slots "root", "track", "thumb", "label" and "description" through Ui.box and
+// Ui.text. The utility string `class` applies to the root slot, and `ui` (SwitchUi) adds a string per slot.
 //
 // Controlled: the switch never changes `checked` itself. A click, Space, Enter or a click on the label toggles it and
 // fires `update-checked` with the next state. The caller sets `checked`.
@@ -12,11 +11,12 @@
 // Motion: the thumb moves with `animate x` over Tokens.motion-base on an ease-in-out curve. Under reduced motion the
 // duration is 0, so the thumb jumps.
 //
-// `name` is carried for the caller; Slint has no form submission, so it does nothing here.
+// `name` records the on state with the enclosing Form (FormValues in form.slint).
 import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Size, UiPalette, SwitchLabelPosition } from "@rimelight_design/generated/enums.slint";
-import { Type } from "../typography.slint";
+import { SwitchUi } from "@rimelight_design/generated/structs.slint";
+import { FormValues } from "form.slint";
 
 // The track and its thumb: the cell takes the track height, and the track is centred in it. Private to this file.
 component SwitchTrack inherits Rectangle {
@@ -71,9 +71,12 @@ component SwitchTrack inherits Rectangle {
 }
 
 export component Switch {
+    // True while the component holds keyboard focus. Read by tests.
+    out property <bool> has-focus: fs.has-focus;
     // The on state. Controlled: the caller sets it from `update-checked`.
     in property <bool> checked: false;
-    // Form field name. Carried for the caller; Slint has no form.
+    // Form field name. While on, the switch records "on" with the enclosing Form under this name (the web checkbox's
+    // default value); while off, or disabled, it submits nothing (see `form-register`).
     in property <string> name: "";
     // Visible label.
     in property <string> label: "";
@@ -91,8 +94,8 @@ export component Switch {
     in property <string> aria-label: "";
     // The web `class` prop: utilities appended to the root slot.
     in property <string> class;
-    // Slint-only, not in the spec: true while the FocusScope holds keyboard focus.
-    out property <bool> has-focus: fs.has-focus;
+    // Per-slot utility strings (web `ui` prop).
+    in property <SwitchUi> ui;
     // Fired with the next state when the user toggles the switch.
     callback update-checked(bool);
 
@@ -133,15 +136,40 @@ export component Switch {
         unchecked: !root.checked,
     };
 
-    property <BoxStyle> root-style: Ui.box("switch", "root", root.variant-key, root.class, root.ui-state, root.ui-state, Ui.env);
-    property <BoxStyle> track-style: Ui.box("switch", "track", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
-    property <BoxStyle> thumb-style: Ui.box("switch", "thumb", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
-    // The label inherits from the root slot, so the root's class comes first (as CSS does).
-    property <UiTextStyle> label-style: Ui.text("switch", "label", root.variant-key, root.class, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> root-style: Ui.box("switch", "root", root.variant-key, root.ui.root + " " + root.class, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> track-style: Ui.box("switch", "track", root.variant-key, root.ui.track, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> thumb-style: Ui.box("switch", "thumb", root.variant-key, root.ui.thumb, root.ui-state, root.ui-state, Ui.env);
+    // The label inherits from the root slot, so the root's classes come first (as CSS does).
+    property <UiTextStyle> label-style: Ui.text("switch", "label", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.label, root.ui-state, root.ui-state, Ui.env);
+    // The description inherits from the root slot too, so the root's classes come first.
+    property <UiTextStyle> description-style: Ui.text("switch", "description", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.description, root.ui-state, root.ui-state, Ui.env);
 
-    accessible-role: switch;
+    accessible-role: AccessibleRole.switch;
     accessible-label: root.aria-label != "" ? root.aria-label : root.label;
     accessible-enabled: !root.disabled;
+    // Records "on" with the enclosing Form while on, and clears the entry otherwise (a disabled switch submits nothing).
+    function form-register() {
+        if (root.name != "") {
+            if (root.disabled || !root.checked) {
+                FormValues.clear-field(root.name);
+            } else {
+                FormValues.set-field(root.name, "on");
+            }
+        }
+    }
+
+    init => {
+        root.form-register();
+    }
+
+    changed checked => {
+        root.form-register();
+    }
+
+    changed disabled => {
+        root.form-register();
+    }
+
     accessible-checked: root.checked;
     accessible-action-default => { root.toggle(); }
 
@@ -199,17 +227,20 @@ export component Switch {
                 letter-spacing: label-style.letter-spacing;
                 horizontal-alignment: root.label-position == SwitchLabelPosition.start ? right : left;
                 wrap: word-wrap;
-                accessible-role: none;
+                accessible-role: AccessibleRole.none;
             }
             if root.description != "" : Text {
                 text: root.description;
-                color: Tokens.text-muted;
-                font-family: Type.caption.family;
-                font-size: Type.caption.size;
-                font-weight: Type.caption.weight;
+                color: description-style.color;
+                font-family: description-style.font-family;
+                font-italic: description-style.font-italic;
+                font-size: description-style.font-size;
+                line-height-factor: UiText.line-height-factor(description-style.line-height, description-style.font-size);
+                font-weight: description-style.font-weight;
+                letter-spacing: description-style.letter-spacing;
                 horizontal-alignment: root.label-position == SwitchLabelPosition.start ? right : left;
                 wrap: word-wrap;
-                accessible-role: none;
+                accessible-role: AccessibleRole.none;
             }
         }
 

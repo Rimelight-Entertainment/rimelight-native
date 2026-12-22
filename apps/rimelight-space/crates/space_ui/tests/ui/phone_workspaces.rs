@@ -261,7 +261,7 @@ pub fn phone_workspace_sheet_row_menu_pins_renames_duplicates_and_closes() {
     // Pin moves the row to the pinned group, at the top.
     ui.invoke_workspace_menu_picked(1, "pin".into());
     assert!(
-        ui.get_workspace_tabs().row_data(0).expect("row 1").pinned,
+        ui.get_workspace_pinned_count() > 0,
         "the pinned row moves to the top"
     );
     assert_eq!(workspace_name(ui, 0), second, "the same workspace moved");

@@ -1,3 +1,80 @@
-// Share (stub; spec packages/design/spec/components/Share.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Share { }
+// Share (spec packages/design/spec/components/Share.json). A share button: it copies the page's link to the clipboard and shows
+// "Link Copied!" for two seconds. The web uses the Web Share API when the browser has one; a Slint app has no share sheet, so
+// the link is copied on every platform.
+//
+// Props. `url` is the link to copy (spec addition for Slint: the web reads window.location.href). `class` and `ui` are the
+// theme's utility strings (ShareUi, one per theme slot): `ui.root` and `class` are applied to the root element.
+// The copy goes through ClipboardWriter (clipboard-writer.slint), which uses the platform clipboard on desktop and Android.
+//
+// Children. The spec's `children` slot is placed after the button.
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ShareUi } from "@rimelight_design/generated/structs.slint";
+import { Button } from "button.slint";
+import { ClipboardWriter } from "clipboard-writer.slint";
+
+export component Share inherits Rectangle {
+    // The link to copy (spec addition: the web reads the current page address).
+    in property <string> url;
+    // The utility strings of the root element (spec `class`).
+    in property <string> class;
+    // Per-slot utility strings (spec `ui`, a ShareUi struct).
+    in property <ShareUi> ui;
+
+    // The link was copied; the label says so for two seconds.
+    property <bool> copied: false;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("share", "root", "", root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+
+    // Copies the link and starts the two-second label.
+    function share-link() {
+        writer.copy-text(root.url);
+        root.copied = true;
+        copied-timer.running = false;
+        copied-timer.running = true;
+    }
+
+    // The clipboard writer. Zero-sized, it takes no focus and draws nothing.
+    writer := ClipboardWriter { }
+
+    // Hides "Link Copied!" again after two seconds.
+    copied-timer := Timer {
+        interval: 2s;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.copied = false;
+        }
+    }
+
+    width: row.preferred-width;
+    height: row.preferred-height;
+
+    accessible-role: AccessibleRole.none;
+
+    row := HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        spacing: root.root-style.spacing;
+        alignment: start;
+
+        Button {
+            variant: ButtonVariant.outline;
+            color: UiPalette.neutral;
+            size: Size.sm;
+            leading-icon: "share";
+            label: root.copied ? UiStrings.share-copied : UiStrings.share-label;
+            class: root.class;
+            click => {
+                root.share-link();
+            }
+            activated => {
+                root.share-link();
+            }
+        }
+
+        @children
+    }
+}

@@ -1,3 +1,36 @@
-// DashboardGroup (stub; spec packages/design/spec/components/DashboardGroup.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component DashboardGroup { }
+// DashboardGroup (spec packages/design/spec/components/DashboardGroup.json). The row that lays out a dashboard's sidebar and
+// panels side by side. The look comes from the theme slot "root" through Ui.box. The web `class` and `ui` strings append to it.
+// The children sit in a row, in order, with the theme's padding and gap.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { DashboardGroupUi } from "@rimelight_design/generated/structs.slint";
+
+export component DashboardGroup inherits Rectangle {
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <DashboardGroupUi> ui;
+
+    // A group takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("dashboard-group", "root", "", root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+
+    // Fills the space its parent gives it (w-full h-full).
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+    visible: root-style.visible;
+    background: root-style.background;
+    // `overflow-hidden`.
+    clip: true;
+
+    HorizontalLayout {
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: root-style.spacing;
+        alignment: start;
+
+        @children
+    }
+}

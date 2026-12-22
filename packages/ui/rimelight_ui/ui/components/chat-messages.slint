@@ -1,3 +1,43 @@
-// ChatMessages (stub; spec packages/design/spec/components/ChatMessages.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component ChatMessages { }
+// ChatMessages (spec packages/design/spec/components/ChatMessages.json). The scrollable message list of a conversation. The look
+// comes from the theme slot "root" through Ui.box (its padding and gap). The list scrolls with the shared ScrollArea, so it is
+// one Tab stop: Up, Down, Page Up, Page Down, Home and End scroll it, and the wheel and drag do too.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { ScrollArea } from "scroll-area.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+
+export component ChatMessages inherits Rectangle {
+    // Accessible name for the message log.
+    in property <string> aria-label: UiStrings.chat-messages-label;
+
+    // The list takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("chat-messages", "root", "", "", root.rest, root.rest, Ui.env);
+
+    accessible-role: AccessibleRole.list;
+    accessible-label: root.aria-label;
+
+    background: root-style.background;
+    opacity: root-style.opacity;
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+    min-width: 0px;
+    min-height: 0px;
+
+    ScrollArea {
+        width: parent.width;
+        height: parent.height;
+        aria-label: root.aria-label;
+
+        VerticalLayout {
+            padding-left: root-style.padding-left;
+            padding-top: root-style.padding-top;
+            padding-right: root-style.padding-right;
+            padding-bottom: root-style.padding-bottom;
+            spacing: root-style.spacing;
+            alignment: start;
+
+            @children
+        }
+    }
+}

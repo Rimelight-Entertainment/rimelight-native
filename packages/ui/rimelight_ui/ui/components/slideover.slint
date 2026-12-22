@@ -1,137 +1,183 @@
-// Slideover (S8). Own component, drawn from the Tokens global.
-// with the S8 fixes.
+// Slideover (spec packages/design/spec/components/Slideover.json; web RLSlideover). An edge panel over the window.
 //
-// Layer and focus: the same model as Modal (ui/components/modal.slint): a PopupWindow sized to the host window and
-// placed at its top left, a scrim over the window, a sentinel focus trap (`keys` first, `end` last) and focus returned
-// to the opener on close by core. Read the header of modal.slint for why a popup.
+// Layer and focus: the same model as Modal (modal.slint): a PopupWindow sized to the window and placed at its top left,
+// a scrim over the window, a sentinel focus trap (`keys` first, `end` last) and focus returned to the opener on close by
+// core. The caller's trigger keeps the focus before the panel opens (`trigger.restore-focus()`).
 //
-// Placement. `right` (default), `left` and `bottom`. A side sheet is `size` wide and full height, with no top offset. A
-// bottom sheet is full width and `size` tall. Sizes come from the tokens (320, 400, 560 px). Each is capped to the window
-// (`host-width` for a side sheet, `host-height` for a bottom sheet), so a right sheet fits a 390 px phone.
+// Side. `side` is left (default), right, top or bottom. A left or right panel is the `size` width (of the window) and the
+// full height. A top or bottom panel is the full width and the `size` height, or its content's height when the theme gives
+// none. Each is capped to the window. The sizes come from the "size" variant of the theme.
 //
-// Slide. The panel moves from off-screen to its place over `motion-base` with ease-out. The duration is the Tokens motion
-// duration, which is 0 under reduced motion, so the slide is instant then. Closing is instant (no slide-out).
+// Slide. The panel moves from off-screen to its place over the motion token (0 under reduced motion). Closing is instant.
 //
-// Dismissal, focus and the close control are the same as Modal: `dismissible: false` blocks Escape and a scrim click;
-// the close control is an Button with a caller-supplied label.
+// Open state. `open` is the controlled value: set it to open or close, and `update-open` reports every change. `show()`
+// and `close()` set it. Escape, Android Back, the close control and a scrim press close a dismissible panel.
+//
+// Parts. The title and description are a ModalHeader, the actions a ModalFooter, and the children sit between them. The
+// caller places ModalBody and ModalFooter itself in the children as the spec says.
+//
+// Slint-only props: `host-width` and `host-height` (0 uses the window size from TooltipBounds, which the window root MUST
+// set) and `child-open` with `back-to-child` (Android Back goes to an overlay open over the panel, not to the panel).
 import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
-import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, Size, SlideoverSide } from "@rimelight_design/generated/enums.slint";
+import { Ui, UiState, BoxStyle } from "../ui.slint";
 import { TooltipHub, TooltipBounds } from "tooltip.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "../typography.slint";
-import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "button.slint";
+import { ModalHeader, ModalBody, ModalFooter } from "modal.slint";
 
-// One footer action. The Slideover draws it as a Button and reports its index through `action-clicked`.
+// The Modal parts the panel is built from (spec `parts`: shared with Modal).
+export { ModalHeader, ModalBody, ModalFooter }
+
+// One footer action (spec model SlideoverAction). A click reports its index through `action-clicked`.
 export struct SlideoverAction {
     text: string,
     variant: ButtonVariant,
 }
 
-export enum SlideoverPlacement { right, left, bottom }
+// The spec `size` prop: the width of a left or right panel, or the height of a top or bottom one.
 export enum SlideoverSize { sm, md, lg }
 
 export component Slideover inherits Rectangle {
+    // Edge the panel slides in from (spec `side`).
+    in property <SlideoverSide> side: SlideoverSide.left;
+    // Controlled open state (spec `open`). Set it to open or close; `update-open` reports every change.
+    in-out property <bool> open: false;
+    // false blocks Escape, Android Back and a scrim press. The close control is hidden too, as on the web.
+    in property <bool> dismissible: true;
+    // Accessible name of the close control (spec `ariaLabel`). Empty uses the shared close string.
+    in property <string> aria-label: "";
+    // Heading and text of the panel (spec `title`, `description`). Both empty draws no header.
     in property <string> title;
     in property <string> description;
-    in property <SlideoverPlacement> placement: SlideoverPlacement.right;
+    // Width or height preset (spec `size`).
     in property <SlideoverSize> size: SlideoverSize.md;
-    // false blocks Escape and a scrim click. The close control still closes.
-    in property <bool> dismissible: true;
-    // Accessible name of the close control (it shows an icon).
-    in property <string> aria-label: UiStrings.slideover-close;
+    // Footer buttons (spec `actions`), right-aligned after the children.
     in property <[SlideoverAction]> actions: [];
-    // Size of the window the sheet covers. The popup is clipped to the window (see modal.slint). Defaults to the window
-    // size from TooltipBounds, which the window root MUST set. Pass host-width and host-height to override it.
-    in property <length> host-width: TooltipBounds.width;
-    in property <length> host-height: TooltipBounds.height;
+    // Size of the window the panel covers (spec `hostWidth`, `hostHeight`). 0 uses the window size from TooltipBounds.
+    in property <length> host-width: 0px;
+    in property <length> host-height: 0px;
+    // True while an overlay opened over this panel (spec `childOpen`). Android Back then goes to that overlay.
+    in property <bool> child-open: false;
 
     callback opened();
     callback closed();
+    // Fires whenever `open` changes (spec `updateOpen`).
+    callback update-open(bool);
+    // A footer action was pressed (spec `actionClicked`).
     callback action-clicked(int);
-    // true while an overlay opened over this sheet (its own popup, such as a row menu) is open. Android Back then goes to that
-    // overlay (`back-to-child`), not to the sheet: the sheet's focus scope keeps the keyboard focus, so the key reaches the sheet.
-    in property <bool> child-open: false;
+    // Android Back while `child-open` (spec `backToChild`).
     callback back-to-child();
 
-    out property <bool> is-open: pop.is-open;
-    // Where focus is at the two ends of the trap (tests read them).
-    out property <bool> keys-focused: false;
-    out property <bool> end-focused: false;
-    // The panel's size and offset in the window, for tests and the captures.
-    out property <length> panel-width: root.panel-w;
-    out property <length> panel-height: root.panel-h;
-    // The slide duration in use: the motion token, 0 under reduced motion.
-    out property <duration> slide-duration: Tokens.motion-base;
+    // The trigger element (spec slot `trigger`). The caller fills it: `trigger << Button { ... }`.
+    slot trigger << trigger-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
+
+    // The content's height, reported from inside the popup.
+    property <length> content-h;
 
     // Incremented on each open: moves focus to `keys` once the popup is shown.
     property <int> focus-request: 0;
-    // false while the panel is off-screen, true once it is in place (set on open, so the panel slides in).
+    // The popup's shown state. Kept here, not read from the popup, so it stays exact (see Modal).
     property <bool> shown: false;
 
-    // The size for the placement, capped to the window.
-    property <length> nominal: root.size == SlideoverSize.sm
-        ? Tokens.size-sheet-sm
-        : (root.size == SlideoverSize.lg ? Tokens.size-sheet-lg : Tokens.size-sheet-md);
-    property <length> panel-w: root.placement == SlideoverPlacement.bottom ? root.host-width : min(root.nominal, root.host-width);
-    property <length> panel-h: root.placement == SlideoverPlacement.bottom ? min(root.nominal, root.host-height) : root.host-height;
-    // Where the panel rests, and where it starts (off-screen on its edge).
-    property <length> rest-x: root.placement == SlideoverPlacement.right
-        ? root.host-width - root.panel-w
-        : (root.placement == SlideoverPlacement.left ? 0px : 0px);
-    property <length> rest-y: root.placement == SlideoverPlacement.bottom ? root.host-height - root.panel-h : 0px;
-    property <length> start-x: root.placement == SlideoverPlacement.right
-        ? root.host-width
-        : (root.placement == SlideoverPlacement.left ? -root.panel-w : 0px);
-    property <length> start-y: root.placement == SlideoverPlacement.bottom ? root.host-height : 0px;
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <string> side-name: root.side == SlideoverSide.top ? "top"
+        : (root.side == SlideoverSide.bottom ? "bottom" : (root.side == SlideoverSide.right ? "right" : "left"));
+    property <string> size-name: root.size == SlideoverSize.sm ? "sm" : (root.size == SlideoverSize.lg ? "lg" : "md");
+    // The variant key for the theme resolver: the side and the size.
+    property <string> variant-key: "side=" + root.side-name + " size=" + root.size-name;
 
-    public function open() {
-        if (!pop.is-open) {
-            root.shown = true;
-            pop.show();
-            root.focus-request += 1;
-        }
+    property <length> view-width: root.host-width > 0px ? root.host-width : TooltipBounds.width;
+    property <length> view-height: root.host-height > 0px ? root.host-height : TooltipBounds.height;
+    property <bool> vertical: root.side == SlideoverSide.top || root.side == SlideoverSide.bottom;
+
+    property <BoxStyle> backdrop-style: Ui.box("slideover", "backdrop", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> content-style: Ui.box("slideover", "content", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> close-style: Ui.box("slideover", "close", "", "", root.rest, root.rest, Ui.env);
+
+    property <string> close-label: root.aria-label != "" ? root.aria-label : UiStrings.slideover-close;
+
+    // The panel size: the theme's width (left and right) or height (top and bottom), as a fraction of the window or fixed,
+    // capped to the window and to the theme's max.
+    property <length> side-w: content-style.width-fraction > 0
+        ? root.view-width * content-style.width-fraction
+        : (content-style.width > 0px ? content-style.width : root.view-width);
+    property <length> cap-w: content-style.max-width > 0px ? min(root.side-w, content-style.max-width) : root.side-w;
+    property <length> side-h: content-style.height-fraction > 0
+        ? root.view-height * content-style.height-fraction
+        : (content-style.height > 0px ? content-style.height : root.content-h);
+    property <length> cap-h: content-style.max-height > 0px ? min(root.side-h, content-style.max-height) : root.side-h;
+    property <length> panel-w: root.vertical ? root.view-width : min(root.cap-w, root.view-width);
+    property <length> panel-h: root.vertical ? min(root.cap-h, root.view-height) : root.view-height;
+
+    // Where the panel rests, and where it starts (off-screen on its edge).
+    property <length> rest-x: root.side == SlideoverSide.right ? root.view-width - root.panel-w : 0px;
+    property <length> rest-y: root.side == SlideoverSide.bottom ? root.view-height - root.panel-h : 0px;
+    property <length> start-x: root.side == SlideoverSide.right ? root.view-width : (root.side == SlideoverSide.left ? -root.panel-w : 0px);
+    property <length> start-y: root.side == SlideoverSide.bottom ? root.view-height : (root.side == SlideoverSide.top ? -root.panel-h : 0px);
+
+    public function show() {
+        root.open = true;
     }
 
     public function close() {
-        if (pop.is-open) {
-            pop.close();
-            root.shown = false;
-        }
+        root.open = false;
     }
 
-    changed is-open => {
+    // Opens or closes the popup to match `open`, and reports the change.
+    changed open => {
+        if (root.open) {
+            if (!root.shown) {
+                root.shown = true;
+                pop.show();
+                root.focus-request += 1;
+            }
+        } else {
+            if (root.shown) {
+                root.shown = false;
+                pop.close();
+            }
+        }
+        root.update-open(root.open);
+    }
+
+    changed shown => {
         TooltipHub.popup-event();
-        if (root.is-open) {
+        if (root.shown) {
             root.opened();
         } else {
             root.closed();
         }
     }
 
-    x: 0px;
-    y: 0px;
-    width: 0px;
-    height: 0px;
+    // The trigger hugs its content. The popup is not a child of the layout, so the root takes the trigger's size.
+    width: trigger-line.preferred-width;
+    height: trigger-line.preferred-height;
 
-    accessible-role: none;
+    accessible-role: AccessibleRole.none;
 
-    pop := PopupWindow {
+    trigger-line := HorizontalLayout {
         x: 0px;
         y: 0px;
-        width: root.host-width;
-        height: root.host-height;
+
+        trigger { }
+    }
+
+    pop := PopupWindow {
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: root.view-width;
+        height: root.view-height;
         close-policy: PopupClosePolicy.no-auto-close;
 
         keys := FocusScope {
             x: 0px;
             y: 0px;
-            width: root.host-width;
-            height: root.host-height;
-
-            changed has-focus => {
-                root.keys-focused = self.has-focus;
-            }
+            width: root.view-width;
+            height: root.view-height;
 
             key-pressed(event) => {
                 if (event.text == Key.Escape) {
@@ -140,8 +186,8 @@ export component Slideover inherits Rectangle {
                     }
                     return accept;
                 }
-                // Android Back does what Escape does (gaps D7): a dismissible sheet closes, and the key is taken either way.
-                // With an overlay open over the sheet, Back closes that overlay first (the order of AppShell's close-topmost-overlay).
+                // Android Back does what Escape does: a dismissible panel closes, and the key is taken either way. With an
+                // overlay open over the panel, Back goes to that overlay first.
                 if (event.text == Key.Back) {
                     if (root.child-open) {
                         root.back-to-child();
@@ -168,10 +214,13 @@ export component Slideover inherits Rectangle {
                 keys.focus();
             }
 
+            // The scrim: it covers the window and takes every press that is not on the panel.
             Rectangle {
                 x: 0px;
                 y: 0px;
-                background: Tokens.scrim;
+                width: root.view-width;
+                height: root.view-height;
+                background: root.backdrop-style.background;
             }
 
             backdrop := TouchArea {
@@ -190,92 +239,91 @@ export component Slideover inherits Rectangle {
                 y: root.shown ? root.rest-y : root.start-y;
                 width: root.panel-w;
                 height: root.panel-h;
-                animate x, y { duration: root.slide-duration; easing: ease-out; }
-                background: Tokens.surface-base;
-                border-color: Tokens.border-subtle;
-                border-width: 1px;
-                border-top-left-radius: root.placement == SlideoverPlacement.right || root.placement == SlideoverPlacement.bottom ? Tokens.radius-surface : 0px;
-                border-bottom-left-radius: root.placement == SlideoverPlacement.right ? Tokens.radius-surface : 0px;
-                border-top-right-radius: root.placement == SlideoverPlacement.left || root.placement == SlideoverPlacement.bottom ? Tokens.radius-surface : 0px;
-                border-bottom-right-radius: root.placement == SlideoverPlacement.left ? Tokens.radius-surface : 0px;
-                drop-shadow-color: Tokens.shadow-overlay;
-                drop-shadow-offset-y: Tokens.shadow-overlay-offset-y;
-                drop-shadow-blur: Tokens.shadow-overlay-blur;
-                accessible-role: region;
+                animate x, y { duration: Tokens.motion-base; easing: ease-out; }
+                background: root.content-style.background;
+                border-color: root.content-style.border-color;
+                border-width: root.content-style.border-width;
+                border-top-left-radius: root.content-style.radius-top-left;
+                border-top-right-radius: root.content-style.radius-top-right;
+                border-bottom-left-radius: root.content-style.radius-bottom-left;
+                border-bottom-right-radius: root.content-style.radius-bottom-right;
+                drop-shadow-color: root.content-style.shadow-color;
+                drop-shadow-offset-y: root.content-style.shadow-offset-y;
+                drop-shadow-blur: root.content-style.shadow-blur;
+                accessible-role: AccessibleRole.region;
                 accessible-label: root.title;
 
+                // Absorbs presses on the panel, so they do not reach the scrim.
                 TouchArea {
                     x: 0px;
                     y: 0px;
                 }
 
-                VerticalLayout {
+                // The close control, over the top right of the panel. Declared before the content, so it is the first control
+                // after `keys`. Drawn only when dismissible (the web hides it otherwise).
+                if root.dismissible : Rectangle {
+                    x: parent.width - self.width - root.close-style.margin-right;
+                    y: root.close-style.margin-top;
+                    width: Tokens.size-control-md;
+                    height: Tokens.size-control-md;
+
+                    Button {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: parent.height;
+                        icon: "x";
+                        aria-label: root.close-label;
+                        tooltip: root.close-label;
+                        variant: ButtonVariant.ghost;
+                        size: Size.sm;
+                        click => {
+                            root.close();
+                        }}
+                }
+
+                content := VerticalLayout {
+                    init => { root.content-h = self.preferred-height; }
+                    changed preferred-height => { root.content-h = self.preferred-height; }
                     x: 0px;
                     y: 0px;
                     width: parent.width;
                     height: parent.height;
-                    padding: Tokens.space-4;
-                    spacing: Tokens.space-3;
+                    padding-left: root.content-style.padding-left;
+                    padding-top: root.content-style.padding-top;
+                    padding-right: root.content-style.padding-right;
+                    padding-bottom: root.content-style.padding-bottom;
+                    spacing: root.content-style.spacing;
 
-                    HorizontalLayout {
-                        spacing: Tokens.space-3;
-
-                        Text {
-                            horizontal-stretch: 1;
-                            text: root.title;
-                            color: Tokens.text-primary;
-                            font-family: Type.heading.family;
-                            font-size: Type.heading.size;
-                            font-weight: Type.heading.weight;
-                            wrap: word-wrap;
-                            vertical-alignment: center;
-                        }
-
-                        Button {
-                            icon: "x";
-                            aria-label: root.aria-label;
-                            tooltip: root.aria-label;
-                            variant: ButtonVariant.ghost;
-                            size: Size.sm;
-                            click => {
-                                root.close();
-                            }}
-                    }
-
-                    if root.description != "" : Text {
-                        text: root.description;
-                        color: Tokens.text-muted;
-                        font-family: Type.body.family;
-                        font-size: Type.body.size;
-                        font-weight: Type.body.weight;
-                        wrap: word-wrap;
+                    if root.title != "" || root.description != "" : ModalHeader {
+                        title: root.title;
+                        description: root.description;
                     }
 
                     @children
 
-                    if root.actions.length > 0 : HorizontalLayout {
-                        alignment: LayoutAlignment.end;
-                        spacing: Tokens.space-2;
+                    if root.actions.length > 0 : ModalFooter {
+                        HorizontalLayout {
+                            alignment: LayoutAlignment.end;
+                            spacing: Tokens.space-2;
 
-                        for action[index] in root.actions : Button {
-                            label: action.text;
-                            variant: action.variant;
-                            click => {
-                                root.action-clicked(index);
-                            }}
+                            for action[index] in root.actions : Button {
+                                label: action.text;
+                                variant: action.variant;
+                                click => {
+                                    root.action-clicked(index);
+                                }}
+                        }
                     }
                 }
             }
 
+            // The last focus stop. Zero-sized, and after every control of the panel.
             end := FocusScope {
                 x: 0px;
                 y: 0px;
                 width: 0px;
                 height: 0px;
-
-                changed has-focus => {
-                    root.end-focused = self.has-focus;
-                }
             }
         }
     }

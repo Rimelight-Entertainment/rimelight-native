@@ -1,3 +1,29 @@
+export { TreeModel, TreeRowInfo } from "@rimelight_ui/components/tree.slint";
+export { TreeItem } from "@rimelight_design/generated/structs.slint";
+// The shared model globals and row structs the kit's wire_ui! expands over (rimelight_ui_kit ui_wire.rs, 53 arguments).
+export { TableModel, TableDataRow, TableColumn, TableSort, TableColumnFilter, TableCellSpan, TableAggregation } from "@rimelight_ui/components/table.slint";
+export { RadioNav } from "@rimelight_ui/components/radio-group.slint";
+export { RadioItem, ListItem, TagItem, LocaleItem, SplitterPanel, ChartDataPoint, FormValue, RailItem, RailBadge, QuickItem, QuickCategory, ViewOption, CommandItem, RadarSeries } from "@rimelight_design/generated/structs.slint";
+export { InputDateModel } from "@rimelight_ui/components/input-date.slint";
+export { InputTimeModel } from "@rimelight_ui/components/input-time.slint";
+export { LocaleSelectorModel } from "@rimelight_ui/components/locale-selector.slint";
+export { CheckboxGroupModel } from "@rimelight_ui/components/checkbox-group.slint";
+export { ListboxModel } from "@rimelight_ui/components/listbox.slint";
+export { InputTagsModel } from "@rimelight_ui/components/input-tags.slint";
+export { InputPinModel } from "@rimelight_ui/components/input-pin.slint";
+export { FileUploadModel } from "@rimelight_ui/components/file-upload.slint";
+export { SidebarModel, SidebarRowInfo } from "@rimelight_ui/components/sidebar.slint";
+export { SidebarItemKind, SidebarItemStatus, PageLoadState, PopoverAlign, PopoverSide, SlideoverSide } from "@rimelight_design/generated/enums.slint";
+export { InputMenuNav } from "@rimelight_ui/components/input-menu.slint";
+export { VideoModel } from "@rimelight_ui/components/video.slint";
+export { SplitterModel } from "@rimelight_ui/components/splitter.slint";
+export { DateModel } from "@rimelight_ui/components/date.slint";
+export { PackageManagersModel } from "@rimelight_ui/components/package-managers.slint";
+export { CalendarModel } from "@rimelight_ui/components/calendar.slint";
+export { ChartModel } from "@rimelight_ui/components/chart.slint";
+export { AccordionModel } from "@rimelight_ui/components/accordion.slint";
+export { FormValues } from "@rimelight_ui/components/form.slint";
+export { ChatPromptModel } from "@rimelight_ui/components/chat-prompt.slint";
 // Slint entry point for space_ui (decision 0007, S1). build.rs compiles this file; everything the Rust side uses is
 // exported here. Feature code imports space_ui's Rust API and these components, not the std-widgets directly.
 
@@ -20,21 +46,18 @@ export { SelectItem } from "@rimelight_design/generated/structs.slint";
 export { MultiOption } from "@rimelight_ui/components/multiselect.slint";
 // Menu and ContextMenu (S7): the Rust side wires the MenuNav callbacks of every window that uses them (rimelight-rs `crates/rimelight_ui_kit/src/menu.rs`, wired by `glue::menu`).
 // Toast (S8): the stack and its row struct. The Rust side (rimelight-rs `crates/rimelight_ui_kit/src/toast.rs`) fills the model.
-export { ToastItem, ToastTone } from "@rimelight_ui/components/toast.slint";
-// Rail and sidebar (S9.1): the row structs. The Rust side (src/slint_ui/shell.rs) fills the models from space_nav.
-export { RailItem, RailBadge } from "@rimelight_ui/components/rail.slint";
+export { ToastItem } from "@rimelight_ui/components/toast.slint";
+// Rail and sidebar (S9.1): the row structs (RailItem, RailBadge) are in the generated structs, exported above. The Rust side
+// (src/slint_ui/shell.rs) fills the models from space_nav.
 // Status bar (OQ18): the background-job struct the shell fills (src/slint_ui/app_shell.rs and tests/ui/status_bar.rs).
 export { JobItem } from "@rimelight_shell/components/status-bar.slint";
-// Command palette (S9.3): the palette row struct. The Rust side fills the palette rows (src/slint_ui/palette.rs).
-export { PaletteRow } from "@rimelight_ui/components/command-palette.slint";
-// Quick action (SF.4): the category and item structs. The Rust side fills the menu (src/slint_ui/app_shell.rs).
-export { QuickCategory, QuickItem } from "@rimelight_ui/components/quick-action.slint";
+// Command palette (S9.3): the rows are CommandItem (generated structs, exported above). The Rust side fills them (src/slint_ui/palette.rs).
+// Quick action (SF.4): QuickCategory and QuickItem are generated structs, exported above.
 // Connection state (OQ26, SA.9): the enum the shell and the Rust side set (src/slint_ui/app_shell.rs, tests/ui/connection_lost.rs).
 export { ConnectionState } from "@rimelight_shell/components/connection-state.slint";
 // Sign-in screen (SA.4): the phase enum the shell and the desktop session driver set (src/slint_ui/session.rs).
 export { SessionPhase } from "@rimelight_shell/components/sign-in-screen.slint";
 // Page data (SP.3b): the load state every API-backed page sets, and Company > Employees' row struct (crates/areas/company/src/employees.rs).
-export { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 export { EmployeeRow, EmployeesTable } from "@space_area_company/employees.slint";
 // Projects > Issues (S1.3): the issue list's row struct (src/pages/projects/issues.rs).
 
@@ -60,7 +83,8 @@ export { CanvasListState } from "@canvas_ui/canvas-list.slint";
 // Admin (SP.3e): the admin pages' row structs and their state globals (space_area_admin).
 export { AdminUsersState } from "@space_area_admin/users.slint";
 // The start date pickers of Admin > Users draw these cells (the Rust calendar rules fill them).
-export { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
+export { CalendarGridDay } from "@rimelight_ui/components/calendar-grid.slint";
+export { CalendarDay } from "@rimelight_design/generated/structs.slint";
 export { AdminRow, AdminOrgState } from "@space_area_admin/organisation.slint";
 export { AdminRolesState } from "@space_area_admin/roles.slint";
 export { AreaRow, TypeRow, AdminTypesTagsState } from "@space_area_admin/types-tags.slint";
@@ -77,7 +101,7 @@ export { AssetsState } from "drive-page.slint";
 export { AdminPagesState } from "drive-page.slint";
 export { DriveTagItem, DriveRoleItem, DrivePermissionItem, DriveAssignmentItem } from "@drive_ui/admin.slint";
 export { AuditPanel, AuditRowItem, AuditEventItem, AuditBucketItem, AuditRetentionItem, AuditRuleItem, AuditScheduleItem } from "@audit_ui/audit.slint";
-export { DrivePendingKind, DriveFolderItem, DriveFileItem, DriveCrumb, DriveTagOption, DriveRefItem, DriveUploadItem, DriveTargetOption, TreeRow, TransfersState } from "@drive_ui/drive.slint";
+export { DrivePendingKind, DriveFolderItem, DriveFileItem, DriveCrumb, DriveTagOption, DriveRefItem, DriveUploadItem, DriveTargetOption, TransfersState } from "@drive_ui/drive.slint";
 // Home > Tasks (`/home/tasks`): the Tasks page state and row structs. Its window glue is `wire_tasks!` (space_ui_slint).
 export { TodosState, TodoRow, TodoTab } from "@tasks_ui/todos.slint";
 // Home > Notebook (`/home/notebook`, `/home/notebook/:id`): the shared Notes and Notebooks pages (packages/notebook_ui). Their
@@ -85,15 +109,15 @@ export { TodosState, TodoRow, TodoTab } from "@tasks_ui/todos.slint";
 export { NotesState, NoteCard } from "@notebook_ui/notes.slint";
 export { NotebooksState, NotebookEntryRow, NotebookRouteState } from "@notebook_ui/notebooks.slint";
 export { FocusState, FocusMode } from "focus.slint";
-export { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 // Home > Dashboard (S2): the card rows and the dashboard's state (space_area_home).
 export { HomeState } from "@space_area_home/home.slint";
 export { ProjectSettingsState } from "@space_area_management/settings.slint";
 export { MemberRow, ProjectMembersState } from "@space_area_management/members.slint";
-export { TabItem } from "@rimelight_ui/components/tabs.slint";
-export { SidebarItem, SidebarKind, SidebarStatus, ProjectChoice } from "@rimelight_ui/components/sidebar.slint";
+export { TabStripItem } from "@rimelight_ui/components/tabs.slint";
+export { SidebarItem, ProjectChoice } from "@rimelight_ui/components/sidebar.slint";
 export { MenuNav, MenuRow } from "@rimelight_ui/components/menu.slint";
 export { MenuItem, AvatarItem } from "@rimelight_design/generated/structs.slint";
+// Menu and ContextMenu (S7) and Select (S6) rules are wired by wire_ui! in glue.rs; ColorHex by the same expansion.
 export { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 // ColorPicker (Hex field): the parser the Rust side wires in every window that shows a picker (rimelight-rs `crates/rimelight_ui_kit/src/color.rs`, wired by `glue::color`).
 export { ColorHex } from "@rimelight_ui/components/color-picker.slint";
@@ -107,12 +131,12 @@ export { ContentPageState } from "@space_area_content/page.slint";
 export { ContentCollectionsState } from "@space_area_content/collections.slint";
 export { ContentReviewsState } from "@space_area_content/reviews.slint";
 export { ListRowItem, ChoiceItem, PageHeaderItem, CollectionRowItem, FieldRowItem, ReviewRowItem, PropertyItem } from "@space_area_content/types.slint";
-export { ListRow as ContentListRow } from "@rimelight_ui/components/list.slint";
+export { ListRow as ContentListRow } from "@rimelight_design/generated/structs.slint";
 // The shared block editor (rimelight_editor): the global the Rust side binds (`wire_block_editor!`), and the structs it fills.
 export { EditorBridge } from "@rimelight_editor/block-editor.slint";
-export { EditorRow, RemoteCaret, InsertItem, MentionItem, EmojiItem, LocaleItem, CommentItem, PresenceItem, InspectorField, KeyOutcome, ListRow, ListCell } from "@rimelight_editor/types.slint";
-// The chart colour global and the radar series struct, for the editor's RadarChart block (`wire_block_editor!`).
-export { ChartPalette, RadarSeries } from "@rimelight_ui/components/chart.slint";
+export { EditorRow, RemoteCaret, InsertItem, MentionItem, EmojiItem, EditorLocaleItem, CommentItem, PresenceItem, InspectorField, KeyOutcome, EditorListRow, ListCell } from "@rimelight_editor/types.slint";
+// The chart colour global, for the editor's RadarChart block (`wire_block_editor!`). The radar series struct is RadarSeries (generated structs).
+export { ChartPalette } from "@rimelight_ui/components/chart.slint";
 
 // The desktop tray icon (Windows): the shared ShellTray with the app logo and name. The Rust side creates it.
 export component SpaceTray inherits ShellTray {

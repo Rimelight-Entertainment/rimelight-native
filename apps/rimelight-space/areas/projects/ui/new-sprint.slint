@@ -7,7 +7,7 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
-import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
+import { CalendarGridDay } from "@rimelight_ui/components/calendar-grid.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 
 export component NewSprintDialog inherits Rectangle {
@@ -18,8 +18,8 @@ export component NewSprintDialog inherits Rectangle {
     in-out property <string> goal;
     in-out property <string> start-date;
     in-out property <string> end-date;
-    in property <[CalendarDay]> start-days;
-    in property <[CalendarDay]> end-days;
+    in property <[CalendarGridDay]> start-days;
+    in property <[CalendarGridDay]> end-days;
     in property <string> start-title;
     in property <string> end-title;
     in property <[string]> weekday-labels;
@@ -35,10 +35,10 @@ export component NewSprintDialog inherits Rectangle {
     callback end-step(int);
 
     // True while the dialog is shown.
-    out property <bool> is-open: dlg.is-open;
+    out property <bool> is-open: dlg.open;
 
     public function open() {
-        dlg.open();
+        dlg.show();
     }
 
     public function close() {
@@ -138,11 +138,9 @@ export component NewSprintDialog inherits Rectangle {
         }
 
         ModalFooter {
-            cancel-label: "Cancel";
-            cancel-disabled: !(!root.creating);
-            cancel-clicked => {
+            Button { label: "Cancel"; variant: ButtonVariant.outline; color: UiPalette.neutral; disabled: !(!root.creating); click => {
                 dlg.close();
-            }
+            }}
             Button {
                 label: "Create";
                 color: UiPalette.primary;

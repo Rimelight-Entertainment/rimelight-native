@@ -70,7 +70,7 @@ pub fn hex_rgb(hex: &str) -> Option<(u8, u8, u8)> {
 /// - `$bridge`: the generated `EditorBridge` global, as the app's root markup re-exports it (`export { EditorBridge }`).
 /// - `$row`: `EditorRow`. `$caret`: `RemoteCaret`. `$insert`: `InsertItem` (a row of the add-block dialog).
 /// - `$mention`: `MentionItem`. `$field`: `InspectorField`. `$outcome`: `KeyOutcome`. `$emoji`: `EmojiItem`.
-/// - `$locale`: `LocaleItem`. `$comment`: `CommentItem`. `$presence`: `PresenceItem`.
+/// - `$locale`: `EditorLocaleItem`. `$comment`: `CommentItem`. `$presence`: `PresenceItem`.
 /// - `$list_row`: `InspectorListRow`. `$list_cell`: `InspectorListCell`. `$radar_series`: `RadarSeries` (the chart's
 ///   series struct, from `chart.slint`). `$palette`: `ChartPalette` (the chart's colour global).
 ///

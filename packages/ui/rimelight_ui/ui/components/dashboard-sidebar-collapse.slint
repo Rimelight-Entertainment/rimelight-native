@@ -1,3 +1,102 @@
-// DashboardSidebarCollapse (stub; spec packages/design/spec/components/DashboardSidebarCollapse.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component DashboardSidebarCollapse { }
+// DashboardSidebarCollapse (spec packages/design/spec/components/DashboardSidebarCollapse.json). The icon button that collapses the
+// desktop sidebar to icon width. It shows on desktop only (the theme's `lg:inline-flex`). Its look comes from the theme slots "root",
+// "icon" and "collapsedIcon" through Ui.box and Ui.text.
+//
+// Icons. `icon` shows while the sidebar is expanded; the expand icon (panel-right) shows while `collapsed` is set. The web picks the
+// two icons with its sidebar's state in CSS; here `collapsed` is the state, so set it from the sidebar's `collapsed`. The theme's
+// `hidden` on the collapsed icon is not read: the two icons are switched by `collapsed` alone.
+//
+// Keyboard. A FocusScope takes Tab focus; Enter and Space press it. The app collapses the sidebar from `click`: set the sidebar's
+// `collapsed` to the opposite of its value.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiCursor } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+
+export component DashboardSidebarCollapse inherits Rectangle {
+    // Icon name shown on the collapse button while the sidebar is expanded.
+    in property <string> icon: "panel-left";
+    // Whether the sidebar is collapsed. Shows the expand icon.
+    in property <bool> collapsed: false;
+
+    // The collapse button was pressed (a click, Enter or Space).
+    callback click();
+
+    property <UiState> ui-state: { hovered: ta.has-hover, pressed: ta.pressed, focus-visible: fs.has-focus, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("dashboard-sidebar-collapse", "root", "", "", root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> icon-style: Ui.box("dashboard-sidebar-collapse", "icon", "", "", root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> collapsed-icon-style: Ui.box("dashboard-sidebar-collapse", "collapsedIcon", "", "", root.ui-state, root.ui-state, Ui.env);
+    // The root's text colour, which the icons take (`text-muted`, and `hover:text-default`).
+    property <UiTextStyle> root-text: Ui.text("dashboard-sidebar-collapse", "root", "", "", root.ui-state, root.ui-state, Ui.env);
+
+    // Size: `size-8` (32 px) unless the theme sets one. The icons are `size-5` (20 px) unless their theme sets a width.
+    property <length> button-size: root-style.width > 0px ? root-style.width : 32px * Tokens.zoom-factor;
+    property <length> icon-size: icon-style.width > 0px ? icon-style.width : Tokens.icon-medium;
+
+    width: root.button-size;
+    height: root-style.height > 0px ? root-style.height : root.button-size;
+    visible: root-style.visible;
+    background: root-style.background;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    opacity: root-style.opacity;
+
+    // The focus ring (the theme's outline), drawn outside the button.
+    outline := Rectangle {
+        x: -(root-style.outline-offset + root-style.outline-width);
+        y: -(root-style.outline-offset + root-style.outline-width);
+        width: parent.width + 2 * (root-style.outline-offset + root-style.outline-width);
+        height: parent.height + 2 * (root-style.outline-offset + root-style.outline-width);
+        visible: root-style.outline-width > 0px && fs.has-focus;
+        border-width: root-style.outline-width;
+        border-color: root-style.outline-color;
+        border-radius: root-style.radius-top-left;
+    }
+
+    // The expanded icon: shown while the sidebar is expanded.
+    expanded-icon := Image {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        visible: !root.collapsed;
+        width: root.icon-size;
+        height: root.icon-size;
+        source: Icons.icon-for(root.icon);
+        colorize: root-text.color;
+    }
+
+    // The collapsed icon: shown while the sidebar is collapsed.
+    collapsed-icon := Image {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        visible: root.collapsed;
+        width: root.icon-size;
+        height: root.icon-size;
+        source: Icons.icon-for("panel-right");
+        colorize: root-text.color;
+    }
+
+    ta := TouchArea {
+        enabled: root-style.pointer-events;
+        mouse-cursor: UiCursor.mouse(root-style.cursor);
+        clicked => { root.click(); }
+    }
+
+    fs := FocusScope {
+        enabled: root-style.pointer-events;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                root.click();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    accessible-role: AccessibleRole.button;
+    accessible-label: UiStrings.sidebar-collapse;
+    accessible-action-default => { root.click(); }
+}

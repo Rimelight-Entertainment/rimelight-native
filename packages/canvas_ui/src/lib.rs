@@ -400,27 +400,26 @@ macro_rules! wire_canvas {
                 }
             }
 
-            /// The generated row of plain cells and a selected flag.
-            pub fn table_row(cells: Vec<String>, selected: bool) -> $TableDataRow {
+            /// The generated row: its id and its plain cells. The other fields keep their defaults.
+            pub fn table_row(id: String, cells: Vec<String>) -> $TableDataRow {
                 $TableDataRow {
+                    id: id.into(),
                     cells: ModelRc::new(VecModel::from(
                         cells
                             .into_iter()
                             .map(SharedString::from)
                             .collect::<Vec<_>>(),
                     )),
-                    selected,
-                    indent: 0,
-                    expandable: false,
-                    expanded: false,
+                    ..Default::default()
                 }
             }
 
-            /// The Table model of plain rows (no row is selected).
+            /// The Table model of plain rows, each with its place as its id.
             pub fn plain_rows(rows: Vec<Vec<String>>) -> ModelRc<$TableDataRow> {
                 ModelRc::new(VecModel::from(
                     rows.into_iter()
-                        .map(|cells| table_row(cells, false))
+                        .enumerate()
+                        .map(|(place, cells)| table_row(place.to_string(), cells))
                         .collect::<Vec<_>>(),
                 ))
             }
@@ -535,13 +534,17 @@ macro_rules! wire_canvas {
                 g.set_show_archived(header.show_archived);
                 g.set_sort_column(header.sort_column);
                 g.set_sort_descending(header.sort_descending);
+                // A column's id is its place in the list (the sort and the resize report that place).
                 let columns: Vec<$TableColumn> = header
                     .columns
                     .into_iter()
-                    .map(|c| $TableColumn {
-                        title: c.title.as_str().into(),
+                    .enumerate()
+                    .map(|(place, c)| $TableColumn {
+                        id: place.to_string().into(),
+                        header: c.title.as_str().into(),
                         width: c.width,
                         sortable: c.sortable,
+                        ..Default::default()
                     })
                     .collect();
                 g.set_table_columns($crate::__slint::ModelRc::new(
@@ -554,7 +557,7 @@ macro_rules! wire_canvas {
                 let g = $crate::__slint::ComponentHandle::global::<$CanvasListState>(self);
                 let rows: Vec<$TableDataRow> = rows
                     .into_iter()
-                    .map(|r| canvas_glue::table_row(r.cells, r.selected))
+                    .map(|r| canvas_glue::table_row(r.id, r.cells))
                     .collect();
                 let model = g.get_table_rows();
                 match model
@@ -565,31 +568,6 @@ macro_rules! wire_canvas {
                     None => g.set_table_rows($crate::__slint::ModelRc::new(
                         $crate::__slint::VecModel::from(rows),
                     )),
-                }
-            }
-
-            fn table_row_selected(&self, index: usize) -> Option<bool> {
-                use $crate::__slint::Model as _;
-                let g = $crate::__slint::ComponentHandle::global::<$CanvasListState>(self);
-                let model = g.get_table_rows();
-                model
-                    .as_any()
-                    .downcast_ref::<$crate::__slint::VecModel<$TableDataRow>>()
-                    .and_then(|table| table.row_data(index))
-                    .map(|row| row.selected)
-            }
-
-            fn set_table_row_selected(&self, index: usize, selected: bool) {
-                use $crate::__slint::Model as _;
-                let g = $crate::__slint::ComponentHandle::global::<$CanvasListState>(self);
-                let model = g.get_table_rows();
-                if let Some(table) = model
-                    .as_any()
-                    .downcast_ref::<$crate::__slint::VecModel<$TableDataRow>>()
-                    && let Some(mut row) = table.row_data(index)
-                {
-                    row.selected = selected;
-                    table.set_row_data(index, row);
                 }
             }
 

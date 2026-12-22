@@ -12,8 +12,11 @@ import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
-import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
-import { ViewSwitcher, ViewOption } from "@rimelight_ui/components/view-switcher.slint";
+import { TableAggregation } from "@rimelight_design/generated/enums.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
+import { PageState } from "@rimelight_ui/components/page-state.slint";
+import { ViewSwitcher } from "@rimelight_ui/components/view-switcher.slint";
+import { ViewOption } from "@rimelight_design/generated/structs.slint";
 import { BoardPage, BoardLane } from "@rimelight_shell/templates/board-page.slint";
 
 export component IssuesPage inherits Rectangle {
@@ -23,7 +26,6 @@ export component IssuesPage inherits Rectangle {
     in property <string> error;
     // The issues as table rows, and the issue route each row opens (in the same order).
     in property <[TableDataRow]> table-rows;
-    in property <[string]> table-ids;
     in property <bool> has-more;
     in property <bool> loading-more;
     // The query text, two-way with the bar. The chips and the sort headers set it from Rust.
@@ -79,23 +81,16 @@ export component IssuesPage inherits Rectangle {
     property <length> w-priority: 88px;
     property <length> w-assignee: 64px;
     property <length> w-updated: 104px;
-    // The table's columns. Key, State, Priority and Updated sort by their field (`sort-fields`, "" for none).
+    // The table's columns. A column's id is its sort field: Key, State, Priority and Updated sort by it.
     property <[TableColumn]> columns: [
-        { title: "Key", width: root.w-key, sortable: true },
-        { title: "Type", width: root.w-type, sortable: false },
-        { title: "Title", width: 300px, sortable: false },
-        { title: "State", width: root.w-state, sortable: true },
-        { title: "Priority", width: root.w-priority, sortable: true },
-        { title: "Assignee", width: root.w-assignee, sortable: false },
-        { title: "Updated", width: root.w-updated, sortable: true },
+        { id: "key", header: "Key", field: "", width: root.w-key, sortable: true, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "type", header: "Type", field: "", width: root.w-type, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "title", header: "Title", field: "", width: 300px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "state", header: "State", field: "", width: root.w-state, sortable: true, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "priority", header: "Priority", field: "", width: root.w-priority, sortable: true, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "assignee", header: "Assignee", field: "", width: root.w-assignee, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "updated", header: "Updated", field: "", width: root.w-updated, sortable: true, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
     ];
-    property <[string]> sort-fields: ["key", "", "", "state", "priority", "", "updated"];
-    // The column whose field is sorted (-1 for none), for the sort indicator.
-    property <int> sort-index: root.sort-field == "key" ? 0
-        : root.sort-field == "state" ? 3
-        : root.sort-field == "priority" ? 4
-        : root.sort-field == "updated" ? 6
-        : -1;
 
     init => {
         root.opened(root.route);
@@ -261,18 +256,21 @@ export component IssuesPage inherits Rectangle {
             // The issues, one row each. The Key, State, Priority and Updated headers sort; a press opens the issue.
             if root.view-mode == 0 : Table {
                 vertical-stretch: 1;
-                accessible-name: "Issues";
+                caption: "Issues";
                 columns: root.columns;
-                rows: root.table-rows;
-                sort-column: root.sort-index;
-                sort-descending: root.sort-desc;
-                sort-requested(column) => {
-                    if (root.sort-fields[column] != "") {
-                        root.sort(root.sort-fields[column]);
+                data: root.table-rows;
+                // One sort key, as the page keeps it. A press reports the key the Table made; a press that clears the sort
+                // re-sorts the same column, so the page keeps its two-step order.
+                sorting: root.sort-field == "" ? [] : [{ column: root.sort-field, descending: root.sort-desc }];
+                update-sorting(keys) => {
+                    if (keys.length > 0) {
+                        root.sort(keys[keys.length - 1].column);
+                    } else if (root.sort-field != "") {
+                        root.sort(root.sort-field);
                     }
                 }
-                picked(row, shift, ctrl) => {
-                    root.open-issue(root.table-ids[row]);
+                select(id, shift, ctrl) => {
+                    root.open-issue(id);
                 }
             }
             if root.view-mode == 0 && root.has-more : Button {

@@ -10,19 +10,21 @@
 // presence is local UI state held here. Every top bar control is centred vertically in the bar.
 //
 // Draw order. The top bar is drawn after the page area, so its tooltips and popovers draw over the tab strip and the page.
+import { Ui } from "@rimelight_ui/ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { ButtonVariant, ActionButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Rail, RailItem, RailBadge } from "@rimelight_ui/components/rail.slint";
+import { RailItem, RailBadge, CommandItem } from "@rimelight_design/generated/structs.slint";
+import { Rail } from "@rimelight_ui/components/rail.slint";
 import { Sidebar, SidebarItem, ProjectChoice, SidebarSize } from "@rimelight_ui/components/sidebar.slint";
-import { CommandPalette, PaletteRow } from "@rimelight_ui/components/command-palette.slint";
+import { CommandPalette } from "@rimelight_ui/components/command-palette.slint";
 import { JobItem, StatusBar, StatusTimer, StatusJobs, StatusButton, StatusPin, StatusZoom, StatusLanguage, StatusClock } from "@rimelight_shell/components/status-bar.slint";
 import { TabBar } from "@rimelight_ui/components/tab-bar.slint";
 import { MoreDrawer } from "@rimelight_shell/components/more-drawer.slint";
-import { ToastStack, ToastItem } from "@rimelight_ui/components/toast.slint";
+import { ToastItem } from "@rimelight_ui/components/toast.slint";
 import { ClipboardWriter } from "@rimelight_ui/components/clipboard-writer.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
-import { TabStrip, TabItem } from "@rimelight_ui/components/tabs.slint";
+import { TabStrip, TabStripItem } from "@rimelight_ui/components/tabs.slint";
 import { ContextMenu } from "@rimelight_ui/components/menu.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
@@ -40,7 +42,8 @@ import { PresenceMark, UserPresence } from "@rimelight_shell/components/account-
 import { AppShell, ShellTopBar, ShellTabRow, ShellTileFrame, TileGroup, WorkspaceSwitchRow } from "@rimelight_shell/app-shell.slint";
 import { Tooltip, TooltipBounds, TooltipHub, TooltipOverlay } from "@rimelight_ui/components/tooltip.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
-import { QuickAction, QuickCategory } from "@rimelight_ui/components/quick-action.slint";
+import { QuickAction } from "@rimelight_ui/components/quick-action.slint";
+import { QuickCategory, TreeItem } from "@rimelight_design/generated/structs.slint";
 import { InputFocus } from "@rimelight_ui/components/input-focus.slint";
 import { ConnectionState } from "@rimelight_shell/components/connection-state.slint";
 import { Spinner } from "@rimelight_ui/components/spinner.slint";
@@ -48,9 +51,9 @@ import { Size } from "@rimelight_design/generated/enums.slint";
 import { SignInScreen, SessionPhase } from "@rimelight_shell/components/sign-in-screen.slint";
 import { ShortcutsDialog, ShortcutSection } from "@rimelight_ui/components/shortcuts-dialog.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
-import { Slideover, SlideoverPlacement, SlideoverSize } from "@rimelight_ui/components/slideover.slint";
+import { Slideover, SlideoverSize } from "@rimelight_ui/components/slideover.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
-import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
+import { PageLoadState, SlideoverSide } from "@rimelight_design/generated/enums.slint";
 import { EmployeesPage, EmployeeRow } from "@space_area_company/employees.slint";
 import { HomePage } from "@space_area_home/home.slint";
 import { IssuesPage } from "@space_area_projects/issues.slint";
@@ -58,14 +61,13 @@ import { BoardLane } from "@rimelight_shell/templates/board-page.slint";
 import { OverviewPage, OverviewCountRow, OverviewAreaRow } from "@space_area_projects/overview.slint";
 import { NewIssueDialog } from "@space_area_projects/new-issue.slint";
 import { NewSprintDialog } from "@space_area_projects/new-sprint.slint";
-import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
+import { CalendarGridDay } from "@rimelight_ui/components/calendar-grid.slint";
 import { MultiOption } from "@rimelight_ui/components/multiselect.slint";
 import { CreateProjectDialog } from "@space_area_projects/create-project.slint";
 import { IssueDetailPage, IssueDetailView, IssueRef, LinkRow, CommentRow, WorkRow, AttachmentRow } from "@space_area_projects/issue.slint";
 
 import { ProfilePage, ProfileView, ProfileDraft } from "@space_area_company/profile.slint";
 import { TeamsPage } from "@space_area_company/teams.slint";
-import { TreeRow } from "@rimelight_ui/components/tree.slint";
 import { TeamPage, TeamView } from "@space_area_company/team.slint";
 import { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { DepartmentsPage, DeptView } from "@space_area_company/departments.slint";
@@ -118,6 +120,7 @@ export component AppWindow inherits Window {
     callback quick-todo-cancel();
     title: "Rimelight Space";
     icon: @image-url("../../../assets/logo/logo_color.svg");
+    // Popups flip and clamp inside the window on both axes (the viewport sets both, as the Popover and ContextMenu read them).
     preferred-width: 1280px;
     preferred-height: 800px;
     min-width: 320px;
@@ -133,7 +136,7 @@ export component AppWindow inherits Window {
     in-out property <int> shell-area: 0;
     in property <[SidebarItem]> sidebar-rows;
     in property <string> sidebar-title;
-    in property <image> sidebar-icon;
+    in property <string> sidebar-icon;
     // The project switcher (tail C3): on the Projects area the sidebar header is the switcher, over `project-choices` (the list
     // the shell narrows by the filter), with `project-key` the current project.
     in property <bool> sidebar-switcher: false;
@@ -156,15 +159,17 @@ export component AppWindow inherits Window {
     // Set from width changes (not bound to it), so the layouts that read `phone` do not form a binding loop with the window size.
     out property <bool> phone: false;
     init => {
+        Ui.viewport-width = root.width;
+        Ui.viewport-height = root.height;
         root.phone = root.width < Tokens.size-phone-breakpoint;
         TooltipBounds.width = root.width;
         TooltipBounds.height = root.height;
     }
-    changed width => {
+    changed width => { Ui.viewport-width = self.width;
         root.phone = root.width < Tokens.size-phone-breakpoint;
         TooltipBounds.width = root.width;
     }
-    changed height => { TooltipBounds.height = root.height; }
+    changed height => { Ui.viewport-height = self.height; TooltipBounds.height = root.height; }
     in property <[RailItem]> tab-items;
     in-out property <int> tab-selected: -1;
     in-out property <bool> drawer-open: false;
@@ -195,7 +200,6 @@ export component AppWindow inherits Window {
     in-out property <PageLoadState> issues-state: PageLoadState.loading;
     in-out property <string> issues-error;
     in-out property <[TableDataRow]> issues-rows;
-    in-out property <[string]> issues-ids;
     in-out property <bool> issues-has-more;
     in-out property <bool> issues-loading-more;
     in-out property <string> issues-query;
@@ -243,7 +247,6 @@ export component AppWindow inherits Window {
     in-out property <[OverviewCountRow]> overview-priorities;
     in-out property <[TableColumn]> overview-recent-columns;
     in-out property <[TableDataRow]> overview-recent-rows;
-    in-out property <[string]> overview-recent-ids;
     in-out property <bool> overview-sprint-present;
     in-out property <string> overview-sprint-name;
     in-out property <string> overview-sprint-dates;
@@ -294,7 +297,7 @@ export component AppWindow inherits Window {
     in-out property <[MultiOption]> new-issue-area-options;
     in-out property <string> new-issue-area-summary;
     in-out property <string> new-issue-area-query;
-    in-out property <[CalendarDay]> new-issue-due-days;
+    in-out property <[CalendarGridDay]> new-issue-due-days;
     in-out property <[string]> new-issue-weekday-labels;
     in-out property <string> new-issue-due-title;
     callback new-issue-due-picked(int);
@@ -305,8 +308,8 @@ export component AppWindow inherits Window {
     in-out property <string> new-sprint-goal;
     in-out property <string> new-sprint-start-date;
     in-out property <string> new-sprint-end-date;
-    in-out property <[CalendarDay]> new-sprint-start-days;
-    in-out property <[CalendarDay]> new-sprint-end-days;
+    in-out property <[CalendarGridDay]> new-sprint-start-days;
+    in-out property <[CalendarGridDay]> new-sprint-end-days;
     in-out property <string> new-sprint-start-title;
     in-out property <string> new-sprint-end-title;
     in-out property <[string]> new-sprint-weekday-labels;
@@ -419,14 +422,14 @@ export component AppWindow inherits Window {
     // Company > Teams (SP.3d): the team list and the org chart, set by crates/areas/company/src/teams.rs. Its events come back as the callbacks.
     in-out property <PageLoadState> teams-state: PageLoadState.loading;
     in-out property <string> teams-error;
-    in-out property <[TreeRow]> teams-org-rows;
-    in-out property <[string]> teams-org-persons;
+    in-out property <[TreeItem]> teams-org-items;
+    in-out property <[string]> teams-org-expanded;
     // The Teams page view: 0 the team list, 1 the org chart (set by the review capture to show the org chart).
     in-out property <int> teams-view: 0;
     in-out property <string> teams-find-note;
     callback teams-opened();
     callback teams-retry();
-    callback teams-toggle(string);
+    callback teams-expanded([string]);
     callback teams-find(string);
     callback teams-open-team(string);
     callback teams-open-person(string);
@@ -437,7 +440,6 @@ export component AppWindow inherits Window {
     in-out property <TeamView> team-view;
     in-out property <[TableColumn]> team-member-columns;
     in-out property <[TableDataRow]> team-member-rows;
-    in-out property <[string]> team-member-ids;
     // True for a tab route that is a team (`/company/teams/{id}`). Answered by Rust.
     // Content (CMS.6): the content page kind of a route ("home", "page", "page-types", "reviews", or "" for none),
     // answered by Rust. The page reports `content-opened` with its route when it opens or the route changes.
@@ -592,7 +594,7 @@ export component AppWindow inherits Window {
         }
     }
 
-    in property <[TabItem]> open-tabs;
+    in property <[TabStripItem]> open-tabs;
     in-out property <int> open-active: 0;
     // The pinned tabs are the first `open-pinned-count` tabs (Rust keeps them first).
     in property <int> open-pinned-count: 0;
@@ -608,7 +610,7 @@ export component AppWindow inherits Window {
     // Workspaces (planned feature B2, desktop only). `workspace-tabs` is the strip, one tab per workspace, drawn in its own row
     // above the top bar (owner answer P3). `workspace-active` is -1 when none is open. With no workspace open, the page area
     // shows the empty state and the sidebar is hidden (`no-workspace`). A phone has no strip (`workspace-height` is zero).
-    in property <[TabItem]> workspace-tabs;
+    in property <[TabStripItem]> workspace-tabs;
     in property <int> workspace-active: -1;
     in property <int> workspace-pinned-count: 0;
     // The insertion slot of a workspace drag over the strip (-1 for none).
@@ -627,7 +629,7 @@ export component AppWindow inherits Window {
     // The switcher button in the top bar: always on a phone; on the web (strip hidden) only when more than one workspace is open.
     out property <bool> show-switcher: root.phone || (!root.show-workspace-strip && root.workspace-tabs.length > 1);
     // The workspace switcher sheet (bottom sheet): open state for tests and the top bar button.
-    out property <bool> workspace-sheet-open: workspace-sheet.is-open;
+    out property <bool> workspace-sheet-open: workspace-sheet.open;
     // The workspace tab menu (right click on a workspace), filled by Rust for the workspace right-clicked.
     in property <[MenuItem]> open-workspace-menu;
     property <int> workspace-menu-target: -1;
@@ -662,11 +664,10 @@ export component AppWindow inherits Window {
 
     // Command palette (Ctrl+K). Rust fills and filters the rows; the palette only draws and reports keys.
     in property <bool> palette-open: false;
-    in property <[PaletteRow]> palette-rows;
-    in property <int> palette-highlight: -1;
+    in property <[CommandItem]> palette-rows;
     in-out property <string> palette-query;
 
-    // Toasts, newest first. Rust owns the queue and its countdown (rimelight-rs `crates/rimelight_ui_kit/src/toast.rs`).
+    // Toasts, newest first. Rust owns the queue; Slint owns the countdown and the exit (the Toaster draws them).
     in property <[ToastItem]> toasts;
 
     // Connection (OQ26, SA.9): the state Rust sets from the periodic health check. While signed in and offline, the
@@ -732,7 +733,7 @@ export component AppWindow inherits Window {
     changed about-open => { if (root.about-open) { about-modal.open(); } else { about-modal.close(); } }
     changed feedback-open => { if (root.feedback-open) { feedback-dlg.open(); } else { feedback-dlg.close(); } }
     changed report-open => { if (root.report-open) { report-dlg.open(); } else { report-dlg.close(); } }
-    changed settings-open => { if (root.settings-open) { settings-modal.open(); } else { settings-modal.close(); } }
+    changed settings-open => { if (root.settings-open) { settings-modal.show(); } else { settings-modal.close(); } }
     // Settings: the app's own settings sheet. Appearance is the one control so far: the theme, as in the status bar.
     settings-modal := Modal {
         size: Size.lg;
@@ -784,13 +785,10 @@ export component AppWindow inherits Window {
     }
     callback palette-requested();
     callback palette-query-changed(string);
-    callback palette-move(int);
-    callback palette-picked(int);
+    callback palette-picked(string);
     callback palette-closed();
-    callback toast-action(int);
-    callback toast-close(int);
-    callback toast-exit(int);
-    callback toast-paused(int, bool);
+    callback toast-action(string);
+    callback toast-exit(string);
 
     // Quick action (SF.4 mock): the menu sections and their item count, fed from Rust (src/slint_ui/app_shell.rs).
     in property <[QuickCategory]> quick-categories;
@@ -854,7 +852,7 @@ export component AppWindow inherits Window {
 
     public function open-shortcuts() {
         if (!root.phone && !root.palette-open) {
-            shortcuts.open();
+            shortcuts.show();
         }
     }
 
@@ -892,11 +890,11 @@ export component AppWindow inherits Window {
             bar-language.close();
             return true;
         }
-        if (rename-dialog.is-open) {
+        if (rename-dialog.open) {
             rename-dialog.close();
             return true;
         }
-        if (shortcuts.is-open) {
+        if (shortcuts.open) {
             shortcuts.close();
             return true;
         }
@@ -904,7 +902,7 @@ export component AppWindow inherits Window {
             root.palette-closed();
             return true;
         }
-        if (workspace-sheet.is-open) {
+        if (workspace-sheet.open) {
             workspace-sheet.close();
             return true;
         }
@@ -926,7 +924,7 @@ export component AppWindow inherits Window {
         workspace-sheet.close();
         root.rename-index = index;
         root.rename-text = name;
-        rename-dialog.open();
+        rename-dialog.show();
     }
 
     // Test state (the UI tests read these instead of looking up elements). Each one is the condition the element uses.
@@ -949,7 +947,7 @@ export component AppWindow inherits Window {
     out property <bool> quick-button-shown: shell.quick-visible;
     // Presence hooks (real drawn state, forwarded from the owning element or the element that holds it).
     // Decision 0034 (c): state the connection and departments tests read instead of an element lookup.
-    out property <bool> test-lost-overlay-drawn: lost-overlay.is-open;
+    out property <bool> test-lost-overlay-drawn: lost-overlay.open;
     in-out property <length> test-dept-body-height;
     out property <bool> test-has-notifications: shell.has-notifications;
     out property <bool> test-has-avatar: shell.has-avatar;
@@ -1002,7 +1000,7 @@ export component AppWindow inherits Window {
     }
 
     public function test-open-workspace-sheet() {
-        workspace-sheet.open();
+        workspace-sheet.show();
     }
 
     // A right press on workspace tab `index` (as the workspace strip's context-requested handler does). The menu's position is
@@ -1104,7 +1102,7 @@ export component AppWindow inherits Window {
     }
 
     public function test-page-tab-w(row: int, index: int) -> length {
-        return root.tile-groups[row].tabs[index].pinned ? Tokens.size-control-md : Tokens.size-control-md * 4;
+        return index < root.tile-groups[row].pinned-count ? Tokens.size-control-md : Tokens.size-control-md * 4;
     }
 
     public function test-page-strip-y(row: int) -> length {
@@ -1126,7 +1124,7 @@ export component AppWindow inherits Window {
     }
 
     public function test-ws-tab-w(index: int) -> length {
-        return root.workspace-tabs[index].pinned ? Tokens.size-control-md : Tokens.size-control-md * 4;
+        return index < root.workspace-pinned-count ? Tokens.size-control-md : Tokens.size-control-md * 4;
     }
 
     public function test-ws-y() -> length {
@@ -1220,12 +1218,10 @@ export component AppWindow inherits Window {
             height: 0px;
             aria-label: "Page tab";
             trigger << PopoverTrigger { }
-            bounds-width: root.width;
-            bounds-height: root.height;
             menu-width: 240px;
             items: root.open-tab-menu;
             select(id) => { root.open-tab-menu-picked(root.tab-menu-target, id); }
-            closed => { root.refocus-tick += 1; }
+            update-open(open) => { if (!open) { root.refocus-tick += 1; } }
         }
 
         // The Share menu and the page overflow menu (IA section 6). Zero-sized at the window's top left, opened at a button's
@@ -1237,8 +1233,6 @@ export component AppWindow inherits Window {
             height: 0px;
             aria-label: "Share";
             trigger << PopoverTrigger { }
-            bounds-width: root.width;
-            bounds-height: root.height;
             menu-width: 260px;
             items: root.share-items;
             select(id) => { root.share-menu-picked(id); }
@@ -1251,8 +1245,6 @@ export component AppWindow inherits Window {
             height: 0px;
             aria-label: "More page actions";
             trigger << PopoverTrigger { }
-            bounds-width: root.width;
-            bounds-height: root.height;
             menu-width: 240px;
             items: root.page-menu-items;
             select(id) => { root.page-menu-picked(id); }
@@ -1266,12 +1258,10 @@ export component AppWindow inherits Window {
             height: 0px;
             aria-label: "Workspace";
             trigger << PopoverTrigger { }
-            bounds-width: root.width;
-            bounds-height: root.height;
             menu-width: 240px;
             items: root.open-workspace-menu;
             select(id) => { root.workspace-menu-picked(root.workspace-menu-target, id); }
-            closed => { root.refocus-tick += 1; }
+            update-open(open) => { if (!open) { root.refocus-tick += 1; } }
         }
 
         // Mouse buttons 4 and 5 (Back and Forward; Slint reports them as PointerEventButton.back and .forward). This layer is
@@ -1355,7 +1345,6 @@ export component AppWindow inherits Window {
                 bottom-bar-height: root.phone ? 0px : Tokens.component-status-bar-height;
                 palette-open: root.palette-open;
                 palette-rows: root.palette-rows;
-                palette-highlight: root.palette-highlight;
                 palette-query <=> root.palette-query;
                 toasts: root.toasts;
 
@@ -1385,7 +1374,7 @@ export component AppWindow inherits Window {
                 workspace-leave-requested => { keys.focus(); }
                 workspace-focus-changed(focused, index) => { root.strip-focus-changed(-1, focused, index); }
                 workspace-tip-changed(shown, text, x, y, w, h) => { root.set-tip(-1, shown, text, x, y, w, h); }
-                open-workspace-sheet => { workspace-sheet.open(); }
+                open-workspace-sheet => { workspace-sheet.show(); }
                 palette-requested => { root.palette-requested(); }
                 notifications-clicked => { root.notifications-clicked(); }
                 profile-clicked => { root.profile-clicked(); }
@@ -1400,13 +1389,10 @@ export component AppWindow inherits Window {
                 theme-clicked => { root.theme-clicked(); }
                 quick-item-picked(id) => { root.quick-item-picked(id); }
                 palette-query-changed(value) => { root.palette-query-changed(value); }
-                palette-move(delta) => { root.palette-move(delta); }
-                palette-picked(index) => { root.palette-picked(index); }
+                palette-picked(value) => { root.palette-picked(value); }
                 palette-closed => { root.palette-closed(); }
                 toast-action(id) => { root.toast-action(id); }
-                toast-close(id) => { root.toast-close(id); }
                 toast-exit(id) => { root.toast-exit(id); }
-                toast-paused(id, paused) => { root.toast-paused(id, paused); }
 
                         VerticalLayout {
                             // No workspace open (B2): the empty state offers one. Nothing else is shown in the page area.
@@ -1554,7 +1540,6 @@ export component AppWindow inherits Window {
                                             priorities: root.overview-priorities;
                                             recent-columns: root.overview-recent-columns;
                                             recent-rows: root.overview-recent-rows;
-                                            recent-ids: root.overview-recent-ids;
                                             sprint-present: root.overview-sprint-present;
                                             sprint-name: root.overview-sprint-name;
                                             sprint-dates: root.overview-sprint-dates;
@@ -1581,7 +1566,6 @@ export component AppWindow inherits Window {
                                             state: root.issues-state;
                                             error: root.issues-error;
                                             table-rows: root.issues-rows;
-                                            table-ids: root.issues-ids;
                                             has-more: root.issues-has-more;
                                             loading-more: root.issues-loading-more;
                                             query <=> root.issues-query;
@@ -1786,8 +1770,8 @@ export component AppWindow inherits Window {
                                             width: parent.body-width;
                                             state: root.teams-state;
                                             error: root.teams-error;
-                                            org-rows: root.teams-org-rows;
-                                            org-persons: root.teams-org-persons;
+                                            org-items: root.teams-org-items;
+                                            org-expanded: root.teams-org-expanded;
                                             find-note: root.teams-find-note;
                                             opened => {
                                                 root.teams-opened();
@@ -1801,8 +1785,8 @@ export component AppWindow inherits Window {
                                             open-person(id) => {
                                                 root.teams-open-person(id);
                                             }
-                                            toggle(id) => {
-                                                root.teams-toggle(id);
+                                            expanded(ids) => {
+                                                root.teams-expanded(ids);
                                             }
                                             find(text) => {
                                                 root.teams-find(text);
@@ -1820,7 +1804,6 @@ export component AppWindow inherits Window {
                                             view: root.team-view;
                                             member-columns: root.team-member-columns;
                                             member-rows: root.team-member-rows;
-                                            member-ids: root.team-member-ids;
                                             opened(route) => {
                                                 root.team-opened(route);
                                             }
@@ -2189,10 +2172,10 @@ export component AppWindow inherits Window {
     }
 
     // Shortcuts dialog (IA section 9). Zero-sized in the layout; its popup covers the window. `shortcuts-open` is for the tests.
-    out property <bool> shortcuts-open: shortcuts.is-open;
+    out property <bool> shortcuts-open: shortcuts.open;
     // Whether the About and Settings dialogs are on screen (the tests read them; `about-open` is only the request flag).
     out property <bool> about-shown: about-modal.is-open;
-    out property <bool> settings-shown: settings-modal.is-open;
+    out property <bool> settings-shown: settings-modal.open;
     // The shortcuts list's rows, by group. Rust fills them from the keymap (app_shell.rs `refresh_shortcuts`).
     in-out property <[ShortcutSection]> shortcut-sections: [];
     shortcuts := ShortcutsDialog {
@@ -2290,7 +2273,7 @@ export component AppWindow inherits Window {
     new-sprint-close => { new-sprint.close(); }
 
     // Rename a workspace (B2). Save, or Enter in the field, sends the name (an empty name makes it automatic again).
-    out property <bool> workspace-rename-open: rename-dialog.is-open;
+    out property <bool> workspace-rename-open: rename-dialog.open;
     rename-dialog := Modal {
         host-width: root.width;
         host-height: root.height;
@@ -2317,10 +2300,9 @@ export component AppWindow inherits Window {
         }
 
         ModalFooter {
-            cancel-label: "Cancel";
-            cancel-clicked => {
+            Button { label: "Cancel"; variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 rename-dialog.close();
-            }
+            }}
             Button {
                 label: "Save";
                 color: UiPalette.primary;
@@ -2338,7 +2320,7 @@ export component AppWindow inherits Window {
     workspace-sheet := Slideover {
         title: "Workspaces";
         description: "Pick a workspace to switch to it. Pinned workspaces stay until you unpin them.";
-        placement: SlideoverPlacement.bottom;
+        side: SlideoverSide.bottom;
         size: SlideoverSize.lg;
         aria-label: "Close workspaces";
         host-width: root.width;
@@ -2357,7 +2339,7 @@ export component AppWindow inherits Window {
                     for tab[index] in root.workspace-tabs : WorkspaceSwitchRow {
                         label: "Workspace \{index + 1}: \{tab.label}";
                         name: tab.label;
-                        pinned: tab.pinned;
+                        pinned: index < root.workspace-pinned-count;
                         active: index == root.workspace-active;
                         activated => {
                             root.workspace-activated(index);
@@ -2415,7 +2397,7 @@ export component AppWindow inherits Window {
     // The shared Modal with no dismiss: its scrim takes every press and its focus trap takes the keyboard.
     changed connection-lost-shown => {
         if (root.connection-lost-shown) {
-            lost-overlay.open();
+            lost-overlay.show();
         } else {
             lost-overlay.close();
         }

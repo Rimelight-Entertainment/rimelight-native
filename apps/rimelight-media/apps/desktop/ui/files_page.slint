@@ -20,7 +20,8 @@ import { Button } from "@rimelight_ui/components/button.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { MediaStatusBar } from "widgets.slint";
 import { Confirm, Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
-import { Tree, TreeRow } from "@rimelight_ui/components/tree.slint";
+import { Tree } from "@rimelight_ui/components/tree.slint";
+import { TreeItem } from "@rimelight_design/generated/structs.slint";
 
 // One row of the list. `kind` is "Folder", "Drive", "Picture", "Video", "Audio", "Archive", "Encrypted", "Text" or "File".
 export struct FileRow {
@@ -31,12 +32,13 @@ export struct FileRow {
     selected: bool,
 }
 
-// One row of the folder tree, already indented (`depth` 0 for drives). `selected` is the multi-selection of folders.
-
 export global Files {
     in property <[FileRow]> rows;
-    // The sidebar: Drives, Quick access and Pinned, top to bottom.
-    in property <[TreeRow]> side-rows;
+    // The sidebar: Drives, Quick access and Pinned, top to bottom. The Tree computes the rows that show from these items
+    // and `side-expanded`; `side-selected` are the picked folders (ids are the folders' paths).
+    in property <[TreeItem]> side-rows;
+    in property <[string]> side-expanded;
+    in property <[string]> side-selected;
     // The Pin button: pins the one selected folder, or unpins it when it is pinned.
     in property <bool> can-pin: false;
     in property <bool> pin-active: false;
@@ -83,10 +85,11 @@ export global Files {
     callback picked(int, bool, bool);
     callback activated(int);
     callback sort-requested(int);
-    // Sidebar row, shift, ctrl. A plain click opens the folder; shift and ctrl select folders.
-    callback side-clicked(int, bool, bool);
-    callback side-toggled(int);
-    callback side-unpin(int);
+    // Sidebar row id, shift, ctrl. A plain click opens the folder; shift and ctrl select folders.
+    callback side-clicked(string, bool, bool);
+    // The open folders of the sidebar, as the whole new list of ids (an arrow press, or Left and Right).
+    callback side-expand([string]);
+    callback side-unpin(string);
     callback pin-toggle();
     callback new-folder-start();
     callback new-folder-submit(string);
@@ -132,9 +135,9 @@ component BatchRenameBody inherits VerticalLayout {
 
     // The batch rename table's columns (fixed).
     property <[TableColumn]> batch-columns: [
-        { title: "Current name", width: 250px, sortable: false },
-        { title: "New name", width: 250px, sortable: false },
-        { title: "Status", width: 110px, sortable: false },
+        { id: "current", header: "Current name", field: "", width: 250px, sortable: false },
+        { id: "new", header: "New name", field: "", width: 250px, sortable: false },
+        { id: "status", header: "Status", field: "", width: 110px, sortable: false },
     ];
 
     // The first preview runs when the form opens.
@@ -183,8 +186,8 @@ component BatchRenameBody inherits VerticalLayout {
     Table {
         height: 220px;
         columns: batch-columns;
-        rows: Files.batch-rows;
-        accessible-name: "Preview of the new names";
+        data: Files.batch-rows;
+        caption: "Preview of the new names";
     }
     Text {
         text: Files.batch-summary;
@@ -275,11 +278,13 @@ export component FilesPage inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     accessible-name: "Folders";
-                    rows: Files.side-rows;
+                    items: Files.side-rows;
+                    expanded: Files.side-expanded;
+                    selected: Files.side-selected;
                     multiple: true;
-                    picked(node, shift, ctrl) => { Files.side-clicked(node, shift, ctrl); }
-                    toggled(node, open) => { Files.side-toggled(node); }
-                    action(node) => { Files.side-unpin(node); }
+                    pick(id, shift, ctrl) => { Files.side-clicked(id, shift, ctrl); }
+                    update-expanded(ids) => { Files.side-expand(ids); }
+                    action(id) => { Files.side-unpin(id); }
                 }
             }
             Rectangle { width: 1px; background: Tokens.border-subtle; }
@@ -430,7 +435,7 @@ export component FilesPage inherits Rectangle {
 
     // New folder.
     if Files.dialog == 1: new-folder-dlg := Modal {
-        init => { new-folder-dlg.open(); }
+        init => { new-folder-dlg.show(); }
         closed => { if Files.dialog != 0 { Files.dialog-cancel(); } }
         ModalHeader { title: "New folder"; }
         ModalBody {
@@ -445,17 +450,16 @@ export component FilesPage inherits Rectangle {
             }
         }
         ModalFooter {
-            cancel-label: "Cancel";
-            cancel-clicked => {
+            Button { label: "Cancel"; variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 Files.dialog-cancel();
-            }
+            }}
             Button { label: "Create"; click => { Files.new-folder-submit(folder-name.value); }}
         }
     }
 
     // Rename.
     if Files.dialog == 2: rename-dlg := Modal {
-        init => { rename-dlg.open(); }
+        init => { rename-dlg.show(); }
         closed => { if Files.dialog != 0 { Files.dialog-cancel(); } }
         ModalHeader { title: "Rename"; }
         ModalBody {
@@ -469,10 +473,9 @@ export component FilesPage inherits Rectangle {
             }
         }
         ModalFooter {
-            cancel-label: "Cancel";
-            cancel-clicked => {
+            Button { label: "Cancel"; variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 Files.dialog-cancel();
-            }
+            }}
             Button { label: "Rename"; click => { Files.rename-submit(rename-name.value); }}
         }
     }
@@ -480,7 +483,7 @@ export component FilesPage inherits Rectangle {
     // Batch rename: the pattern and find and replace, with a live preview of every new name.
     if Files.dialog == 3: batch-dlg := Modal {
         size: Size.lg;
-        init => { batch-dlg.open(); }
+        init => { batch-dlg.show(); }
         closed => { if Files.dialog != 0 { Files.dialog-cancel(); } }
         ModalHeader { title: "Batch rename"; }
         ModalBody { BatchRenameBody { } }
@@ -488,7 +491,7 @@ export component FilesPage inherits Rectangle {
 
     // New archive: a zip of the selection, with an optional password (AES-256).
     if Files.dialog == 4: archive-dlg := Modal {
-        init => { archive-dlg.open(); }
+        init => { archive-dlg.show(); }
         closed => { if Files.dialog != 0 { Files.dialog-cancel(); } }
         ModalHeader { title: "New archive"; }
         ModalBody {
@@ -507,17 +510,16 @@ export component FilesPage inherits Rectangle {
             }
         }
         ModalFooter {
-            cancel-label: "Cancel";
-            cancel-clicked => {
+            Button { label: "Cancel"; variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 Files.dialog-cancel();
-            }
+            }}
             Button { label: "Create"; click => { Files.archive-submit(archive-name.value, archive-password.value); }}
         }
     }
 
     // The archive's password.
     if Files.dialog == 5: password-dlg := Modal {
-        init => { password-dlg.open(); }
+        init => { password-dlg.show(); }
         closed => { if Files.dialog != 0 { Files.dialog-cancel(); } }
         ModalHeader { title: "Password"; }
         ModalBody {
@@ -532,10 +534,9 @@ export component FilesPage inherits Rectangle {
             }
         }
         ModalFooter {
-            cancel-label: "Cancel";
-            cancel-clicked => {
+            Button { label: "Cancel"; variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 Files.dialog-cancel();
-            }
+            }}
             Button { label: "Continue"; click => { Files.password-submit(open-password.value); }}
         }
     }
@@ -546,7 +547,7 @@ export component FilesPage inherits Rectangle {
         title: "Delete to the Recycle Bin?";
         description: Files.dialog-text;
         action-label: "Delete";
-        init => { delete-confirm.open(); }
+        init => { delete-confirm.show(); }
         confirm => { Files.delete-submit(); }
         cancel => { Files.dialog-cancel(); }
     }

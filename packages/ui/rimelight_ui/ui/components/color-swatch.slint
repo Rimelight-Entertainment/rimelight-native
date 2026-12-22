@@ -1,0 +1,40 @@
+// ColorSwatch (a part of ColorPicker, spec packages/design/spec/components/ColorPicker.json): one preset colour cell, the
+// Media swatch. `color` is a hex colour (`#RRGGBB`); `selected` draws the accent ring; a click calls `picked`.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { ColorHex } from "color-picker.slint";
+
+export component ColorSwatch {
+    // The colour, as hex. A text ColorHex refuses shows transparent.
+    in property <string> color;
+    // The swatch is the current colour: a thicker accent ring.
+    in property <bool> selected: false;
+    // Accessible name of the cell (spec `ariaLabel`).
+    in property <string> aria-label;
+    // Fires when the cell is pressed.
+    callback picked();
+
+    property <color> swatch: ColorHex.parse-hex(root.color);
+
+    width: Tokens.size-control-md;
+    height: Tokens.size-control-md;
+
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.aria-label;
+    accessible-action-default => { root.picked(); }
+
+    Rectangle {
+        width: Tokens.size-control-md * 0.65;
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.width / 2;
+        background: root.swatch;
+        border-width: root.selected ? 3px : 1px;
+        border-color: root.selected ? Tokens.accent-default : Tokens.border-subtle;
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.picked(); }
+    }
+}

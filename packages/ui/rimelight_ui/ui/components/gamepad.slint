@@ -1,3 +1,179 @@
-// Gamepad (stub; spec packages/design/spec/components/Gamepad.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Gamepad { }
+// Gamepad (spec packages/design/spec/components/Gamepad.json). A controller diagram: the buttons drawn as keys, with the
+// buttons in `highlighted-buttons` and the buttons of each `groups` entry drawn in the group's colour, and a legend for the
+// labelled groups. The look comes from the theme slots "root", "button", "button-active", "label", "label-active", "legend",
+// "legend-label" through Ui.box and Ui.text.
+//
+// Coverage. The buttons are laid out as rows of labelled controls (face buttons, d-pad, shoulders, sticks, menu buttons).
+// The controller silhouette of the web diagram (its SVG body and gradients) is not drawn yet (see the report).
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { CheckboxGroupModel } from "checkbox-group.slint";
+import { ColorHex } from "color-picker.slint";
+import { GamepadHighlightGroup } from "@rimelight_design/generated/structs.slint";
+
+export component Gamepad inherits Rectangle {
+    // Buttons to highlight directly, in addition to the groups. Button ids such as "A" or "DPadUp".
+    in property <[string]> highlighted-buttons;
+    // Highlight groups, each with a legend label, its button ids and a colour.
+    in property <[GamepadHighlightGroup]> groups;
+    // Fill colour for the directly highlighted buttons. Transparent uses the theme's active label colour.
+    in property <color> highlight-color;
+    // Fill colour of the diagram background. Transparent uses the theme background.
+    in property <color> background-color: transparent;
+
+    // Gap between buttons.
+    property <length> gap: 8px;
+    // Size of one button.
+    property <length> button-size: 40px;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("gamepad", "root", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> button-style: Ui.box("gamepad", "button", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> label-style: Ui.text("gamepad", "label", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> label-active-style: Ui.text("gamepad", "label-active", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> legend-label-style: Ui.text("gamepad", "legend-label", "", "", root.rest, root.rest, Ui.env);
+
+    // Whether a button is highlighted directly.
+    pure function is-highlighted(id: string) -> bool {
+        return CheckboxGroupModel.includes(root.highlighted-buttons, id);
+    }
+
+
+    accessible-role: AccessibleRole.none;
+
+    background: root.background-color != transparent ? root.background-color : root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    opacity: root-style.opacity;
+    visible: root-style.visible;
+
+    min-width: content.min-width;
+    min-height: content.min-height;
+
+    content := VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: root.gap;
+        alignment: start;
+
+        // Shoulders and triggers.
+            HorizontalLayout {
+                spacing: root.gap;
+                for id in ["LB", "LT", "RT", "RB"] : Rectangle {
+        width: root.button-size;
+        height: root.button-size;
+        border-radius: self.width / 2;
+        background: root.is-highlighted(id) ? (root.highlight-color != transparent ? root.highlight-color : label-active-style.color) : button-style.background;
+        for g in root.groups : Rectangle {
+            visible: CheckboxGroupModel.includes(g.buttons, id);
+            width: 100%;
+            height: 100%;
+            border-radius: parent.border-radius;
+            background: ColorHex.parse-hex(g.color);
+        }
+    
+        Text {
+            text: id;
+            width: parent.width;
+            height: parent.height;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            color: root.is-highlighted(id) ? label-active-style.color : label-style.color;
+            font-size: label-style.font-size;
+            font-family: label-style.font-family;
+            font-weight: label-style.font-weight;
+        }
+                }
+            }
+        // Menu buttons and sticks.
+            HorizontalLayout {
+                spacing: root.gap;
+                for id in ["Select", "Guide", "Start", "L3", "R3"] : Rectangle {
+        width: root.button-size;
+        height: root.button-size;
+        border-radius: self.width / 2;
+        background: root.is-highlighted(id) ? (root.highlight-color != transparent ? root.highlight-color : label-active-style.color) : button-style.background;
+        for g in root.groups : Rectangle {
+            visible: CheckboxGroupModel.includes(g.buttons, id);
+            width: 100%;
+            height: 100%;
+            border-radius: parent.border-radius;
+            background: ColorHex.parse-hex(g.color);
+        }
+    
+        Text {
+            text: id;
+            width: parent.width;
+            height: parent.height;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            color: root.is-highlighted(id) ? label-active-style.color : label-style.color;
+            font-size: label-style.font-size;
+            font-family: label-style.font-family;
+            font-weight: label-style.font-weight;
+        }
+                }
+            }
+        // Face buttons and the d-pad.
+            HorizontalLayout {
+                spacing: root.gap;
+                for id in ["Y", "X", "B", "A", "DPadUp", "DPadDown", "DPadLeft", "DPadRight"] : Rectangle {
+        width: root.button-size;
+        height: root.button-size;
+        border-radius: self.width / 2;
+        background: root.is-highlighted(id) ? (root.highlight-color != transparent ? root.highlight-color : label-active-style.color) : button-style.background;
+        for g in root.groups : Rectangle {
+            visible: CheckboxGroupModel.includes(g.buttons, id);
+            width: 100%;
+            height: 100%;
+            border-radius: parent.border-radius;
+            background: ColorHex.parse-hex(g.color);
+        }
+    
+        Text {
+            text: id;
+            width: parent.width;
+            height: parent.height;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            color: root.is-highlighted(id) ? label-active-style.color : label-style.color;
+            font-size: label-style.font-size;
+            font-family: label-style.font-family;
+            font-weight: label-style.font-weight;
+        }
+                }
+            }
+
+        // The legend of the labelled groups.
+        legend := HorizontalLayout {
+            visible: root.groups.length > 0;
+            spacing: root.gap * 2;
+            alignment: start;
+
+            for g in root.groups : HorizontalLayout {
+                spacing: root.gap;
+                visible: g.label != "";
+
+                Rectangle {
+                    width: root.gap * 2;
+                    height: root.gap * 2;
+                    background: ColorHex.parse-hex(g.color);
+                    border-radius: self.width / 2;
+                }
+                Text {
+                    text: g.label;
+                    color: legend-label-style.color;
+                    font-size: legend-label-style.font-size;
+                    font-family: legend-label-style.font-family;
+                }
+            }
+        }
+    }
+}

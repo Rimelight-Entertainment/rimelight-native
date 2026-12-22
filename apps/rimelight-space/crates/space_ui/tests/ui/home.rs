@@ -100,9 +100,10 @@ pub fn home_cards_start_loading_and_show_their_loaded_rows() {
     );
     assert_eq!(
         state
-            .get_assigned_ids()
+            .get_assigned_rows()
             .row_data(0)
             .expect("route")
+            .id
             .as_str(),
         "/p/EMB/issues/EMB-1"
     );
@@ -135,9 +136,10 @@ pub fn home_cards_start_loading_and_show_their_loaded_rows() {
     assert_eq!(cells_of(&top), ["Two", "2026-11-07 10:00"]);
     assert_eq!(
         state
-            .get_canvases_ids()
+            .get_canvases_rows()
             .row_data(0)
             .expect("route")
+            .id
             .as_str(),
         "/home/canvases/c2"
     );
@@ -230,9 +232,10 @@ pub fn home_rows_and_view_all_open_their_routes() {
     app.home
         .deliver_assigned(app.home.assigned_generation(), Ok(issues(2, None)));
     let route = state
-        .get_assigned_ids()
+        .get_assigned_rows()
         .row_data(1)
         .expect("row")
+        .id
         .to_string();
     state.invoke_open(route.as_str().into());
     assert_eq!(ui.get_page_route(), "/p/EMB/issues/EMB-2");

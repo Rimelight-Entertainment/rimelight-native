@@ -2,18 +2,17 @@
 //! `slint::invoke_from_event_loop` and `with_app`).
 
 use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use rimelight_ui_kit::toast::{
-    Dismiss, Record, Toast, ToastQueue, Tone, announce_toast, sync_model, take_announced,
-};
-use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
+use rimelight_ui_kit::toast::{Dismiss, Toast, Tone, announce_toast, take_announced};
+use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, VecModel};
 
 use crate::files::{self, Kind};
 use crate::prefs::{self, Prefs};
-use crate::ui::{self, ToastItem, ToastTone};
+use crate::ui::{self, ToastItem, UiPalette};
 use crate::{cameractl, capturectl, filesctl, mediactl, settingsctl, textctl, viewer};
 
 pub struct App {
@@ -77,8 +76,6 @@ pub fn build(background: bool) -> Result<Rc<App>, slint::PlatformError> {
     let ui = ui::AppWindow::new()?;
     // Media has no routes, so `Router.navigate` is a no-op. It logs once, so a markup link that reaches it is visible.
     ui::style::install_ui_strings(&ui, false);
-    ui::select::wire_nav(&ui.global::<ui::SelectNav>());
-    ui::menu::wire_nav(&ui.global::<ui::MenuNav>());
     ui::style::install_ui(&ui, |href| {
         static LOGGED: std::sync::Once = std::sync::Once::new();
         LOGGED.call_once(|| {
@@ -440,86 +437,121 @@ fn announce_update_ready(version: &str) {
 /// The toast countdown step, in milliseconds. One timer drives every toast.
 const TOAST_TICK_MS: u64 = 100;
 
-/// The toast stack: the queue and the model the window shows. `toast` announces a toast; the timer moves it into the queue
-/// and counts the shown ones down. The window's callbacks answer the close, the action and the exit animation.
+/// The toasts the window shows: at most `VISIBLE` at once, newest on top. Each toast's countdown and exit fade are Slint's
+/// (the Toaster): Rust gives each one its time and removes it when the Toaster reports it gone. Toasts past the limit wait
+/// in arrival order until a shown one leaves.
+struct ToastStack {
+    model: Rc<VecModel<ToastItem>>,
+    waiting: VecDeque<ToastItem>,
+    /// The action of each toast that has one, by toast id.
+    actions: HashMap<SharedString, Box<dyn FnMut()>>,
+    next_id: u64,
+}
+
+impl ToastStack {
+    /// Adds an announced toast: on top of the stack, or in the waiting line when the stack is full.
+    fn announce(&mut self, toast: Toast) {
+        let id = SharedString::from(self.next_id.to_string());
+        self.next_id += 1;
+        let Toast {
+            tone,
+            title,
+            description,
+            icon,
+            action,
+            close_label,
+            dismiss,
+        } = toast;
+        let (action_label, action) = match action {
+            Some((label, run)) => (label, Some(run)),
+            None => (String::new(), None),
+        };
+        if let Some(run) = action {
+            self.actions.insert(id.clone(), run);
+        }
+        let item = ToastItem {
+            id,
+            title: title.into(),
+            description: description.into(),
+            color: toast_color(tone),
+            duration: dismiss.duration_ms(tone) as i32,
+            dismissible: true,
+            aria_label: close_label.into(),
+            icon: icon.unwrap_or_default().into(),
+            action_label: action_label.into(),
+        };
+        if self.model.row_count() < rimelight_ui_kit::toast::VISIBLE {
+            self.model.insert(0, item);
+        } else {
+            self.waiting.push_back(item);
+        }
+    }
+
+    /// Removes a toast (its exit is done, or its action ran) and brings the next waiting toast onto the stack.
+    fn remove(&mut self, id: &SharedString) {
+        self.actions.remove(id);
+        let shown = (0..self.model.row_count())
+            .find(|&i| self.model.row_data(i).is_some_and(|row| row.id == *id));
+        if let Some(index) = shown {
+            self.model.remove(index);
+        }
+        while self.model.row_count() < rimelight_ui_kit::toast::VISIBLE {
+            let Some(item) = self.waiting.pop_front() else {
+                break;
+            };
+            self.model.insert(0, item);
+        }
+    }
+}
+
 fn wire_toasts(app: &Rc<App>) {
-    let queue = Rc::new(RefCell::new(ToastQueue::new()));
-    let model = Rc::new(VecModel::<ToastItem>::default());
-    app.ui.set_toasts(ModelRc::new(model.clone()));
+    let stack = Rc::new(RefCell::new(ToastStack {
+        model: Rc::new(VecModel::default()),
+        waiting: VecDeque::new(),
+        actions: HashMap::new(),
+        next_id: 0,
+    }));
+    app.ui
+        .set_toasts(ModelRc::new(stack.borrow().model.clone()));
     {
-        let (queue, model) = (queue.clone(), model.clone());
+        let stack = stack.clone();
         app.toast_timer.start(
             slint::TimerMode::Repeated,
             Duration::from_millis(TOAST_TICK_MS),
             move || {
-                let mut queue = queue.borrow_mut();
                 for toast in take_announced() {
-                    queue.show(toast);
+                    stack.borrow_mut().announce(toast);
                 }
-                queue.tick(TOAST_TICK_MS as u32);
-                sync_toasts(&queue, &model);
             },
         );
     }
     {
-        let (queue, model) = (queue.clone(), model.clone());
+        let stack = stack.clone();
         app.ui.on_toast_action(move |id| {
-            // The queue's borrow ends before the action runs, so the action may reach the toasts (announce, close) itself.
-            let action = queue.borrow_mut().take_action(id);
-            if let Some(mut action) = action {
-                action();
+            // The action is taken out before it runs, so the action may announce toasts itself.
+            let action = stack.borrow_mut().actions.remove(&id);
+            if let Some(mut run) = action {
+                run();
             }
-            sync_toasts(&queue.borrow(), &model);
+            stack.borrow_mut().remove(&id);
         });
     }
     {
-        let (queue, model) = (queue.clone(), model.clone());
+        let stack = stack.clone();
         app.ui.on_toast_close(move |id| {
-            queue.borrow_mut().dismiss(id);
-            sync_toasts(&queue.borrow(), &model);
-        });
-    }
-    {
-        let (queue, model) = (queue.clone(), model.clone());
-        app.ui.on_toast_exit(move |id| {
-            queue.borrow_mut().remove(id);
-            sync_toasts(&queue.borrow(), &model);
-        });
-    }
-    {
-        let queue = queue.clone();
-        app.ui.on_toast_paused(move |id, paused| {
-            queue.borrow_mut().set_paused(id, paused);
+            stack.borrow_mut().remove(&id);
         });
     }
 }
 
-/// Brings the toast model in line with the queue's visible toasts, newest first.
-fn sync_toasts(queue: &ToastQueue, model: &VecModel<ToastItem>) {
-    let rows: Vec<ToastItem> = queue.visible().into_iter().map(toast_entry).collect();
-    sync_model(model, &rows, |row| row.id);
-}
-
-fn toast_entry(record: &Record) -> ToastItem {
-    ToastItem {
-        id: record.id,
-        tone: toast_tone(record.tone),
-        title: record.title.as_str().into(),
-        description: record.description.as_str().into(),
-        icon_name: record.icon.as_deref().unwrap_or_default().into(),
-        action_label: record.action_label.as_deref().unwrap_or_default().into(),
-        aria_label: record.close_label.as_str().into(),
-        closing: record.closing,
-    }
-}
-
-fn toast_tone(tone: Tone) -> ToastTone {
+/// The palette colour of a toast's tone. Danger is the error colour.
+fn toast_color(tone: Tone) -> UiPalette {
     match tone {
-        Tone::Neutral => ToastTone::Neutral,
-        Tone::Success => ToastTone::Success,
-        Tone::Warning => ToastTone::Warning,
-        Tone::Danger => ToastTone::Danger,
-        Tone::Info => ToastTone::Info,
+        Tone::Neutral => UiPalette::Neutral,
+        Tone::Success => UiPalette::Success,
+        Tone::Warning => UiPalette::Warning,
+        Tone::Danger => UiPalette::Error,
+        Tone::Info => UiPalette::Info,
     }
 }
 

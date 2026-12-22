@@ -1,3 +1,139 @@
-// ScrollToTop (stub; spec packages/design/spec/components/ScrollToTop.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component ScrollToTop { }
+// ScrollToTop (spec packages/design/spec/components/ScrollToTop.json). A round button that shows once the page is scrolled past
+// `threshold` px. A ring around it fills with the scroll progress (the share of the scroll range passed), unless `has-progress`
+// is false. Pressing it fires `to-top`, and the app scrolls its content to the top.
+//
+// Scroll state. Slint cannot read the page's scroll position, so the app sets `scroll-top` (how far the content is scrolled)
+// and `scroll-range` (how far it can scroll: the content height less the viewport height). The web reads them from the window.
+// Spec additions for Slint: `scroll-top`, `scroll-range` and `to-top`, which stand for the web's scroll listener and its
+// `scrollTo` (the web has no event, so they are not in the spec's events).
+//
+// Icon. The spec's `children` slot (the icon in place of the arrow) is the named slot `icon`, with the arrow-up icon as its
+// default. A caller writes `icon << Image { ... }` to replace it.
+//
+// Paint. The button, the ring track and the progress arc come from the theme "scroll-to-top" slots button, track, progress and
+// icon through Ui.box. The arc is drawn with a Path from the progress value.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+
+export component ScrollToTop inherits Rectangle {
+    // The scroll distance, px, after which the button is visible (spec `threshold`).
+    in property <float> threshold: 200;
+    // The width of the progress ring, px (spec `progressWidth`).
+    in property <float> progress-width: 6;
+    // Whether to draw the scroll progress ring (spec `hasProgress`).
+    in property <bool> has-progress: true;
+    // How far the content is scrolled. Spec addition for Slint: the app feeds it from its scroll position.
+    in property <length> scroll-top: 0px;
+    // How far the content can scroll. Spec addition for Slint: the content height less the viewport height.
+    in property <length> scroll-range: 0px;
+
+    // The button was pressed. The app scrolls to the top. Spec addition for Slint.
+    callback to-top();
+
+    // The icon content (spec slot `children`): an arrow-up icon by default.
+    slot icon << default-icon := Image {
+        source: Icons.icon-for("arrow-up");
+        colorize: root.icon-style.fill;
+        width: root.icon-size;
+        height: root.icon-size;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        accessible-role: AccessibleRole.none;
+    }
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> button-style: Ui.box("scroll-to-top", "button", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> track-style: Ui.box("scroll-to-top", "track", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> progress-style: Ui.box("scroll-to-top", "progress", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> icon-style: Ui.box("scroll-to-top", "icon", "", "", root.rest, root.rest, Ui.env);
+
+    // The button is a circle of the theme's width (the large control size when the theme sets none).
+    property <length> size: root.button-style.width > 0px ? root.button-style.width : Tokens.size-control-lg;
+    property <length> icon-size: root.icon-style.width > 0px ? root.icon-style.width : Tokens.icon-medium;
+    property <length> stroke: root.progress-width * 1px;
+    // The radius of the ring's centre line: the button's radius less half the stroke.
+    property <length> ring-r: (root.size - root.stroke) / 2;
+    property <bool> shown: root.scroll-top > root.threshold * 1px;
+    // The share of the scroll range passed, 0 to 1.
+    property <float> fraction: root.scroll-range > 0px
+        ? max(0, min(1, (root.scroll-top / 1px) / (root.scroll-range / 1px)))
+        : 0;
+
+    width: root.size;
+    height: root.size;
+    // The button shows and hides with a fade (the web's opacity transition).
+    opacity: root.shown ? 1 : 0;
+    animate opacity { duration: 300ms; }
+
+    accessible-role: AccessibleRole.none;
+
+    // The button's disc.
+    disc := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.size;
+        height: root.size;
+        border-radius: root.size / 2;
+        background: root.button-style.background;
+    }
+
+    // The ring's track: a full circle outline.
+    track := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.size;
+        height: root.size;
+        border-radius: root.size / 2;
+        border-width: root.stroke;
+        border-color: root.track-style.border-color;
+        background: root.track-style.background;
+    }
+
+    // The progress arc, from the top, clockwise. Drawn only above zero; the arc stops short of a full turn so its end
+    // does not meet its start.
+    if root.has-progress && root.fraction > 0.001 : Path {
+        x: 0px;
+        y: 0px;
+        width: root.size;
+        height: root.size;
+        viewbox-width: root.size / 1px;
+        viewbox-height: root.size / 1px;
+        stroke: root.progress-style.border-color;
+        stroke-width: root.stroke;
+        MoveTo {
+            x: (root.size / 2) / 1px;
+            y: (root.size / 2 - root.ring-r) / 1px;
+        }
+        ArcTo {
+            x: (root.size / 2 + root.ring-r * Math.sin(min(root.fraction, 0.9999) * 360deg)) / 1px;
+            y: (root.size / 2 - root.ring-r * Math.cos(min(root.fraction, 0.9999) * 360deg)) / 1px;
+            radius-x: root.ring-r / 1px;
+            radius-y: root.ring-r / 1px;
+            large-arc: root.fraction > 0.5;
+            sweep: true;
+        }
+    }
+
+    // The icon, centred in the button.
+    icon-box := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.size;
+        height: root.size;
+        icon {}
+    }
+
+    // Pressing the button, while it is shown. Hidden, it takes no press.
+    ta := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: root.size;
+        height: root.size;
+        enabled: root.shown;
+        mouse-cursor: pointer;
+        clicked => {
+            root.to-top();
+        }
+    }
+}

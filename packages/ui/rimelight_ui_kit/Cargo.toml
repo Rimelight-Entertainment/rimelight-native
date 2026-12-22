@@ -10,8 +10,15 @@ description = "Rimelight shared Slint glue: plain-Rust rules plus macros the app
 [lints]
 workspace = true
 
+# Desktop audio playback for the Audio component (`audio_playback`). Off by default: enabling it pulls FFmpeg (through
+# rimelight_media) into the app, so only the apps that play sound turn it on.
+[features]
+audio-playback = ["dep:rimelight_media"]
+
 [dependencies]
+rfd = "0.15"
 rimelight_design = { workspace = true }
+rimelight_media = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 slint = { workspace = true }

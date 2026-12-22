@@ -17,19 +17,26 @@ import { Type } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Popover, PopoverTrigger } from "popover.slint";
 import { SelectRow } from "select.slint";
-
-export struct ViewOption {
-    label: string,
-    icon: string,
-}
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { ViewOption } from "@rimelight_design/generated/structs.slint";
 
 export component ViewSwitcher inherits Rectangle {
+    // The views to pick from.
     in property <[ViewOption]> options;
+    // The view on show, two-way (controlled through update-active).
     in-out property <int> active: 0;
     in property <string> accessible-name: "View";
     // The trigger's height. A caller that sits beside a row of small controls passes the small height so the two line up.
-    in property <length> trigger-height: Tokens.size-control-md;
+    // 0 is the default: the control's medium height.
+    in property <length> trigger-height: 0px;
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
     callback picked(int);
+    // Told the new `active` whenever a view is chosen, so a controlled caller can store it.
+    callback update-active(int);
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("view-switcher", "root", "", root.class, root.rest, root.rest, Ui.env);
 
     // The row the keyboard highlight is on while the list is open. Set to `active` when the list opens.
     property <int> highlight: 0;
@@ -41,6 +48,7 @@ export component ViewSwitcher inherits Rectangle {
     function choose(i: int) {
         if (i >= 0 && i < root.options.length) {
             root.active = i;
+            root.update-active(i);
             root.picked(i);
         }
     }
@@ -60,7 +68,7 @@ export component ViewSwitcher inherits Rectangle {
         }
     }
 
-    accessible-role: combobox;
+    accessible-role: AccessibleRole.combobox;
     accessible-label: root.accessible-name;
     accessible-value: root.current.label;
     accessible-expandable: true;
@@ -69,12 +77,12 @@ export component ViewSwitcher inherits Rectangle {
 
     horizontal-stretch: 0;
     min-width: 140px;
-    height: root.trigger-height;
+    height: root.trigger-height > 0px ? root.trigger-height : Tokens.size-control-md;
     border-width: root.trigger-focused || popover.open ? 2px : 1px;
     border-color: root.trigger-focused ? Tokens.focus-ring
-        : (popover.open ? Tokens.border-strong : Tokens.border-subtle);
-    border-radius: Tokens.radius-control;
-    background: Tokens.surface-raised;
+        : (popover.open ? Tokens.border-strong : root.root-style.border-color);
+    border-radius: root.root-style.radius-top-left;
+    background: root.root-style.background;
     clip: true;
 
     // The key scope around the popover. The trigger's keys bubble up to it: Enter, Space and Down open the list. The list
@@ -138,7 +146,7 @@ export component ViewSwitcher inherits Rectangle {
                         vertical-alignment: center;
                         horizontal-alignment: left;
                         overflow: elide;
-                        accessible-role: none;
+                        accessible-role: AccessibleRole.none;
                     }
 
                     Rectangle {
@@ -203,6 +211,9 @@ export component ViewSwitcher inherits Rectangle {
                         }
                         hovered => { root.highlight = index; }
                     }
+
+                    // The caller's own option rows, after the ones from `options`.
+                    @children
                 }
             }
         }

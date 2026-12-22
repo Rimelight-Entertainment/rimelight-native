@@ -195,13 +195,14 @@ export component VoicePage inherits Rectangle {
                             Table {
                                 height: 200px;
                                 columns: [
-                                    { title: "Name", width: 260px, sortable: false },
-                                    { title: "Size", width: 96px, sortable: false },
+                                    { id: "name", header: "Name", field: "", width: 260px, sortable: false },
+                                    { id: "size", header: "Size", field: "", width: 96px, sortable: false },
                                 ];
-                                rows: Voice.takes;
-                                accessible-name: "Recordings";
-                                picked(row, shift, ctrl) => { Voice.take-picked(row, shift, ctrl); }
-                                activated(row) => { Voice.open-take(row); }
+                                data: Voice.takes;
+                                selected: Voice.takes-selected;
+                                caption: "Recordings";
+                                select(id, shift, ctrl) => { Voice.take-picked(round(id.to-float()), shift, ctrl); }
+                                row-activate(id) => { Voice.open-take(round(id.to-float())); }
                             }
                         }
                         if Voice.selected >= 0 && Voice.selected < Voice.takes.length: HorizontalLayout {

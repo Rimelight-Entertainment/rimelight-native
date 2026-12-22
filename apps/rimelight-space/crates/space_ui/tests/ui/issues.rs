@@ -85,7 +85,7 @@ pub fn issues_list_shows_rows_empty_and_error_states() {
         cells[6]
     );
     assert_eq!(
-        ui.get_issues_ids().row_data(0).expect("id").as_str(),
+        ui.get_issues_rows().row_data(0).expect("id").id.as_str(),
         "EMB-12"
     );
     assert!(ui.get_issues_has_more(), "a cursor means Load more");

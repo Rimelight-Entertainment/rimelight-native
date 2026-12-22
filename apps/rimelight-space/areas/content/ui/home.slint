@@ -7,12 +7,13 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { ButtonVariant, ButtonActiveVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Select } from "@rimelight_ui/components/select.slint";
 import { MultiSelect, MultiOption } from "@rimelight_ui/components/multiselect.slint";
 import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
+import { TableAggregation } from "@rimelight_design/generated/enums.slint";
 import { ContextMenu } from "@rimelight_ui/components/menu.slint";
 import { PopoverTrigger } from "@rimelight_ui/components/popover.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
@@ -21,10 +22,13 @@ import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
 import { ChoiceItem, ListRowItem } from "types.slint";
-import { List, ListRow } from "@rimelight_ui/components/list.slint";
+import { List } from "@rimelight_ui/components/list.slint";
+import { ListRow } from "@rimelight_design/generated/structs.slint";
 
 // The scope home's state and callbacks. `reload` is set by Rust after a change; `navigate-requested` is in the app shell.
 export global ContentHomeState {
+    // The position of the row with `id` in `rows` (-1 when none). Rust answers it (Slint has no loops).
+    pure callback row-index([ListRowItem], string) -> int;
     in-out property <PageLoadState> state: PageLoadState.loading;
     in-out property <string> error;
     in-out property <string> scope;
@@ -109,17 +113,17 @@ export component ContentHomePage inherits Rectangle {
     // others leave: the table is the page less its 24px padding on each side, and the other seven columns sum to 842px.
     // The last column holds the row menu; its cell is empty.
     property <[TableColumn]> columns: [
-        { title: "Title", width: max(200px, root.width - 48px - 842px), sortable: false },
-        { title: "Slug", width: 160px, sortable: false },
-        { title: "Type", width: 130px, sortable: false },
-        { title: "Status", width: 110px, sortable: false },
-        { title: "Visibility", width: 110px, sortable: false },
-        { title: "Updated", width: 130px, sortable: false },
-        { title: "Author", width: 130px, sortable: false },
-        { title: "Actions", width: 72px, sortable: false },
+        { id: "0", header: "Title", field: "", width: max(200px, root.width - 48px - 842px), sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "1", header: "Slug", field: "", width: 160px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "2", header: "Type", field: "", width: 130px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "3", header: "Status", field: "", width: 110px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "4", header: "Visibility", field: "", width: 110px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "5", header: "Updated", field: "", width: 130px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "6", header: "Author", field: "", width: 130px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "7", header: "Actions", field: "", width: 72px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
     ];
 
-    // The row whose ⋯ menu is open (an index into the rows), and that row's flags.
+    // The row whose ⋯ menu is open (an index into the rows, found from its id), and that row's flags.
     property <int> menu-row: -1;
     property <bool> menu-has-row: root.menu-row >= 0 && root.menu-row < ContentHomeState.rows.length;
     property <ListRowItem> menu-item: ContentHomeState.rows[root.menu-row]; // an out-of-range index reads as the default (all false)
@@ -195,9 +199,9 @@ export component ContentHomePage inherits Rectangle {
         : ContentHomeState.page-state-index == 1 ? root.menu-archived-items
         : root.menu-trashed-items;
 
-    // Opens the ⋯ menu of row `index` at (x, y), in the table's coordinates.
-    function open-menu(index: int, x: length, y: length) {
-        root.menu-row = index;
+    // Opens the ⋯ menu of the row `id` at (x, y), in the table's coordinates.
+    function open-menu(id: string, x: length, y: length) {
+        root.menu-row = ContentHomeState.row-index(ContentHomeState.rows, id);
         ctx-menu.open-at(x, y);
     }
 
@@ -225,25 +229,21 @@ export component ContentHomePage inherits Rectangle {
             ContentHomeState.row-state(root.menu-item.id, id);
         } else if (id == "delete") {
             root.pending-delete = root.menu-item.id;
-            delete-dlg.open();
+            delete-dlg.show();
         }
     }
 
     // Shows or hides a row's children (the chevron's click), by the row index.
-    function toggle-expand(index: int) {
-        if (index >= 0 && index < ContentHomeState.rows.length) {
-            ContentHomeState.row-expand(ContentHomeState.rows[index].id);
-        }
+    function toggle-expand(id: string) {
+        ContentHomeState.row-expand(id);
     }
 
     // A double-click opens the row: a draft opens in edit mode, a page in read mode.
-    function open-row(index: int) {
-        if (index >= 0 && index < ContentHomeState.rows.length) {
-            if (root.drafts-shown) {
-                ContentHomeState.row-edit(ContentHomeState.rows[index].id);
-            } else {
-                ContentHomeState.row-open(ContentHomeState.rows[index].id);
-            }
+    function open-row(id: string) {
+        if (root.drafts-shown) {
+            ContentHomeState.row-edit(id);
+        } else {
+            ContentHomeState.row-open(id);
         }
     }
 
@@ -386,8 +386,6 @@ export component ContentHomePage inherits Rectangle {
                 y: 0px;
                 width: 0px;
                 height: 0px;
-                bounds-width: root.host-width;
-                bounds-height: root.host-height;
                 aria-label: "Page actions";
                 trigger << PopoverTrigger { }
                 items: root.menu-items;
@@ -399,14 +397,14 @@ export component ContentHomePage inherits Rectangle {
                 y: 0px;
                 width: parent.width;
                 height: parent.height;
-                accessible-name: root.drafts-shown ? "Drafts" : "Pages";
+                caption: root.drafts-shown ? "Drafts" : "Pages";
                 columns: root.columns;
-                rows: ContentHomeState.table-rows;
+                data: ContentHomeState.table-rows;
                 row-menu: true;
-                row-menu-requested(index, x, y) => { root.open-menu(index, x, y); }
-                context-requested(index, x, y) => { root.open-menu(index, x, y); }
-                activated(index) => { root.open-row(index); }
-                expand-toggled(index) => { root.toggle-expand(index); }
+                row-menu-requested(id, x, y) => { root.open-menu(id, x, y); }
+                context-menu(id, x, y) => { root.open-menu(id, x, y); }
+                row-activate(id) => { root.open-row(id); }
+                expand-toggled(id) => { root.toggle-expand(id); }
             }
 
             if ContentHomeState.rows.length == 0 && ContentHomeState.state == PageLoadState.loading : Text {
@@ -438,13 +436,13 @@ export component ContentHomePage inherits Rectangle {
     property <bool> move-under-open: ContentHomeState.move-under-page != "";
     property <bool> new-page-open: ContentHomeState.new-open;
     changed move-open => {
-        if root.move-open { move-dlg.open(); } else { move-dlg.close(); }
+        if root.move-open { move-dlg.show(); } else { move-dlg.close(); }
     }
     changed move-under-open => {
-        if root.move-under-open { move-under-dlg.open(); } else { move-under-dlg.close(); }
+        if root.move-under-open { move-under-dlg.show(); } else { move-under-dlg.close(); }
     }
     changed new-page-open => {
-        if root.new-page-open { new-dlg.open(); } else { new-dlg.close(); }
+        if root.new-page-open { new-dlg.show(); } else { new-dlg.close(); }
     }
 
     // Move dialog: the places the app offers (Company, projects, teams, departments).
@@ -474,10 +472,9 @@ export component ContentHomePage inherits Rectangle {
         }
 
         ModalFooter {
-            cancel-label: "Cancel";
-            cancel-clicked => {
+            Button { label: "Cancel"; variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 ContentHomeState.move-page = "";
-            }
+            }}
         }
     }
 
@@ -504,10 +501,9 @@ export component ContentHomePage inherits Rectangle {
         }
 
         ModalFooter {
-            cancel-label: "Cancel";
-            cancel-clicked => {
+            Button { label: "Cancel"; variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 ContentHomeState.move-under-page = "";
-            }
+            }}
         }
     }
 
@@ -568,10 +564,9 @@ export component ContentHomePage inherits Rectangle {
         }
 
         ModalFooter {
-            cancel-label: "Cancel";
-            cancel-clicked => {
+            Button { label: "Cancel"; variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 ContentHomeState.new-cancel();
-            }
+            }}
             Button {
                 label: "Create page";
                 color: UiPalette.primary;

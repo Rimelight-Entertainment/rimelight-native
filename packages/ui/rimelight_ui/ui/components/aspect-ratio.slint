@@ -1,3 +1,46 @@
-// AspectRatio (stub; spec packages/design/spec/components/AspectRatio.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component AspectRatio { }
+// AspectRatio (spec packages/design/spec/components/AspectRatio.json). Keeps its children at a width-to-height ratio: the
+// height follows the width the parent gives. The look comes from the theme slots "root" (the box) and "content" and "media"
+// (the children's layer) through Ui.box. A ratio that is not a positive finite number falls back to 1 (square), as on the web.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+
+export component AspectRatio inherits Rectangle {
+    // Width over height, for example 16/9 or 4/3.
+    in property <float> ratio: 1;
+
+    // The ratio the layout uses: a positive, finite value, else 1.
+    property <float> safe-ratio: (root.ratio > 0 && root.ratio == root.ratio && root.ratio < 100000000) ? root.ratio : 1;
+
+    // The aspect ratio takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("aspect-ratio", "root", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> content-style: Ui.box("aspect-ratio", "content", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> media-style: Ui.box("aspect-ratio", "media", "", "", root.rest, root.rest, Ui.env);
+
+    accessible-role: AccessibleRole.none;
+    visible: root-style.visible;
+    opacity: root-style.opacity;
+    background: root-style.background;
+    clip: true;
+
+    // The height is the width over the ratio: the spacer of the web layout.
+    height: root.width / root.safe-ratio;
+
+    content := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        opacity: content-style.opacity;
+        visible: content-style.visible;
+
+        media := Rectangle {
+            width: parent.width;
+            height: parent.height;
+            opacity: media-style.opacity;
+            visible: media-style.visible;
+
+            @children
+        }
+    }
+}

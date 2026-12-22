@@ -1,3 +1,127 @@
-// ChatPrompt (stub; spec packages/design/spec/components/ChatPrompt.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component ChatPrompt { }
+// ChatPrompt (spec packages/design/spec/components/ChatPrompt.json). A multi-line message composer. Enter submits, Shift+Enter
+// inserts a line break. The field is the shared Textarea, auto-grown from one line, with `submit-on-enter` set. The footer
+// holds `@children`, the send control (ChatPromptSubmit), laid out at the end of the row.
+//
+// Controlled text. `value` is in-out: bind it, and `update-value` reports each edit, including the clear after a submit.
+// A submit calls `submit` with the text and clears it. Blank text is never submitted, and a disabled prompt submits nothing.
+// `submit-prompt()` is the same submit as Enter; a send control calls it (see ChatPromptSubmit's `submit`).
+//
+// Slint has no string trim. The blank check here ignores spaces, tabs and line breaks; the leading and trailing whitespace of
+// a submitted text is removed by `rimelight_ui_kit::chat::submitted_text`, which the app applies to the text it receives.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { Textarea } from "textarea.slint";
+import { FormValues } from "form.slint";
+
+// Implemented in Rust (rimelight_ui_kit::chat). Returns the text without its leading and trailing whitespace, or "" when
+// nothing is left.
+export global ChatPromptModel {
+    pure callback submitted-text(text: string) -> string;
+}
+
+export component ChatPrompt inherits Rectangle {
+    // Controlled text.
+    in-out property <string> value;
+    // Text shown while the field is empty.
+    in property <string> placeholder: UiStrings.chat-prompt-placeholder;
+    // Form field name for the text. The text is recorded with the enclosing Form under this name (see `form-register`).
+    in property <string> name;
+    // Disables the field and submission.
+    in property <bool> disabled: false;
+
+    // Records the text with the enclosing Form under `name`. A disabled prompt submits nothing.
+    function form-register() {
+        if (root.name != "") {
+            if (root.disabled) {
+                FormValues.clear-field(root.name);
+            } else {
+                FormValues.set-field(root.name, root.value);
+            }
+        }
+    }
+
+    init => {
+        root.form-register();
+    }
+
+    changed value => {
+        root.form-register();
+    }
+
+    changed disabled => {
+        root.form-register();
+    }
+    // Accessible name for the text field.
+    in property <string> aria-label: UiStrings.chat-prompt-label;
+
+    // Called with the new text on every edit, including the clear after a submit.
+    callback update-value(string);
+    // Called with the text when the prompt is submitted. Blank text is never submitted.
+    callback submit(string);
+
+    // Submits the text, as Enter does, and clears the field.
+    public function submit-prompt() {
+        if (root.disabled) {
+            return;
+        }
+        if (ChatPromptModel.submitted-text(root.value) == "") {
+            return;
+        }
+        let text = ChatPromptModel.submitted-text(root.value);
+        if (text == "") {
+            return;
+        }
+        root.submit(text);
+        root.value = "";
+        root.update-value("");
+    }
+
+    // The resolved styles. The root is the composer's column; the input takes the Textarea's own theme.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("chat-prompt", "root", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> footer-style: Ui.box("chat-prompt", "footer", "", "", root.rest, root.rest, Ui.env);
+
+    background: root-style.background;
+    opacity: root-style.opacity;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    height: column.preferred-height;
+
+    column := VerticalLayout {
+        width: parent.width;
+        spacing: root-style.spacing;
+        alignment: start;
+
+        field := Textarea {
+            horizontal-stretch: 1;
+            value <=> root.value;
+            name: root.name;
+            placeholder: root.placeholder;
+            rows: 1;
+            auto-grow: true;
+            submit-on-enter: true;
+            disabled: root.disabled;
+            aria-label: root.aria-label;
+
+            update-value(text) => {
+                root.update-value(text);
+            }
+            submit(text) => {
+                root.submit-prompt();
+            }
+        }
+
+        // The footer: the caller's send control, at the end of the row. It takes no room while empty.
+        footer := HorizontalLayout {
+            padding-left: footer-style.padding-left;
+            padding-top: footer-style.padding-top;
+            padding-right: footer-style.padding-right;
+            padding-bottom: footer-style.padding-bottom;
+            spacing: footer-style.spacing;
+            alignment: end;
+
+            @children
+        }
+    }
+}

@@ -1,3 +1,88 @@
-// Page (stub; spec packages/design/spec/components/Page.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Page { }
+// Page (spec packages/design/spec/components/Page.json). A page's three columns: an optional leading column, the centre
+// (the children) and an optional trailing column. The look comes from the theme slot "root" through Ui.box. The utility
+// string `class` and `ui.root` add to the root slot.
+//
+// Layout. From the lg breakpoint (1024px) the page is a 10-column grid with a 40px gap: a leading or trailing column spans 2
+// columns and the centre spans the rest. Below lg the columns stack: trailing first, then leading, then the centre.
+// A column takes no room until its slot is filled: an empty slot is a zero-size element, so the layout reads each
+// column's size from its content.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { PageUi } from "@rimelight_design/generated/structs.slint";
+
+export component Page inherits Rectangle {
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <PageUi> ui;
+
+    // Content of the leading column. The column is only drawn when provided.
+    slot leading << leading-default := Rectangle { }
+    // Content of the trailing column. The column is only drawn when provided.
+    slot trailing << trailing-default := Rectangle { }
+
+    // The page takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("page", "root", "", root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+
+    // The lg breakpoint: from here the three columns sit side by side.
+    property <bool> wide: Ui.viewport-width >= 1024px;
+    // The grid gap (Tailwind gap-10) and one column of the 10-column grid.
+    property <length> gap: Tokens.space-10;
+    property <length> unit: max(0px, (root.width - 9 * root.gap) / 10);
+    // A column spans two grid columns: its width is two columns and the gap between them.
+    property <length> side-width: 2 * root.unit + root.gap;
+
+    // Whether each column has content (an empty slot measures zero).
+    property <bool> leading-shown: leading-col.preferred-width > 0px || leading-col.preferred-height > 0px;
+    property <bool> trailing-shown: trailing-col.preferred-width > 0px || trailing-col.preferred-height > 0px;
+    // The centre spans the 10 grid columns less the ones the sides take.
+    property <int> centre-span: 10 - (root.leading-shown ? 2 : 0) - (root.trailing-shown ? 2 : 0);
+    property <length> centre-width: root.centre-span * root.unit + (root.centre-span - 1) * root.gap;
+    property <length> centre-x: root.leading-shown ? 2 * root.unit + 2 * root.gap : 0px;
+
+    accessible-role: AccessibleRole.none;
+    visible: root-style.visible;
+    opacity: root-style.opacity;
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+
+    min-width: centre-col.preferred-width;
+    horizontal-stretch: 1;
+    height: root.wide
+        ? max(trailing-col.preferred-height, max(leading-col.preferred-height, centre-col.preferred-height))
+        : trailing-col.preferred-height + leading-col.preferred-height + centre-col.preferred-height;
+
+    trailing-col := VerticalLayout {
+        x: root.wide ? root.width - root.side-width : 0px;
+        y: 0px;
+        width: root.wide ? root.side-width : root.width;
+        height: self.preferred-height;
+
+        trailing {}
+    }
+
+    leading-col := VerticalLayout {
+        x: 0px;
+        y: root.wide ? 0px : trailing-col.preferred-height;
+        width: root.wide ? root.side-width : root.width;
+        height: self.preferred-height;
+
+        leading {}
+    }
+
+    centre-col := VerticalLayout {
+        x: root.wide ? root.centre-x : 0px;
+        y: root.wide ? 0px : trailing-col.preferred-height + leading-col.preferred-height;
+        width: root.wide ? root.centre-width : root.width;
+        height: self.preferred-height;
+
+        @children
+    }
+}

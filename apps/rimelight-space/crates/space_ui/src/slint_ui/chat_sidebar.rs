@@ -14,8 +14,7 @@ use std::path::Path;
 
 use slint::Image;
 
-use crate::slint_ui::shell::icon;
-use crate::slint_ui::{Icons, SidebarItem, SidebarKind, SidebarLeading};
+use crate::slint_ui::{SidebarItem, SidebarItemKind, SidebarItemLeading};
 
 /// One conversation: its route id, the label, its unread count, whether it is private (a private channel), its picture (a
 /// file path, `None` for the initials or first letter) and a room's member count (0 for the others).
@@ -142,7 +141,7 @@ thread_local! {
 
 /// Builds the tree for the Chat area. `current` is the page route; its row is selected. Also keeps the row actions for
 /// [`action`].
-pub fn rows(icons: &Icons<'_>, current: &str) -> Rows {
+pub fn rows(current: &str) -> Rows {
     let collapsed = COLLAPSED.with(|set| set.borrow().clone());
     let mut out = Rows {
         items: Vec::new(),
@@ -154,10 +153,9 @@ pub fn rows(icons: &Icons<'_>, current: &str) -> Rows {
         let total = section_total(section);
         push_header(
             &mut out,
-            icons,
             section.label,
             "",
-            SidebarKind::Heading,
+            SidebarItemKind::Heading,
             open,
             total,
             section.key,
@@ -171,24 +169,16 @@ pub fn rows(icons: &Icons<'_>, current: &str) -> Rows {
             let total = sum(section.pinned);
             push_header(
                 &mut out,
-                icons,
                 "Pinned",
                 "pin",
-                SidebarKind::Pinned,
+                SidebarItemKind::Pinned,
                 open,
                 total,
                 &key,
             );
             if open {
                 for conversation in section.pinned {
-                    push_conversation(
-                        &mut out,
-                        icons,
-                        section.segment,
-                        conversation,
-                        current,
-                        true,
-                    );
+                    push_conversation(&mut out, section.segment, conversation, current, true);
                 }
             }
         }
@@ -198,36 +188,21 @@ pub fn rows(icons: &Icons<'_>, current: &str) -> Rows {
             let icon_name = if open { "folder-open" } else { "folder" };
             push_header(
                 &mut out,
-                icons,
                 group.label,
                 icon_name,
-                SidebarKind::Group,
+                SidebarItemKind::Group,
                 open,
                 sum(group.items),
                 &key,
             );
             if open {
                 for conversation in group.items {
-                    push_conversation(
-                        &mut out,
-                        icons,
-                        section.segment,
-                        conversation,
-                        current,
-                        true,
-                    );
+                    push_conversation(&mut out, section.segment, conversation, current, true);
                 }
             }
         }
         for conversation in section.ungrouped {
-            push_conversation(
-                &mut out,
-                icons,
-                section.segment,
-                conversation,
-                current,
-                false,
-            );
+            push_conversation(&mut out, section.segment, conversation, current, false);
         }
     }
     LAST.with(|last| *last.borrow_mut() = out.actions.clone());
@@ -294,8 +269,7 @@ fn initials(segment: &str, label: &str) -> String {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-/// Which left visual a conversation row draws (mirrors `SidebarLeading` in the markup).
+/// Which left visual a conversation row draws (mirrors `SidebarItemLeading` in the markup).
 enum Leading {
     None,
     Tile,
@@ -305,16 +279,15 @@ enum Leading {
 #[allow(clippy::too_many_arguments)]
 fn push_header(
     out: &mut Rows,
-    icons: &Icons<'_>,
     label: &str,
     icon_name: &str,
-    kind: SidebarKind,
-    expanded: bool,
+    kind: SidebarItemKind,
+    open: bool,
     count: i32,
     key: &str,
 ) {
     // A top heading is uppercase (the one heading style of the rail); a Pinned or Group sub-row keeps its case.
-    let is_heading = matches!(kind, SidebarKind::Heading);
+    let is_heading = matches!(kind, SidebarItemKind::Heading);
     let label = if is_heading {
         label.to_uppercase()
     } else {
@@ -322,10 +295,9 @@ fn push_header(
     };
     out.items.push(SidebarItem {
         label: label.into(),
-        header: is_heading,
-        icon: icon(icons, icon_name),
+        icon: icon_name.into(),
         kind,
-        expanded,
+        open,
         count,
         bold: false,
         ..Default::default()
@@ -333,10 +305,9 @@ fn push_header(
     out.actions.push(Action::Toggle(key.to_string()));
 }
 
-/// Pushes one conversation row. `indented` is true inside a Pinned or Group sub-row (one fixed step to the right).
+/// Pushes one conversation row. `indented` is true inside a Pinned or Group sub-row (one level deeper than the heading).
 fn push_conversation(
     out: &mut Rows,
-    icons: &Icons<'_>,
     segment: &str,
     conversation: &Conv,
     current: &str,
@@ -349,21 +320,20 @@ fn push_conversation(
     let visual = leading(segment);
     out.items.push(SidebarItem {
         label: conversation.label.into(),
-        header: false,
         // A room has no tile or avatar, so it shows its door-open icon in the same gutter (the label lines up with the rest).
         icon: if visual_is_room(segment) {
-            icon(icons, "door-open")
+            "door-open".into()
         } else {
             Default::default()
         },
-        kind: SidebarKind::Conversation,
+        kind: SidebarItemKind::Conversation,
         count: conversation.unread,
-        indented,
+        depth: if indented { 1 } else { 0 },
         bold: conversation.unread > 0,
         leading: match visual {
-            Leading::None => SidebarLeading::None,
-            Leading::Tile => SidebarLeading::Tile,
-            Leading::Avatar => SidebarLeading::Avatar,
+            Leading::None => SidebarItemLeading::None,
+            Leading::Tile => SidebarItemLeading::Tile,
+            Leading::Avatar => SidebarItemLeading::Avatar,
         },
         // A picture file is loaded when a mock sets one. No mock does, so the initials show.
         image: conversation

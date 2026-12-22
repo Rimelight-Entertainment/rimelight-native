@@ -1,3 +1,43 @@
-// ChatMessage (stub; spec packages/design/spec/components/ChatMessage.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component ChatMessage { }
+// ChatMessage (spec packages/design/spec/components/ChatMessage.json). One message in a conversation. The look comes from the
+// theme slot "root" through Ui.box, for the `from` speaker (user, assistant, system), as the web `data-from` attribute does.
+// The content is `@children`: the caller's text, blocks and actions. Slint has no inherited text style, so content that
+// reads the message's text style takes it from Ui.text itself.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { ChatMessageFrom } from "@rimelight_design/generated/enums.slint";
+
+export component ChatMessage inherits Rectangle {
+    // Speaker of the message. Drives the styling.
+    in property <ChatMessageFrom> from: ChatMessageFrom.assistant;
+
+    pure function from-name(f: ChatMessageFrom) -> string {
+        if (f == ChatMessageFrom.user) { return "user"; }
+        if (f == ChatMessageFrom.system) { return "system"; }
+        return "assistant";
+    }
+
+    // The variant key for the theme resolver.
+    property <string> variant-key: "from=" + root.from-name(root.from);
+
+    // A message takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("chat-message", "root", root.variant-key, "", root.rest, root.rest, Ui.env);
+
+    accessible-role: AccessibleRole.groupbox;
+
+    background: root-style.background;
+    opacity: root-style.opacity;
+    horizontal-stretch: 1;
+    min-width: 0px;
+
+    VerticalLayout {
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: root-style.spacing;
+        alignment: start;
+
+        @children
+    }
+}

@@ -10,12 +10,13 @@ use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
 
 pub use rimelight_ui_test_slint::tier3_b4::*;
 
-fn event(when: &str, title: &str, body: &str, tone: UiPalette) -> TimelineEvent {
-    TimelineEvent {
-        when: SharedString::from(when),
+fn event(when: &str, title: &str, body: &str) -> TimelineItem {
+    TimelineItem {
+        value: SharedString::from(""),
+        date: SharedString::from(when),
         title: SharedString::from(title),
-        body: SharedString::from(body),
-        tone,
+        description: SharedString::from(body),
+        icon: SharedString::from(""),
     }
 }
 
@@ -39,6 +40,8 @@ fn press(ui: &B4Form, key: Key) {
 pub fn tier3_batch4_components_draw_and_load_more() {
     crate::support::init();
     let ui = B4Form::new().expect("create the form");
+    style::install_ui(&ui, |_| {});
+    style::install_ui_strings(&ui, false);
 
     // Five terms, each with its value as the item's child text.
     ui.set_terms(ModelRc::new(VecModel::from(vec![
@@ -60,15 +63,13 @@ pub fn tier3_batch4_components_draw_and_load_more() {
             "11 Nov, 09:40",
             "Build passed",
             "Release candidate 3 built.",
-            UiPalette::Success,
         ),
         event(
             "10 Nov, 17:05",
             "Review requested",
             "Waiting on design sign-off.",
-            UiPalette::Warning,
         ),
-        event("9 Nov, 08:12", "Project created", "", UiPalette::Neutral),
+        event("9 Nov, 08:12", "Project created", ""),
     ])));
     ui.set_feed(ModelRc::new(VecModel::from(vec![
         activity("Ana Ruiz", "AR", "moved DOC-12 to Done", "2 min ago"),

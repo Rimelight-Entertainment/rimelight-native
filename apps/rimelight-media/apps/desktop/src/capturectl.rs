@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
 
 use crate::app::{App, go, open_path, post, remember, show_main, toast, with_app};
 use crate::capture::{grab, recorder};
@@ -180,15 +180,11 @@ fn begin(app: &Rc<App>, mode: &str, purpose: Purpose) {
 /// Every window has its own `Ui` global, so each secondary window (the snip overlay, the recording bar, the tray menu) needs the
 /// utility resolver and the built-in strings installed, as the main window gets them in `app::build`. Without it the shared
 /// components resolve to defaults: text and icons draw black and backgrounds transparent.
-fn init_secondary<C>(window: &C)
-where
-    C: ComponentHandle,
-    for<'a> ui::Ui<'a>: slint::Global<'a, C>,
-    for<'a> ui::Router<'a>: slint::Global<'a, C>,
-    for<'a> ui::UiStrings<'a>: slint::Global<'a, C>,
-{
-    ui::style::install_ui_strings(window, false);
-    ui::style::install_ui(window, |_| {});
+macro_rules! init_secondary {
+    ($window:expr) => {{
+        ui::style::install_ui_strings($window, false);
+        ui::style::install_ui($window, |_| {});
+    }};
 }
 
 fn show_overlay(
@@ -203,7 +199,7 @@ fn show_overlay(
     // Made for each snip and dropped after it (release_overlay), so nothing is kept at rest. It never zooms in: animations
     // are off for every window of ours from creation (rimelight_platform::start_no_window_animations).
     let Ok(w) = ui::SnipWindow::new() else { return };
-    init_secondary(&w);
+    init_secondary!(&w);
     w.invoke_reset();
     w.set_shot(picture::to_slint(&shot));
     w.set_shot_w(shot.w as i32);
@@ -492,7 +488,7 @@ fn start_screen(app: &Rc<App>, rect: ScreenRect, _main_was_visible: bool) {
 
 fn show_bar(app: &Rc<App>, rect: ScreenRect) {
     let Ok(bar) = ui::RecBar::new() else { return };
-    init_secondary(&bar);
+    init_secondary!(&bar);
     bar.set_what(format!("{} × {}", rect.w, rect.h).into());
     bar.on_stop(|| with_app(stop_screen));
     bar.on_discard(|| with_app(discard_screen));
@@ -905,6 +901,7 @@ fn refresh_take_rows(app: &Rc<App>) {
         .iter()
         .enumerate()
         .map(|(i, p)| ui::TableDataRow {
+            id: SharedString::from(i.to_string()),
             cells: ModelRc::new(VecModel::from(vec![
                 SharedString::from(files::file_name(p)),
                 SharedString::from(
@@ -913,15 +910,23 @@ fn refresh_take_rows(app: &Rc<App>) {
                         .unwrap_or_default(),
                 ),
             ])),
-            selected: i as i32 == selected,
-            indent: 0,
+            disabled: false,
+            icon: SharedString::default(),
+            depth: 0,
             expandable: false,
             expanded: false,
+            drop_target: false,
+            ..Default::default()
         })
         .collect();
-    app.ui
-        .global::<ui::Voice>()
-        .set_takes(ModelRc::new(VecModel::from(rows)));
+    let picked: Vec<SharedString> = if selected >= 0 {
+        vec![SharedString::from(selected.to_string())]
+    } else {
+        Vec::new()
+    };
+    let v = app.ui.global::<ui::Voice>();
+    v.set_takes(ModelRc::new(VecModel::from(rows)));
+    v.set_takes_selected(ModelRc::new(VecModel::from(picked)));
 }
 
 pub fn refresh_takes(app: &Rc<App>) {

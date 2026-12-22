@@ -3,7 +3,7 @@
 // callback. The Rust controller (src/lib.rs of this crate) holds the state, and the shell glue wires the two.
 // No colour, size, font or duration literal here: everything comes from Tokens and Type.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ChartType, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
@@ -12,9 +12,10 @@ import { Progress } from "@rimelight_ui/components/progress.slint";
 import { Switch } from "@rimelight_ui/components/switch.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
 import { TimePicker } from "@rimelight_ui/components/time-picker.slint";
-import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
+import { CalendarGridDay } from "@rimelight_ui/components/calendar-grid.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
-import { BarChart, ProgressRing, ChartPoint } from "@rimelight_ui/components/chart.slint";
+import { Chart, ProgressRing } from "@rimelight_ui/components/chart.slint";
+import { ChartDataPoint } from "@rimelight_design/generated/structs.slint";
 
 // One set of an exercise.
 export struct HealthSetRow {
@@ -93,7 +94,7 @@ export component HealthPage inherits VerticalLayout {
     in-out property <string> custom-hours;
     in-out property <bool> custom-start-on;
     // Calendar and time of the retroactive start (UTC). The picked start is shown in start-label.
-    in property <[CalendarDay]> start-days;
+    in property <[CalendarGridDay]> start-days;
     in property <[string]> weekday-labels;
     in property <string> start-title;
     in property <string> start-label;
@@ -145,7 +146,7 @@ export component HealthPage inherits VerticalLayout {
     in-out property <string> goal-unit;
     // The track shown in the bar chart, and its twelve bars.
     in property <string> chart-metric-name;
-    in property <[ChartPoint]> chart;
+    in property <[ChartDataPoint]> chart;
     in-out property <string> new-metric-name;
     in-out property <string> new-metric-unit: "cm";
     in-out property <string> new-metric-target;
@@ -707,7 +708,7 @@ export component HealthPage inherits VerticalLayout {
                         label: @tr("Set Goals");
                         aria-label: @tr("Set goals");
                         size: Size.sm;
-                        click => { goals-dialog.open(); }}
+                        click => { goals-dialog.show(); }}
                 }
                 Text {
                     text: @tr("Current weight {} {} · Target {} {}", root.goal-current-weight, root.weight-unit, root.goal-target-weight, root.weight-unit);
@@ -738,10 +739,9 @@ export component HealthPage inherits VerticalLayout {
                 }
 
                 ModalFooter {
-                    cancel-label: @tr("Cancel");
-                    cancel-clicked => {
+                    Button { label: @tr("Cancel"); variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                         goals-dialog.close();
-                    }
+                    }}
                     Button {
                         label: @tr("Save Goals");
                         color: UiPalette.primary;
@@ -754,8 +754,10 @@ export component HealthPage inherits VerticalLayout {
             }
 
             // Bar chart of the chosen track's twelve months (the web scales the bars to 120).
-            if root.chart-metric-name != "" : BarChart {
-                points: root.chart;
+            if root.chart-metric-name != "" : Chart {
+                type: ChartType.bar;
+                data: root.chart;
+                plot-height: 120px * Tokens.zoom-factor;
                 y-max: 120;
                 accessible-name: @tr("Chart of {}", root.chart-metric-name);
                 empty-text: @tr("No readings yet");

@@ -1,39 +1,38 @@
-// Rail (S9.1, SF.4). The navy strip of area icons at the left edge of the shell (PLAN 6.1). One button
-// per area, in manifest order, drawn from the Tokens global (rail-bg, rail-icon-active, rail-icon-inactive). The Rust side
-// fills `items` from rimelight_nav (src/slint_ui/shell.rs); the rail only draws and reports the click.
+// Rail (S9.1, SF.4; spec packages/design/spec/components/Rail.json). The navy strip of area icons at the left edge of the shell
+// (PLAN 6.1). One button per area, in manifest order. The Rust side fills `items` from rimelight_nav (src/slint_ui/shell.rs);
+// the rail only draws and reports the click.
 //
-// The rail holds the areas only. About, Report Issue and Settings live in the profile menu (top bar).
+// The rail holds the areas only. About, Report Issue and Settings live in the profile menu (top bar). The caller's own
+// content goes in the children slot, below the areas.
 //
-// Selection. `selected` is the index of the active area. A click sets it and calls `activated(index)`. The active area has
-// a 2 px indicator on its leading edge and the active icon colour.
+// Selection. `selected` is the index of the active area. A click sets it, calls `update-selected(index)` and then
+// `activated(index)`. The active area draws the theme's "indicator" slot on its leading edge.
+//
+// Look. Every paint comes from the theme slots through Ui.box and Ui.text: "root" (the strip), "item" (one area's button and
+// its hover fill), "icon" (the area icon's colour), "badge" (the work-queue count, its text too) and "indicator" (the active
+// mark). The variant `selected` (true or false) is set per area. `class` is appended to the root slot.
 //
 // Accessibility. Each button is labelled with its area name (or the bottom action's name), so the headless tests find it by label.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Type } from "@rimelight_ui/typography.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
-
-export struct RailItem {
-    label: string,
-    icon: image,
-}
-
-// The work-queue badge of one area (OQ3). Counts only, never dots. `text` is the count as shown ("99+" above 99) and
-// `noun` the word the accessible label adds ("Chat, 3 unread"). The badge shows only when `count` is above 0.
-export struct RailBadge {
-    count: int,
-    text: string,
-    noun: string,
-}
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { RailItem, RailBadge } from "@rimelight_design/generated/structs.slint";
 
 export component Rail inherits Rectangle {
     in property <[RailItem]> items;
     // One badge per area, in the same order as `items`. An area past the end of this model, or with a count of 0, has no badge.
     in property <[RailBadge]> badges;
     in-out property <int> selected: 0;
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
     callback activated(int);
+    // Told the new `selected` on every change, so a controlled caller can store it.
+    callback update-selected(int);
 
-    // The badge text drawn for area `index`, or "" when that area draws no badge (no count, or no queue).
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("rail", "root", "", root.class, root.rest, root.rest, Ui.env);
+
+    // The badge is drawn for area `index` only when it has a count above zero.
     function badge-shown(index: int) -> bool {
         if index < root.badges.length {
             return root.badges[index].count > 0;
@@ -63,8 +62,8 @@ export component Rail inherits Rectangle {
         return root.area-label(index);
     }
 
-    width: Tokens.size-rail-width;
-    background: Tokens.rail-bg;
+    width: root-style.width > 0px ? root-style.width : Tokens.size-rail-width;
+    background: root.root-style.background;
     clip: true;
 
     VerticalLayout {
@@ -73,54 +72,71 @@ export component Rail inherits Rectangle {
 
         // The rail scrolls when the areas do not fit the height (the same rule as the sidebar list).
         scroll := ScrollView {
+            vertical-stretch: 1;
             horizontal-scrollbar-policy: always-off;
             content-height: list.height;
 
             list := VerticalLayout {
                 width: parent.width;
-                height: root.items.length * Tokens.size-rail-width;
+                height: root.items.length * item-height;
                 alignment: start;
 
                 for item[index] in root.items : Rectangle {
-                    height: Tokens.size-rail-width;
-                    // The same hover fill as the sidebar rows (SF.4).
-                    background: area-ta.has-hover ? Tokens.sidebar-hover-bg : transparent;
+                    // The row's states: the area is the selected one, or the pointer is over it.
+                    property <UiState> row-state: {
+                        hovered: area-ta.has-hover,
+                        pressed: area-ta.pressed,
+                        focus-visible: false,
+                        disabled: false,
+                        selected: index == root.selected,
+                    };
+                    property <BoxStyle> item-style: Ui.box("rail", "item", "selected=" + (index == root.selected ? "true" : "false"), "", row-state, row-state, Ui.env);
+                    property <BoxStyle> icon-style: Ui.box("rail", "icon", "selected=" + (index == root.selected ? "true" : "false"), "", row-state, row-state, Ui.env);
+                    property <UiTextStyle> icon-text: Ui.text("rail", "icon", "selected=" + (index == root.selected ? "true" : "false"), "", row-state, row-state, Ui.env);
+                    property <BoxStyle> indicator-style: Ui.box("rail", "indicator", "", "", row-state, row-state, Ui.env);
+                    property <BoxStyle> badge-style: Ui.box("rail", "badge", "", "", root.rest, root.rest, Ui.env);
+                    property <UiTextStyle> badge-text-style: Ui.text("rail", "badge", "", "", root.rest, root.rest, Ui.env);
+
+                    height: item-height;
+                    background: item-style.background;
+                    border-radius: item-style.radius-top-left;
+                    opacity: item-style.opacity;
 
                     if index == root.selected : Rectangle {
                         x: 0px;
                         y: 0px;
-                        width: 2px;
+                        width: indicator-style.width;
                         height: parent.height;
-                        background: Tokens.sidebar-selected-indicator;
+                        background: indicator-style.background;
                     }
 
                     Image {
-                        width: Tokens.icon-medium * Tokens.text-factor;
-                        height: Tokens.icon-medium * Tokens.text-factor;
+                        width: icon-style.width > 0px ? icon-style.width : Tokens.icon-medium * Tokens.text-factor;
+                        height: icon-style.height > 0px ? icon-style.height : Tokens.icon-medium * Tokens.text-factor;
                         x: (parent.width - self.width) / 2;
                         y: (parent.height - self.height) / 2;
                         source: item.icon;
-                        colorize: index == root.selected ? Tokens.rail-icon-active : Tokens.rail-icon-inactive;
+                        colorize: icon-text.color;
                     }
 
                     // The work-queue badge (OQ3): a pill at the top right of the icon, with the count as text.
                     if index < root.badges.length && root.badges[index].count > 0 : Rectangle {
-                        x: parent.width - self.width - Tokens.space-1;
-                        y: Tokens.space-1;
-                        height: Tokens.size-badge-height;
-                        width: max(Tokens.size-badge-height, badge-text.preferred-width + Tokens.space-2);
-                        border-radius: Tokens.radius-pill;
-                        background: Tokens.accent-fill;
-                        accessible-role: text;
+                        x: parent.width - self.width - badge-style.margin-right;
+                        y: badge-style.margin-top;
+                        height: badge-style.height > 0px ? badge-style.height : badge-text.preferred-height + badge-style.padding-top + badge-style.padding-bottom;
+                        width: Math.max(self.height, badge-text.preferred-width + badge-style.padding-left + badge-style.padding-right);
+                        border-radius: badge-style.radius-top-left;
+                        background: badge-style.background;
+                        accessible-role: AccessibleRole.text;
                         accessible-id: "rail-badge";
                         accessible-value: root.badges[index].text;
 
                         badge-text := Text {
                             text: root.badges[index].text;
-                            color: Tokens.text-on-accent;
-                            font-family: Type.label.family;
-                            font-size: Type.label.size;
-                            font-weight: Type.label.weight;
+                            color: badge-text-style.color;
+                            font-family: badge-text-style.font-family;
+                            font-size: badge-text-style.font-size;
+                            font-weight: badge-text-style.font-weight;
                             horizontal-alignment: center;
                             vertical-alignment: center;
                             width: parent.width;
@@ -130,17 +146,24 @@ export component Rail inherits Rectangle {
 
                     area-ta := TouchArea {
                         mouse-cursor: pointer;
-                        accessible-role: button;
+                        accessible-role: AccessibleRole.button;
                         accessible-label: root.area-label(index);
                         accessible-checkable: true;
                         accessible-checked: index == root.selected;
                         clicked => {
                             root.selected = index;
+                            root.update-selected(index);
                             root.activated(index);
                         }
                     }
                 }
             }
         }
+
+        // The caller's own content, below the areas.
+        @children
     }
+
+    // The height of one area's button: the theme's height, else the rail's width (a square button).
+    property <length> item-height: Tokens.size-rail-width;
 }

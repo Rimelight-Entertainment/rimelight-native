@@ -366,6 +366,11 @@ impl Player {
         self.inner.set_output_size(max_width, max_height);
     }
 
+    /// Playback speed, 0.25 to 4 (clamped). The sound keeps its pitch. Takes effect from the current spot.
+    pub fn set_speed(&self, speed: f32) {
+        self.inner.set_speed(speed);
+    }
+
     /// Current position in milliseconds (never past the length).
     pub fn position_ms(&self) -> u64 {
         self.inner.position_ms()

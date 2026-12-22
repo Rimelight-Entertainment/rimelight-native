@@ -1,3 +1,42 @@
-// User (stub; spec packages/design/spec/components/User.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component User { }
+// User (spec packages/design/spec/components/User.json). Web-only user identity wrapper.
+// Web-only in the spec, so this is a theme-styled wrapper that holds its children. The look comes from the theme slot
+// "root" through Ui.box. The utility strings `class` and `ui.root` apply to the root slot.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { UserUi } from "@rimelight_design/generated/structs.slint";
+
+export component User inherits Rectangle {
+    // Extra utility classes on the root slot.
+    in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <UserUi> ui;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("user", "root", "", root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    opacity: root-style.opacity;
+    visible: root-style.visible;
+    clip: true;
+
+    min-width: content.min-width;
+    min-height: content.min-height;
+
+    content := VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: root-style.spacing;
+        alignment: start;
+
+        @children
+    }
+}

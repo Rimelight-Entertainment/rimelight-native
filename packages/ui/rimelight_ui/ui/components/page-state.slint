@@ -1,19 +1,22 @@
-// PageState (SP.3b). What a page shows in place of its data: a spinner while it loads, an error with Try again, or an empty
-// message. A loaded page draws its own content instead, so the caller draws this only when `state` is not `loaded`. Every
-// page that loads from the API uses it (the page data pattern, src/slint_ui/page_data.rs).
-import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "../typography.slint";
-import { Icons } from "@rimelight_design/generated/icons.slint";
+// PageState (spec packages/design/spec/components/PageState.json). What a page shows in place of its data: a spinner while
+// it loads, an error with a retry action, or an empty message. The `children` slot is the page's own content for the
+// loaded state; the caller draws its data there, or draws PageState instead while the data is not loaded. Every page that
+// loads from the API uses it (the page data pattern, src/slint_ui/page_data.rs).
+//
+// Keyboard: the retry action is the Error's action button (Tab stop, Enter or Space). The loading and empty states have
+// no focus stop.
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { PageLoadState, UiPalette, ActionButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Empty } from "empty.slint";
 import { Error } from "error.slint";
 import { Spinner } from "spinner.slint";
 
-export enum PageLoadState { loading, loaded, empty, error }
-
 export component PageState inherits VerticalLayout {
+    // Which state is drawn. `loaded` draws the children.
     in property <PageLoadState> state: PageLoadState.loading;
-    // The page's icon name, drawn by the empty message (Empty's `icon`).
+    // The page's icon name, drawn by the empty message.
     in property <string> icon;
+    // Shown under the spinner while loading.
     in property <string> loading-text: "Loading...";
     in property <string> empty-title;
     in property <string> empty-description;
@@ -21,15 +24,27 @@ export component PageState inherits VerticalLayout {
     in property <string> error-description;
     // The error's own message, in the mono style under the description (empty hides it).
     in property <string> error-details;
+    // Label of the retry action on the error state. Empty hides it.
     in property <string> retry-label: "Try again";
+
+    // Fired when the retry action is pressed.
     callback retry();
 
+    // A page-state takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("page-state", "root", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> root-text: Ui.text("page-state", "root", "", "", root.rest, root.rest, Ui.env);
+
     alignment: start;
-    spacing: Tokens.space-3;
+    spacing: root-style.spacing;
+    padding-left: root-style.padding-left;
+    padding-right: root-style.padding-right;
+    padding-top: root-style.padding-top;
+    padding-bottom: root-style.padding-bottom;
 
     if root.state == PageLoadState.loading : VerticalLayout {
         alignment: center;
-        spacing: Tokens.space-3;
+        spacing: root-style.spacing;
         HorizontalLayout {
             alignment: center;
             Spinner {
@@ -38,20 +53,28 @@ export component PageState inherits VerticalLayout {
         Text {
             text: root.loading-text;
             horizontal-alignment: center;
-            color: Tokens.text-muted;
-            font-family: Type.body.family;
-            font-size: Type.body.size;
-            font-weight: Type.body.weight;
+            color: root-text.color;
+            font-family: root-text.font-family;
+            font-size: root-text.font-size;
+            font-weight: root-text.font-weight;
+            wrap: word-wrap;
         }
     }
 
     if root.state == PageLoadState.error : Error {
-        icon: Icons.triangle-alert;
+        icon: "triangle-alert";
         title: root.error-title;
         description: root.error-description;
         details: root.error-details;
-        retry-label: root.retry-label;
-        retry => {
+        actions: root.retry-label != "" ? [{
+            label: root.retry-label,
+            icon: "",
+            color: UiPalette.primary,
+            variant: ActionButtonVariant.solid,
+            href: "",
+            value: "retry",
+        }] : [];
+        action(value) => {
             root.retry();
         }
     }
@@ -60,5 +83,11 @@ export component PageState inherits VerticalLayout {
         icon: root.icon;
         title: root.empty-title;
         description: root.empty-description;
+    }
+
+    // The loaded state's own content. Hidden in the other states.
+    VerticalLayout {
+        visible: root.state == PageLoadState.loaded;
+        @children
     }
 }

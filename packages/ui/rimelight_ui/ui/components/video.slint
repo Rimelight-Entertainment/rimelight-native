@@ -1,3 +1,129 @@
-// Video (stub; spec packages/design/spec/components/Video.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Video { }
+// Video (spec packages/design/spec/components/Video.json; web RLVideo). A YouTube video behind a thumbnail and a play
+// trigger. The web component swaps the trigger for an embedded player. A native window cannot embed YouTube, so the
+// trigger calls `play-requested` with the embed link and the app opens it in its own session. The thumbnail is the
+// caller's `thumbnail` image; the app loads `VideoModel.thumbnail-url(src)` when none is given (Slint cannot load a URL).
+//
+// Paint comes only from the theme slots "root", "trigger", "image", "icon" and "transcript" through Ui.box and Ui.text.
+//
+// Keyboard: a FocusScope takes Tab focus; Enter and Space press the trigger. The trigger is disabled when `src` is not a
+// YouTube link.
+//
+// The spec's `icon` slot and `icon` prop share the name, as on Callout and Error: a slot and a property may share a name.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiCursor } from "../ui.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+
+// The YouTube link rules (`rimelight_ui_kit::video`): the embed link and the default thumbnail of a link.
+export global VideoModel {
+    // The embed link for `src` (autoplay on), or an empty string when `src` is not a YouTube link.
+    pure callback embed-url(src: string) -> string;
+    // The default thumbnail link for `src`, or an empty string.
+    pure callback thumbnail-url(src: string) -> string;
+}
+
+export component Video {
+    // The YouTube link to play.
+    in property <string> src;
+    // The title: the image alt text and the accessible name of the trigger.
+    in property <string> title: UiStrings.video-default-title;
+    // The icon shown in the play trigger overlay (an icon name).
+    in property <string> icon: "play";
+    // The thumbnail picture. Empty leaves the trigger on the placeholder fill.
+    in property <image> thumbnail;
+    // The trigger was pressed. The app opens the link: YouTube plays in a web view, not in this window.
+    callback play-requested(url: string);
+
+    // Slots of the web component. A caller fills them to replace the default content.
+    slot icon << icon-default := Rectangle {
+        Image {
+            source: Icons.icon-for(root.icon);
+            colorize: icon-text-style.color;
+            width: icon-style.width;
+            height: icon-style.height;
+        }
+    }
+    slot transcript << transcript-default := Rectangle { }
+
+    property <string> embed: VideoModel.embed-url(root.src);
+    property <bool> actionable: root.embed != "";
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <UiState> trigger-state: {
+        hovered: ta.has-hover && root.actionable,
+        pressed: ta.pressed && root.actionable,
+        focus-visible: fs.has-focus,
+        disabled: !root.actionable,
+    };
+
+    property <BoxStyle> root-style: Ui.box("video", "root", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> trigger-style: Ui.box("video", "trigger", "", "", root.trigger-state, root.trigger-state, Ui.env);
+    property <BoxStyle> image-style: Ui.box("video", "image", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> icon-style: Ui.box("video", "icon", "", "", root.trigger-state, root.trigger-state, Ui.env);
+    property <UiTextStyle> icon-text-style: Ui.text("video", "icon", "", "", root.trigger-state, root.trigger-state, Ui.env);
+    property <UiTextStyle> transcript-style: Ui.text("video", "transcript", "", "", root.rest, root.rest, Ui.env);
+
+    // The player keeps the theme's aspect ratio (16 / 9 when the theme gives none).
+    property <float> ratio: root-style.aspect-ratio > 0 ? root-style.aspect-ratio : 16 / 9;
+
+    height: root.width / root.ratio + transcript-layout.preferred-height;
+
+    VerticalLayout {
+        width: root.width;
+        height: root.height;
+        spacing: 0px;
+
+        player := Rectangle {
+            height: root.width / root.ratio;
+            background: root-style.background;
+            border-radius: root-style.radius-top-left;
+            clip: true;
+
+            Image {
+                visible: root.thumbnail.width > 0;
+                source: root.thumbnail;
+                width: parent.width;
+                height: parent.height;
+                image-fit: cover;
+            }
+
+            // The play trigger, over the whole player. Its icon is the `icon` slot, centred.
+            trigger := Rectangle {
+                width: parent.width;
+                height: parent.height;
+                background: trigger-style.background;
+                opacity: trigger-style.opacity;
+
+                icon-host := Rectangle {
+                    width: icon-style.width;
+                    height: icon-style.height;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    icon {}
+                }
+            }
+
+            fs := FocusScope {
+                enabled: root.actionable;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Space || event.text == Key.Return) {
+                        root.play-requested(root.embed);
+                        return accept;
+                    }
+                    return reject;
+                }
+            }
+
+            ta := TouchArea {
+                enabled: root.actionable;
+                mouse-cursor: UiCursor.mouse(trigger-style.cursor);
+                clicked => { root.play-requested(root.embed); }
+            }
+        }
+
+        // The transcript, below the player. A caller's `transcript` slot fills it.
+        transcript-layout := VerticalLayout {
+            transcript {}
+        }
+    }
+}

@@ -1,3 +1,272 @@
-// DashboardSearch (stub; spec packages/design/spec/components/DashboardSearch.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component DashboardSearch { }
+// DashboardSearch (spec packages/design/spec/components/DashboardSearch.json). A search dialog over the window, with a search field
+// and a body line. It opens from the children (a DashboardSearchButton sets `open`), from the shortcut (Ctrl/Cmd+K, through `toggle()`)
+// and closes on Escape, on a press on the scrim and on its close button. The children sit in the page where they are placed.
+//
+// Layer. The dialog is a PopupWindow sized to the window, as Modal is (the window root must set TooltipBounds). The popup covers
+// the whole window, so its scrim covers everything behind it and takes every press that is not on the dialog. Keyboard focus moves
+// into the field when the dialog opens, and returns to the opener when it closes (core does that for popups).
+//
+// Look. Every painted element reads its style from the spec theme slots "root", "modal", "backdrop", "dialog", "header", "icon",
+// "input", "close", "closeIcon", "body" and "placeholder" through Ui.box and Ui.text.
+//
+// Controlled. `open` is the controlled value: set it from the app, or let the dialog change it. `update-open` fires on every change
+// of `open`, from either side.
+//
+// Gaps against the web.
+// - The shortcut. The web listens for Ctrl/Cmd+K on the whole document. Slint has no global key hook, so the app wires it: call
+//   `toggle()` from the window's own key handler. Escape works while the dialog has the focus, which it has once open.
+// - The scrim's blur (`backdrop-blur-sm`) is not drawn: Slint has no backdrop blur. The scrim's colour is drawn.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
+import { TooltipBounds } from "tooltip.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { Button } from "button.slint";
+
+export component DashboardSearch inherits Rectangle {
+    // Controlled open state of the dialog. Omit it to let the component manage it.
+    in-out property <bool> open: false;
+
+    // The dialog opened or closed. Fires on every change of `open`.
+    callback update-open(bool);
+
+    // Opens the dialog when it is closed, and closes it when it is open. The app calls this from its Ctrl/Cmd+K handler.
+    public function toggle() {
+        root.open = !root.open;
+    }
+
+    // Counts the requests to move the focus into the field. The field takes it when the dialog shows.
+    property <int> focus-request: 0;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> modal-style: Ui.box("dashboard-search", "modal", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> backdrop-style: Ui.box("dashboard-search", "backdrop", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> dialog-style: Ui.box("dashboard-search", "dialog", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> header-style: Ui.box("dashboard-search", "header", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> icon-style: Ui.box("dashboard-search", "icon", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> input-style: Ui.box("dashboard-search", "input", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> body-style: Ui.box("dashboard-search", "body", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> input-text: Ui.text("dashboard-search", "input", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> placeholder-text: Ui.text("dashboard-search", "placeholder", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> body-text: Ui.text("dashboard-search", "body", "", "", root.rest, root.rest, Ui.env);
+
+    // Icon size: 20 px (`size-5`) unless the theme sets a width. The close icon is `size-4` (16 px).
+    property <length> icon-size: icon-style.width > 0px ? icon-style.width : Tokens.icon-medium;
+    // The header row: the field's height (`h-12`, 48 px) and its bottom border.
+    property <length> header-height: input-style.height > 0px ? input-style.height : 48px * Tokens.zoom-factor;
+
+    // Shows the dialog and asks for the focus, or hides it. The PopupWindow below does the work.
+    changed open => {
+        if (root.open) {
+            pop.show();
+            root.focus-request += 1;
+        } else {
+            pop.close();
+        }
+        root.update-open(root.open);
+    }
+
+    init => {
+        if (root.open) {
+            pop.show();
+            root.focus-request += 1;
+        }
+    }
+
+    // The page: the children, stacked. The dialog itself is a popup below.
+    column := VerticalLayout {
+        alignment: start;
+
+        @children
+    }
+
+    width: column.preferred-width;
+    height: column.preferred-height;
+    horizontal-stretch: 1;
+
+    accessible-role: AccessibleRole.none;
+
+    pop := PopupWindow {
+        x: 0px;
+        y: 0px;
+        width: TooltipBounds.width;
+        height: TooltipBounds.height;
+        close-policy: PopupClosePolicy.no-auto-close;
+
+        keys := FocusScope {
+            x: 0px;
+            y: 0px;
+            width: pop.width;
+            height: pop.height;
+
+            key-pressed(event) => {
+                if (event.text == Key.Escape) {
+                    root.open = false;
+                    return accept;
+                }
+                return reject;
+            }
+
+            property <int> seen-request: root.focus-request;
+            changed seen-request => {
+                field.focus();
+            }
+
+            // The scrim: covers the window. A press on it, off the dialog, closes the dialog.
+            scrim := Rectangle {
+                x: 0px;
+                y: 0px;
+                width: pop.width;
+                height: pop.height;
+                visible: backdrop-style.visible;
+                background: backdrop-style.background;
+            }
+
+            scrim-touch := TouchArea {
+                x: 0px;
+                y: 0px;
+                width: pop.width;
+                height: pop.height;
+                clicked => {
+                    root.open = false;
+                }
+            }
+
+            // The dialog: `w-full`, `sm:max-w-3xl`, and `h-full` on a narrow window or `sm:h-[28rem]` on a wide one. On a wide window
+            // it sits `sm:pt-16` down from the top.
+            dialog := Rectangle {
+                visible: dialog-style.visible;
+                y: modal-style.padding-top;
+                width: dialog-style.max-width > 0px ? min(dialog-style.max-width, pop.width) : pop.width;
+                height: dialog-style.height > 0px ? dialog-style.height : pop.height - modal-style.padding-top;
+                x: (pop.width - self.width) / 2;
+                background: dialog-style.background;
+                border-width: dialog-style.border-width;
+                border-color: dialog-style.border-color;
+                border-top-left-radius: dialog-style.radius-top-left;
+                border-top-right-radius: dialog-style.radius-top-right;
+                border-bottom-left-radius: dialog-style.radius-bottom-left;
+                border-bottom-right-radius: dialog-style.radius-bottom-right;
+                drop-shadow-color: dialog-style.shadow-color;
+                drop-shadow-blur: dialog-style.shadow-blur;
+                drop-shadow-offset-y: dialog-style.shadow-offset-y;
+                clip: true;
+
+                VerticalLayout {
+                    width: parent.width;
+                    height: parent.height;
+                    alignment: start;
+
+                    // The header: the search icon, the field and the close button, with a bottom border.
+                    header-row := Rectangle {
+                        height: root.header-height;
+
+                        HorizontalLayout {
+                            width: parent.width;
+                            height: parent.height;
+                            padding-left: header-style.padding-left;
+                            padding-top: header-style.padding-top;
+                            padding-right: header-style.padding-right;
+                            padding-bottom: header-style.padding-bottom;
+                            spacing: header-style.spacing;
+                            alignment: start;
+
+                            icon-image := Image {
+                                visible: icon-style.visible;
+                                width: root.icon-size;
+                                height: root.icon-size;
+                                source: Icons.icon-for("search");
+                                colorize: body-text.color;
+                            }
+
+                            // The field: `flex-1`. The placeholder is drawn over it while it is empty.
+                            field-area := Rectangle {
+                                horizontal-stretch: 1;
+                                min-width: 0px;
+
+                                field := TextInput {
+                                    x: 0px;
+                                    y: 0px;
+                                    width: parent.width;
+                                    height: parent.height;
+                                    font-family: input-text.font-family;
+                                    font-italic: input-text.font-italic;
+                                    font-size: input-text.font-size;
+                                    font-weight: input-text.font-weight;
+                                    letter-spacing: input-text.letter-spacing;
+                                    color: input-text.color;
+                                    vertical-alignment: center;
+                                    single-line: true;
+                                    enabled: input-style.pointer-events;
+                                    accessible-role: AccessibleRole.text-input;
+                                    accessible-label: UiStrings.search-placeholder;
+                                    accessible-placeholder-text: UiStrings.search-placeholder;
+                                }
+
+                                placeholder-label := Text {
+                                    x: 0px;
+                                    y: 0px;
+                                    width: parent.width;
+                                    height: parent.height;
+                                    visible: field.text == "";
+                                    text: UiStrings.search-placeholder;
+                                    color: placeholder-text.color;
+                                    font-family: placeholder-text.font-family;
+                                    font-italic: placeholder-text.font-italic;
+                                    font-size: placeholder-text.font-size;
+                                    font-weight: placeholder-text.font-weight;
+                                    vertical-alignment: center;
+                                    horizontal-alignment: left;
+                                }
+                            }
+
+                            // The close button: a ghost icon button that closes the dialog.
+                            close := Button {
+                                variant: ButtonVariant.ghost;
+                                color: UiPalette.neutral;
+                                icon: "x";
+                                aria-label: UiStrings.search-close;
+                                click => {
+                                    root.open = false;
+                                }
+                            }
+                        }
+
+                        // The bottom border (`border-b-1`).
+                        header-border := Rectangle {
+                            x: 0px;
+                            y: parent.height - header-style.border-width-bottom;
+                            width: parent.width;
+                            height: header-style.border-width-bottom;
+                            background: header-style.border-color;
+                        }
+                    }
+
+                    // The body: the line that asks for a search, centred.
+                    body-area := Rectangle {
+                        vertical-stretch: 1;
+
+                        body-text-item := Text {
+                            x: body-style.padding-left;
+                            y: body-style.padding-top;
+                            width: parent.width - body-style.padding-left - body-style.padding-right;
+                            height: parent.height - body-style.padding-top - body-style.padding-bottom;
+                            text: UiStrings.search-type-to-search;
+                            color: body-text.color;
+                            font-family: body-text.font-family;
+                            font-italic: body-text.font-italic;
+                            font-size: body-text.font-size;
+                            font-weight: body-text.font-weight;
+                            line-height-factor: UiText.line-height-factor(body-text.line-height, body-text.font-size);
+                            horizontal-alignment: center;
+                            vertical-alignment: top;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1268,24 +1268,32 @@ macro_rules! wire_notebooks {
             fn columns() -> ModelRc<$TableColumn> {
                 let cols = vec![
                     $TableColumn {
-                        title: "Notebook".into(),
+                        id: "title".into(),
+                        header: "Notebook".into(),
                         width: 360.0,
                         sortable: false,
+                        ..Default::default()
                     },
                     $TableColumn {
-                        title: "Entries".into(),
+                        id: "entries".into(),
+                        header: "Entries".into(),
                         width: 120.0,
                         sortable: false,
+                        ..Default::default()
                     },
                     $TableColumn {
-                        title: "Updated".into(),
+                        id: "updated".into(),
+                        header: "Updated".into(),
                         width: 140.0,
                         sortable: false,
+                        ..Default::default()
                     },
                     $TableColumn {
-                        title: "Status".into(),
+                        id: "status".into(),
+                        header: "Status".into(),
                         width: 120.0,
                         sortable: false,
+                        ..Default::default()
                     },
                 ];
                 ModelRc::new(VecModel::from(cols))
@@ -1318,16 +1326,14 @@ macro_rules! wire_notebooks {
                     .iter()
                     .chain(view.others.iter())
                     .map(|card| $TableDataRow {
+                        id: card.id.as_str().into(),
                         cells: strings(&[
                             card.title.clone(),
                             card.count.clone(),
                             card.date.clone(),
                             status(card).to_owned(),
                         ]),
-                        selected: false,
-                        indent: 0,
-                        expandable: false,
-                        expanded: false,
+                        ..Default::default()
                     })
                     .collect();
                 ModelRc::new(VecModel::from(items))

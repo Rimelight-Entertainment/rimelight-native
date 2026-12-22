@@ -1,9 +1,15 @@
 // Tabs. Spec: packages/design/spec/components/Tabs.json (web Tabs). Content tabs that switch the panel below them. Not the
 // shell TabStrip (tabs.slint), which is for workspace documents and has close and drag.
 //
-// Model: `items` is a `[TabItem]`. A tab's `value` is its key; an empty key falls back to the tab's index. `value` is the
-// active key, two-way: an empty value shows the first tab. `update-value` fires on every activation (Enter, Space or click),
-// after `value` is set. Tabs beyond `max-tabs` (when set above 0) are listed in an overflow menu.
+// Model: `items` is a `[TabItem]` (the generated struct). A tab's `value` is its key; an empty key falls back to the tab's
+// index. `value` is the active key, two-way: an empty value shows the first tab. `update-value` fires on every activation
+// (Enter, Space or click), after `value` is set. Tabs beyond `max-tabs` (when set above 0) are listed in an overflow menu.
+//
+// Look. Every paint comes from the theme slots of "tabs" through Ui.box and Ui.text: root, list, trigger, indicator,
+// indicator-line, leading-icon, label, trailing-badge, body, overflow, overflow-trigger, overflow-label, overflow-menu,
+// overflow-item, overflow-icon, overflow-check, panel. The variant key names variant, orientation and size. The state of
+// a tab (hover, press, focus, disabled) and whether it is the active one (`active-item` / `inactive` in the utility
+// extra string) feed the same resolver.
 //
 // Keyboard (roving focus): the whole tab list is ONE Tab stop, as RadioGroup is. Tab from before the list lands on the
 // focused tab, which starts on the active one. Right and Left move the focus to the next and previous tab and wrap at the
@@ -13,25 +19,17 @@
 //
 // Limit: a change of `value` from outside does not move the keyboard focus; the active tab becomes the roving stop only
 // when the tab list is first laid out or when a tab becomes active.
+//
+// Limit (Slint): the spec's `trigger` slot is per item (`kind: items`). A Slint slot takes no arguments, so `trigger`
+// replaces the whole bar; the default bar draws every tab with the theme.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "../typography.slint";
-import { Size } from "@rimelight_design/generated/enums.slint";
-import { Icon } from "icon.slint";
-
-export struct TabItem {
-    value: string,
-    label: string,
-    // Icon name, rendered before the label.
-    icon: string,
-    // Text of the badge, rendered after the label. Empty shows no badge. Numbers are passed as text.
-    badge: string,
-    // Panel content, shown when the tab is active and `panels` is set.
-    content: string,
-    disabled: bool,
-}
-
-export enum TabsVariant { solid, link }
-export enum TabsOrientation { horizontal, vertical }
+import { Size, TabsVariant, TabsOrientation, UiPalette, BadgeVariant } from "@rimelight_design/generated/enums.slint";
+import { TabItem } from "@rimelight_design/generated/structs.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { Badge } from "badge.slint";
+export { TabItem }
 
 // One tab of the bar. Not exported: the bar is built from `Tabs`.
 component TabsCell inherits Rectangle {
@@ -39,14 +37,9 @@ component TabsCell inherits Rectangle {
     in property <int> index;
     in property <bool> is-active;
     in property <bool> has-ring;
-    in property <TabsVariant> variant;
+    // The variant key of the bar (variant, orientation and size), built by `Tabs`.
+    in property <string> variant-key;
     in property <TabsOrientation> orientation;
-    in property <Size> size;
-
-    property <length> trigger-height: root.size == Size.xs || root.size == Size.sm
-        ? Tokens.size-control-sm
-        : (root.size == Size.lg ? Tokens.size-control-lg
-        : (root.size == Size.xl ? Tokens.size-control-xl : Tokens.size-control-md));
 
     callback clicked();
     // Fires when this tab is, or becomes, the active one. The bar moves the roving focus to it.
@@ -63,70 +56,97 @@ component TabsCell inherits Rectangle {
         }
     }
 
-    // A vertical bar stretches each cell across the column; a horizontal bar hugs the label.
+    // The tab's state: hover and press from its own TouchArea, focus from the ring, disabled from the entry.
+    property <UiState> ui-state: { hovered: touch.has-hover, pressed: touch.pressed, focus-visible: root.has-ring, disabled: root.entry.disabled };
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <string> state-extra: root.is-active ? "active-item" : "inactive";
+
+    property <BoxStyle> trigger-style: Ui.box("tabs", "trigger", root.variant-key, root.state-extra, root.ui-state, root.rest, Ui.env);
+    property <BoxStyle> indicator-style: Ui.box("tabs", "indicator", root.variant-key, root.state-extra, root.rest, root.rest, Ui.env);
+    property <BoxStyle> line-style: Ui.box("tabs", "indicator-line", root.variant-key, root.state-extra, root.rest, root.rest, Ui.env);
+    property <BoxStyle> icon-style: Ui.box("tabs", "leading-icon", root.variant-key, root.state-extra, root.ui-state, root.rest, Ui.env);
+    property <UiTextStyle> label-style: Ui.text("tabs", "label", root.variant-key, root.state-extra, root.ui-state, root.rest, Ui.env);
+    property <BoxStyle> badge-style: Ui.box("tabs", "trailing-badge", root.variant-key, root.state-extra, root.rest, root.rest, Ui.env);
+
+    // Icon size: the theme's width, or the icon token when the theme sets none.
+    property <length> icon-size: icon-style.width > 0px ? icon-style.width : Tokens.icon-small;
+
     horizontal-stretch: root.orientation == TabsOrientation.vertical ? 1 : 0;
     min-width: content.preferred-width;
-    height: root.trigger-height;
-    border-radius: Tokens.radius-control;
-    border-width: root.has-ring ? 2px : 0px;
-    border-color: Tokens.focus-ring;
-    background: root.variant == TabsVariant.solid && root.is-active ? Tokens.surface-raised : transparent;
+    height: trigger-style.height;
+    border-radius: trigger-style.radius-top-left;
+    background: root.is-active ? root.indicator-style.background : root.trigger-style.background;
     opacity: root.entry.disabled ? 0.5 : 1;
+    visible: root.trigger-style.visible;
 
-    // The icon is one step under the label's size (the web's text-sm with its icon), so the two read as one line.
-    property <Size> icon-size: root.size == Size.xs || root.size == Size.sm ? Size.xs : Size.sm;
+    // The keyboard focus ring: the theme's outline for the focus state, drawn over the cell.
+    ring := Rectangle {
+        x: -(root.trigger-style.outline-offset + root.trigger-style.outline-width);
+        y: -(root.trigger-style.outline-offset + root.trigger-style.outline-width);
+        width: parent.width + 2 * (root.trigger-style.outline-offset + root.trigger-style.outline-width);
+        height: parent.height + 2 * (root.trigger-style.outline-offset + root.trigger-style.outline-width);
+        visible: root.trigger-style.outline-width > 0px;
+        border-width: root.trigger-style.outline-width;
+        border-color: root.trigger-style.outline-color;
+        border-radius: root.trigger-style.radius-top-left;
+    }
 
     content := HorizontalLayout {
         height: parent.height;
-        padding-left: Tokens.space-3;
-        padding-right: Tokens.space-3;
-        // The web's gap-1.5 between the icon, the label and the badge.
-        spacing: Tokens.space-1 * 1.5;
+        padding-left: root.trigger-style.padding-left;
+        padding-top: root.trigger-style.padding-top;
+        padding-right: root.trigger-style.padding-right;
+        padding-bottom: root.trigger-style.padding-bottom;
+        spacing: root.trigger-style.spacing;
         alignment: center;
 
         // The layout aligns children to their top edge, so the icon is centred in a wrapper that fills the cell's height.
         if root.entry.icon != "" : Rectangle {
-            width: icon.width;
+            width: root.icon-size;
             height: parent.height;
-            icon := Icon {
-                name: root.entry.icon;
-                size: root.icon-size;
+            Image {
+                source: Icons.icon-for(root.entry.icon);
+                colorize: root.label-style.color;
+                width: root.icon-size;
+                height: root.icon-size;
                 y: (parent.height - self.height) / 2;
+                accessible-role: AccessibleRole.none;
             }
         }
         Text {
             vertical-stretch: 1;
-            text: root.entry.label;
-            color: root.is-active ? Tokens.text-primary : Tokens.text-muted;
-            font-family: Type.body.family;
-            font-size: Type.body.size;
-            font-weight: root.is-active ? Type.body-strong.weight : Type.body.weight;
+            text: root.label-style.uppercase ? root.entry.label.to-uppercase()
+                : (root.label-style.lowercase ? root.entry.label.to-lowercase() : root.entry.label);
+            color: root.label-style.color;
+            font-family: root.label-style.font-family;
+            font-italic: root.label-style.font-italic;
+            font-size: root.label-style.font-size;
+            font-weight: root.label-style.font-weight;
+            letter-spacing: root.label-style.letter-spacing;
+            line-height-factor: UiText.line-height-factor(root.label-style.line-height, root.label-style.font-size);
             vertical-alignment: center;
-            accessible-role: none;
+            accessible-role: AccessibleRole.none;
         }
-        if root.entry.badge != "" : Text {
-            vertical-stretch: 1;
-            text: root.entry.badge;
-            color: Tokens.text-muted;
-            font-family: Type.body.family;
-            font-size: Type.body.size;
-            vertical-alignment: center;
-            accessible-role: none;
+        if root.entry.badge != "" : Badge {
+            label: root.entry.badge;
+            color: UiPalette.neutral;
+            variant: BadgeVariant.soft;
+            size: Size.sm;
         }
     }
 
-    // The underline of the active tab on the link variant, on the bottom edge of the cell.
-    if root.variant == TabsVariant.link && root.is-active : Rectangle {
+    // The underline of the active tab (the link variant), on the bottom edge of the cell.
+    if root.is-active && root.line-style.visible : Rectangle {
         x: 0px;
-        y: parent.height - 2px;
+        y: parent.height - self.height;
         width: parent.width;
-        height: 2px;
-        background: Tokens.accent-default;
+        height: root.line-style.height;
+        background: root.line-style.background;
     }
 
-    TouchArea {
+    touch := TouchArea {
         enabled: !root.entry.disabled;
-        accessible-role: tab;
+        accessible-role: AccessibleRole.tab;
         accessible-label: root.entry.label;
         accessible-checkable: true;
         accessible-checked: root.is-active;
@@ -142,9 +162,6 @@ export component Tabs inherits Rectangle {
     in-out property <string> value: "";
     // Shows the panel below the bar: each tab's content, then the caller's children. False shows the bar only.
     in property <bool> panels: true;
-    // When false, every tab's content stays in the tree and only the active one is visible. When true, inactive tabs'
-    // content is not built at all.
-    in property <bool> unmount-on-hide: false;
     // Tabs shown before the overflow menu. 0 shows all.
     in property <int> max-tabs: 0;
     in property <TabsVariant> variant: TabsVariant.link;
@@ -152,19 +169,45 @@ export component Tabs inherits Rectangle {
     in property <Size> size: Size.md;
     // Accessible name of the tab list.
     in property <string> accessible-name;
-    // Forced look for captures: 2 shows the focus ring on the focused tab. Real keyboard focus takes precedence.
-    in property <int> forced-state: 0;
-    // True while the tab list holds keyboard focus.
-    out property <bool> has-focus: fs.has-focus;
     // Fires on every activation, after `value` is set.
     callback update-value(string);
+
+    // The variant key for the theme resolver: every enum axis the theme selects on.
+    function variant-name() -> string {
+        return root.variant == TabsVariant.solid ? "solid" : "link";
+    }
+    function orientation-name() -> string {
+        return root.orientation == TabsOrientation.vertical ? "vertical" : "horizontal";
+    }
+    function size-name() -> string {
+        if (root.size == Size.xs) { return "xs"; }
+        if (root.size == Size.sm) { return "sm"; }
+        if (root.size == Size.lg) { return "lg"; }
+        if (root.size == Size.xl) { return "xl"; }
+        return "md";
+    }
+    property <string> variant-key: "variant=" + root.variant-name() + " orientation=" + root.orientation-name() + " size=" + root.size-name();
 
     // The tab that holds the roving focus.
     property <int> focus-index: 0;
     property <int> count: root.items.length;
     property <int> shown: root.max-tabs > 0 && root.max-tabs < root.count ? root.max-tabs : root.count;
     property <int> overflow-count: root.count - root.shown;
-    property <bool> ring-on: fs.has-focus || root.forced-state == 2;
+    property <bool> ring-on: fs.has-focus;
+
+    // A container (the tabs, the panel, the overflow menu) takes no pointer or keyboard input: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("tabs", "root", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> list-style: Ui.box("tabs", "list", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> panel-style: Ui.box("tabs", "panel", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> body-style: Ui.text("tabs", "body", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> overflow-style: Ui.box("tabs", "overflow", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> overflow-trigger-style: Ui.box("tabs", "overflow-trigger", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> overflow-label-style: Ui.text("tabs", "overflow-label", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> overflow-icon-style: Ui.box("tabs", "overflow-icon", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> overflow-menu-style: Ui.box("tabs", "overflow-menu", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> overflow-item-style: Ui.box("tabs", "overflow-item", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> overflow-check-style: Ui.box("tabs", "overflow-check", root.variant-key, "", root.rest, root.rest, Ui.env);
 
     // The key of tab i: its `value`, or its index when unset.
     function entry-value(i: int) -> string {
@@ -183,6 +226,14 @@ export component Tabs inherits Rectangle {
         }
     }
 
+    // Test hooks: the label of tab i as drawn, and a click on tab i as the bar runs it.
+    public function test-tab-label(i: int) -> string {
+        return root.items[i].label;
+    }
+    public function test-tab-click(i: int) {
+        root.activate(i);
+    }
+
     // Moves the focus one tab forward (dir 1) or back (dir -1), wrapping at the ends.
     function move(dir: int) {
         if (root.count > 0) {
@@ -194,17 +245,11 @@ export component Tabs inherits Rectangle {
         }
     }
 
-    // Test hooks. `test-tab-click` is what a tab's TouchArea does on a click; `test-tab-label` reads a tab's label.
-    public function test-tab-click(i: int) {
-        root.activate(i);
-    }
-    public function test-tab-label(i: int) -> string {
-        return root.items[i].label;
-    }
-
-    accessible-role: tab-list;
+    accessible-role: AccessibleRole.tab-list;
     accessible-label: root.accessible-name;
 
+    background: root-style.background;
+    opacity: root-style.opacity;
     min-width: 120px;
     horizontal-stretch: 1;
 
@@ -212,8 +257,10 @@ export component Tabs inherits Rectangle {
         if root.orientation == TabsOrientation.horizontal : HorizontalLayout {
             width: parent.width;
             height: parent.height;
-            spacing: Tokens.space-1;
+            spacing: list-style.spacing;
             alignment: start;
+            padding-left: list-style.padding-left;
+            padding-right: list-style.padding-right;
 
             for item[i] in root.items : TabsCell {
                 visible: i < root.shown;
@@ -221,9 +268,8 @@ export component Tabs inherits Rectangle {
                 index: i;
                 is-active: root.is-active(i);
                 has-ring: root.ring-on && root.focus-index == i;
-                variant: root.variant;
+                variant-key: root.variant-key;
                 orientation: root.orientation;
-                size: root.size;
                 clicked => { root.activate(i); }
                 became-active(idx) => { root.focus-index = idx; }
             }
@@ -231,8 +277,10 @@ export component Tabs inherits Rectangle {
         if root.orientation == TabsOrientation.vertical : VerticalLayout {
             width: parent.width;
             height: parent.height;
-            spacing: Tokens.space-1;
+            spacing: list-style.spacing;
             alignment: start;
+            padding-top: list-style.padding-top;
+            padding-bottom: list-style.padding-bottom;
 
             for item[i] in root.items : TabsCell {
                 visible: i < root.shown;
@@ -240,9 +288,8 @@ export component Tabs inherits Rectangle {
                 index: i;
                 is-active: root.is-active(i);
                 has-ring: root.ring-on && root.focus-index == i;
-                variant: root.variant;
+                variant-key: root.variant-key;
                 orientation: root.orientation;
-                size: root.size;
                 clicked => { root.activate(i); }
                 became-active(idx) => { root.focus-index = idx; }
             }
@@ -253,57 +300,76 @@ export component Tabs inherits Rectangle {
             visible: root.overflow-count > 0;
             x: root.orientation == TabsOrientation.horizontal ? parent.width - self.width : 0px;
             y: root.orientation == TabsOrientation.vertical ? parent.height - self.height : 0px;
-            width: overflow-label.preferred-width + Tokens.space-3 * 2;
-            height: Tokens.size-control-md;
+            width: overflow-trigger-style.width > 0px ? overflow-trigger-style.width : overflow-label.preferred-width + overflow-trigger-style.padding-left + overflow-trigger-style.padding-right;
+            height: overflow-trigger-style.height;
+            background: overflow-trigger-style.background;
+            border-radius: overflow-trigger-style.radius-top-left;
 
             overflow-label := Text {
-                text: "+\{root.overflow-count}";
-                color: Tokens.text-muted;
-                font-family: Type.body.family;
-                font-size: Type.body.size;
+                x: overflow-trigger-style.padding-left;
+                width: parent.width - overflow-trigger-style.padding-left - overflow-trigger-style.padding-right;
+                height: parent.height;
+                text: "+\{root.overflow-count} " + UiStrings.tabs-more;
+                color: overflow-label-style.color;
+                font-family: overflow-label-style.font-family;
+                font-size: overflow-label-style.font-size;
+                font-weight: overflow-label-style.font-weight;
                 vertical-alignment: center;
-                accessible-role: none;
+                accessible-role: AccessibleRole.none;
             }
             overflow-touch := TouchArea {
-                accessible-role: button;
-                accessible-label: "More tabs";
+                accessible-role: AccessibleRole.button;
+                accessible-label: UiStrings.tabs-more-tabs;
                 clicked => { overflow-popup.show(); }
             }
             overflow-popup := PopupWindow {
                 x: 0px;
-                y: Tokens.size-control-md;
-                width: 180px;
+                y: overflow-trigger-style.height;
+                width: overflow-menu-style.min-width > 0px ? overflow-menu-style.min-width : 180px;
 
                 Rectangle {
-                    background: Tokens.surface-raised;
-                    border-radius: Tokens.radius-control;
-                    border-width: 1px;
-                    border-color: Tokens.border-subtle;
+                    background: overflow-menu-style.background;
+                    border-radius: overflow-menu-style.radius-top-left;
+                    border-width: overflow-menu-style.border-width;
+                    border-color: overflow-menu-style.border-color;
 
                     VerticalLayout {
-                        padding: Tokens.space-1;
-                        spacing: Tokens.space-0;
+                        padding: overflow-menu-style.padding-top;
+                        spacing: overflow-menu-style.spacing;
 
                         for item[i] in root.items : Rectangle {
                             visible: i >= root.shown;
-                            height: Tokens.size-control-sm;
-                            background: root.is-active(i) ? Tokens.surface-hover : transparent;
+                            height: overflow-item-style.height;
+                            background: root.is-active(i) ? overflow-item-style.background : transparent;
+                            border-radius: overflow-item-style.radius-top-left;
                             opacity: item.disabled ? 0.5 : 1;
 
-                            Text {
-                                x: Tokens.space-2;
-                                width: parent.width - Tokens.space-2 * 2;
-                                height: parent.height;
-                                text: item.label;
-                                color: Tokens.text-primary;
-                                font-family: Type.body.family;
-                                font-size: Type.body.size;
-                                vertical-alignment: center;
-                                accessible-role: none;
+                            HorizontalLayout {
+                                padding-left: overflow-item-style.padding-left;
+                                padding-right: overflow-item-style.padding-right;
+                                spacing: overflow-item-style.spacing;
+                                alignment: space-between;
+
+                                Text {
+                                    text: item.label;
+                                    color: overflow-label-style.color;
+                                    font-family: overflow-label-style.font-family;
+                                    font-size: overflow-label-style.font-size;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                    accessible-role: AccessibleRole.none;
+                                }
+                                if root.is-active(i) : Image {
+                                    source: Icons.icon-for("check");
+                                    colorize: overflow-check-style.background;
+                                    width: overflow-check-style.width > 0px ? overflow-check-style.width : Tokens.icon-small;
+                                    height: self.width;
+                                    accessible-role: AccessibleRole.none;
+                                }
                             }
                             TouchArea {
                                 enabled: !item.disabled;
-                                accessible-role: tab;
+                                accessible-role: AccessibleRole.tab;
                                 accessible-label: item.label;
                                 accessible-checkable: true;
                                 accessible-checked: root.is-active(i);
@@ -320,24 +386,30 @@ export component Tabs inherits Rectangle {
     }
 
     VerticalLayout {
-        spacing: Tokens.space-2;
+        spacing: panel-style.spacing;
 
         // The bar. Its default lays the tabs out in a row or a column; a caller's `trigger` replaces the whole bar.
         trigger {}
 
-        // The panel: each tab's content, then the caller's children. `panels` false hides the whole panel, children included.
+        // The panel: the active tab's content, then the caller's children. `panels` false hides the whole panel, children included.
         VerticalLayout {
             visible: root.panels;
+            padding-left: panel-style.padding-left;
+            padding-top: panel-style.padding-top;
+            padding-right: panel-style.padding-right;
+            padding-bottom: panel-style.padding-bottom;
 
             for item[i] in root.items : VerticalLayout {
-                visible: root.is-active(i) || !root.unmount-on-hide;
+                visible: root.is-active(i);
 
-                if root.is-active(i) || !root.unmount-on-hide : Text {
+                if root.is-active(i) : Text {
                     text: item.content;
                     wrap: word-wrap;
-                    color: Tokens.text-primary;
-                    font-family: Type.body.family;
-                    font-size: Type.body.size;
+                    color: body-style.color;
+                    font-family: body-style.font-family;
+                    font-size: body-style.font-size;
+                    font-weight: body-style.font-weight;
+                    line-height-factor: UiText.line-height-factor(body-style.line-height, body-style.font-size);
                 }
             }
             @children

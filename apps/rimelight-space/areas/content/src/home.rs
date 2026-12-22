@@ -148,6 +148,8 @@ pub trait HomeWindow: ComponentHandle + 'static {
     fn on_new_collection(&self, f: impl Fn(String) + 'static);
     fn on_new_create(&self, f: impl Fn(String, String, String, String) + 'static);
     fn on_new_cancel(&self, f: impl Fn() + 'static);
+    /// Answers the page's `row-index` lookup: the position of the row with an id, or -1.
+    fn wire_row_index(&self);
     fn on_row_open(&self, f: impl Fn(String) + 'static);
     fn on_row_edit(&self, f: impl Fn(String) + 'static);
     fn on_row_move_open(&self, f: impl Fn(String) + 'static);
@@ -248,6 +250,7 @@ pub fn wire<W: HomeWindow>(
         shared: Arc::new(Mutex::new(Shared::default())),
     };
 
+    ui.wire_row_index();
     let page = home.clone();
     ui.on_reload(move || page.load());
     let page = home.clone();

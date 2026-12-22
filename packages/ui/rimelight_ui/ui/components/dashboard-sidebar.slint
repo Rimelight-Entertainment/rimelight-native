@@ -1,3 +1,202 @@
-// DashboardSidebar (stub; spec packages/design/spec/components/DashboardSidebar.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component DashboardSidebar { }
+// DashboardSidebar (spec packages/design/spec/components/DashboardSidebar.json). The side column of a dashboard. On desktop it is
+// a column that can collapse to icon width (`collapsible`). On a narrow window it is hidden until `open-mobile` is set, then it
+// shows as a drawer over a scrim. The look comes from the theme slots "root", "header", "body", "footer" and "overlay" through
+// Ui.box. The theme's states drive it: `collapsed` (desktop, only when `collapsible`) and `open` (the mobile drawer). The `menu`
+// and `side` variants set the edge border and the padding of the menu layout.
+//
+// Values. `collapsed` and `open-mobile` are in-out: set them from the app (the controlled value), or let the sidebar change them.
+// `update-collapsed` and `update-open-mobile` fire whenever the value changes. The app's own toggles (DashboardSidebarCollapse,
+// DashboardSidebarToggle, DashboardNavbar's toggle) set `collapsed` and `open-mobile`.
+//
+// Regions. The `header` and `footer` slots have no default. Their bands draw in every sidebar, because Slint cannot tell whether a
+// slot is filled. The body holds the children in a scroll area.
+//
+// Gaps against the web.
+// - The web drawer floats over the page, and the scrim covers it. Slint draws the drawer and the scrim in the sidebar's own place
+//   in the layout: the scrim covers the panels that come before the sidebar, and the panels after it draw over the drawer.
+//   Put the sidebar first in the group to get the web's stacking.
+// - The web closes the drawer when a link inside it is clicked. Slint cannot see links in the children: the app closes the drawer
+//   from the link's own `clicked`, by setting `open-mobile` to false.
+// - Escape closes the drawer while keyboard focus is inside the sidebar (`focus-me()` moves it there).
+import { Ui, UiState, BoxStyle, UiCursor } from "../ui.slint";
+import { ScrollView } from "scroll-area.slint";
+import { TooltipBounds } from "tooltip.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { DashboardSidebarSide } from "@rimelight_design/generated/enums.slint";
+
+export component DashboardSidebar inherits Rectangle {
+    // Edge of the layout the sidebar attaches to.
+    in property <DashboardSidebarSide> side: DashboardSidebarSide.left;
+    // Enables the collapse toggle, which shrinks the sidebar to icon width (desktop only).
+    in property <bool> collapsible: false;
+    // Collapsed state. Set it from the app to control it; the sidebar sets it too when the collapse toggle is pressed.
+    in-out property <bool> collapsed: false;
+    // Open state of the mobile drawer. Set it from the app to control it.
+    in-out property <bool> open-mobile: false;
+    // The menu layout: more padding on the small steps (`sm:px-6`).
+    in property <bool> menu: false;
+
+    // The collapsed state changed.
+    callback update-collapsed(bool);
+    // The mobile drawer opened or closed.
+    callback update-open-mobile(bool);
+
+    // Content above the body. Empty until the caller fills it.
+    slot header;
+    // Content below the body. Empty until the caller fills it.
+    slot footer;
+
+    // The sidebar is collapsed only when it can collapse (the web sets `data-collapsed` only with `collapsible`).
+    property <bool> is-collapsed: root.collapsible && root.collapsed;
+    // The root's states. `collapsed` and `open` drive the theme's `collapsed:` and `open:` utilities; the parts read them through
+    // `group-collapsed:` and `group-open:`.
+    property <UiState> root-state: { collapsed: root.is-collapsed, open: root.open-mobile };
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <string> variants: "menu=" + (root.menu ? "true" : "false")
+        + " side=" + (root.side == DashboardSidebarSide.right ? "right" : "left");
+
+    property <BoxStyle> root-style: Ui.box("dashboard-sidebar", "root", root.variants, "", root.root-state, root.root-state, Ui.env);
+    property <BoxStyle> header-style: Ui.box("dashboard-sidebar", "header", root.variants, "", root.rest, root.root-state, Ui.env);
+    property <BoxStyle> body-style: Ui.box("dashboard-sidebar", "body", root.variants, "", root.rest, root.root-state, Ui.env);
+    property <BoxStyle> footer-style: Ui.box("dashboard-sidebar", "footer", root.variants, "", root.rest, root.root-state, Ui.env);
+    property <BoxStyle> overlay-style: Ui.box("dashboard-sidebar", "overlay", root.variants, "", root.rest, root.root-state, Ui.env);
+
+    // The side's border: the trailing edge on the left side (`border-e-1`), the leading edge on the right (`border-s-1`).
+    property <length> edge-width: root.side == DashboardSidebarSide.right ? root-style.border-width-left : root-style.border-width-right;
+    // The header's height: `h-16` (64 px) unless the theme sets one.
+    property <length> header-height: header-style.height > 0px ? header-style.height : Tokens.size-header;
+
+    // Animates the width change of a collapse (`transition-[width] duration-300`).
+    animate width { duration: Tokens.duration-300; }
+
+    // Hidden on a narrow window until the drawer opens (`hidden lg:flex`, `open:flex`): the theme's visibility decides.
+    visible: root-style.visible;
+    width: root-style.visible ? (root-style.width > 0px ? root-style.width : 256px * Tokens.zoom-factor) : 0px;
+    vertical-stretch: 1;
+    horizontal-stretch: 0;
+    background: root-style.background;
+    clip: true;
+
+    // The scrim behind the drawer (the web overlay: `lg:hidden`, shown while open). It covers the window: its position cancels
+    // the sidebar's own place in the window. Drawn first, so the sidebar's content takes the presses over it.
+    overlay := Rectangle {
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: TooltipBounds.width;
+        height: TooltipBounds.height;
+        visible: overlay-style.visible;
+        background: overlay-style.background;
+
+        overlay-touch := TouchArea {
+            clicked => { root.open-mobile = false; }
+        }
+    }
+
+    // Closes the drawer on Escape while the keyboard focus is in the sidebar.
+    key-scope := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape && root.open-mobile) {
+                root.open-mobile = false;
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    // The sidebar's content: header, body and footer stacked.
+    content := VerticalLayout {
+        width: root.width;
+        height: root.height;
+        alignment: start;
+
+        header-area := Rectangle {
+            height: root.header-height;
+            background: header-style.background;
+
+            HorizontalLayout {
+                padding-left: header-style.padding-left;
+                padding-top: header-style.padding-top;
+                padding-right: header-style.padding-right;
+                padding-bottom: header-style.padding-bottom;
+                spacing: header-style.spacing;
+                alignment: root.is-collapsed ? center : start;
+
+                header {}
+            }
+
+            // The bottom border (`border-b-1`).
+            header-border := Rectangle {
+                x: 0px;
+                y: parent.height - header-style.border-width-bottom;
+                width: parent.width;
+                height: header-style.border-width-bottom;
+                background: header-style.border-color;
+            }
+        }
+
+        body-area := ScrollView {
+            vertical-stretch: 1;
+            horizontal-scrollbar-policy: always-off;
+            content-height: body-column.preferred-height;
+
+            body-column := VerticalLayout {
+                width: parent.width;
+                alignment: root.is-collapsed ? center : start;
+                padding-left: body-style.padding-left;
+                padding-top: body-style.padding-top;
+                padding-right: body-style.padding-right;
+                padding-bottom: body-style.padding-bottom;
+                spacing: body-style.spacing;
+
+                @children
+            }
+        }
+
+        footer-area := Rectangle {
+            height: footer-row.preferred-height;
+            background: footer-style.background;
+
+            footer-row := HorizontalLayout {
+                padding-left: footer-style.padding-left;
+                padding-top: footer-style.padding-top;
+                padding-right: footer-style.padding-right;
+                padding-bottom: footer-style.padding-bottom;
+                spacing: footer-style.spacing;
+                alignment: root.is-collapsed ? center : start;
+
+                footer {}
+            }
+
+            // The top border (`border-t-1`).
+            footer-border := Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: footer-style.border-width-top;
+                background: footer-style.border-color;
+            }
+        }
+    }
+
+    // The trailing border of the side (`border-e-1` on the left, `border-s-1` on the right), drawn over the content.
+    edge-line := Rectangle {
+        x: root.side == DashboardSidebarSide.right ? 0px : parent.width - root.edge-width;
+        y: 0px;
+        width: root.edge-width;
+        height: parent.height;
+        background: root-style.border-color;
+    }
+
+    // Changes of the controlled values, for the app.
+    changed collapsed => {
+        root.update-collapsed(root.collapsed);
+    }
+    changed open-mobile => {
+        root.update-open-mobile(root.open-mobile);
+    }
+
+    // Moves the keyboard focus into the sidebar, so Escape closes the drawer.
+    public function focus-me() {
+        key-scope.focus();
+    }
+}

@@ -27,6 +27,7 @@ import { FormField } from "@rimelight_ui/components/field.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Error } from "@rimelight_ui/components/error.slint";
+import { ActionButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Badge } from "@rimelight_ui/components/badge.slint";
 import { Separator } from "@rimelight_ui/components/separator.slint";
@@ -407,12 +408,12 @@ export component MailPage inherits Rectangle {
         alignment: center;
 
         Error {
-            icon: Icons.triangle-alert;
+            icon: "triangle-alert";
             title: "Mail could not be loaded";
             description: "Check your connection, then try again.";
-            retry-label: "Retry";
+            actions: [{ label: "Retry", color: UiPalette.primary, variant: ActionButtonVariant.solid, value: "retry" }];
             details: MailState.error;
-            retry => {
+            action(value) => {
                 MailState.retry();
             }
         }
@@ -1505,83 +1506,83 @@ export component MailDialogs inherits Rectangle {
     init => {
         root.from-value = root.sender-value;
         if root.compose-shown {
-            compose-dlg.open();
+            compose-dlg.show();
         }
         if root.create-shown {
-            create-dlg.open();
+            create-dlg.show();
         }
         if root.delete-shown {
-            delete-dlg.open();
+            delete-dlg.show();
         }
         if root.settings-shown {
-            settings-dlg.open();
+            settings-dlg.show();
         }
         if root.contacts-shown {
-            contacts-dlg.open();
+            contacts-dlg.show();
         }
         if root.event-shown {
-            event-dlg.open();
+            event-dlg.show();
         }
         if root.preview-shown {
-            preview-dlg.open();
+            preview-dlg.show();
         }
         if root.promote-shown {
-            promote-dlg.open();
+            promote-dlg.show();
         }
     }
 
     changed compose-shown => {
         if root.compose-shown {
-            compose-dlg.open();
+            compose-dlg.show();
         } else {
             compose-dlg.close();
         }
     }
     changed create-shown => {
         if root.create-shown {
-            create-dlg.open();
+            create-dlg.show();
         } else {
             create-dlg.close();
         }
     }
     changed delete-shown => {
         if root.delete-shown {
-            delete-dlg.open();
+            delete-dlg.show();
         } else {
             delete-dlg.close();
         }
     }
     changed settings-shown => {
         if root.settings-shown {
-            settings-dlg.open();
+            settings-dlg.show();
         } else {
             settings-dlg.close();
         }
     }
     changed contacts-shown => {
         if root.contacts-shown {
-            contacts-dlg.open();
+            contacts-dlg.show();
         } else {
             contacts-dlg.close();
         }
     }
     changed event-shown => {
         if root.event-shown {
-            event-dlg.open();
+            event-dlg.show();
         } else {
             event-dlg.close();
         }
     }
     changed promote-shown => {
         if root.promote-shown {
-            promote-dlg.open();
+            promote-dlg.show();
         } else {
             promote-dlg.close();
         }
     }
     changed preview-shown => {
         if root.preview-shown {
-            preview-dlg.open();
+            preview-dlg.show();
         } else {
             preview-dlg.close();
         }

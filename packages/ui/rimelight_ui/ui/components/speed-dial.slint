@@ -1,3 +1,29 @@
-// SpeedDial (stub; spec packages/design/spec/components/SpeedDial.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component SpeedDial { }
+// SpeedDial (spec packages/design/spec/components/SpeedDial.json). A floating action fan-out: the caller's actions, placed in a
+// column. The web component has no behaviour of its own (its theme root has no styles), so the Slint one is the root with the
+// actions in it, painted from the theme "speed-dial" slot "root" through Ui.box.
+//
+// Children. The spec's `children` slot: the speed-dial actions, placed by the caller in order.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+
+export component SpeedDial inherits Rectangle {
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("speed-dial", "root", "", "", root.rest, root.rest, Ui.env);
+
+    background: root.root-style.background;
+    width: lay.preferred-width;
+    height: lay.preferred-height;
+
+    accessible-role: AccessibleRole.none;
+
+    lay := VerticalLayout {
+        x: 0px;
+        y: 0px;
+        padding-left: root.root-style.padding-left;
+        padding-top: root.root-style.padding-top;
+        padding-right: root.root-style.padding-right;
+        padding-bottom: root.root-style.padding-bottom;
+        spacing: root.root-style.spacing;
+
+        @children
+    }
+}

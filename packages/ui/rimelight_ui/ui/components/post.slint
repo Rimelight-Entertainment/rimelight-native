@@ -1,3 +1,210 @@
-// Post (stub; spec packages/design/spec/components/Post.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Post { }
+// Post (spec packages/design/spec/components/Post.json). A blog card: an image, the title, the description, a badge, the
+// date and a footer. With `href` set, a click on the card navigates there (Router.navigate). The look comes from the theme
+// slots "root", "image-wrapper", "image", "body", "title", "description", "badge", "date" and "footer" through Ui.box and
+// Ui.text, for the `variant` and `orientation` props.
+//
+// Layout. The image sits above the body (vertical) or beside it (horizontal). The footer sits under the body. A slot takes
+// no room until the caller fills it, except the image and badge, which the props drive.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText, Router } from "../ui.slint";
+import { UiPalette, PostOrientation, PostVariant } from "@rimelight_design/generated/enums.slint";
+import { Badge } from "badge.slint";
+
+export component Post inherits Rectangle {
+    // The title of the post.
+    in property <string> title;
+    // The description of the post.
+    in property <string> description;
+    // The date of the post, as text.
+    in property <string> date;
+    // The image of the post.
+    in property <image> image;
+    // The link to the post. When set, a click on the card navigates there.
+    in property <string> href;
+    // Badge label shown on the post.
+    in property <string> badge;
+    // Badge colour scheme.
+    in property <UiPalette> badge-color: UiPalette.primary;
+    // Vertical stacks the image above the body; horizontal puts it beside.
+    in property <PostOrientation> orientation: PostOrientation.vertical;
+    // Surface style.
+    in property <PostVariant> variant: PostVariant.soft;
+
+    pure function variant-name(v: PostVariant) -> string {
+        if (v == PostVariant.ghost) { return "ghost"; }
+        return "soft";
+    }
+
+    // The variant key for the theme resolver.
+    property <string> variant-key: "variant=" + root.variant-name(root.variant)
+        + " orientation=" + (root.orientation == PostOrientation.horizontal ? "horizontal" : "vertical");
+
+    // A post takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("post", "root", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> image-wrapper-style: Ui.box("post", "image-wrapper", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> image-style: Ui.box("post", "image", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> body-style: Ui.box("post", "body", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> footer-style: Ui.box("post", "footer", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> title-style: Ui.text("post", "title", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> description-style: Ui.text("post", "description", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> date-style: Ui.text("post", "date", root.variant-key, "", root.rest, root.rest, Ui.env);
+
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.title;
+
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    opacity: root-style.opacity;
+    visible: root-style.visible;
+    clip: true;
+
+    min-width: content.min-width;
+    min-height: content.min-height;
+
+    // The link target. It sits under the content, so a child that handles the pointer keeps its own click.
+    link-area := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        enabled: root.href != "";
+        clicked => { Router.navigate(root.href); }
+    }
+
+    // The image: the caller's slot, or the `image` prop. Its height follows the theme's aspect ratio.
+    slot image << image-default := Rectangle {
+        visible: root.image.width > 0;
+        height: self.visible && image-wrapper-style.aspect-ratio > 0 ? self.width / image-wrapper-style.aspect-ratio : 0px;
+
+        Image {
+            source: root.image;
+            width: parent.width;
+            height: parent.height;
+            image-fit: cover;
+        }
+    }
+
+    // The title: the caller's slot, or the `title` prop.
+    slot title << title-default := VerticalLayout {
+        visible: root.title != "";
+
+        Text {
+            text: root.title;
+            visible: title-style.visible;
+            font-family: title-style.font-family;
+            font-italic: title-style.font-italic;
+            color: title-style.color;
+            font-size: title-style.font-size;
+            line-height-factor: UiText.line-height-factor(title-style.line-height, title-style.font-size);
+            font-weight: title-style.font-weight;
+            letter-spacing: title-style.letter-spacing;
+            wrap: word-wrap;
+            horizontal-alignment: left;
+            accessible-role: AccessibleRole.text;
+            accessible-label: root.title;
+        }
+    }
+
+    // The description: the caller's slot, or the `description` prop.
+    slot description << description-default := VerticalLayout {
+        visible: root.description != "";
+
+        Text {
+            text: root.description;
+            visible: description-style.visible;
+            font-family: description-style.font-family;
+            font-italic: description-style.font-italic;
+            color: description-style.color;
+            font-size: description-style.font-size;
+            line-height-factor: UiText.line-height-factor(description-style.line-height, description-style.font-size);
+            font-weight: description-style.font-weight;
+            letter-spacing: description-style.letter-spacing;
+            wrap: word-wrap;
+            horizontal-alignment: left;
+            accessible-role: AccessibleRole.text;
+            accessible-label: root.description;
+        }
+    }
+
+    // The badge: the caller's slot, or a Badge drawn from the `badge` and `badge-color` props.
+    slot badge << badge-default := HorizontalLayout {
+        visible: root.badge != "";
+
+        Badge {
+            label: root.badge;
+            color: root.badge-color;
+        }
+    }
+
+    // The date: the caller's slot, or the `date` prop.
+    slot date << date-default := VerticalLayout {
+        visible: root.date != "";
+
+        Text {
+            text: root.date;
+            visible: date-style.visible;
+            font-family: date-style.font-family;
+            font-italic: date-style.font-italic;
+            color: date-style.color;
+            font-size: date-style.font-size;
+            line-height-factor: UiText.line-height-factor(date-style.line-height, date-style.font-size);
+            font-weight: date-style.font-weight;
+            letter-spacing: date-style.letter-spacing;
+            wrap: word-wrap;
+            horizontal-alignment: left;
+        }
+    }
+
+    // The footer has no default content. A filled slot is laid out under the body.
+    slot footer << footer-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
+
+    content := GridLayout {
+        width: parent.width;
+        height: parent.height;
+
+        // The image: above the body in the vertical orientation, beside it in the horizontal one.
+        image-cell := VerticalLayout {
+            row: 0;
+            col: 0;
+            horizontal-stretch: root.orientation == PostOrientation.horizontal ? 0 : 1;
+
+            image {}
+        }
+
+        body-cell := VerticalLayout {
+            row: root.orientation == PostOrientation.horizontal ? 0 : 1;
+            col: root.orientation == PostOrientation.horizontal ? 1 : 0;
+            horizontal-stretch: 1;
+            padding-left: body-style.padding-left;
+            padding-top: body-style.padding-top;
+            padding-right: body-style.padding-right;
+            padding-bottom: body-style.padding-bottom;
+            spacing: body-style.spacing;
+            alignment: start;
+
+            title {}
+            description {}
+            badge {}
+            date {}
+        }
+
+        footer-cell := VerticalLayout {
+            row: root.orientation == PostOrientation.horizontal ? 1 : 2;
+            col: root.orientation == PostOrientation.horizontal ? 1 : 0;
+            horizontal-stretch: 1;
+            padding-left: footer-style.padding-left;
+            padding-top: footer-style.padding-top;
+            padding-right: footer-style.padding-right;
+            padding-bottom: footer-style.padding-bottom;
+
+            footer {}
+        }
+    }
+}

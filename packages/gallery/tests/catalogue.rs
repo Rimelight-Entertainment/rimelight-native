@@ -29,6 +29,8 @@ struct Entry {
     aliases: Vec<String>,
     slint_done: bool,
     excluded: bool,
+    /// The `files.slint` paths of the spec, from the repository root.
+    files: Vec<String>,
 }
 
 fn kebab(s: &str) -> String {
@@ -96,6 +98,14 @@ fn entry_of(path: &Path, spec: &Json) -> Entry {
         aliases,
         slint_done: spec["platforms"]["slint"] == true,
         excluded: !spec["excluded"].is_null(),
+        files: spec["files"]["slint"]
+            .as_array()
+            .map(|list| {
+                list.iter()
+                    .filter_map(|f| f.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default(),
     }
 }
 
@@ -137,14 +147,20 @@ fn slint_names(e: &Entry) -> Vec<String> {
         .collect()
 }
 
-/// The first Slint file, in [`slint_names`] order, that exists under `packages/ui`.
+/// The first file the spec names under `files.slint`, else the first Slint file, in [`slint_names`] order, that exists
+/// under `packages/ui`.
 fn find_slint(files: &[PathBuf], e: &Entry) -> Option<PathBuf> {
-    slint_names(e).into_iter().find_map(|wanted| {
-        files
-            .iter()
-            .find(|f| f.file_name().is_some_and(|n| n == wanted.as_str()))
-            .cloned()
-    })
+    e.files
+        .iter()
+        .find_map(|named| files.iter().find(|f| f.ends_with(named)).cloned())
+        .or_else(|| {
+            slint_names(e).into_iter().find_map(|wanted| {
+                files
+                    .iter()
+                    .find(|f| f.file_name().is_some_and(|n| n == wanted.as_str()))
+                    .cloned()
+            })
+        })
 }
 
 fn keys(e: &Entry) -> BTreeSet<String> {
@@ -219,25 +235,8 @@ fn every_story_has_a_spec() {
 
 // Slint conformance (parity plan, 4.9 and phase 3 step 2).
 //
-// Components whose Slint file must match the spec exactly: any mismatch fails the conformance test. The other components
-// only report. A component joins this list when its Slint file has been brought to the spec.
-const STRICT: &[&str] = &[
-    "Button",
-    "Icon",
-    "Link",
-    "Badge",
-    "Chip",
-    "Kbd",
-    "Avatar",
-    "AvatarGroup",
-    "Separator",
-    "Spinner",
-    "Skeleton",
-    "Progress",
-    "Meter",
-    "Tooltip",
-    "Label",
-];
+// A component that is done on Slint (`platforms.slint` in its spec) must match the spec exactly: any mismatch fails the
+// conformance test. A component that is not done only reports.
 
 /// One kind of mismatch between a spec and the Slint component. The order is the order of the report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -306,7 +305,10 @@ fn expected_type(ty: &Json, models: &BTreeSet<String>) -> Option<ValueType> {
 fn same_default(spec: &Json, slint: &Value) -> Option<bool> {
     Some(match (spec, slint) {
         (Json::String(s), Value::String(v)) => s.as_str() == v.as_str(),
-        (Json::String(s), Value::EnumerationValue(_, variant)) => kebab(s) == *variant,
+        // The generator writes a value that is a Slint keyword (`color`) as `v-color`.
+        (Json::String(s), Value::EnumerationValue(_, variant)) => {
+            kebab(s) == variant.strip_prefix("v-").unwrap_or(variant)
+        }
         (Json::Bool(b), Value::Bool(v)) => *b == *v,
         (Json::Number(n), Value::Number(v)) => n.as_f64().is_some_and(|n| (n - *v).abs() < 1e-6),
         _ => return None,
@@ -703,7 +705,7 @@ fn declares_slot(text: &str, name: &str) -> bool {
 /// `missing callback` (a spec event, or the `update-x` of a controlled pair), `extra callback`, `missing slot` (text
 /// check of the component file) and `missing part`. Components not loaded are listed with the reason: no Slint file yet,
 /// or a load error. The test fails only on harness errors: a spec that cannot be read, a component marked `done` on
-/// Slint that the interpreter cannot load, or a [`STRICT`] name that is not a spec. It also fails when a [`STRICT`] component has a mismatch.
+/// Slint that the interpreter cannot load, It also fails when a component done on Slint has a mismatch.
 #[test]
 fn slint_conformance_report() {
     // A platform may already be installed by another test in this binary; creating an instance needs one.
@@ -713,16 +715,7 @@ fn slint_conformance_report() {
     slint_files(&root.join("packages/ui"), &mut files);
 
     let spec_list = spec_values();
-    let spec_names: BTreeSet<String> = spec_list
-        .iter()
-        .map(|(path, spec)| entry_of(path, spec).name)
-        .collect();
     let mut harness_errors = Vec::new();
-    for name in STRICT {
-        if !spec_names.contains(*name) {
-            harness_errors.push(format!("STRICT lists {name}, which has no spec"));
-        }
-    }
 
     let mut checked = 0;
     let mut groups: Vec<ReportGroup> = Vec::new();
@@ -733,7 +726,6 @@ fn slint_conformance_report() {
             continue;
         }
         let name = entry_of(path, spec).name;
-        let strict = STRICT.contains(&name.as_str());
         let done = spec["platforms"]["slint"] == true;
         match check_spec(path, spec, &files) {
             Ok((mut findings, from_source)) => {
@@ -742,10 +734,10 @@ fn slint_conformance_report() {
                     continue;
                 }
                 findings.sort_by_key(|(kind, _)| *kind);
-                if strict {
+                if done {
                     failing.push(name.clone());
                 }
-                groups.push((name, strict, from_source, findings));
+                groups.push((name, done, from_source, findings));
             }
             Err(reason) if done => {
                 harness_errors.push(format!("{name} is done on Slint but {reason}"))
@@ -794,7 +786,7 @@ fn slint_conformance_report() {
     );
     assert!(
         failing.is_empty(),
-        "strict components have mismatches, see the report: {}",
+        "components done on Slint have mismatches, see the report: {}",
         failing.join(", ")
     );
 }

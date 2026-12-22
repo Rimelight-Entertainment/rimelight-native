@@ -380,7 +380,10 @@ fn pinned_tab_title(ui: &AppWindow, app: &App) -> String {
     open_in_new_tab(app, routes[1]);
     ui.invoke_open_tab_menu_picked(1, "pin".into());
     let first = ui.get_open_tabs().row_data(0).expect("a first tab");
-    assert!(first.pinned, "the tab moved to the front is pinned");
+    assert!(
+        ui.get_open_pinned_count() > 0,
+        "the tab moved to the front is pinned"
+    );
     first.label.to_string()
 }
 
@@ -423,7 +426,8 @@ pub fn pinned_tab_tooltip_goes_on_press_and_drag_and_stays_gone() {
     let title = ui
         .get_open_tabs()
         .iter()
-        .find(|tab| tab.pinned)
+        .take(ui.get_open_pinned_count() as usize)
+        .next()
         .expect("the pinned tab")
         .label
         .to_string();

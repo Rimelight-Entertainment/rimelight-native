@@ -1,3 +1,161 @@
-// ChatTool (stub; spec packages/design/spec/components/ChatTool.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component ChatTool { }
+// ChatTool (spec packages/design/spec/components/ChatTool.json). A collapsible record of one tool call and its output. The look
+// comes from the theme slots "root", "trigger", "name", "status" and "body" through Ui.box and Ui.text.
+//
+// The summary shows the tool's name and a localized status label (Pending, Running, Completed, Error). Open state: `open` is
+// controlled; `update-open` reports each toggle. A press on the summary, or Enter or Space while it has focus, toggles it.
+// The content (`@children`) is shown while open, under a rule (the web `border-t`).
+//
+// Keyboard: the summary is a Tab stop. Enter and Space toggle it. The focus ring shows for keyboard focus only.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+
+// The execution state of a tool call (web RLChatToolStatus).
+export enum ChatToolStatus { pending, running, completed, error }
+
+export component ChatTool inherits Rectangle {
+    // Name of the tool shown in the summary.
+    in property <string> tool-name;
+    // Execution state, shown as a localized label in the summary.
+    in property <ChatToolStatus> status: ChatToolStatus.pending;
+    // Whether the section is expanded. Controlled with `update-open`.
+    in property <bool> open: false;
+    // Fires when the section opens or closes.
+    callback update-open(bool);
+
+    // The theme has no variants: the execution state is drawn through the label only.
+    property <string> variant-key: "";
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <UiState> trigger-state: {
+        hovered: trigger-ta.has-hover,
+        pressed: trigger-ta.pressed,
+        focus-visible: trigger-fs.has-focus,
+        disabled: false,
+    };
+
+    property <BoxStyle> root-style: Ui.box("chat-tool", "root", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> trigger-style: Ui.box("chat-tool", "trigger", root.variant-key, "", root.trigger-state, root.rest, Ui.env);
+    property <BoxStyle> body-style: Ui.box("chat-tool", "body", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> name-style: Ui.text("chat-tool", "name", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> status-style: Ui.text("chat-tool", "status", root.variant-key, "", root.rest, root.rest, Ui.env);
+
+    accessible-role: AccessibleRole.none;
+
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    opacity: root-style.opacity;
+    clip: true;
+    horizontal-stretch: 1;
+    height: column.preferred-height;
+
+    column := VerticalLayout {
+        width: parent.width;
+        spacing: 0px;
+        alignment: start;
+
+        // The summary: the name, then the status. The press area sits behind the row, so the row's content takes no press.
+        trigger-area := Rectangle {
+            horizontal-stretch: 1;
+            height: Math.max(trigger-style.min-height, trigger-host.preferred-height);
+            background: trigger-style.background;
+            opacity: trigger-style.opacity;
+
+            trigger-ta := TouchArea {
+                width: parent.width;
+                height: parent.height;
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { root.update-open(!root.open); }
+            }
+
+            trigger-fs := FocusScope {
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Space || event.text == Key.Return) {
+                        root.update-open(!root.open);
+                        return accept;
+                    }
+                    return reject;
+                }
+            }
+
+            trigger-host := HorizontalLayout {
+                width: parent.width;
+                padding-left: trigger-style.padding-left;
+                padding-top: trigger-style.padding-top;
+                padding-right: trigger-style.padding-right;
+                padding-bottom: trigger-style.padding-bottom;
+                spacing: trigger-style.spacing;
+                alignment: start;
+
+                name-text := Text {
+                    text: root.tool-name;
+                    horizontal-stretch: 1;
+                    visible: name-style.visible;
+                    font-family: name-style.font-family;
+                    font-italic: name-style.font-italic;
+                    color: name-style.color;
+                    font-size: name-style.font-size;
+                    line-height-factor: UiText.line-height-factor(name-style.line-height, name-style.font-size);
+                    font-weight: name-style.font-weight;
+                    letter-spacing: name-style.letter-spacing;
+                    wrap: word-wrap;
+                    overflow: name-style.overflow;
+                    horizontal-alignment: left;
+                    accessible-role: AccessibleRole.none;
+                }
+
+                status-text := Text {
+                    // The localized label (the web `chat-tool.status.*` strings).
+                    text: root.status == ChatToolStatus.running ? UiStrings.chat-tool-status-running
+                        : root.status == ChatToolStatus.completed ? UiStrings.chat-tool-status-completed
+                        : root.status == ChatToolStatus.error ? UiStrings.chat-tool-status-error
+                        : UiStrings.chat-tool-status-pending;
+                    visible: status-style.visible;
+                    font-family: status-style.font-family;
+                    font-italic: status-style.font-italic;
+                    color: status-style.color;
+                    font-size: status-style.font-size;
+                    line-height-factor: UiText.line-height-factor(status-style.line-height, status-style.font-size);
+                    font-weight: status-style.font-weight;
+                    letter-spacing: status-style.letter-spacing;
+                    wrap: word-wrap;
+                    overflow: status-style.overflow;
+                    horizontal-alignment: right;
+                    accessible-role: AccessibleRole.none;
+                }
+            }
+        }
+
+        // The output: shown while open, under a rule.
+        body-box := VerticalLayout {
+            visible: root.open;
+            horizontal-stretch: 1;
+            spacing: body-style.spacing;
+            alignment: start;
+
+            body-rule := Rectangle {
+                height: body-style.border-width-top;
+                background: body-style.border-color;
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                padding-left: body-style.padding-left;
+                padding-top: body-style.padding-top;
+                padding-right: body-style.padding-right;
+                padding-bottom: body-style.padding-bottom;
+                spacing: body-style.spacing;
+                alignment: start;
+
+                @children
+            }
+        }
+    }
+}

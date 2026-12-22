@@ -412,7 +412,7 @@ export component TodosPage inherits VerticalLayout {
 
     changed confirm-open => {
         if (root.confirm-open) {
-            confirm-dialog.open();
+            confirm-dialog.show();
         } else {
             confirm-dialog.close();
         }
@@ -450,7 +450,7 @@ export component QuickTodoModal inherits Rectangle {
 
     changed open => {
         if (root.open) {
-            dialog.open();
+            dialog.show();
         } else {
             dialog.close();
         }
@@ -538,10 +538,9 @@ export component QuickTodoModal inherits Rectangle {
         }
 
         ModalFooter {
-            cancel-label: @tr("Cancel");
-            cancel-clicked => {
+            Button { label: @tr("Cancel"); variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 root.cancel-requested();
-            }
+            }}
             Button {
                 label: root.busy ? @tr("Creating...") : @tr("Create Task");
                 color: UiPalette.primary;

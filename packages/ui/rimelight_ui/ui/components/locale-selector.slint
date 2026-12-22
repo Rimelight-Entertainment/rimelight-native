@@ -1,3 +1,86 @@
-// LocaleSelector (stub; spec packages/design/spec/components/LocaleSelector.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component LocaleSelector { }
+// LocaleSelector (spec packages/design/spec/components/LocaleSelector.json). A picker of the languages the app is offered: a
+// Select of the locales, with a globe (or the caller's leading content) in front. `mode` "icon" is the compact form, with the
+// trigger drawn as a ghost button.
+//
+// The language is `current-locale`, a code. Two-way: a caller sets it, and the picker writes the choice into it. Picking a
+// locale calls `update-value(item)` with the LocaleItem, then, when the item has an `href`, navigates to it through Router
+// (the web page of that language). A LocaleItem's label is the name shown; a locale given without one shows its code, because
+// the native side has no language-name table.
+//
+// Limits. The `leading` slot is drawn before the select, beside the globe; it does not replace the globe. The variant "solid" in
+// icon mode is drawn as ghost, since the spec's default cannot be told apart from an explicit choice.
+import { Ui, Router } from "../ui.slint";
+import { Select, SelectNav } from "select.slint";
+import { LocaleSelectorMode, LocaleSelectorVariant, SelectVariant, SelectLayout, UiPalette, Size } from "@rimelight_design/generated/enums.slint";
+import { LocaleItem, SelectItem } from "@rimelight_design/generated/structs.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+
+// The select rows of the locales, answered by Rust (rimelight_ui_kit::locale_select), wired in `wire_ui!`.
+export global LocaleSelectorModel {
+    pure callback items(locales: [LocaleItem]) -> [SelectItem];
+}
+
+export component LocaleSelector inherits Rectangle {
+    // The locales to offer, in order.
+    in property <[LocaleItem]> locales;
+    // The active locale code. Two-way: a caller sets it, and the picker writes the choice into it.
+    in-out property <string> current-locale;
+    // Display mode. "icon" renders a compact icon-only trigger.
+    in property <LocaleSelectorMode> mode: LocaleSelectorMode.select;
+    // Icon name shown in the trigger.
+    in property <string> leading-icon: "globe";
+    // Size scale, forwarded to the select.
+    in property <Size> size: Size.md;
+    // Visual style, forwarded to the select. In icon mode the trigger is ghost (see the header).
+    in property <LocaleSelectorVariant> variant: LocaleSelectorVariant.solid;
+
+    // Fires with the selected item, before any navigation.
+    callback update-value(LocaleItem);
+
+    // Custom leading content, drawn before the select.
+    slot leading << leading-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
+
+    property <bool> icon-mode: root.mode == LocaleSelectorMode.icon;
+    property <SelectVariant> select-variant: (root.icon-mode || root.variant == LocaleSelectorVariant.ghost)
+        ? SelectVariant.ghost
+        : SelectVariant.solid;
+    property <[SelectItem]> select-items: LocaleSelectorModel.items(root.locales);
+
+    // The base of the layout is the row of the leading slot and the select.
+    layout := HorizontalLayout {
+        spacing: Tokens.space-1;
+        alignment: start;
+
+        leading {}
+
+        select := Select {
+            items: root.select-items;
+            value <=> root.current-locale;
+            size: root.size;
+            variant: root.select-variant;
+            layout: root.icon-mode ? SelectLayout.icon : SelectLayout.default;
+            leading-icon: root.leading-icon == "" ? "globe" : root.leading-icon;
+            aria-label: UiStrings.locale-selector-label;
+            update-value(v) => {
+                let idx = SelectNav.index-of(root.select-items, v);
+                if (idx >= 0) {
+                    let item = root.locales[idx];
+                    root.current-locale = item.code;
+                    root.update-value(item);
+                    if (item.href != "") {
+                        Router.navigate(item.href);
+                    }
+                }
+            }
+        }
+
+        @children
+    }
+
+    width: layout.preferred-width;
+    height: layout.preferred-height;
+}

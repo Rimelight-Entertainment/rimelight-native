@@ -1,5 +1,6 @@
-// Toolbar (P0.17 batch 3). A row of icon buttons with a thin separator between groups. Each button is an icon with an
-// accessible label. The component draws no tooltip and no text; the caller's labels are the only names.
+// Toolbar (P0.17 batch 3; spec packages/design/spec/components/Toolbar.json). A row of icon buttons with a thin separator
+// between groups. Each button is an icon with an accessible label. The component draws no tooltip and no text; the caller's
+// labels are the only names.
 //
 // Overflow. The toolbar does not collapse into a "more" menu when it is too narrow. Items past the right edge are clipped.
 // A caller that needs overflow must split the items itself (see the README gaps).
@@ -10,32 +11,32 @@
 // that can take focus. Enter and Space activate the focused item. Arrow keys only move the focus.
 //
 // Callbacks. `activated(index)` fires on Enter, Space or a click on an enabled item. `index` is the item's index in
-// `items`, separators included. `focus-index` is set before the callback runs.
+// `items`, separators included. `update-focus-index(index)` fires on every change of `focus-index`, so a controlled caller
+// can store it. Both fire after `focus-index` is set.
+//
+// Children. The caller's own bar content goes in the children slot, after the items.
+//
+// Look. The root background comes from the theme slot "root" through Ui.box, and `class` is appended to it.
 import { Tokens } from "@rimelight_design/tokens.slint";
-
-export struct ToolbarItem {
-    // The accessible name of the button. Ignored for a separator.
-    label: string,
-    icon: image,
-    enabled: bool,
-    // true draws a separator at this position. Separators take no focus.
-    separator: bool,
-}
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { ToolbarItem } from "@rimelight_design/generated/structs.slint";
 
 export component Toolbar inherits Rectangle {
     in property <[ToolbarItem]> items;
     // Accessible name of the toolbar as a whole.
     in property <string> accessible-name;
-    // Forced look for captures: 2 shows the focus ring on the focused item. Real keyboard focus takes precedence.
-    in property <int> forced-state: 0;
-    // The item that holds the roving focus, two-way.
+    // The item that holds the roving focus, two-way (controlled through update-focus-index).
     in-out property <int> focus-index: 0;
-    // True while the toolbar holds keyboard focus.
-    out property <bool> has-focus: fs.has-focus;
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
     callback activated(int);
+    callback update-focus-index(int);
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("toolbar", "root", "", root.class, root.rest, root.rest, Ui.env);
 
     property <int> count: root.items.length;
-    property <bool> ring-on: fs.has-focus || root.forced-state == 2;
+    property <bool> ring-on: fs.has-focus;
 
     pure function focusable(i: int) -> bool {
         if (i < 0 || i >= root.count) {
@@ -54,23 +55,29 @@ export component Toolbar inherits Rectangle {
         return i;
     }
 
+    // Sets the roving focus and tells the caller.
+    function set-focus(i: int) {
+        root.focus-index = i;
+        root.update-focus-index(i);
+    }
+
     // Moves the focus to the next focusable item in direction dir (1 or -1), wrapping at the ends.
     function move(dir: int) {
         let a = root.wrap(root.focus-index + dir);
         let b = root.wrap(a + dir);
         let c = root.wrap(b + dir);
         if (root.focusable(a)) {
-            root.focus-index = a;
+            root.set-focus(a);
         } else if (root.focusable(b)) {
-            root.focus-index = b;
+            root.set-focus(b);
         } else if (root.focusable(c)) {
-            root.focus-index = c;
+            root.set-focus(c);
         }
     }
 
     function activate(i: int) {
         if (root.focusable(i)) {
-            root.focus-index = i;
+            root.set-focus(i);
             root.activated(i);
         }
     }
@@ -84,9 +91,13 @@ export component Toolbar inherits Rectangle {
         return root.items[i].label;
     }
 
+    accessible-role: AccessibleRole.none;
+    accessible-label: root.accessible-name;
+
     height: Tokens.size-control-md;
     min-width: 120px;
     horizontal-stretch: 1;
+    background: root.root-style.background;
 
     HorizontalLayout {
         width: parent.width;
@@ -123,12 +134,14 @@ export component Toolbar inherits Rectangle {
 
                 ta := TouchArea {
                     enabled: entry.enabled;
-                    accessible-role: button;
+                    accessible-role: AccessibleRole.button;
                     accessible-label: entry.label;
                     clicked => { root.activate(i); }
                 }
             }
         }
+
+        @children
     }
 
     // The one Tab stop of the toolbar. It has no size: it takes focus and keys only.
@@ -145,14 +158,14 @@ export component Toolbar inherits Rectangle {
                 return accept;
             }
             if (event.text == Key.Home) {
-                root.focus-index = 0;
+                root.set-focus(0);
                 if (!root.focusable(0)) {
                     root.move(1);
                 }
                 return accept;
             }
             if (event.text == Key.End) {
-                root.focus-index = root.count - 1;
+                root.set-focus(root.count - 1);
                 if (!root.focusable(root.count - 1)) {
                     root.move(-1);
                 }

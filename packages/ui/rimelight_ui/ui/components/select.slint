@@ -16,14 +16,15 @@
 // Search. Slint 1.18.1 has no loops in functions, so next-enabled, typeahead and index-of are callbacks on `SelectNav`. The
 // host must wire them (see src/slint_ui/select.rs). A window that uses Select declares it as `SelectNav`.
 //
-// Slint-only props (not on the web): `clearable`, `max-visible`, `bottom-limit`, the capture hooks `forced-state`,
-// `forced-open` and `forced-highlight`, and the item fields `icon`, `badge` and `group`. See the spec's `platforms: ["slint"]`.
+// Slint-only props (not on the web): `clearable`, `max-visible`, `bottom-limit`, and the item fields `icon`, `badge`, `group`
+// and `avatar`. See the spec's `platforms: ["slint"]`.
 import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Size, SelectVariant, SelectLayout, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { SelectItem, SelectUi } from "@rimelight_design/generated/structs.slint";
 import { TooltipHub } from "tooltip.slint";
+import { FormValues } from "form.slint";
 
 // Search helpers that need loops (see src/slint_ui/select.rs for the rules and tests).
 export global SelectNav {
@@ -120,7 +121,7 @@ export component SelectRow inherits Rectangle {
             font-size: root.heading-text.font-size;
             font-weight: root.heading-text.font-weight;
             vertical-alignment: bottom;
-            accessible-role: none;
+            accessible-role: AccessibleRole.none;
         }
 
         bar := Rectangle {
@@ -177,7 +178,7 @@ export component SelectRow inherits Rectangle {
                     font-weight: root.row-text.font-weight;
                     vertical-alignment: center;
                     overflow: elide;
-                    accessible-role: none;
+                    accessible-role: AccessibleRole.none;
                 }
 
                 // The check mark slot at the trailing edge: drawn only on the selected row, but the slot keeps the labels aligned.
@@ -195,7 +196,7 @@ export component SelectRow inherits Rectangle {
         }
     }
 
-    accessible-role: list-item;
+    accessible-role: AccessibleRole.list-item;
     accessible-label: root.option.label;
     accessible-checked: root.selected;
     accessible-enabled: !root.option.disabled;
@@ -218,7 +219,7 @@ export component Select {
     in property <[SelectItem]> items;
     // Shown on the trigger while nothing is chosen.
     in property <string> placeholder;
-    // Form field name. Slint has no form submission, so the name is carried for the spec and not used.
+    // Form field name. The selected value is recorded with the enclosing Form under this name (see `form-register`).
     in property <string> name;
     // Visual style.
     in property <SelectVariant> variant: SelectVariant.solid;
@@ -249,16 +250,8 @@ export component Select {
     // Slint-only: window y (in window coordinates) that the menu must stay above. The menu opens upward when there is no room
     // below the trigger and there is room above it. 0 disables the flip (the menu always opens below).
     in property <length> bottom-limit: 0px;
-    // Slint-only capture hooks: 0 none, 1 hover, 2 focus ring. Real input takes precedence.
-    in property <int> forced-state: 0;
-    // Opens the menu when the component is first shown (captures and the open variants of the stories).
-    in property <bool> forced-open: false;
-    // With forced-open: the row to highlight instead of the chosen one (-1 keeps the chosen row).
-    in property <int> forced-highlight: -1;
-    // Highlight of the open menu, or -1. Read by tests.
+    // The row the keyboard highlights in the open menu, or -1. Read by tests.
     out property <int> highlight: -1;
-    // True while the menu is shown.
-    out property <bool> menu-open: popup.is-open;
     // True while the trigger holds keyboard focus (the one focus stop of the component).
     out property <bool> has-focus: fs.has-focus;
     // The index of the chosen item, or -1.
@@ -327,9 +320,9 @@ export component Select {
 
     property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
     property <UiState> trigger-state: {
-        hovered: (hover-area.has-hover && root.is-enabled) || root.forced-state == 1,
+        hovered: hover-area.has-hover && root.is-enabled,
         pressed: hover-area.pressed && root.is-enabled,
-        focus-visible: fs.has-focus || root.forced-state == 2,
+        focus-visible: fs.has-focus,
         disabled: root.disabled,
     };
 
@@ -406,6 +399,31 @@ export component Select {
         root.highlight = SelectNav.next-enabled(root.items, root.highlight, dir);
     }
 
+    // True while the menu is shown. Read by tests; its change fires `update-open`.
+    out property <bool> menu-open: popup.is-open;
+    // Records the selected value with the enclosing Form under `name`. A disabled select submits nothing.
+    function form-register() {
+        if (root.name != "") {
+            if (root.disabled) {
+                FormValues.clear-field(root.name);
+            } else {
+                FormValues.set-field(root.name, root.value);
+            }
+        }
+    }
+
+    init => {
+        root.form-register();
+    }
+
+    changed value => {
+        root.form-register();
+    }
+
+    changed disabled => {
+        root.form-register();
+    }
+
     changed menu-open => {
         TooltipHub.popup-event();
         root.update-open(root.menu-open);
@@ -436,22 +454,13 @@ export component Select {
         }
     }
 
-    accessible-role: combobox;
+    accessible-role: AccessibleRole.combobox;
     accessible-label: root.aria-label;
     accessible-value: root.shown-label;
     accessible-enabled: root.is-enabled;
     accessible-expandable: true;
     accessible-expanded: popup.is-open;
     accessible-action-default => { root.open-menu(); }
-
-    init => {
-        if (root.forced-open) {
-            root.open-menu();
-            if (root.forced-highlight >= 0) {
-                root.highlight = root.forced-highlight;
-            }
-        }
-    }
 
     // The leading slot: the chosen item's icon (or badge), else `leading-icon`. A caller who fills the slot replaces this.
     slot leading << leading-default := Rectangle {
@@ -566,7 +575,7 @@ export component Select {
             font-weight: root.label-style.font-weight;
             vertical-alignment: center;
             overflow: elide;
-            accessible-role: none;
+            accessible-role: AccessibleRole.none;
         }
 
         if root.clear-shown : Rectangle {
@@ -680,7 +689,7 @@ export component Select {
             drop-shadow-offset-y: root.option-style.shadow-offset-y;
             drop-shadow-blur: root.option-style.shadow-blur;
             clip: true;
-            accessible-role: list;
+            accessible-role: AccessibleRole.list;
             accessible-label: root.aria-label + " options";
 
             // The right gutter of 12 px holds the scroll thumb, so a highlighted row never sits under it.

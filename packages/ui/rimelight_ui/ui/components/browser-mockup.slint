@@ -1,3 +1,301 @@
-// BrowserMockup (stub; spec packages/design/spec/components/BrowserMockup.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component BrowserMockup { }
+// BrowserMockup (spec packages/design/spec/components/BrowserMockup.json). A browser window frame: a header with the window
+// controls, optional navigation buttons, a URL bar and actions, and the body (the children). The look comes from the theme
+// slots through Ui.box and Ui.text, for the `variant`, `size`, `controls-variant`, `padded`, `shadow` and `rounded` props.
+//
+// Regions. Each header part has a default that the matching slot replaces: header (the whole header), controls (the
+// window dots), navigation (back, forward and reload), url-bar (the address bar), url-prefix (the icon or text before the
+// address), url-suffix (after the address) and actions (the end of the header).
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Size, BrowserMockupVariant, BrowserMockupControlsVariant, ButtonVariant, ButtonShape, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { Button } from "button.slint";
+
+export component BrowserMockup inherits Rectangle {
+    // Shows the window controls (dots) in the header.
+    in property <bool> controls: true;
+    // The look of the window controls.
+    in property <BrowserMockupControlsVariant> controls-variant: BrowserMockupControlsVariant.v-color;
+    // Shows the back, forward and reload buttons in the header.
+    in property <bool> navigation: false;
+    // Address shown in the URL bar.
+    in property <string> url;
+    // Icon shown as the URL prefix when `url-prefix` is empty, looked up by Icons.icon-for.
+    in property <string> url-icon: "lock";
+    // URL prefix text. Empty shows the `url-icon` instead.
+    in property <string> url-prefix;
+    // Hides the URL prefix when false (the web `urlPrefix={false}`).
+    in property <bool> url-prefix-visible: true;
+    // Surface style.
+    in property <BrowserMockupVariant> variant: BrowserMockupVariant.outline;
+    // Size token.
+    in property <Size> size: Size.md;
+    // Pads the body.
+    in property <bool> padded: true;
+    // Draws the drop shadow.
+    in property <bool> shadow: true;
+    // Rounds the corners.
+    in property <bool> rounded: true;
+
+    pure function variant-name(v: BrowserMockupVariant) -> string {
+        if (v == BrowserMockupVariant.solid) { return "solid"; }
+        if (v == BrowserMockupVariant.soft) { return "soft"; }
+        if (v == BrowserMockupVariant.subtle) { return "subtle"; }
+        if (v == BrowserMockupVariant.ghost) { return "ghost"; }
+        return "outline";
+    }
+
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.md) { return "md"; }
+        if (s == Size.lg) { return "lg"; }
+        return "xl";
+    }
+
+    pure function controls-name(c: BrowserMockupControlsVariant) -> string {
+        if (c == BrowserMockupControlsVariant.monochrome) { return "monochrome"; }
+        if (c == BrowserMockupControlsVariant.none) { return "none"; }
+        return "color";
+    }
+
+    // The window controls are drawn unless the caller hides them or picks the `none` look.
+    property <bool> show-controls: root.controls && root.controls-variant != BrowserMockupControlsVariant.none;
+    property <bool> show-url-bar: root.url != "" || root.url-prefix-visible;
+
+    // The variant key for the theme resolver. It names every enum axis the theme can select on.
+    property <string> variant-key: "variant=" + root.variant-name(root.variant)
+        + " size=" + root.size-name(root.size)
+        + " controls-variant=" + root.controls-name(root.controls-variant)
+        + " padded=" + (root.padded ? "true" : "false")
+        + " shadow=" + (root.shadow ? "true" : "false")
+        + " rounded=" + (root.rounded ? "true" : "false");
+
+    // The frame takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("browser-mockup", "root", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> header-style: Ui.box("browser-mockup", "header", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> controls-style: Ui.box("browser-mockup", "controls", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> dot-close-style: Ui.box("browser-mockup", "dot-close", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> dot-minimize-style: Ui.box("browser-mockup", "dot-minimize", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> dot-maximize-style: Ui.box("browser-mockup", "dot-maximize", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> navigation-style: Ui.box("browser-mockup", "navigation", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> url-bar-style: Ui.box("browser-mockup", "url-bar", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> url-prefix-style: Ui.box("browser-mockup", "url-prefix", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> url-suffix-style: Ui.box("browser-mockup", "url-suffix", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> actions-style: Ui.box("browser-mockup", "actions", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> body-style: Ui.box("browser-mockup", "body", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> url-text-style: Ui.text("browser-mockup", "url-bar", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> url-icon-style: Ui.text("browser-mockup", "url-prefix", root.variant-key, "", root.rest, root.rest, Ui.env);
+
+    accessible-role: AccessibleRole.none;
+
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    opacity: root-style.opacity;
+    visible: root-style.visible;
+    clip: true;
+    drop-shadow-color: root-style.shadow-color;
+    drop-shadow-blur: root-style.shadow-blur;
+    drop-shadow-offset-y: root-style.shadow-offset-y;
+
+    min-width: frame.min-width;
+    min-height: frame.min-height;
+
+    // The window controls: three dots, or the caller's slot.
+    slot controls << controls-default := HorizontalLayout {
+        visible: root.show-controls;
+        spacing: controls-style.spacing;
+        alignment: start;
+
+        Rectangle {
+            width: dot-close-style.width > 0px ? dot-close-style.width : Tokens.icon-small;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: dot-close-style.background;
+        }
+        Rectangle {
+            width: dot-minimize-style.width > 0px ? dot-minimize-style.width : Tokens.icon-small;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: dot-minimize-style.background;
+        }
+        Rectangle {
+            width: dot-maximize-style.width > 0px ? dot-maximize-style.width : Tokens.icon-small;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: dot-maximize-style.background;
+        }
+    }
+
+    // The back, forward and reload buttons: the caller's slot, or the default buttons.
+    slot navigation << navigation-default := HorizontalLayout {
+        visible: root.navigation;
+        spacing: navigation-style.spacing;
+        alignment: start;
+
+        Button {
+            icon: "arrow-left";
+            variant: ButtonVariant.ghost;
+            color: UiPalette.neutral;
+            size: Size.xs;
+            shape: ButtonShape.square;
+            aria-label: UiStrings.browser-back;
+        }
+        Button {
+            icon: "arrow-right";
+            variant: ButtonVariant.ghost;
+            color: UiPalette.neutral;
+            size: Size.xs;
+            shape: ButtonShape.square;
+            aria-label: UiStrings.browser-forward;
+        }
+        Button {
+            icon: "rotate-cw";
+            variant: ButtonVariant.ghost;
+            color: UiPalette.neutral;
+            size: Size.xs;
+            shape: ButtonShape.square;
+            aria-label: UiStrings.browser-reload;
+        }
+    }
+
+    // The URL prefix: the caller's slot, or the `url-prefix` text, or the `url-icon`. Hidden when `url-prefix-visible` is false.
+    slot url-prefix << url-prefix-default := HorizontalLayout {
+        visible: root.url-prefix-visible;
+        spacing: url-prefix-style.spacing;
+        alignment: start;
+
+        if root.url-prefix == "" : url-icon-image := Image {
+            source: Icons.icon-for(root.url-icon);
+            colorize: url-icon-style.color;
+            width: Tokens.icon-small;
+            height: Tokens.icon-small;
+        }
+        if root.url-prefix != "" : Text {
+            text: root.url-prefix;
+            color: url-icon-style.color;
+            font-size: url-icon-style.font-size;
+            font-family: url-icon-style.font-family;
+            vertical-alignment: center;
+        }
+    }
+
+    // The address after the URL prefix: the caller's slot, or the `url` text.
+    slot url-suffix << url-suffix-default := HorizontalLayout {
+        visible: false;
+        width: 0px;
+        height: 0px;
+    }
+
+    // The address bar: the caller's slot, or the prefix, the URL text and the suffix.
+    slot url-bar << url-bar-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
+
+    // The custom end of the header. Empty by default.
+    slot actions << actions-default := HorizontalLayout {
+        width: 0px;
+        height: 0px;
+    }
+
+    // The header: the window controls, the navigation, the URL bar and the actions. The caller can replace it whole.
+    slot header << header-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
+
+    frame := VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        spacing: 0px;
+        alignment: start;
+
+        header-custom := VerticalLayout {
+            header {}
+        }
+
+        header-line := HorizontalLayout {
+            visible: header-custom.preferred-height == 0px;
+            height: self.visible ? self.preferred-height : 0px;
+            padding-left: header-style.padding-left;
+            padding-top: header-style.padding-top;
+            padding-right: header-style.padding-right;
+            padding-bottom: header-style.padding-bottom;
+            spacing: header-style.spacing;
+            alignment: start;
+    
+            controls {}
+            navigation {}
+            HorizontalLayout {
+                spacing: 0px;
+                horizontal-stretch: 1;
+    
+                url-custom := HorizontalLayout {
+                    url-bar {}
+                }
+    
+                url-default := Rectangle {
+                    max-width: self.visible ? 100000px : 0px;
+                    visible: root.show-url-bar && url-custom.preferred-width == 0px;
+                    background: url-bar-style.background;
+                    border-width: url-bar-style.border-width;
+                    border-color: url-bar-style.border-color;
+                    border-top-left-radius: url-bar-style.radius-top-left;
+                    border-top-right-radius: url-bar-style.radius-top-right;
+                    border-bottom-left-radius: url-bar-style.radius-bottom-left;
+                    border-bottom-right-radius: url-bar-style.radius-bottom-right;
+                    horizontal-stretch: 1;
+            
+                    HorizontalLayout {
+                        width: parent.width;
+                        height: parent.height;
+                        padding-left: url-bar-style.padding-left;
+                        padding-top: url-bar-style.padding-top;
+                        padding-right: url-bar-style.padding-right;
+                        padding-bottom: url-bar-style.padding-bottom;
+                        spacing: url-bar-style.spacing;
+                        alignment: start;
+            
+                        url-prefix {}
+            
+                        Text {
+                            text: root.url;
+                            visible: root.url != "";
+                            color: url-text-style.color;
+                            font-size: url-text-style.font-size;
+                            font-family: url-text-style.font-family;
+                            font-weight: url-text-style.font-weight;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                            accessible-role: AccessibleRole.text;
+                            accessible-label: root.url;
+                        }
+            
+                        url-suffix {}
+                    }
+                }
+            }
+            actions {}
+        }
+
+        body-layout := VerticalLayout {
+            padding-left: body-style.padding-left;
+            padding-top: body-style.padding-top;
+            padding-right: body-style.padding-right;
+            padding-bottom: body-style.padding-bottom;
+            spacing: body-style.spacing;
+
+            @children
+        }
+    }
+}

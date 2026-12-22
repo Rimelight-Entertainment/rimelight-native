@@ -1,38 +1,36 @@
-// Popover (S7): an anchored panel with arbitrary content (@children), shown in a PopupWindow.
-// Own component, drawn from the Tokens global (surface.overlay, border.subtle, the overlay shadow, radius.surface).
-// anchored below the trigger, closed by an
-// outside click and by Escape, focus moved into the panel on open and back to the trigger on close.
+// Popover (spec packages/design/spec/components/Popover.json): an anchored panel with arbitrary content (`children`),
+// opened from a trigger (the `trigger` slot). The panel is painted from the theme "popover" slot "content" through Ui.box
+// (variant "size=md placement=<side>[-<align>]"). Closed by an outside click and by Escape or Android Back, focus moved
+// into the panel on open and back to the trigger on close.
 //
-// Placement. The popover is zero-sized and sits at the trigger's top left (the caller puts it there, next to the
-// trigger, in the same parent). The panel is a PopupWindow child of the popover, so its position is relative to the
-// trigger. `side` picks the side (bottom by default), `side-offset` px away from it. Slint 1.18.1 does not flip a popup,
-// so the flip is computed here (as in Select): a bottom panel opens above when `bottom-limit` is set and there is no
-// room below. Left and right have no flip and no window clamp on the cross axis (see `side`).
+// Props. `mode` (click, hover, both; default both) picks what opens it: a press or Enter/Space on the trigger (click), or
+// the pointer over the trigger (hover, which closes when the pointer leaves unless a click opened it). `open` is the
+// controlled state: it follows the popup, and `update-open` reports each change made by a click or an outside click.
+// `align` and `side` place the panel; `side-offset` is the gap to the trigger; `aria-label` names the panel.
 //
-// Trigger. The trigger is the `trigger` slot, placed inside the popover: `pop := Popover { trigger << Button {...} ... }`.
-// The popover sizes to the trigger and the panel hangs below it. The trigger's state is read-only (PopoverTriggerContext:
-// focused, hovered, pressed). The panel opens on the press edge (`pressed` going true while the panel is closed). Core
-// closes the panel on the press that lands outside it, after the trigger has seen the press, so that press never
-// reopens it. `open-on-down` (menus) also opens on Down, which the trigger passes up to the popover's key scope.
-// `show()`, `hide()` and `toggle()` are for markup and Rust. `open` is the controlled state they all write.
+// Placement. The popover is the size of its trigger and sits at the trigger's top left. The panel is a PopupWindow
+// child, so its position is relative to the trigger. A panel flips to the other side of the trigger when the window
+// (Ui.viewport-width and Ui.viewport-height, set by the app) has no room on its side, and stays inside the window on
+// both axes. `panel-width` 0 fits the panel to its content.
 //
 // Focus. Slint focuses no popup content by itself, so on open a zero-sized FocusScope (`probe`) inside the panel is
 // focused with `focus()`. Its focus is refused (it is disabled), so Slint walks on to the first focusable child, as
 // Tab would. Core restores the focus the trigger had when the panel closes (Window::close_popup_impl).
 //
-// Keyboard and pointer, all handled by core. Escape closes the top popup when the focused item does not accept it
-// (Window::process_key_input). An outside press closes it (close-policy close-on-click-outside). Keys inside the panel
-// go to the focused control first, so a control that uses Escape must reject it.
+// Keyboard and pointer, handled by core. Escape closes the top popup when the focused item does not accept it
+// (Window::process_key_input). An outside press closes it (close-policy close-on-click-outside). A key inside the panel
+// goes to the focused control first, so a control that uses Escape must reject it.
 //
-// Accessibility. Slint 1.18.1 has no dialog role. The panel is `region` with the caller's label (the closest landmark).
+// Accessibility. Slint 1.x has no dialog role. The panel is a `region` with `aria-label` (the closest landmark).
 import { TooltipHub } from "tooltip.slint";
+import { Ui, UiState, BoxStyle } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Icons, IconOption } from "@rimelight_design/generated/icons.slint";
+import { PopoverMode, PopoverAlign, PopoverSide, Size } from "@rimelight_design/generated/enums.slint";
+import { PopoverTriggerContext } from "@rimelight_design/generated/slots.slint";
 import { Button } from "button.slint";
 import { Input } from "input.slint";
 import { ScrollView } from "scroll-area.slint";
-// Typed trigger slot context (generated from the web spec Popover.json). Pin bump needed: not in the current pin.
-import { PopoverTriggerContext } from "@rimelight_design/generated/slots.slint";
 
 // A trigger for a custom element (not a Button): a pointer and focus area behind its children. It carries the state the
 // popover reads (PopoverTriggerContext): `pressed` is the pointer pressed on it, `hovered` the pointer over it, `focused`
@@ -41,7 +39,8 @@ export component PopoverTrigger inherits Rectangle {
     out property <bool> pressed: ta.pressed;
     out property <bool> hovered: ta.has-hover;
     out property <bool> focused: fs.has-focus;
-    // The trigger context's `focus`: the popover takes focus here before it opens, so the focus restored on close lands on it.
+    // The trigger context's `restoreFocus`: the popover takes focus here before it opens, so the focus restored on close
+    // lands on it.
     callback restore-focus();
     restore-focus => { fs.focus(); }
     // The trigger context's `activated`: Enter or Space on the focused trigger.
@@ -65,78 +64,98 @@ export component PopoverTrigger inherits Rectangle {
     @children
 }
 
-// Side of the trigger the panel opens on (spec `side`).
-export enum PopoverSide { top, bottom, left, right }
-// Alignment of the panel to the trigger along the edge it opens on (spec `align`).
-export enum PopoverAlign { start, center, end }
-
 export component Popover inherits Rectangle {
-    // Accessible name of the panel (spec `ariaLabel`). Required: it is what a screen reader announces on open.
-    in property <string> aria-label;
-    // Gap between the trigger and the panel, px (spec `sideOffset`).
-    in property <length> side-offset: Tokens.space-1;
-    // Side of the trigger the panel opens on (spec `side`). A bottom panel flips to top when there is no room below.
-    in property <PopoverSide> side: PopoverSide.bottom;
-    // Menus set it: Down opens the panel.
-    in property <bool> open-on-down: false;
-    in property <length> panel-width: 280px;
-    // The panel's height is its content's height (set inside the popup, see the panel). Nothing here states it. The
-    // height is written back here once the popup has laid out, so the placement above the trigger can use it. It is 0
-    // until then, so an upward placement on the very first open can sit a little off until the next layout.
-    out property <length> effective-panel-height: 0px;
-    // Alignment of the panel to the trigger (spec `align`). Ignored for left and right, which align to the trigger's top.
-    in property <PopoverAlign> align: PopoverAlign.start;
-    // Window width the panel is kept inside (0 disables the clamp): the panel stays inside the window on both sides.
-    in property <length> bounds-width: 0px;
-    // The one inset every popover uses: the panel's content sits this far from its edges on all sides. A caller that
-    // needs a different inset states it; it does not add its own padding inside the content (that doubled the gap).
-    // The panel's height follows its content (see panel-height), so the caller never states a formula.
-    in property <length> content-padding: Tokens.space-2;
-    // The gap between the children of the panel.
-    in property <length> content-spacing: Tokens.space-1;
-    // Window y the panel must stay above (bottom side only). The panel opens upward when there is no room below and room
-    // above. 0 disables.
-    in property <length> bottom-limit: 0px;
-    // Incremented on each open: moves the focus into the panel once the popup is shown.
-    property <int> focus-request: 0;
-    // Controlled open state (spec `open`): true while the panel is shown. Set it to open or close the panel. show(),
-    // hide() and toggle() write it too, and so does the popup when it closes itself on an outside click.
+    // Interactions that open the panel (spec `mode`).
+    in property <PopoverMode> mode: PopoverMode.both;
+    // Controlled open state (spec `open`). Set it to open or close the panel; the popover writes it back when a click or an
+    // outside click changes it, and reports that through `update-open`.
     in-out property <bool> open: false;
-    // The popup's own shown state, mirrored into `open`.
-    property <bool> panel-shown: pop.is-open;
+    // Horizontal alignment of the panel to the trigger (spec `align`). Left and right ignore it.
+    in property <PopoverAlign> align: PopoverAlign.start;
+    // Side of the trigger the panel opens on (spec `side`).
+    in property <PopoverSide> side: PopoverSide.bottom;
+    // Gap between the trigger and the panel (spec `sideOffset`).
+    in property <length> side-offset: 4px;
+    // Padding and gap of the panel, from the theme's size variant (spec `size`).
+    in property <Size> size: Size.md;
+    // Width of the panel (spec `panelWidth`). 0 fits the panel to its content.
+    in property <length> panel-width: 0px;
+    // Overrides of the theme's panel padding and gap, for hosts whose rows bring their own. Negative uses the theme.
+    in property <length> content-padding: -1px;
+    in property <length> content-spacing: -1px;
+    // Accessible name of the panel (spec `ariaLabel`).
+    in property <string> aria-label;
 
+    // Spec `controlled`: the open state changed through a click or an outside click.
+    callback update-open(bool);
+    // Spec events.
     callback opened();
     callback closed();
 
+    // The trigger element (spec slot `trigger`). The caller fills it: `trigger << Button { ... }`.
+    slot <PopoverTriggerContext> trigger;
+
+    // True while the panel is open because of a click, so the controlled `open` is true. A hover-opened panel is not.
+    property <bool> click-open: false;
+    // Incremented on each click open: moves the focus into the panel once the popup is shown.
+    property <int> focus-request: 0;
+    // The popup's shown state.
+    property <bool> panel-shown: pop.is-open;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <string> placement-name: root.side == PopoverSide.top
+            ? (root.align == PopoverAlign.start ? "top-start" : (root.align == PopoverAlign.end ? "top-end" : "top"))
+            : (root.side == PopoverSide.bottom
+                ? (root.align == PopoverAlign.start ? "bottom-start" : (root.align == PopoverAlign.end ? "bottom-end" : "bottom"))
+                : (root.side == PopoverSide.left ? "left" : "right"));
+    property <string> size-name: root.size == Size.xs ? "xs"
+        : (root.size == Size.sm ? "sm" : (root.size == Size.lg ? "lg" : (root.size == Size.xl ? "xl" : "md")));
+    property <string> variant-key: "size=" + root.size-name + " placement=" + root.placement-name;
+    property <BoxStyle> panel-style: Ui.box("popover", "content", root.variant-key, "", root.rest, root.rest, Ui.env);
     // Room around the panel inside the popup window, for the overlay shadow (blur plus offset).
-    property <length> shadow-room: Tokens.shadow-overlay-blur + Tokens.shadow-overlay-offset-y;
+    property <length> room: root.panel-style.shadow-blur + root.panel-style.shadow-offset-y;
 
-    // Panel left edge relative to the trigger (top and bottom), by `align`.
-    property <length> panel-rel-x: root.align == PopoverAlign.end
-        ? root.width - root.panel-width
-        : (root.align == PopoverAlign.center ? (root.width - root.panel-width) / 2 : 0px);
-    // Clamped to the window when bounds-width is set.
-    property <length> panel-clamped-x: root.bounds-width > 0px
-        ? max(-root.absolute-position.x, min(root.panel-rel-x, root.bounds-width - root.absolute-position.x - root.panel-width))
-        : root.panel-rel-x;
+    // The panel's size, written back by the panel once it has laid out (0 until then).
+    property <length> panel-w: 0px;
+    property <length> panel-h: 0px;
 
-    // Left and right place the panel beside the trigger; their cross axis is the trigger's top.
-    property <bool> side-horizontal: root.side == PopoverSide.left || root.side == PopoverSide.right;
+    // Room in the window on each side of the trigger, for the panel (0 viewport means unknown: room everywhere).
+    property <bool> room-below: Ui.viewport-height <= 0px
+        || root.absolute-position.y + root.height + root.side-offset + root.panel-h <= Ui.viewport-height;
+    property <bool> room-above: root.absolute-position.y - root.side-offset - root.panel-h >= 0px;
+    property <bool> room-right: Ui.viewport-width <= 0px
+        || root.absolute-position.x + root.width + root.side-offset + root.panel-w <= Ui.viewport-width;
+    property <bool> room-left: root.absolute-position.x - root.side-offset - root.panel-w >= 0px;
+    // The side the panel really takes: the declared side, flipped to the other side when the window has no room on it.
+    property <bool> place-above: root.side == PopoverSide.top
+        ? (root.room-above || !root.room-below)
+        : (root.side == PopoverSide.bottom && !root.room-below && root.room-above);
+    property <bool> place-left: root.side == PopoverSide.left
+        ? (root.room-left || !root.room-right)
+        : (root.side == PopoverSide.right && !root.room-right && root.room-left);
 
-    // True when the panel sits above the trigger: always for top, and for bottom only when there is no room below.
-    out property <bool> menu-above: root.side == PopoverSide.top
-        || (root.side == PopoverSide.bottom
-            && root.bottom-limit > 0px
-            && root.absolute-position.y + root.height + root.side-offset + root.effective-panel-height > root.bottom-limit
-            && root.absolute-position.y - root.side-offset - root.effective-panel-height >= 0px);
+    // Left edge of the panel relative to the trigger, for top and bottom, by `align`, kept inside the window.
+    property <length> align-x: root.align == PopoverAlign.end
+        ? root.width - root.panel-w
+        : (root.align == PopoverAlign.center ? (root.width - root.panel-w) / 2 : 0px);
+    property <length> panel-x: Ui.viewport-width > 0px
+        ? max(-root.absolute-position.x, min(root.align-x, Ui.viewport-width - root.absolute-position.x - root.panel-w))
+        : root.align-x;
+    // Top edge of a left or right panel: the trigger's top, moved up or down to stay inside the window.
+    property <length> panel-y: Ui.viewport-height > 0px
+        ? max(-root.absolute-position.y, min(0px, Ui.viewport-height - root.absolute-position.y - root.panel-h))
+        : 0px;
+
+    // Top left of the panel, relative to the trigger.
+    property <length> pos-x: (root.side == PopoverSide.left || root.side == PopoverSide.right)
+        ? (root.place-left ? -(root.side-offset + root.panel-w) : root.width + root.side-offset)
+        : root.panel-x;
+    property <length> pos-y: (root.side == PopoverSide.left || root.side == PopoverSide.right)
+        ? root.panel-y
+        : (root.place-above ? -(root.side-offset + root.panel-h) : root.height + root.side-offset);
 
     public function show() {
-        if (!pop.is-open) {
-            // The trigger takes the focus first, so the focus the core restores on close is the trigger's.
-            trigger.restore-focus();
-            pop.show();
-            root.focus-request += 1;
-        }
+        root.show-panel(true);
     }
 
     public function hide() {
@@ -149,25 +168,59 @@ export component Popover inherits Rectangle {
         if (pop.is-open) {
             root.hide();
         } else {
-            root.show();
+            root.show-panel(true);
         }
     }
 
-    // Opens the panel on the press edge of the trigger, when it is closed. While it is open the same press closes it
-    // (core, outside click), so it is not reopened.
+    // Opens the panel. A click open takes the focus into it; a hover open does not.
+    function show-panel(by-click: bool) {
+        if (!pop.is-open) {
+            root.click-open = by-click;
+            if (by-click) {
+                // The trigger takes the focus first, so the focus the core restores on close is the trigger's.
+                trigger.restore-focus();
+            }
+            pop.show();
+            if (by-click) {
+                root.focus-request += 1;
+            }
+        }
+    }
+
+    // A press on the trigger opens a click-mode panel on its press edge. While it is open the same press closes it
+    // (core, outside click), so the press does not reopen it.
     function on-trigger-pressed(pressed: bool) {
-        if (pressed && !pop.is-open) {
-            root.show();
+        if (pressed && root.mode != PopoverMode.hover && !pop.is-open) {
+            root.show-panel(true);
         }
     }
 
-    // The popup's shown state goes to `open` and the opened/closed callbacks.
+    // Hover mode: the pointer over the trigger opens the panel; leaving closes it unless a click opened it.
+    function on-trigger-hovered(hovered: bool) {
+        if (root.mode == PopoverMode.click) {
+            return;
+        }
+        if (hovered) {
+            if (!pop.is-open) {
+                root.show-panel(false);
+            }
+        } else if (!root.click-open) {
+            root.hide();
+        }
+    }
+
+    // The popup's shown state goes to `open` (for a click open) and to the opened and closed events.
     changed panel-shown => {
         TooltipHub.popup-event();
-        root.open = root.panel-shown;
+        let now-open = root.panel-shown && root.click-open;
+        if (now-open != root.open) {
+            root.open = now-open;
+            root.update-open(now-open);
+        }
         if (root.panel-shown) {
             root.opened();
         } else {
+            root.click-open = false;
             root.closed();
         }
     }
@@ -175,7 +228,7 @@ export component Popover inherits Rectangle {
     // A write to `open` opens or closes the popup. Guarded, so the round trip through panel-shown does nothing more.
     changed open => {
         if (root.open && !pop.is-open) {
-            root.show();
+            root.show-panel(true);
         } else if (!root.open && pop.is-open) {
             root.hide();
         }
@@ -185,87 +238,64 @@ export component Popover inherits Rectangle {
     width: trigger-line.preferred-width;
     height: trigger-line.preferred-height;
 
-    accessible-role: none;
+    accessible-role: AccessibleRole.none;
 
-    // The trigger slot, placed in the popover's own key scope so Down reaches it (see the header). The caller fills it.
-    slot <PopoverTriggerContext> trigger;
-
-    key-scope := FocusScope {
+    trigger-line := HorizontalLayout {
         x: 0px;
         y: 0px;
 
-        key-pressed(event) => {
-            if (root.open-on-down && event.text == Key.DownArrow && !pop.is-open) {
-                root.show();
-                return accept;
+        trigger {
+            changed pressed => {
+                root.on-trigger-pressed(self.pressed);
             }
-            return reject;
-        }
-
-        trigger-line := HorizontalLayout {
-            x: 0px;
-            y: 0px;
-            width: parent.width;
-            height: parent.height;
-
-            trigger {
-                changed pressed => {
-                    root.on-trigger-pressed(self.pressed);
+            changed hovered => {
+                root.on-trigger-hovered(self.hovered);
+            }
+            activated => {
+                if (root.mode != PopoverMode.hover) {
+                    root.toggle();
                 }
-                activated => { root.toggle(); }
             }
         }
     }
 
-    // The panel. It is a PopupWindow child of this element, so x and y are relative to the trigger. The popup
-    // has no size of its own: its layout takes the panel's height, and Slint sizes the window from that layout.
-    out property <length> dbg-panel-h: 0px;
-    out property <length> dbg-content-h: 0px;
-    out property <length> dbg-pop-y: root.side-horizontal ? -root.shadow-room
-        : (root.menu-above ? -(root.side-offset + root.effective-panel-height + root.shadow-room) : root.height);
+    // The panel. It is a PopupWindow child of this element, so x and y are relative to the trigger. The window is the panel
+    // plus the shadow room on every side; the panel's own size follows its content.
     pop := PopupWindow {
-        // Top and bottom: the panel is aligned by `align` and clamped to the window. Left: the panel's right edge is
-        // side-offset left of the trigger. Right: the panel's left edge is side-offset right of the trigger's right edge.
-        x: root.side == PopoverSide.right
-            ? root.width + root.side-offset
-            : (root.side == PopoverSide.left
-                ? -(root.side-offset + root.panel-width + 2 * root.shadow-room)
-                : root.panel-clamped-x - root.shadow-room);
-        // Left and right: the panel's top is the trigger's top (the window starts one shadow-room above it).
-        y: root.side-horizontal ? -root.shadow-room
-            : (root.menu-above ? -(root.side-offset + root.effective-panel-height + root.shadow-room) : root.height);
-        width: root.panel-width + 2 * root.shadow-room;
+        x: root.pos-x - root.room;
+        y: root.pos-y - root.room;
         close-policy: PopupClosePolicy.close-on-click-outside;
 
-        // The window has room for the shadow on the far sides (the window is cut at its own edge). On the trigger side it
-        // stops at the trigger, so the window never covers the trigger (a click on it must still reach it). Left and right
-        // have no gap on the trigger side: the window edge sits side-offset from the trigger.
         VerticalLayout {
-            padding-left: root.side == PopoverSide.right ? 0px
-                : (root.side == PopoverSide.left ? 2 * root.shadow-room : root.shadow-room);
-            padding-right: root.side == PopoverSide.left ? 0px : root.shadow-room;
-            padding-top: (root.side == PopoverSide.bottom && !root.menu-above) ? root.side-offset : root.shadow-room;
-            padding-bottom: root.menu-above ? root.side-offset : root.shadow-room;
+            padding: root.room;
 
             panel := Rectangle {
-                width: root.panel-width;
-                background: Tokens.surface-overlay;
-                border-color: Tokens.border-subtle;
-                border-width: 1px;
-                border-radius: Tokens.radius-surface;
-                drop-shadow-color: Tokens.shadow-overlay;
-                drop-shadow-offset-y: Tokens.shadow-overlay-offset-y;
-                drop-shadow-blur: Tokens.shadow-overlay-blur;
+                width: root.panel-width > 0px ? root.panel-width : content.preferred-width;
+                height: content.preferred-height;
+                background: root.panel-style.background;
+                border-color: root.panel-style.border-color;
+                border-width: root.panel-style.border-width;
+                border-top-left-radius: root.panel-style.radius-top-left;
+                border-top-right-radius: root.panel-style.radius-top-right;
+                border-bottom-left-radius: root.panel-style.radius-bottom-left;
+                border-bottom-right-radius: root.panel-style.radius-bottom-right;
+                drop-shadow-color: root.panel-style.shadow-color;
+                drop-shadow-offset-y: root.panel-style.shadow-offset-y;
+                drop-shadow-blur: root.panel-style.shadow-blur;
                 clip: true;
-                accessible-role: region;
+                accessible-role: AccessibleRole.region;
                 accessible-label: root.aria-label;
 
-                changed height => { root.effective-panel-height = self.height; root.dbg-panel-h = self.height; }
+                changed width => { root.panel-w = self.width; }
+                changed height => { root.panel-h = self.height; }
 
-                // Android Back closes the popover (gaps D7). A popup is its own item tree, so the window's key scope never sees the key
-                // while focus is in here. Back bubbles from the focused child up to this scope, so it is the ancestor of the content.
-                // It comes before the probe in the tree, so the focus the probe passes on still lands on the first focusable child.
+                // Android Back closes the popover (gaps D7). A popup is its own item tree, so the window's key scope never sees the
+                // key while focus is in here. Back bubbles from the focused child up to this scope, so it is the ancestor of the
+                // content.
                 back-scope := FocusScope {
+                    width: parent.width;
+                    height: parent.height;
+
                     key-pressed(event) => {
                         if (event.text == Key.Back) {
                             root.hide();
@@ -287,9 +317,13 @@ export component Popover inherits Rectangle {
                     }
 
                     content := VerticalLayout {
-                        padding: root.content-padding;
-                        spacing: root.content-spacing;
-                        changed preferred-height => { root.dbg-content-h = self.preferred-height; }
+                        width: parent.width;
+                        height: parent.height;
+                        padding-left: root.content-padding >= 0px ? root.content-padding : root.panel-style.padding-left;
+                        padding-top: root.content-padding >= 0px ? root.content-padding : root.panel-style.padding-top;
+                        padding-right: root.content-padding >= 0px ? root.content-padding : root.panel-style.padding-right;
+                        padding-bottom: root.content-padding >= 0px ? root.content-padding : root.panel-style.padding-bottom;
+                        spacing: root.content-spacing >= 0px ? root.content-spacing : root.panel-style.spacing;
 
                         @children
                     }
@@ -301,7 +335,7 @@ export component Popover inherits Rectangle {
 
 // IconPicker: the current icon and its name on a button. The popover holds a search field and a grid of icons. `icons` is
 // what the grid shows; the caller sets it (Rust filters the Icons set on `search`, so only names in the set are offered).
-// Picking an icon calls `picked(name)` and closes the popover.
+// Picking an icon calls `picked(name)` and closes the popover. Not a spec component; its paint is not yet on the theme.
 export component IconPicker inherits Rectangle {
     // The chosen icon's name (for example `file-text`). Shown with its icon.
     in property <string> value;
@@ -322,6 +356,7 @@ export component IconPicker inherits Rectangle {
         x: 0px;
         y: 0px;
         aria-label: root.aria-label;
+        // The search field and the grid are 320px wide.
         panel-width: 320px;
 
         trigger << Button {
@@ -367,7 +402,7 @@ export component IconPicker inherits Rectangle {
 
                         icon-touch := TouchArea {
                             mouse-cursor: pointer;
-                            accessible-role: button;
+                            accessible-role: AccessibleRole.button;
                             accessible-label: icon.name;
                             clicked => {
                                 root.picked(icon.name);
@@ -380,4 +415,3 @@ export component IconPicker inherits Rectangle {
         }
     }
 }
-

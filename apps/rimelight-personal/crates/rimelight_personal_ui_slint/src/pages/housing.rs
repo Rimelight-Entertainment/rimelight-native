@@ -13,8 +13,8 @@ use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
 
 use crate::AppWindow;
 use crate::generated::{
-    CalendarDay, HousingChip, HousingField, HousingRow, HousingSection, HousingStat, HousingState,
-    SelectItem, TableDataRow,
+    CalendarGridDay, HousingChip, HousingField, HousingRow, HousingSection, HousingStat,
+    HousingState, SelectItem, TableDataRow,
 };
 
 pub struct Housing {
@@ -94,25 +94,25 @@ fn show_view(ui: &AppWindow, view: &HousingView) {
                 })
                 .collect();
             // The table's rows, in the same order: the item, its details (subtitle, then note) and the value.
+            // A row's id is its index in `rows`: the table reports the index back, and the menu reads the row from it.
             let table_rows: Vec<TableDataRow> = section
                 .rows
                 .iter()
-                .map(|r| {
+                .enumerate()
+                .map(|(index, r)| {
                     let details = if r.note.is_empty() {
                         r.subtitle.clone()
                     } else {
                         format!("{} · {}", r.subtitle, r.note)
                     };
                     TableDataRow {
+                        id: index.to_string().into(),
                         cells: ModelRc::new(VecModel::from(vec![
                             SharedString::from(r.title.as_str()),
                             SharedString::from(details),
                             SharedString::from(r.value.as_str()),
                         ])),
-                        selected: false,
-                        indent: 0,
-                        expandable: false,
-                        expanded: false,
+                        ..Default::default()
                     }
                 })
                 .collect();
@@ -161,7 +161,7 @@ fn form_fields(form: &FormView) -> Vec<HousingField> {
             calendar: ModelRc::new(VecModel::from(
                 f.calendar
                     .iter()
-                    .map(|c| CalendarDay {
+                    .map(|c| CalendarGridDay {
                         day: c.day,
                         in_month: c.in_month,
                         today: c.today,

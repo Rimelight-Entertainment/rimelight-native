@@ -13,14 +13,15 @@
 //
 // Scrolling uses the shared ScrollArea. No colour, size or font literal lives here.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant, ButtonActiveVariant } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ButtonActiveVariant, TableAggregation } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { ScrollArea, ScrollView } from "@rimelight_ui/components/scroll-area.slint";
-import { Tree, TreeRow } from "@rimelight_ui/components/tree.slint";
-export { TreeRow }
+import { Tree, TreeModel, TreeRowInfo } from "@rimelight_ui/components/tree.slint";
+import { TreeItem } from "@rimelight_design/generated/structs.slint";
+export { TreeItem }
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Progress } from "@rimelight_ui/components/progress.slint";
 import { Meter } from "@rimelight_ui/components/meter.slint";
@@ -283,8 +284,6 @@ component DriveItemMenu inherits Rectangle {
         y: 0px;
         width: 0px;
         height: 0px;
-        bounds-width: root.host-width;
-        bounds-height: root.host-height;
         aria-label: @tr("Item actions");
         trigger << PopoverTrigger { }
         items: root.trash-view ? root.trash-items : root.live-items;
@@ -502,23 +501,30 @@ global DriveDrag {
     in-out property <string> hover-folder;
 }
 
-// The folder tree beside the browser: a thin wrapper over the shared Tree (rimelight_ui). The rows are TreeRow, with the
-// folder id in `key` ("" for the drive root) and a folder icon. A click on a row reports `folder-clicked`. A chevron click
-// reports `folder-toggled`. The rows come from the controller (DriveView.tree).
+// The folder tree beside the browser: a thin wrapper over the shared Tree (rimelight_ui). `items` is the whole tree in
+// pre-order, one TreeItem per folder with its `depth`: the item id is the folder id ("" for the drive root) and the icon is
+// "folder". `expanded` lists the ids of the open nodes (the root's id "" included). A click on a row reports `folder-clicked`
+// with its id. Any chevron change reports `folder-expanded` with the whole expanded list. The Rust glue builds the items and
+// the ids from DriveView.tree.
 //
 // Drops. A dragged grid item released over a folder row moves into that folder. DriveGrid reads the target from
 // DriveDrag.hover-folder, the same way it reads its own cells. The root row takes no drops.
 export component DriveFolderTree inherits Rectangle {
-    // The rows, top to bottom.
-    in property <[TreeRow]> rows;
+    // The nodes, pre-order, each with its depth.
+    in property <[TreeItem]> items;
+    // Ids of the expanded nodes (controlled).
+    in property <[string]> expanded;
     in property <string> accessible-name: @tr("Folders");
     // True when a dragged item may be dropped on a folder (the caller's can-move, and not the trash).
     in property <bool> accept-drops: false;
-    // The index of the open folder's row, or -1.
-    in-out property <int> selected-node: -1;
+    // Id of the open folder's row, or "" for the root (controlled).
+    in property <string> selected-folder;
 
     callback folder-clicked(string);
-    callback folder-toggled(string, bool);
+    callback folder-expanded([string]);
+
+    // The rows that show, as the Tree computes them: the drop target is found through them.
+    property <[TreeRowInfo]> visible-rows: TreeModel.rows(root.items, root.expanded);
 
     // The pointer is over the tree while a drag is active.
     property <bool> over-area: root.accept-drops && DriveDrag.active
@@ -527,7 +533,8 @@ export component DriveFolderTree inherits Rectangle {
     // The row under the pointer, or -1.
     property <int> drop-index: root.over-area ? tree.row-at(DriveDrag.y) : -1;
     // The folder a drop goes to: the row under the pointer, but never the root row.
-    property <string> drop-folder: root.drop-index >= 1 && root.drop-index < root.rows.length ? root.rows[root.drop-index].key : "";
+    property <string> drop-folder: root.drop-index >= 1 && root.drop-index < root.visible-rows.length
+        ? root.items[root.visible-rows[root.drop-index].node].id : "";
 
     changed drop-folder => { DriveDrag.hover-folder = root.drop-folder; }
 
@@ -546,12 +553,13 @@ export component DriveFolderTree inherits Rectangle {
         width: root.width - 1px;
         height: root.height - Tokens.size-control-md;
         accessible-name: root.accessible-name;
-        rows: root.rows;
-        drop-row: root.drop-folder != "" ? root.drop-index : -1;
-        selected-node <=> root.selected-node;
+        items: root.items;
+        expanded: root.expanded;
+        value: root.selected-folder;
+        drop-target: root.drop-folder;
 
-        selected(node) => { root.folder-clicked(root.rows[node].key); }
-        toggled(node, expanded) => { root.folder-toggled(root.rows[node].key, expanded); }
+        update-value(id) => { root.folder-clicked(id); }
+        update-expanded(ids) => { root.folder-expanded(ids); }
     }
 
     // The divider on the right edge.
@@ -900,14 +908,16 @@ export component DriveGrid inherits VerticalLayout {
 // A click selects (ctrl and shift extend the selection), double-click opens, and the right button opens the context menu,
 // as in DriveGrid. The Name, Size and Date headers sort (`sort-picked`, the same as the Sort chips), and `sort-index` and
 // `sort-desc` draw the arrow. Dragging a row onto a folder row reports `item-dropped`, as a grid drag does, and needs
-// `can-move` and no trash view. `row-icons` and `row-drop-targets` are built by the app (one entry per row, in row order):
-// the kind icon of each row, and true on the folder rows. `visible-range-changed` reports the file indices on screen.
+// `can-move` and no trash view. The rows are built by the app (one per folder, then file; the row id is its index):
+// each row carries its kind icon name and, on the folder rows, drop-target. `visible-range-changed` reports the file indices on screen.
 export component DriveList inherits VerticalLayout {
     in property <[DriveFolderItem]> folders;
     in property <[DriveFileItem]> files;
+    // One row per folder then file. A row's id is its index here; its icon is the kind icon's name, and its drop-target is true
+    // on the folder rows. The app builds them.
     in property <[TableDataRow]> rows;
-    in property <[image]> row-icons;
-    in property <[bool]> row-drop-targets;
+    // The ids of the selected rows (the row indices, as strings).
+    in property <[string]> selected-rows;
     // The window size the item menu stays inside (TooltipBounds by default; the window sets it).
     in property <length> host-width: TooltipBounds.width;
     in property <length> host-height: TooltipBounds.height;
@@ -949,11 +959,20 @@ export component DriveList inherits VerticalLayout {
     property <length> type-column: Tokens.size-control-xl * 2;
     // Name, Size and Modified sort (indices 0 to 2 match the Sort chips). Type does not.
     property <[TableColumn]> table-columns: [
-        { title: @tr("Name"), width: max(Tokens.size-control-xl * 4, root.width - root.size-column - root.modified-column - root.type-column), sortable: true },
-        { title: @tr("Size"), width: root.size-column, sortable: true },
-        { title: @tr("Modified"), width: root.modified-column, sortable: true },
-        { title: @tr("Type"), width: root.type-column, sortable: false },
+        { id: "name", header: @tr("Name"), field: "", width: max(Tokens.size-control-xl * 4, root.width - root.size-column - root.modified-column - root.type-column), sortable: true, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "size", header: @tr("Size"), field: "", width: root.size-column, sortable: true, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "modified", header: @tr("Modified"), field: "", width: root.modified-column, sortable: true, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "type", header: @tr("Type"), field: "", width: root.type-column, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
     ];
+
+    // The sort column's id ("name", "size" or "modified"; "" for the Type column, which does not sort).
+    function sort-id() -> string {
+        return root.sort-index == 0 ? "name" : root.sort-index == 1 ? "size" : root.sort-index == 2 ? "modified" : "";
+    }
+    // The row index a row id stands for (the Table's row ids are the row indices, as Rust builds them).
+    function row-index(id: string) -> int {
+        return round(id.to-float());
+    }
 
     // Context menu target.
     property <string> menu-kind: "file";
@@ -980,17 +999,24 @@ export component DriveList inherits VerticalLayout {
             y: 0;
             width: parent.width;
             height: parent.height;
-            accessible-name: @tr("Files and folders");
+            caption: @tr("Files and folders");
             columns: root.table-columns;
-            rows: root.rows;
-            row-icons: root.row-icons;
-            row-drop-targets: root.row-drop-targets;
-            rows-draggable: root.can-move && !root.trash-view;
-            sort-column: root.sort-index;
-            sort-descending: root.sort-desc;
-
-            sort-requested(column) => { root.sort-picked(column); }
-            row-dropped(from, to) => { root.item-dropped(root.kind-of(from), root.id-of(from), root.id-of(to)); }
+            data: root.rows;
+            selected: root.selected-rows;
+            row-draggable: root.can-move && !root.trash-view;
+            // One sort key, as the drive keeps it (sort-index and sort-desc). A press reports the key the Table made; a press
+            // that clears the sort re-picks the same key, which flips its direction in the drive (two steps, as before).
+            sorting: root.sort-id() == "" ? [] : [{ column: root.sort-id(), descending: root.sort-desc }];
+            update-sorting(keys) => {
+                if (keys.length > 0) {
+                    root.sort-picked(keys[keys.length - 1].column == "name" ? 0 : keys[keys.length - 1].column == "size" ? 1 : 2);
+                } else if (root.sort-id() != "") {
+                    root.sort-picked(root.sort-index);
+                }
+            }
+            row-dropped(from, to) => {
+                root.item-dropped(root.kind-of(root.row-index(from)), root.id-of(root.row-index(from)), root.id-of(root.row-index(to)));
+            }
             visible-range-changed(first, last) => {
                 if (last < root.folders.length || root.files.length == 0) {
                     root.visible-range-changed(0, -1);
@@ -998,12 +1024,12 @@ export component DriveList inherits VerticalLayout {
                     root.visible-range-changed(max(0, first - root.folders.length), min(root.files.length - 1, last - root.folders.length));
                 }
             }
-            picked(i, shift, ctrl) => { root.item-clicked(root.kind-of(i), root.id-of(i), ctrl, shift); }
-            activated(i) => { root.item-double-clicked(root.kind-of(i), root.id-of(i)); }
-            context-requested(i, x, y) => {
-                root.menu-kind = root.kind-of(i);
-                root.menu-id = root.id-of(i);
-                menu.is-folder = root.kind-of(i) == "folder";
+            select(id, shift, ctrl) => { root.item-clicked(root.kind-of(root.row-index(id)), root.id-of(root.row-index(id)), ctrl, shift); }
+            row-activate(id) => { root.item-double-clicked(root.kind-of(root.row-index(id)), root.id-of(root.row-index(id))); }
+            context-menu(id, x, y) => {
+                root.menu-kind = root.kind-of(root.row-index(id));
+                root.menu-id = root.id-of(root.row-index(id));
+                menu.is-folder = root.kind-of(root.row-index(id)) == "folder";
                 menu.open-at(x + tbl.absolute-position.x - menu.absolute-position.x, y + tbl.absolute-position.y - menu.absolute-position.y);
             }
         }
@@ -1512,7 +1538,7 @@ export component DriveDialogs inherits Rectangle {
 
     // New folder and rename.
     if root.pending == DrivePendingKind.new-folder || root.pending == DrivePendingKind.rename : Modal {
-        init => { self.open(); }
+        init => { self.show(); }
         size: Size.sm;
         closed => { root.dismissed(); }
 
@@ -1530,10 +1556,9 @@ export component DriveDialogs inherits Rectangle {
         }
 
         ModalFooter {
-            cancel-label: @tr("Cancel");
-            cancel-clicked => {
+            Button { label: @tr("Cancel"); variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 root.dismissed();
-            }
+            }}
             Button {
                 label: root.pending == DrivePendingKind.rename ? @tr("Save") : @tr("Create");
                 color: UiPalette.primary;
@@ -1543,7 +1568,7 @@ export component DriveDialogs inherits Rectangle {
 
     // Name taken: the server's suggestion, or the user's own name.
     if root.pending == DrivePendingKind.name-conflict : Modal {
-        init => { self.open(); }
+        init => { self.show(); }
         size: Size.sm;
         closed => { root.dismissed(); }
 
@@ -1571,10 +1596,9 @@ export component DriveDialogs inherits Rectangle {
         }
 
         ModalFooter {
-            cancel-label: @tr("Cancel");
-            cancel-clicked => {
+            Button { label: @tr("Cancel"); variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 root.dismissed();
-            }
+            }}
             Button {
                 label: @tr("Use this name");
                 color: UiPalette.primary;
@@ -1584,7 +1608,7 @@ export component DriveDialogs inherits Rectangle {
 
     // A trash or delete that other items still reference.
     if root.pending == DrivePendingKind.confirm-trash-referenced : Modal {
-        init => { self.open(); }
+        init => { self.show(); }
         closed => { root.dismissed(); }
 
         ModalHeader {
@@ -1619,10 +1643,9 @@ export component DriveDialogs inherits Rectangle {
         }
 
         ModalFooter {
-            cancel-label: @tr("Cancel");
-            cancel-clicked => {
+            Button { label: @tr("Cancel"); variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 root.dismissed();
-            }
+            }}
             Button {
                 label: @tr("Move to trash anyway");
                 click => { root.confirm-requested(); }}
@@ -1631,7 +1654,7 @@ export component DriveDialogs inherits Rectangle {
 
     if root.pending == DrivePendingKind.confirm-purge : Confirm {
         title: @tr("Delete permanently");
-        init => { self.open(); }
+        init => { self.show(); }
         description: @tr("Delete {} item(s) permanently? This can't be undone.", root.item-count);
         action-label: @tr("Delete permanently");
         color: UiPalette.error;
@@ -1641,7 +1664,7 @@ export component DriveDialogs inherits Rectangle {
 
     // Folder picker for move.
     if root.pending == DrivePendingKind.move-to : Modal {
-        init => { self.open(); }
+        init => { self.show(); }
         closed => { root.dismissed(); }
 
         ModalHeader {
@@ -1697,10 +1720,9 @@ export component DriveDialogs inherits Rectangle {
         }
 
         ModalFooter {
-            cancel-label: @tr("Cancel");
-            cancel-clicked => {
+            Button { label: @tr("Cancel"); variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 root.dismissed();
-            }
+            }}
             Button {
                 label: @tr("Move here");
                 color: UiPalette.primary;
@@ -1710,7 +1732,7 @@ export component DriveDialogs inherits Rectangle {
 
     // Copy or move to another drive's root.
     if root.pending == DrivePendingKind.transfer : Modal {
-        init => { self.open(); }
+        init => { self.show(); }
         closed => { root.dismissed(); }
 
         ModalHeader {
@@ -1763,10 +1785,9 @@ export component DriveDialogs inherits Rectangle {
         }
 
         ModalFooter {
-            cancel-label: @tr("Cancel");
-            cancel-clicked => {
+            Button { label: @tr("Cancel"); variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 root.dismissed();
-            }
+            }}
         }
     }
 

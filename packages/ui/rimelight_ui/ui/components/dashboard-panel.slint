@@ -1,3 +1,120 @@
-// DashboardPanel (stub; spec packages/design/spec/components/DashboardPanel.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component DashboardPanel { }
+// DashboardPanel (spec packages/design/spec/components/DashboardPanel.json). One column of a dashboard: an optional header, a
+// scrolling body with the children, an optional footer, and (with `resizable`) a drag handle on its trailing edge, desktop only.
+// The look comes from the theme slots "root", "header", "body", "footer", "handle" and "grip" through Ui.box.
+//
+// Regions. The header and footer slots have no default: they take no room until the caller fills them. The body slot is
+// drawn above the children when it is filled. The handle slot's default is the grip; it is drawn only when `resizable` is set
+// and the theme shows it (desktop only).
+//
+// Gaps against the web.
+// - The web body is replaced by the `body` slot. Slint cannot hide the children, so the children always show below the slot.
+// - The web drops the right border of the last panel (`last:border-e-0`). Slint cannot tell which panel is last, so every
+//   panel draws its trailing border on desktop.
+// - The web's handle sits after the panel in the row, zero wide. Here it overlaps the panel's trailing edge at the same place.
+import { Ui, UiState, BoxStyle, UiCursor } from "../ui.slint";
+import { ScrollView } from "scroll-area.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+
+export component DashboardPanel inherits Rectangle {
+    // Renders a drag handle after the panel (desktop only).
+    in property <bool> resizable: false;
+
+    // The header, above the body. Empty until the caller fills it.
+    slot header;
+    // Drawn above the children when filled.
+    slot body;
+    // The footer, below the body. Empty until the caller fills it.
+    slot footer;
+    // The drag handle. Its default is the grip; shown only when `resizable` is set.
+    slot handle << handle-default := Rectangle {
+        visible: root.resizable && handle-style.visible;
+        x: -6px * Tokens.zoom-factor;
+        y: 0px;
+        width: self.visible ? 12px * Tokens.zoom-factor : 0px;
+        height: parent.height;
+
+        grip := TouchArea {
+            enabled: grip-style.pointer-events;
+            mouse-cursor: UiCursor.mouse(grip-style.cursor);
+        }
+    }
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("dashboard-panel", "root", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> header-style: Ui.box("dashboard-panel", "header", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> body-style: Ui.box("dashboard-panel", "body", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> footer-style: Ui.box("dashboard-panel", "footer", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> handle-style: Ui.box("dashboard-panel", "handle", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> grip-style: Ui.box("dashboard-panel", "grip", "", "", root.rest, root.rest, Ui.env);
+
+    // `flex-1 shrink-0 min-w-0 h-full`: the panel takes the free space of the row.
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+    min-width: 0px;
+    visible: root-style.visible;
+
+    // The trailing border on desktop (`lg:border-e-1`).
+    border-line := Rectangle {
+        x: parent.width - root-style.border-width-right;
+        y: 0px;
+        width: root-style.border-width-right;
+        height: parent.height;
+        background: root-style.border-color;
+    }
+
+    VerticalLayout {
+        alignment: start;
+
+        header-area := VerticalLayout {
+            padding-left: header-style.padding-left;
+            padding-top: header-style.padding-top;
+            padding-right: header-style.padding-right;
+            padding-bottom: header-style.padding-bottom;
+
+            header {}
+        }
+
+        body-area := VerticalLayout {
+            vertical-stretch: 1;
+
+            ScrollView {
+                vertical-stretch: 1;
+                horizontal-scrollbar-policy: always-off;
+                content-height: body-column.preferred-height;
+
+                body-column := VerticalLayout {
+                    width: parent.width;
+                    alignment: start;
+                    padding-left: body-style.padding-left;
+                    padding-top: body-style.padding-top;
+                    padding-right: body-style.padding-right;
+                    padding-bottom: body-style.padding-bottom;
+                    spacing: body-style.spacing;
+
+                    body {}
+                    @children
+                }
+            }
+        }
+
+        footer-area := VerticalLayout {
+            padding-left: footer-style.padding-left;
+            padding-top: footer-style.padding-top;
+            padding-right: footer-style.padding-right;
+            padding-bottom: footer-style.padding-bottom;
+
+            footer {}
+        }
+    }
+
+    // The handle's place: the panel's trailing edge. Its slot takes no room in the layout above.
+    handle-host := Rectangle {
+        x: parent.width;
+        y: 0px;
+        width: 0px;
+        height: parent.height;
+
+        handle {}
+    }
+}

@@ -6,11 +6,13 @@ import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slin
 // and sidebar.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Rail, RailItem, RailBadge } from "@rimelight_ui/components/rail.slint";
+import { Rail } from "@rimelight_ui/components/rail.slint";
+import { RailItem, RailBadge } from "@rimelight_design/generated/structs.slint";
 import { Sidebar, SidebarItem } from "@rimelight_ui/components/sidebar.slint";
 import { TabStrip } from "@rimelight_ui/components/tabs.slint";
 import { SplitPane } from "@rimelight_shell/components/split-pane.slint";
-import { CommandPalette, PaletteRow } from "@rimelight_ui/components/command-palette.slint";
+import { CommandPalette } from "@rimelight_ui/components/command-palette.slint";
+import { CommandItem } from "@rimelight_design/generated/structs.slint";
 import { StatusBar, StatusTimer, StatusJobs, StatusButton, StatusZoom, StatusLanguage, StatusClock } from "@rimelight_shell/components/status-bar.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
@@ -100,10 +102,10 @@ export component TabsSplitStory inherits VerticalLayout {
         VerticalLayout {
             TabStrip {
                 tabs: [
-                    { label: "Home", short-label: "H", pinned: false },
-                    { label: "Mail", short-label: "M", pinned: false },
-                    { label: "Calendar", short-label: "C", pinned: false },
-                    { label: "Projects", short-label: "P", pinned: false },
+                    { label: "Home", short-label: "H" },
+                    { label: "Mail", short-label: "M" },
+                    { label: "Calendar", short-label: "C" },
+                    { label: "Projects", short-label: "P" },
                 ];
                 active <=> root.active-tab;
             }
@@ -137,13 +139,11 @@ export component TabsSplitStory inherits VerticalLayout {
 export component CommandPaletteStory inherits VerticalLayout {
     in property <bool> pt: false;
     in property <int> variant: 0;
-    in property <[PaletteRow]> rows;
-    in property <int> highlight: -1;
-    in-out property <string> query;
+    in property <[CommandItem]> rows;
+    in property <string> query;
     in property <string> result;
     callback query-changed(string);
-    callback move(int);
-    callback pick(int);
+    callback pick(string);
     callback close();
 
     spacing: Tokens.space-6;
@@ -162,13 +162,14 @@ export component CommandPaletteStory inherits VerticalLayout {
         CommandPalette {
             width: parent.width;
             height: parent.height;
-            rows: root.rows;
-            highlight: root.highlight;
-            query <=> root.query;
-            query-changed(value) => { root.query-changed(value); }
-            move(delta) => { root.move(delta); }
-            picked(index) => { root.pick(index); }
-            closed => { root.close(); }
+            open: true;
+            items: root.rows;
+            query: root.query;
+            update-query(value) => { root.query-changed(value); }
+            update-open(open) => {
+                if (!open) { root.close(); }
+            }
+            select(value) => { root.pick(value); }
         }
     }
 
@@ -230,7 +231,7 @@ component ShortcutsDemo inherits Rectangle {
 
     changed open-tick => {
         trig.focus-me();
-        dlg.open();
+        dlg.show();
     }
 
     trig := Button {
@@ -241,7 +242,7 @@ component ShortcutsDemo inherits Rectangle {
         variant: ButtonVariant.outline;
                 click => {
             trig.focus-me();
-            dlg.open();
+            dlg.show();
         }}
 
     dlg := ShortcutsDialog {
@@ -418,7 +419,6 @@ export component AccountMenuStory inherits VerticalLayout {
 
         profile := ProfileMenu {
             x: parent.width - Tokens.size-control-md;
-            bounds-width: parent.width;
             user-name: "Ada Lovelace";
             user-initials: "AL";
             user-email: "ada@rimelight.example";

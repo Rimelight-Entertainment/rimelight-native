@@ -1,3 +1,68 @@
-// Toaster (stub; spec packages/design/spec/components/Toaster.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Toaster { }
+// Toaster (spec packages/design/spec/components/Toaster.json). The region that shows the toasts of an app: a column of Toast,
+// one per entry of `toasts`, newest first (the app orders the model). The look comes from the theme slot "root" through Ui.box.
+//
+// Placement. The Toaster is drawn inline, like any child: the app places it at a corner with x and y. Its width is the
+// theme's max-width, capped to the window's width (Ui.viewport-width, which the app sets). Nothing overlaps: toasts stack.
+//
+// Model. The app owns `toasts`. A toast's `dismiss` callback (its close control or its countdown) fires `dismiss(id)` once its
+// exit animation is done; the app removes the entry. `action(id)` fires when a toast's action button is clicked.
+//
+// Keyboard. `focus-newest()` moves focus to the newest toast's action, or to its close control (F6 in the gallery). The app
+// calls it from its own shortcut.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { Toast, ToastItem } from "toast.slint";
+
+export component Toaster {
+    // Accessible name of the region.
+    in property <string> aria-label: "Notifications";
+    // Toasts to show, newest first.
+    in property <[ToastItem]> toasts;
+
+    callback dismiss(string);
+    callback action(string);
+
+    // Wiring for focus-newest: bumped to move focus to the newest toast.
+    property <int> focus-tick: 0;
+
+    public function focus-newest() {
+        root.focus-tick += 1;
+    }
+
+    // A region takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("toaster", "root", "", "", root.rest, root.rest, Ui.env);
+
+    accessible-role: AccessibleRole.none;
+    accessible-label: root.aria-label;
+
+    width: root-style.max-width > 0px ? min(root-style.max-width, Ui.viewport-width) : Ui.viewport-width;
+    height: column.preferred-height;
+
+    column := VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        spacing: root-style.spacing;
+
+        for item[index] in root.toasts : Toast {
+            width: root.width;
+            title: item.title;
+            description: item.description;
+            color: item.color;
+            duration: item.duration;
+            dismissible: item.dismissible;
+            aria-label: item.aria-label;
+            icon: item.icon;
+            action-label: item.action-label;
+            newest: index == 0;
+            focus-tick: root.focus-tick;
+            dismissed => {
+                root.dismiss(item.id);
+            }
+            action => {
+                root.action(item.id);
+            }
+        }
+    }
+}

@@ -1,3 +1,747 @@
-// Calendar (stub; spec packages/design/spec/components/Calendar.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Calendar { }
+// Calendar (spec packages/design/spec/components/Calendar.json; web RLCalendar). A month grid for choosing dates, with a day,
+// month and year view. The day view shows one or more months side by side; the month and year views pick a month or a year.
+//
+// The dates are ISO text (YYYY-MM-DD) at the API and keys (yyyymmdd) inside. The rules (cells, flags, ranges, week numbers,
+// headings, labels) are answered by Rust (rimelight_ui_kit::calendar), wired in `wire_ui!` through `CalendarModel`. The
+// paint comes from the theme slots of "calendar" through Ui.box and Ui.text.
+//
+// Keyboard. The calendar is one Tab stop. Left and Right move by one cell, Up and Down by one row. Page Up and Page Down
+// move the view by a month (day view), a year (month view) or a decade (year view). Enter and Space pick the focus cell.
+// A click picks a cell. Picking in the month or year view opens the day or month view of that period when the type is date
+// or month. The heading steps up one view.
+//
+// Slots. `week-day`, `day`, `month-cell` and `year-cell` each draw one part of the grid (the weekday labels, the day
+// cells, the month cells, the year cells). A slot cannot sit inside a loop, so each default holds its own loop, and a cell is
+// the exported CalendarCell part. Limits. Labels are English: `locale` is accepted but has no effect. `fixed-weeks` false
+// hides the empty rows but keeps the calendar's height.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { CalendarType, CalendarWeekdayFormat } from "@rimelight_design/generated/enums.slint";
+import { CalendarDay } from "@rimelight_design/generated/structs.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+
+// The calendar rules, answered by Rust (rimelight_ui_kit::calendar and date_input). Pure: the markup keeps no date arithmetic.
+export global CalendarModel {
+    // The key of an ISO date text, 0 when the text is not a date that exists.
+    pure callback key-of(text: string) -> int;
+    // The ISO text of a key, empty for 0.
+    pure callback text-of(key: int) -> string;
+    // Today's key (UTC).
+    pure callback today-key() -> int;
+    pure callback year-of(key: int) -> int;
+    pure callback month-of(key: int) -> int;
+    // The key of the first day of the month of `key`.
+    pure callback first-of-month(key: int) -> int;
+    // The key `delta` months away from the month of `key`, on its first day.
+    pure callback step-month(key: int, delta: int) -> int;
+    // The cell index of `key` in the day grid of `shown`, or -1.
+    pure callback index-of(shown: int, week-start: int, key: int) -> int;
+    // The ISO-8601 week number of `key`, as text.
+    pure callback week-number(key: int, week-start: int) -> string;
+    // The number of week rows the month of `shown` needs (4 to 6).
+    pure callback rows(shown: int, week-start: int) -> int;
+    // The heading of a view: "December 2026", "2026" or "2020 - 2031".
+    pure callback heading(view: int, shown: int) -> string;
+    // The text of a cell: the day, the short month or the year.
+    pure callback cell-label(view: int, key: int) -> string;
+    // A weekday label, by its index (0 Sunday) and format (0 narrow, 1 short, 2 long).
+    pure callback weekday-label(index: int, format: int) -> string;
+    // The key of cell `index` of the grid shown from `shown` in `view`.
+    pure callback date-at(view: int, shown: int, week-start: int, index: int) -> int;
+    // The integers 0 to count - 1.
+    pure callback indices(count: int) -> [int];
+    // The keys of a list of ISO texts (texts that are not dates are left out).
+    pure callback keys-of(texts: [string]) -> [int];
+    // The list with `text` added, or taken out when it is there.
+    pure callback toggle(texts: [string], text: string) -> [string];
+    // Whether the range from `start` to `end` keys may be picked: within `max-days` (0 for none) and, without non-contiguous
+    // ranges, free of the unavailable keys.
+    pure callback range-allowed(start: int, end: int, max-days: int, allow-non-contiguous: bool, unavailable: [int]) -> bool;
+    // The cells of the view shown from `shown`: 42 days of the month, 12 months or 12 years. `from` and `to` are the ends of a
+    // range (0 for none); `selected` lists the picked keys.
+    pure callback cells(view: int, shown: int, week-start: int, selected: [int], from: int, to: int, today: int,
+        min: int, max: int, disabled: [int], unavailable: [int]) -> [CalendarDay];
+}
+
+// A navigation button: the previous and next arrows, and the year arrows. A component of this file, not exported.
+component CalendarNav inherits Rectangle {
+    in property <string> icon;
+    in property <string> variant-key;
+    in property <bool> actionable: true;
+    in property <length> nav-size;
+    callback clicked();
+
+    property <UiState> nav-state: {
+        hovered: nav-ta.has-hover && root.actionable,
+        pressed: nav-ta.pressed && root.actionable,
+        disabled: !root.actionable,
+    };
+    property <BoxStyle> nav-box: Ui.box("calendar", "prev", root.variant-key, "", root.nav-state, root.nav-state, Ui.env);
+
+    width: root.nav-size;
+    height: root.nav-size;
+    visible: root.nav-size > 0px;
+
+    background: root.nav-box.background;
+    border-radius: root.nav-box.radius-top-left;
+    border-width: root.nav-box.border-width;
+    border-color: root.nav-box.border-color;
+
+    Image {
+        source: Icons.icon-for(root.icon);
+        colorize: root.nav-box.fill;
+        width: Tokens.icon-medium;
+        height: Tokens.icon-medium;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    nav-ta := TouchArea {
+        enabled: root.actionable;
+        mouse-cursor: root.actionable ? MouseCursor.pointer : MouseCursor.default;
+        clicked => { root.clicked(); }
+    }
+}
+
+// One cell of the calendar grid: a day, a month or a year (by `view`: 0 day, 1 month, 2 year). It draws its own state
+// (selected, today, disabled, unavailable, highlighted) from the theme's "cell-trigger" slot, and reports a pick with
+// its grid index and date. The grid sets its position and size from the view.
+export component CalendarCell inherits Rectangle {
+    // The day (or month, or year) the cell shows.
+    in property <CalendarDay> day;
+    // Its index over the cells of its row group, and its index over the cells shown (for the focus ring and a pick).
+    in property <int> index;
+    in property <int> gi;
+    // 0 day view, 1 month view, 2 year view.
+    in property <int> view;
+    // Week-number columns before the first day (the day view with week numbers).
+    in property <int> week-offset;
+    // Height of a cell, and the width of a cell in this view.
+    in property <length> cell;
+    in property <length> cell-w;
+    // The y of the first row of cells.
+    in property <length> first-y;
+    // Week rows of the month in the day view, and whether the grid keeps every week row.
+    in property <float> rows-here;
+    in property <bool> fixed-weeks;
+    in property <bool> disable-days-outside-view;
+    in property <bool> disabled;
+    in property <bool> ring-on;
+    in property <int> focus-index;
+    in property <string> variant-key;
+    // The selected date (or range start) and the range end, as ISO text.
+    in property <string> value;
+    in property <string> range-end;
+    // Reports a pick: the grid index and the date.
+    callback picked(int, string);
+
+    property <int> cols: root.view == 0 ? 7 : 4;
+    property <int> cell-col: Math.mod(root.index, root.cols);
+    property <float> cell-row: root.view == 0 ? Math.floor(root.index / 7.0) : Math.floor(root.index / 4.0);
+    property <bool> cdis: root.day.disabled || root.disabled;
+    property <bool> blocked-cell: root.day.disabled || root.day.unavailable || root.disabled;
+    property <bool> shown-cell: (root.view != 0 || root.fixed-weeks || root.cell-row < root.rows-here)
+        && (!root.disable-days-outside-view || root.day.in-month);
+
+    property <UiState> cell-state: {
+        hovered: cell-ta.has-hover && !root.cdis,
+        pressed: cell-ta.pressed && !root.cdis,
+        focus-visible: root.ring-on && root.focus-index == root.gi,
+        disabled: root.cdis,
+        selected: root.day.selected,
+        unselected: !root.day.selected,
+        highlighted: root.day.selected && root.day.date != root.value && root.day.date != root.range-end,
+        current: root.day.today,
+    };
+    property <BoxStyle> cell-box: Ui.box("calendar", "cell-trigger", root.variant-key,
+        root.day.in-month ? "" : "text-muted", root.cell-state, root.cell-state, Ui.env);
+    property <UiTextStyle> cell-text: Ui.text("calendar", "cell-trigger", root.variant-key,
+        root.day.in-month ? "" : "text-muted", root.cell-state, root.cell-state, Ui.env);
+
+    x: (root.cell-col + root.week-offset) * root.cell-w;
+    y: root.first-y + root.cell-row * root.cell;
+    width: root.cell-w;
+    height: root.cell;
+    visible: root.shown-cell && root.cell-box.visible;
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: root.cell-box.background;
+        border-radius: root.cell-box.radius-top-left;
+        border-width: root.cell-box.border-width;
+        border-color: root.cell-box.border-color;
+
+        Text {
+            text: CalendarModel.cell-label(root.view, CalendarModel.key-of(root.day.date));
+            color: root.cell-text.color;
+            font-family: root.cell-text.font-family;
+            font-size: root.cell-text.font-size;
+            font-weight: root.cell-text.font-weight;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    cell-ta := TouchArea {
+        enabled: !root.blocked-cell;
+        mouse-cursor: root.blocked-cell ? MouseCursor.default : MouseCursor.pointer;
+        clicked => {
+            root.picked(root.gi, root.day.date);
+        }
+    }
+}
+
+export component Calendar inherits Rectangle {
+    // Slot "next": its default is drawn where `next {}` sits below.
+    slot next << next-default := CalendarNav {
+        icon: root.next-icon;
+        variant-key: root.variant-key;
+        actionable: !root.disabled;
+        nav-size: (root.day-view || root.month-controls) ? root.head-h : 0px;
+        clicked => { root.navigate(1, false); }
+    }
+    // Slot "heading": its default is drawn where `heading {}` sits below.
+    slot heading << heading-default := Rectangle {
+        horizontal-stretch: 1;
+        height: root.head-h;
+
+        heading-ta := TouchArea {
+            enabled: !root.disabled && root.view-control;
+            mouse-cursor: root.view-control ? MouseCursor.pointer : MouseCursor.default;
+            clicked => { root.widen(); }
+        }
+
+        Text {
+            text: CalendarModel.heading(root.view-index, root.shown);
+            color: root.heading-style.color;
+            font-family: root.heading-style.font-family;
+            font-size: root.heading-style.font-size;
+            font-weight: root.heading-style.font-weight;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    // Slot "prev": its default is drawn where `prev {}` sits below.
+    slot prev << prev-default := CalendarNav {
+        icon: root.prev-icon;
+        variant-key: root.variant-key;
+        actionable: !root.disabled;
+        nav-size: (root.day-view || root.month-controls) ? root.head-h : 0px;
+        clicked => { root.navigate(-1, false); }
+    }
+    // Granularity. Month and year start in the matching view.
+    in property <CalendarType> type: CalendarType.date;
+    // The selected date (or the range start). Controlled: written on each change.
+    in-out property <string> value;
+    // The range end, when `range` is on. Controlled.
+    in-out property <string> range-end;
+    // The selected dates, when `multiple` is on. Controlled.
+    in-out property <[string]> values;
+    // The month shown when nothing is selected. Controlled: written on each navigation.
+    in-out property <string> placeholder;
+    // Select a range.
+    in property <bool> range: false;
+    // Select several dates.
+    in property <bool> multiple: false;
+    // A click on the selected date keeps it.
+    in property <bool> prevent-deselect: false;
+    // The longest allowed range in days. 0 means no limit.
+    in property <int> maximum-days: 0;
+    // The earliest and latest selectable dates. Empty means none.
+    in property <string> min-value;
+    in property <string> max-value;
+    // Dates that cannot be selected, and dates shown but unavailable.
+    in property <[string]> disabled-dates;
+    in property <[string]> unavailable-dates;
+    // Disables the calendar.
+    in property <bool> disabled: false;
+    // Navigation works; selection does not.
+    in property <bool> readonly: false;
+    // BCP 47 locale. Accepted for the API; the labels are English.
+    in property <string> locale: "en";
+    // First day of the week, 0 = Sunday.
+    in property <int> week-starts-on: 0;
+    // Adds a week-number column to the day view.
+    in property <bool> week-numbers: false;
+    // Format of the weekday labels.
+    in property <CalendarWeekdayFormat> weekday-format: CalendarWeekdayFormat.narrow;
+    // Always six week rows (see Limits).
+    in property <bool> fixed-weeks: true;
+    // Hides the days of the adjacent months.
+    in property <bool> disable-days-outside-current-view: false;
+    // Month grids side by side in the day view.
+    in property <int> number-of-months: 1;
+    // Focuses the selected or today's day on start.
+    in property <bool> initial-focus: false;
+    // Shows the heading switch (step up a view).
+    in property <bool> view-control: true;
+    // Shows previous and next arrows in the month and year views.
+    in property <bool> month-controls: true;
+    // Shows previous and next year arrows in the day view.
+    in property <bool> year-controls: true;
+    // Icons of the previous and next arrows.
+    in property <string> prev-icon: "chevron-left";
+    in property <string> next-icon: "chevron-right";
+    // Accessible name of the calendar.
+    in property <string> aria-label: "Event Date";
+    // Ranges may span unavailable dates.
+    in property <bool> allow-non-contiguous-ranges: true;
+    // The arrows move by a page of months when several months are shown.
+    in property <bool> paged-navigation: false;
+    // The view the calendar shows: 0 day, 1 month, 2 year. Set from `type` and by the heading and the picks.
+    property <int> view-index: 0;
+    // The first day of the month (or the first month of the year, or the first year of the decade) shown.
+    property <int> shown: 0;
+    // The cell with the keyboard focus (an index over the cells shown). Two-way.
+    property <int> focus-index: 0;
+
+    // Fires with the new ISO date when the selection changes ("" when cleared).
+    callback update-value(string);
+    // Fires with the start and end of a complete range.
+    callback range-change(string, string);
+    // Fires with the new ISO placeholder when navigation changes the month shown.
+    callback update-placeholder(string);
+    // Fires with the new list when a date is toggled in the multiple selection.
+    callback update-values([string]);
+
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: root.aria-label;
+
+    // Sizes. A cell is one control; the month and year views use two cells per column.
+    property <length> cell: Tokens.size-control-md;
+    property <length> mon-w: root.cell * 2;
+    property <length> label-h: Tokens.space-6;
+    property <length> gap: Tokens.space-2;
+    property <length> head-h: Tokens.size-control-md;
+    property <bool> day-view: root.view-index == 0;
+    property <int> wk: (root.day-view && root.week-numbers) ? 1 : 0;
+    property <length> cell-w: root.day-view ? root.cell : root.mon-w;
+    property <length> block-w: root.day-view ? root.cell * (7 + root.wk) : root.mon-w * 4;
+    property <int> blocks: root.day-view ? Math.max(1, root.number-of-months) : 1;
+    property <length> body-top: root.head-h + (root.day-view ? root.label-h : 0px);
+    property <length> rows-h: root.day-view ? root.cell * 6 : root.cell * 3;
+    property <int> per-block: root.day-view ? 42 : 12;
+    property <int> total: root.blocks * root.per-block;
+
+    width: root.blocks * root.block-w + (root.blocks - 1) * root.gap;
+    height: root.body-top + root.rows-h;
+
+    // Keys of the dates the rules read.
+    property <int> today-k: CalendarModel.today-key();
+    property <int> value-k: CalendarModel.key-of(root.value);
+    property <int> range-end-k: CalendarModel.key-of(root.range-end);
+    property <int> min-k: CalendarModel.key-of(root.min-value);
+    property <int> max-k: CalendarModel.key-of(root.max-value);
+    property <[int]> disabled-keys: CalendarModel.keys-of(root.disabled-dates);
+    property <[int]> unavailable-keys: CalendarModel.keys-of(root.unavailable-dates);
+    property <[int]> selected-keys: root.multiple ? CalendarModel.keys-of(root.values) : CalendarModel.keys-of(root.range ? [""] : [root.value]);
+    property <int> from-k: (root.range && !root.multiple) ? root.value-k : 0;
+    property <int> to-k: root.range-end-k > 0 ? root.range-end-k : root.from-k;
+    property <int> format-index: root.weekday-format == CalendarWeekdayFormat.long ? 2
+        : (root.weekday-format == CalendarWeekdayFormat.short ? 1 : 0);
+
+    // Styles. The variant is the theme's default axes (solid, primary, md); the rest state is the untouched control.
+    property <string> variant-key: "variant=solid color=primary size=md view="
+        + (root.view-index == 0 ? "day" : (root.view-index == 1 ? "month" : "year"));
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <UiTextStyle> heading-style: Ui.text("calendar", "heading-label", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> week-day-style: Ui.text("calendar", "week-day", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> week-style: Ui.text("calendar", "cell-week", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> root-style: Ui.box("calendar", "root", root.variant-key, "", root.rest, root.rest, Ui.env);
+
+    property <bool> ring-on: fs.has-focus;
+
+    // The date of a cell is picked. A month or year is drilled into when the view is finer than the type.
+    function pick-date(date: string) {
+        if (root.disabled) {
+            return;
+        }
+        if (root.view-index == 2) {
+            if (root.type == CalendarType.year) {
+                root.choose(date);
+            } else {
+                root.drill(date);
+            }
+            return;
+        }
+        if (root.view-index == 1) {
+            if (root.type == CalendarType.month) {
+                root.choose(date);
+            } else {
+                root.drill(date);
+            }
+            return;
+        }
+        root.choose(date);
+    }
+
+    function drill(date: string) {
+        root.view-index = root.view-index - 1;
+        root.shown = CalendarModel.first-of-month(CalendarModel.key-of(date));
+        root.placeholder = CalendarModel.text-of(root.shown);
+        root.update-placeholder(root.placeholder);
+    }
+
+    // Applies a pick to the selection: a toggle in the multiple selection, a range, or a single date.
+    function choose(date: string) {
+        if (root.readonly) {
+            return;
+        }
+        if (root.multiple) {
+            root.values = CalendarModel.toggle(root.values, date);
+            root.update-values(root.values);
+            return;
+        }
+        if (root.range && root.type == CalendarType.date) {
+            let k = CalendarModel.key-of(date);
+            if (root.value == "" || root.range-end != "") {
+                root.value = date;
+                root.range-end = "";
+                root.update-value(date);
+                return;
+            }
+            let a = CalendarModel.key-of(root.value);
+            let low = Math.min(a, k);
+            let high = Math.max(a, k);
+            if (!CalendarModel.range-allowed(low, high, root.maximum-days, root.allow-non-contiguous-ranges, root.unavailable-keys)) {
+                root.value = date;
+                root.range-end = "";
+                root.update-value(date);
+                return;
+            }
+            root.value = CalendarModel.text-of(low);
+            root.range-end = CalendarModel.text-of(high);
+            root.update-value(root.value);
+            root.range-change(root.value, root.range-end);
+            return;
+        }
+        if (root.value == date && !root.prevent-deselect) {
+            root.value = "";
+        } else {
+            root.value = date;
+        }
+        root.update-value(root.value);
+    }
+
+    // Moves the view by `dir` steps: a month (a page of months when `paged-navigation`), or a year when `big`, in the day view.
+    // In the month view a step is a year, in the year view a decade.
+    function navigate(dir: int, big: bool) {
+        if (root.disabled) {
+            return;
+        }
+        let months = root.view-index == 0
+            ? (big ? 12 : (root.paged-navigation ? root.blocks : 1))
+            : (root.view-index == 1 ? 12 : 120);
+        root.shown = CalendarModel.step-month(root.shown, dir * months);
+        root.placeholder = CalendarModel.text-of(root.shown);
+        root.update-placeholder(root.placeholder);
+    }
+
+    // The heading steps up one view (day to month, month to year).
+    function widen() {
+        if (root.disabled || !root.view-control || root.view-index >= 2) {
+            return;
+        }
+        root.view-index = root.view-index + 1;
+    }
+
+    // Moves the keyboard focus by `delta` cells, clamped to the cells shown.
+    function move-focus(delta: int) {
+        let next = root.focus-index + delta;
+        root.focus-index = next < 0 ? 0 : (next >= root.total ? root.total - 1 : next);
+    }
+
+    // Gives the calendar the keyboard focus, as a Tab into it would.
+    public function focus-calendar() {
+        fs.focus();
+    }
+
+    init => {
+        root.view-index = root.type == CalendarType.month ? 1 : (root.type == CalendarType.year ? 2 : 0);
+        let seed = root.value-k > 0 ? root.value-k : (CalendarModel.key-of(root.placeholder) > 0 ? CalendarModel.key-of(root.placeholder) : root.today-k);
+        root.shown = CalendarModel.first-of-month(seed);
+        root.placeholder = CalendarModel.text-of(root.shown);
+        if (root.initial-focus) {
+            root.focus-index = Math.max(0, CalendarModel.index-of(root.shown, root.week-starts-on, seed));
+        }
+    }
+
+    changed type => {
+        root.view-index = root.type == CalendarType.month ? 1 : (root.type == CalendarType.year ? 2 : 0);
+    }
+
+    changed value => {
+        let k = CalendarModel.key-of(root.value);
+        if (k > 0) {
+            root.shown = CalendarModel.first-of-month(k);
+        }
+    }
+
+    fs := FocusScope {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        focus-on-click: false;
+
+        key-pressed(event) => {
+            if (event.text == Key.LeftArrow) {
+                root.move-focus(-1);
+                return accept;
+            }
+            if (event.text == Key.RightArrow) {
+                root.move-focus(1);
+                return accept;
+            }
+            if (event.text == Key.UpArrow) {
+                root.move-focus(root.day-view ? -7 : -4);
+                return accept;
+            }
+            if (event.text == Key.DownArrow) {
+                root.move-focus(root.day-view ? 7 : 4);
+                return accept;
+            }
+            if (event.text == Key.PageUp) {
+                root.navigate(-1, false);
+                return accept;
+            }
+            if (event.text == Key.PageDown) {
+                root.navigate(1, false);
+                return accept;
+            }
+            if (event.text == Key.Return || event.text == Key.Space) {
+                root.pick-date(CalendarModel.text-of(CalendarModel.date-at(root.view-index, root.shown, root.week-starts-on, root.focus-index)));
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    // Header: the year and month arrows, the heading, and the arrows on the other side.
+    HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.head-h;
+        spacing: Tokens.space-1;
+
+        CalendarNav {
+            icon: "chevrons-left";
+            variant-key: root.variant-key;
+            actionable: !root.disabled;
+            nav-size: (root.day-view && root.year-controls) ? root.head-h : 0px;
+            clicked => { root.navigate(-1, true); }
+        }
+
+        prev {}
+
+        heading {}
+
+        next {}
+
+        CalendarNav {
+            icon: "chevrons-right";
+            variant-key: root.variant-key;
+            actionable: !root.disabled;
+            nav-size: (root.day-view && root.year-controls) ? root.head-h : 0px;
+            clicked => { root.navigate(1, true); }
+        }
+    }
+
+    // The grid. Each slot draws its own view: the weekday labels and the day cells, the month cells, the year cells.
+    week-day {}
+    day {}
+    month-cell {}
+    year-cell {}
+
+    // The four per-item slots of the grid. Each default draws its own part of the grid; a caller replaces one whole. Each
+    // cell is a CalendarCell (exported, so a caller's own loop can draw the same cells).
+    // Slot "week-day": the weekday labels of each block, in the day view.
+    slot week-day << week-day-default := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        visible: root.day-view;
+        background: transparent;
+
+        for bi in CalendarModel.indices(root.blocks) : Rectangle {
+            x: bi * (root.block-w + root.gap);
+            y: 0px;
+            width: root.block-w;
+            height: root.height;
+            background: transparent;
+
+            // Weekday labels, in the order of the week start.
+            for lab[li] in CalendarModel.indices(7) : Text {
+                x: (root.wk + li) * root.cell;
+                y: root.head-h;
+                width: root.cell;
+                height: root.label-h;
+                text: CalendarModel.weekday-label(Math.mod(li + root.week-starts-on, 7), root.format-index);
+                color: root.week-day-style.color;
+                font-family: root.week-day-style.font-family;
+                font-size: root.week-day-style.font-size;
+                font-weight: root.week-day-style.font-weight;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    // Slot "day": the day cells of each block in the day view (with the week numbers).
+    slot day << day-default := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        visible: root.day-view;
+        background: transparent;
+
+        for mi[bi] in CalendarModel.indices(root.blocks) : Rectangle {
+            property <int> bshown: CalendarModel.step-month(root.shown, mi);
+            property <float> rows-here: CalendarModel.rows(bshown, root.week-starts-on) * 1.0;
+            property <[CalendarDay]> bcells: CalendarModel.cells(0, bshown, root.week-starts-on, root.selected-keys,
+                root.from-k, root.to-k, root.today-k, root.min-k, root.max-k, root.disabled-keys, root.unavailable-keys);
+
+            x: bi * (root.block-w + root.gap);
+            y: 0px;
+            width: root.block-w;
+            height: root.height;
+            background: transparent;
+
+            // Week numbers, one per row of the month.
+            for wn[wi] in CalendarModel.indices(6) : Text {
+                visible: root.week-numbers && wi < rows-here;
+                x: 0px;
+                y: root.body-top + wi * root.cell;
+                width: root.cell;
+                height: root.cell;
+                text: CalendarModel.week-number(CalendarModel.key-of(bcells[wi * 7].date), root.week-starts-on);
+                color: root.week-style.color;
+                font-family: root.week-style.font-family;
+                font-size: root.week-style.font-size;
+                font-weight: root.week-style.font-weight;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            for d[i] in bcells : CalendarCell {
+                day: d;
+                index: i;
+                gi: bi * 42 + i;
+                view: 0;
+                week-offset: root.wk;
+                cell: root.cell;
+                cell-w: root.cell;
+                first-y: root.head-h + root.label-h;
+                rows-here: rows-here;
+                fixed-weeks: root.fixed-weeks;
+                disable-days-outside-view: root.disable-days-outside-current-view;
+                disabled: root.disabled;
+                ring-on: root.ring-on;
+                focus-index: root.focus-index;
+                variant-key: root.variant-key;
+                value: root.value;
+                range-end: root.range-end;
+                picked(g, date) => {
+                    root.focus-index = g;
+                    root.pick-date(date);
+                }
+            }
+        }
+    }
+
+    // Slot "month-cell": the twelve months of the month view.
+    slot month-cell << month-cell-default := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        visible: root.view-index == 1;
+        background: transparent;
+
+        for mi[bi] in CalendarModel.indices(1) : Rectangle {
+            property <int> bshown: CalendarModel.step-month(root.shown, mi);
+            property <[CalendarDay]> bcells: CalendarModel.cells(1, bshown, root.week-starts-on, root.selected-keys,
+                root.from-k, root.to-k, root.today-k, root.min-k, root.max-k, root.disabled-keys, root.unavailable-keys);
+
+            x: 0px;
+            y: 0px;
+            width: root.block-w;
+            height: root.height;
+            background: transparent;
+
+            for d[i] in bcells : CalendarCell {
+                day: d;
+                index: i;
+                gi: i;
+                view: 1;
+                week-offset: 0;
+                cell: root.cell;
+                cell-w: root.mon-w;
+                first-y: root.head-h;
+                rows-here: 0.0;
+                fixed-weeks: root.fixed-weeks;
+                disable-days-outside-view: root.disable-days-outside-current-view;
+                disabled: root.disabled;
+                ring-on: root.ring-on;
+                focus-index: root.focus-index;
+                variant-key: root.variant-key;
+                value: root.value;
+                range-end: root.range-end;
+                picked(g, date) => {
+                    root.focus-index = g;
+                    root.pick-date(date);
+                }
+            }
+        }
+    }
+
+    // Slot "year-cell": the twelve years of the year view.
+    slot year-cell << year-cell-default := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        visible: root.view-index == 2;
+        background: transparent;
+
+        for mi[bi] in CalendarModel.indices(1) : Rectangle {
+            property <int> bshown: CalendarModel.step-month(root.shown, mi);
+            property <[CalendarDay]> bcells: CalendarModel.cells(2, bshown, root.week-starts-on, root.selected-keys,
+                root.from-k, root.to-k, root.today-k, root.min-k, root.max-k, root.disabled-keys, root.unavailable-keys);
+
+            x: 0px;
+            y: 0px;
+            width: root.block-w;
+            height: root.height;
+            background: transparent;
+
+            for d[i] in bcells : CalendarCell {
+                day: d;
+                index: i;
+                gi: i;
+                view: 2;
+                week-offset: 0;
+                cell: root.cell;
+                cell-w: root.mon-w;
+                first-y: root.head-h;
+                rows-here: 0.0;
+                fixed-weeks: root.fixed-weeks;
+                disable-days-outside-view: root.disable-days-outside-current-view;
+                disabled: root.disabled;
+                ring-on: root.ring-on;
+                focus-index: root.focus-index;
+                variant-key: root.variant-key;
+                value: root.value;
+                range-end: root.range-end;
+                picked(g, date) => {
+                    root.focus-index = g;
+                    root.pick-date(date);
+                }
+            }
+        }
+    }
+}

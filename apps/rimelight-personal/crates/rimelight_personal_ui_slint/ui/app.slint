@@ -1,3 +1,5 @@
+export { TreeModel, TreeRowInfo } from "@rimelight_ui/components/tree.slint";
+export { TreeItem } from "@rimelight_design/generated/structs.slint";
 // The Rimelight Personal app shell (crate rimelight_personal_ui_slint). build.rs compiles this file. The shell frame is the shared
 // AppShell (packages/ui/rimelight_shell/ui/app-shell.slint), the same one Rimelight Space uses. This file binds its properties,
 // answers its callbacks, and puts the tile groups' pages in the page area (ShellTileFrame), the way Rimelight Space does. The Rust
@@ -5,19 +7,19 @@
 
 import { Tokens, ThemeChoice } from "@rimelight_design/tokens.slint";
 import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { Ui } from "@rimelight_ui/ui.slint";
 export { Ui, Router, UiState, UiEnv, BoxStyle, UiTextStyle, CursorKind } from "@rimelight_ui/ui.slint";
 export { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
-import { SidebarItem, SidebarKind, SidebarStatus, SidebarLeading, SidebarSize } from "@rimelight_ui/components/sidebar.slint";
-import { RailItem } from "@rimelight_ui/components/rail.slint";
-import { QuickCategory, QuickItem } from "@rimelight_ui/components/quick-action.slint";
+import { SidebarItem, SidebarItemStatus, SidebarItemLeading, SidebarSize } from "@rimelight_ui/components/sidebar.slint";
+import { RailItem } from "@rimelight_design/generated/structs.slint";
+import { QuickCategory, QuickItem } from "@rimelight_design/generated/structs.slint";
 import { UserPresence } from "@rimelight_shell/components/account-menu.slint";
 import { AppShell, ShellTileFrame, TileGroup, NotificationRow, WorkspaceSwitchRow, SettingsModal } from "@rimelight_shell/app-shell.slint";
 import { StatusBar, StatusButton, StatusPin, StatusZoom, StatusLanguage, StatusClock } from "@rimelight_shell/components/status-bar.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { PaletteRow } from "@rimelight_ui/components/command-palette.slint";
 import { ClipboardWriter } from "@rimelight_ui/components/clipboard-writer.slint";
-import { ToastItem, ToastTone } from "@rimelight_ui/components/toast.slint";
-import { TabItem, TabStrip } from "@rimelight_ui/components/tabs.slint";
+import { ToastItem, CommandItem } from "@rimelight_design/generated/structs.slint";
+import { TabStripItem, TabStrip } from "@rimelight_ui/components/tabs.slint";
 import { Tooltip, TooltipBounds, TooltipHub, TooltipOverlay } from "@rimelight_ui/components/tooltip.slint";
 import { PopoverTrigger } from "@rimelight_ui/components/popover.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
@@ -32,14 +34,14 @@ import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState } from "@rimelight_design/generated/enums.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
-import { Slideover, SlideoverPlacement, SlideoverSize } from "@rimelight_ui/components/slideover.slint";
+import { Slideover, SlideoverSize } from "@rimelight_ui/components/slideover.slint";
+import { SlideoverSide } from "@rimelight_design/generated/enums.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
-import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
-import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
-import { ChartPoint } from "@rimelight_ui/components/chart.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
+import { CalendarGridDay } from "@rimelight_ui/components/calendar-grid.slint";
 import { BoardLane, BoardItem } from "@rimelight_shell/templates/board-page.slint";
 
 import { SignInScreen, SessionPhase } from "@rimelight_shell/components/sign-in-screen.slint";
@@ -50,7 +52,7 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { Session } from "sign-in.slint";
 import { TasksRoute, TodosState, TodoRow, TodoTab } from "pages/todos.slint";
 import { NotesState, NoteCard } from "pages/notes.slint";
-import { HabitsRoute, HabitsState, HabitYearTab, HabitDay, HabitWeek, HabitRow, HabitCategoryRow } from "pages/habits.slint";
+import { HabitsRoute, HabitsState, HabitYearTab, HeatmapDay, HeatmapWeek, HabitRow, HabitCategoryRow } from "pages/habits.slint";
 import { WatchlistRoute, WatchlistState, WatchlistColumn } from "pages/watchlist.slint";
 import { FocusState, FocusOverlay, FocusMode } from "pages/focus.slint";
 import { OverviewRoute, OverviewState, OverviewTask, OverviewNote } from "pages/overview.slint";
@@ -84,31 +86,30 @@ export { CanvasListState } from "@canvas_ui/canvas-list.slint";
 // Re-exports for the Rust side (crate::generated). Every type the glue names must be listed here.
 import { ShellTray, TrayAction } from "@rimelight_shell/components/tray.slint";
 export { Tokens, ThemeChoice } from "@rimelight_design/tokens.slint";
-export { SidebarItem, SidebarKind, SidebarStatus, SidebarLeading } from "@rimelight_ui/components/sidebar.slint";
-export { RailItem } from "@rimelight_ui/components/rail.slint";
-export { QuickCategory, QuickItem } from "@rimelight_ui/components/quick-action.slint";
-export { TabItem } from "@rimelight_ui/components/tabs.slint";
+export { SidebarItem, SidebarItemStatus, SidebarItemLeading } from "@rimelight_ui/components/sidebar.slint";
+export { RailItem } from "@rimelight_design/generated/structs.slint";
+export { QuickCategory, QuickItem } from "@rimelight_design/generated/structs.slint";
+export { TabStripItem } from "@rimelight_ui/components/tabs.slint";
 export { TileGroup } from "@rimelight_shell/app-shell.slint";
 export { BreadcrumbItem } from "@rimelight_design/generated/structs.slint";
 export { MenuRow, MenuNav } from "@rimelight_ui/components/menu.slint";
 export { MenuItem } from "@rimelight_design/generated/structs.slint";
 export { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
-export { PaletteRow } from "@rimelight_ui/components/command-palette.slint";
-export { ToastItem, ToastTone } from "@rimelight_ui/components/toast.slint";
+export { CommandItem, ToastItem } from "@rimelight_design/generated/structs.slint";
 export { SelectItem } from "@rimelight_design/generated/structs.slint";
 export { SelectNav } from "@rimelight_ui/components/select.slint";
 export { AvatarItem } from "@rimelight_design/generated/structs.slint";
 export { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
-export { PageLoadState } from "@rimelight_ui/components/page-state.slint";
-export { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
-export { ChartPoint } from "@rimelight_ui/components/chart.slint";
+export { PageLoadState } from "@rimelight_design/generated/enums.slint";
+export { CalendarGridDay } from "@rimelight_ui/components/calendar-grid.slint";
+export { CalendarDay } from "@rimelight_design/generated/structs.slint";
 export { BoardLane, BoardItem } from "@rimelight_shell/templates/board-page.slint";
 export { Session } from "sign-in.slint";
 export { SessionPhase } from "@rimelight_shell/components/sign-in-screen.slint";
 export { ConnectionState } from "@rimelight_shell/components/connection-state.slint";
 export { TodosState, TodoRow, TodoTab } from "pages/todos.slint";
 export { NotesState, NoteCard } from "pages/notes.slint";
-export { HabitsState, HabitYearTab, HabitDay, HabitWeek, HabitRow, HabitCategoryRow } from "pages/habits.slint";
+export { HabitsState, HabitYearTab, HeatmapDay, HeatmapWeek, HabitRow, HabitCategoryRow } from "pages/habits.slint";
 export { WatchlistState, WatchlistColumn } from "pages/watchlist.slint";
 export { FocusState, FocusMode } from "pages/focus.slint";
 export { OverviewState, OverviewTask, OverviewNote } from "pages/overview.slint";
@@ -120,7 +121,7 @@ export { HealthState, HealthSetRow, HealthExerciseRow, HealthExerciseDay, Health
 export { MailState, MailInboxRow, MailFolderRow, MailThreadRow, MailAttachmentRow, MailMessageRow, MailComposeData, MailLabelRow } from "@mail_ui/mail.slint";
 export {
     AssetsState, DriveFolderItem, DriveFileItem, DriveCrumb, DriveTagOption, DriveRefItem, DriveUploadItem,
-    DriveTargetOption, TreeRow, DrivePendingKind,
+    DriveTargetOption, DrivePendingKind,
 } from "pages/storage.slint";
 export { AdminState, DriveTagItem, AuditPanel, AuditRowItem, AuditEventItem, AuditBucketItem, AuditRetentionItem, AuditRuleItem, AuditScheduleItem } from "pages/admin.slint";
 export { MusicState, MusicExerciseRow, MusicAttachmentRow, MusicPieceRow, MusicBlockItemRow, MusicBlockRow, MusicBlockPair, MusicBeatCell } from "pages/music.slint";
@@ -130,6 +131,31 @@ export { SettingsState } from "pages/settings.slint";
 export { KeyboardShortcutSection, KeyboardShortcutRow, KeyboardShortcutChord } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
 export { NotificationRow } from "@rimelight_shell/app-shell.slint";
 export { TrayAction } from "@rimelight_shell/components/tray.slint";
+// The globals and structs the shared UI wiring (`wire_ui!`, src/theme.rs) names on this crate's generated types.
+export { TableModel, TableSort, TableColumnFilter, TableCellSpan, TableAggregation } from "@rimelight_ui/components/table.slint";
+export { RadioNav, RadioItem } from "@rimelight_ui/components/radio-group.slint";
+export { InputDateModel } from "@rimelight_ui/components/input-date.slint";
+export { InputTimeModel } from "@rimelight_ui/components/input-time.slint";
+export { LocaleSelectorModel } from "@rimelight_ui/components/locale-selector.slint";
+export { CheckboxGroupModel } from "@rimelight_ui/components/checkbox-group.slint";
+export { ListboxModel } from "@rimelight_ui/components/listbox.slint";
+export { InputTagsModel } from "@rimelight_ui/components/input-tags.slint";
+export { InputPinModel } from "@rimelight_ui/components/input-pin.slint";
+export { FileUploadModel } from "@rimelight_ui/components/file-upload.slint";
+export { SidebarModel, SidebarRowInfo } from "@rimelight_ui/components/sidebar.slint";
+export { InputMenuNav } from "@rimelight_ui/components/input-menu.slint";
+export { VideoModel } from "@rimelight_ui/components/video.slint";
+export { SplitterModel } from "@rimelight_ui/components/splitter.slint";
+export { DateModel } from "@rimelight_ui/components/date.slint";
+export { PackageManagersModel } from "@rimelight_ui/components/package-managers.slint";
+export { CalendarModel } from "@rimelight_ui/components/calendar.slint";
+export { ChartModel } from "@rimelight_ui/components/chart.slint";
+export { AccordionModel } from "@rimelight_ui/components/accordion.slint";
+export { ColorHex } from "@rimelight_ui/components/color-picker.slint";
+export { FormValues } from "@rimelight_ui/components/form.slint";
+export { ChatPromptModel } from "@rimelight_ui/components/chat-prompt.slint";
+export { ListItem, TagItem, SplitterPanel, ChartDataPoint, FormValue, LocaleItem } from "@rimelight_design/generated/structs.slint";
+export { SidebarItemKind } from "@rimelight_design/generated/enums.slint";
 
 // One bar between two tile groups (Rimelight Space's TileHandle, the same struct).
 export struct TileHandle {
@@ -146,6 +172,7 @@ export component AppWindow inherits Window {
     preferred-width: 1200px;
     preferred-height: 800px;
     min-width: 320px;
+    // Popups flip and clamp inside the window on both axes (the viewport sets both, as the Popover reads them).
     min-height: 480px;
     background: Tokens.surface-base;
     // Ctrl+K is read by `keys` when no control has focus. Focus moves to the palette while it is open.
@@ -155,15 +182,17 @@ export component AppWindow inherits Window {
     // from width changes, not bound to it, so the layouts that read `phone` do not form a binding loop with the window size.
     out property <bool> phone: false;
     init => {
+        Ui.viewport-width = root.width;
+        Ui.viewport-height = root.height;
         root.phone = root.width < Tokens.size-phone-breakpoint;
         TooltipBounds.width = root.width;
         TooltipBounds.height = root.height;
     }
-    changed width => {
+    changed width => { Ui.viewport-width = self.width;
         root.phone = root.width < Tokens.size-phone-breakpoint;
         TooltipBounds.width = root.width;
     }
-    changed height => { TooltipBounds.height = root.height; }
+    changed height => { Ui.viewport-height = self.height; TooltipBounds.height = root.height; }
 
     // The open route (a concrete path such as "/finances/bills") of the focused page, and its navbar title, set by the Rust shell.
     in-out property <string> route: "/";
@@ -174,7 +203,7 @@ export component AppWindow inherits Window {
     in-out property <int> shell-area: 0;
     in property <[SidebarItem]> sidebar-rows;
     in property <string> sidebar-title;
-    in property <image> sidebar-icon;
+    in property <string> sidebar-icon;
     in-out property <int> sidebar-selected: -1;
     in-out property <bool> sidebar-collapsed: false;
     callback rail-activated(int);
@@ -192,7 +221,7 @@ export component AppWindow inherits Window {
 
     // Tabs and tile groups (T2a). The focused group's strip mirrors `open-tabs`; `tile-groups` are the groups of the active
     // workspace, each with its page tab strip and its active page. `tile-handles` are the bars between the groups.
-    in property <[TabItem]> open-tabs;
+    in property <[TabStripItem]> open-tabs;
     in property <int> open-active: 0;
     in property <int> open-pinned-count: 0;
     in property <[TileGroup]> tile-groups;
@@ -282,7 +311,7 @@ export component AppWindow inherits Window {
     }
 
     // Workspaces (B2, desktop). The strip shows one tab per open workspace; the sheet lists them on a phone or the web.
-    in property <[TabItem]> workspace-tabs;
+    in property <[TabStripItem]> workspace-tabs;
     in property <int> workspace-active: -1;
     in property <int> workspace-pinned-count: 0;
     in property <int> workspace-drop-mark: -1;
@@ -447,21 +476,17 @@ export component AppWindow inherits Window {
 
     // The command palette (Ctrl+K). Rust fills and filters the rows and answers the callbacks.
     in property <bool> palette-open: false;
-    in property <[PaletteRow]> palette-rows: [];
-    in property <int> palette-highlight: -1;
+    in property <[CommandItem]> palette-rows: [];
     in-out property <string> palette-query;
     callback palette-requested();
     callback palette-query-changed(string);
-    callback palette-move(int);
-    callback palette-picked(int);
+    callback palette-picked(string);
     callback palette-closed();
 
     // Toasts, newest first. Rust owns the queue and its countdown (rimelight_ui_kit::toast).
     in property <[ToastItem]> toasts: [];
-    callback toast-action(int);
-    callback toast-close(int);
-    callback toast-exit(int);
-    callback toast-paused(int, bool);
+    callback toast-action(string);
+    callback toast-exit(string);
 
     // True on macOS: Cmd+K opens the palette there, Ctrl+K elsewhere (set from Rust).
     in property <bool> mac-keys: false;
@@ -496,11 +521,11 @@ export component AppWindow inherits Window {
             status-language.close();
             return true;
         }
-        if (rename-dialog.is-open) {
+        if (rename-dialog.open) {
             rename-dialog.close();
             return true;
         }
-        if (shortcuts.is-open) {
+        if (shortcuts.open) {
             shortcuts.close();
             return true;
         }
@@ -508,7 +533,7 @@ export component AppWindow inherits Window {
             root.palette-closed();
             return true;
         }
-        if (workspace-sheet.is-open) {
+        if (workspace-sheet.open) {
             workspace-sheet.close();
             return true;
         }
@@ -548,7 +573,7 @@ export component AppWindow inherits Window {
     // Opens the shortcuts dialog (the status bar's Shortcuts button and "?"). It does nothing on a phone or while the palette is open.
     public function open-shortcuts() {
         if (!root.phone && !root.palette-open) {
-            shortcuts.open();
+            shortcuts.show();
         }
     }
 
@@ -558,7 +583,7 @@ export component AppWindow inherits Window {
         workspace-sheet.close();
         root.rename-index = index;
         root.rename-text = name;
-        rename-dialog.open();
+        rename-dialog.show();
     }
 
     // The shortcuts list (web: the "?" key), from the shared ShortcutsDialog. Rust fills its rows from the keymap
@@ -641,12 +666,10 @@ export component AppWindow inherits Window {
             height: 0px;
             aria-label: "Page tab";
             trigger << PopoverTrigger { }
-            bounds-width: root.width;
-            bounds-height: root.height;
             menu-width: 240px;
             items: root.open-tab-menu;
             select(id) => { root.open-tab-menu-picked(root.tab-menu-target, id); }
-            closed => { root.refocus-tick += 1; }
+            update-open(o) => { if (!o) { root.refocus-tick += 1; } }
         }
 
         // The Share menu and the page overflow menu (IA section 6), opened at a button's bottom left by its click.
@@ -657,8 +680,6 @@ export component AppWindow inherits Window {
             height: 0px;
             aria-label: "Share";
             trigger << PopoverTrigger { }
-            bounds-width: root.width;
-            bounds-height: root.height;
             menu-width: 260px;
             items: root.share-items;
             select(id) => { root.share-menu-picked(id); }
@@ -671,8 +692,6 @@ export component AppWindow inherits Window {
             height: 0px;
             aria-label: "More page actions";
             trigger << PopoverTrigger { }
-            bounds-width: root.width;
-            bounds-height: root.height;
             menu-width: 240px;
             items: root.page-menu-items;
             select(id) => { root.page-menu-picked(id); }
@@ -686,12 +705,10 @@ export component AppWindow inherits Window {
             height: 0px;
             aria-label: "Workspace";
             trigger << PopoverTrigger { }
-            bounds-width: root.width;
-            bounds-height: root.height;
             menu-width: 240px;
             items: root.open-workspace-menu;
             select(id) => { root.workspace-menu-picked(root.workspace-menu-target, id); }
-            closed => { root.refocus-tick += 1; }
+            update-open(o) => { if (!o) { root.refocus-tick += 1; } }
         }
     }
 
@@ -752,7 +769,6 @@ export component AppWindow inherits Window {
         bottom-bar-height: root.phone ? 0px : Tokens.component-status-bar-height;
         palette-open: root.palette-open;
         palette-rows: root.palette-rows;
-        palette-highlight: root.palette-highlight;
         palette-query <=> root.palette-query;
         palette-row-height: 52px;
         toasts: root.toasts;
@@ -779,7 +795,7 @@ export component AppWindow inherits Window {
             workspace-menu.open-at(x * 1px, y * 1px);
         }
         workspace-leave-requested => { keys.focus(); }
-        open-workspace-sheet => { workspace-sheet.open(); }
+        open-workspace-sheet => { workspace-sheet.show(); }
         palette-requested => { root.palette-requested(); }
         notifications-clicked => { root.notifications-clicked(); }
         notification-opened(id, route) => { root.notification-opened(id, route); }
@@ -805,13 +821,10 @@ export component AppWindow inherits Window {
         theme-clicked => { root.theme-clicked(); }
         quick-item-picked(id) => { root.fab-picked(id); }
         palette-query-changed(value) => { root.palette-query-changed(value); }
-        palette-move(delta) => { root.palette-move(delta); }
-        palette-picked(index) => { root.palette-picked(index); }
+        palette-picked(value) => { root.palette-picked(value); }
         palette-closed => { root.palette-closed(); }
         toast-action(id) => { root.toast-action(id); }
-        toast-close(id) => { root.toast-close(id); }
         toast-exit(id) => { root.toast-exit(id); }
-        toast-paused(id, paused) => { root.toast-paused(id, paused); }
 
         VerticalLayout {
             // The page area: one ShellTileFrame per tile group (Rust fills the groups). Each group's page is the route chain below,
@@ -1072,10 +1085,9 @@ export component AppWindow inherits Window {
         }
 
         ModalFooter {
-            cancel-label: "Cancel";
-            cancel-clicked => {
+            Button { label: "Cancel"; variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 rename-dialog.close();
-            }
+            }}
             Button {
                 label: "Save";
                 color: UiPalette.primary;
@@ -1093,7 +1105,7 @@ export component AppWindow inherits Window {
     workspace-sheet := Slideover {
         title: "Workspaces";
         description: "Pick a workspace to switch to it. Pinned workspaces stay until you unpin them.";
-        placement: SlideoverPlacement.bottom;
+        side: SlideoverSide.bottom;
         size: SlideoverSize.lg;
         aria-label: "Close workspaces";
         host-width: root.width;
@@ -1112,7 +1124,7 @@ export component AppWindow inherits Window {
                     for tab[index] in root.workspace-tabs : WorkspaceSwitchRow {
                         label: "Workspace \{index + 1}: \{tab.label}";
                         name: tab.label;
-                        pinned: tab.pinned;
+                        pinned: index < root.workspace-pinned-count;
                         active: index == root.workspace-active;
                         activated => {
                             root.workspace-activated(index);
@@ -1177,7 +1189,7 @@ export component AppWindow inherits Window {
     }
     open-feedback => { feedback-dlg.open(); }
     open-report => { report-dlg.open(); }
-    open-settings => { settings-modal.open(); }
+    open-settings => { settings-modal.show(); }
     settings-modal := SettingsModal { SettingsContent { } }
 
     // The backend update, above About and below the sign-in and connection-lost overlays. Its scrim takes every pointer press.
@@ -1221,7 +1233,7 @@ export component AppWindow inherits Window {
     property <bool> lost-shown: Session.connection-lost;
     changed lost-shown => {
         if (root.lost-shown) {
-            lost-overlay.open();
+            lost-overlay.show();
         } else {
             lost-overlay.close();
         }

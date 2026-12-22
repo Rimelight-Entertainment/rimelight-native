@@ -1,3 +1,145 @@
-// ChatReasoning (stub; spec packages/design/spec/components/ChatReasoning.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component ChatReasoning { }
+// ChatReasoning (spec packages/design/spec/components/ChatReasoning.json). A collapsible block showing the model's reasoning.
+// The look comes from the theme slots "root", "trigger" and "body" through Ui.box and Ui.text.
+//
+// Open state. `open` is controlled: bind it, and `update-open` reports each toggle. The summary (`label`) is the trigger. A press
+// on it, or Enter or Space while it has focus, calls `update-open` with the new state. While `streaming`, the summary is drawn
+// with the shimmer (ChatShimmer, the chat-shimmer theme text). The content (`@children`) is shown while open, behind a rule on
+// its left (the web `border-l`).
+//
+// Keyboard: the summary is a Tab stop. Enter and Space toggle it. The focus ring shows for keyboard focus only.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { ChatShimmer } from "chat-shimmer.slint";
+
+export component ChatReasoning inherits Rectangle {
+    // Summary text shown on the trigger.
+    in property <string> label: UiStrings.chat-reasoning-label;
+    // Shows the summary with a shimmer while the model is still reasoning.
+    in property <bool> streaming: false;
+    // Whether the section is expanded. Controlled with `update-open`.
+    in property <bool> open: false;
+    // Fires when the section opens or closes.
+    callback update-open(bool);
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <UiState> trigger-state: {
+        hovered: trigger-ta.has-hover,
+        pressed: trigger-ta.pressed,
+        focus-visible: trigger-fs.has-focus,
+        disabled: false,
+    };
+
+    property <BoxStyle> root-style: Ui.box("chat-reasoning", "root", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> trigger-style: Ui.box("chat-reasoning", "trigger", "", "", root.trigger-state, root.rest, Ui.env);
+    property <BoxStyle> body-style: Ui.box("chat-reasoning", "body", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> trigger-text: Ui.text("chat-reasoning", "trigger", "", "", root.trigger-state, root.rest, Ui.env);
+    // The shimmer's text: the chat-shimmer root text, as the web span takes it.
+    property <UiTextStyle> shimmer-text: Ui.text("chat-shimmer", "root", "", "", root.rest, root.rest, Ui.env);
+
+    accessible-role: AccessibleRole.none;
+
+    background: root-style.background;
+    opacity: root-style.opacity;
+    horizontal-stretch: 1;
+    height: column.preferred-height;
+
+    column := VerticalLayout {
+        width: parent.width;
+        spacing: 0px;
+        alignment: start;
+
+        // The summary. The press area sits behind the text, so the text takes no press of its own.
+        trigger-area := Rectangle {
+            horizontal-stretch: 1;
+            height: Math.max(trigger-style.min-height, trigger-host.preferred-height);
+            background: trigger-style.background;
+            opacity: trigger-style.opacity;
+
+            trigger-ta := TouchArea {
+                width: parent.width;
+                height: parent.height;
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { root.update-open(!root.open); }
+            }
+
+            trigger-fs := FocusScope {
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Space || event.text == Key.Return) {
+                        root.update-open(!root.open);
+                        return accept;
+                    }
+                    return reject;
+                }
+            }
+
+            trigger-host := HorizontalLayout {
+                width: parent.width;
+                padding-left: trigger-style.padding-left;
+                padding-top: trigger-style.padding-top;
+                padding-right: trigger-style.padding-right;
+                padding-bottom: trigger-style.padding-bottom;
+                alignment: start;
+
+                if !root.streaming : label-text := Text {
+                    text: root.label;
+                    visible: trigger-text.visible;
+                    font-family: trigger-text.font-family;
+                    font-italic: trigger-text.font-italic;
+                    color: trigger-text.color;
+                    font-size: trigger-text.font-size;
+                    line-height-factor: UiText.line-height-factor(trigger-text.line-height, trigger-text.font-size);
+                    font-weight: trigger-text.font-weight;
+                    letter-spacing: trigger-text.letter-spacing;
+                    wrap: word-wrap;
+                    overflow: trigger-text.overflow;
+                    horizontal-alignment: left;
+                    accessible-role: AccessibleRole.none;
+                }
+                if root.streaming : ChatShimmer {
+                    VerticalLayout {
+                        shimmer-label := Text {
+                            text: root.label;
+                            font-family: root.shimmer-text.font-family;
+                            font-italic: root.shimmer-text.font-italic;
+                            color: root.shimmer-text.color;
+                            font-size: root.shimmer-text.font-size;
+                            line-height-factor: UiText.line-height-factor(root.shimmer-text.line-height, root.shimmer-text.font-size);
+                            font-weight: root.shimmer-text.font-weight;
+                            letter-spacing: root.shimmer-text.letter-spacing;
+                            wrap: word-wrap;
+                            horizontal-alignment: left;
+                            accessible-role: AccessibleRole.none;
+                        }
+                    }
+                }
+            }
+        }
+
+        // The content: shown while open. A rule runs down its left edge.
+        body-box := HorizontalLayout {
+            visible: root.open;
+            horizontal-stretch: 1;
+            alignment: start;
+
+            body-rule := Rectangle {
+                width: body-style.border-width-left;
+                background: body-style.border-color;
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                padding-left: body-style.padding-left;
+                padding-top: body-style.padding-top;
+                padding-right: body-style.padding-right;
+                padding-bottom: body-style.padding-bottom;
+                spacing: body-style.spacing;
+                alignment: start;
+
+                @children
+            }
+        }
+    }
+}

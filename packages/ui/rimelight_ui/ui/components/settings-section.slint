@@ -1,3 +1,74 @@
-// SettingsSection (stub; spec packages/design/spec/components/SettingsSection.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component SettingsSection { }
+// SettingsSection (spec packages/design/spec/components/SettingsSection.json). A titled group of settings rows: the title
+// and an optional description above the rows, which are the children. The look comes from the theme slot "root" through
+// Ui.box and Ui.text.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
+
+export component SettingsSection inherits Rectangle {
+    // Heading of the section.
+    in property <string> title;
+    // Text under the heading.
+    in property <string> description;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("settings-section", "root", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> title-style: Ui.text("settings-section", "root", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> description-style: Ui.text("settings-section", "root", "", "", root.rest, root.rest, Ui.env);
+
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    opacity: root-style.opacity;
+    visible: root-style.visible;
+
+    min-width: content.min-width;
+    min-height: content.min-height;
+
+    content := VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: root-style.spacing;
+        alignment: start;
+
+        if root.title != "" : Text {
+            text: root.title;
+            visible: title-style.visible;
+            font-family: title-style.font-family;
+            font-italic: title-style.font-italic;
+            color: title-style.color;
+            font-size: title-style.font-size;
+            line-height-factor: UiText.line-height-factor(title-style.line-height, title-style.font-size);
+            font-weight: title-style.font-weight;
+            letter-spacing: title-style.letter-spacing;
+            wrap: word-wrap;
+            horizontal-alignment: left;
+            accessible-role: AccessibleRole.text;
+            accessible-label: root.title;
+        }
+        if root.description != "" : Text {
+            text: root.description;
+            visible: description-style.visible;
+            font-family: description-style.font-family;
+            font-italic: description-style.font-italic;
+            color: description-style.color;
+            font-size: description-style.font-size;
+            line-height-factor: UiText.line-height-factor(description-style.line-height, description-style.font-size);
+            font-weight: description-style.font-weight;
+            letter-spacing: description-style.letter-spacing;
+            wrap: word-wrap;
+            horizontal-alignment: left;
+            accessible-role: AccessibleRole.text;
+            accessible-label: root.description;
+        }
+
+        // The SettingsRow parts of the section.
+        @children
+    }
+}

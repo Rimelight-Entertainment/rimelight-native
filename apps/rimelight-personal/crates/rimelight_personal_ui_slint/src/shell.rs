@@ -43,10 +43,10 @@ use tasks_ui::{QuickTodoController, QuickTodoView};
 
 use crate::CanvasListState;
 use crate::generated::{
-    AppWindow, BreadcrumbItem, CheckState, FocusState, Icons, MenuItem, MenuItemKind, MenuNav,
-    NotebookRouteState, NotificationRow, OverviewState, PaletteRow, QuickCategory, QuickItem,
-    RailItem, Session, SidebarItem, SidebarKind, TabItem, TileGroup, TileHandle, ToastItem,
-    ToastTone, TodosState, TrayAction, UiPalette,
+    AppWindow, BreadcrumbItem, CheckState, CommandItem, FocusState, Icons, MenuItem, MenuItemKind,
+    NotebookRouteState, NotificationRow, OverviewState, QuickCategory, QuickItem, RailItem,
+    Session, SidebarItem, SidebarItemKind, TabStripItem, TileGroup, TileHandle, ToastItem,
+    TodosState, TrayAction, UiPalette,
 };
 use crate::pages::{
     admin, finances, focus, habits, health, housing, inbox, music, notebooks, notes, overview,
@@ -245,11 +245,10 @@ impl SessionStore for PersonalSession {
 }
 
 /// The strip item of a page tab.
-fn tab_item(tab: &PageTab) -> TabItem {
-    TabItem {
+fn tab_item(tab: &PageTab) -> TabStripItem {
+    TabStripItem {
         label: tab.title.as_str().into(),
         short_label: short_label(&tab.title),
-        pinned: tab.pinned,
     }
 }
 
@@ -372,13 +371,13 @@ pub struct Tabs {
     ui: slint::Weak<AppWindow>,
     workspaces: RefCell<Workspaces<PersonalRoutes>>,
     /// The focused group's page tab strip (`open-tabs`).
-    open: Rc<VecModel<TabItem>>,
+    open: Rc<VecModel<TabStripItem>>,
     /// The workspace strip (`workspace-tabs`).
-    workspace_model: Rc<VecModel<TabItem>>,
+    workspace_model: Rc<VecModel<TabStripItem>>,
     /// The tile groups of the active workspace (`tile-groups`).
     groups: Rc<VecModel<TileGroup>>,
     /// The page tab model of each group, by group id, kept for the life of the group (see `group_tab_model`).
-    group_tabs: RefCell<HashMap<i32, Rc<VecModel<TabItem>>>>,
+    group_tabs: RefCell<HashMap<i32, Rc<VecModel<TabStripItem>>>>,
     /// The breadcrumbs model of each group, by group id.
     group_crumbs: RefCell<HashMap<i32, Rc<VecModel<BreadcrumbItem>>>>,
     /// The bars between the groups (`tile-handles`).
@@ -403,8 +402,8 @@ pub struct Tabs {
 impl Tabs {
     /// The tab state for `workspaces`, bound to the window's models, that saves through `saver`.
     fn new(ui: &AppWindow, workspaces: Workspaces<PersonalRoutes>, saver: Saver) -> Rc<Self> {
-        let open = Rc::new(VecModel::<TabItem>::default());
-        let workspace_model = Rc::new(VecModel::<TabItem>::default());
+        let open = Rc::new(VecModel::<TabStripItem>::default());
+        let workspace_model = Rc::new(VecModel::<TabStripItem>::default());
         let groups = Rc::new(VecModel::<TileGroup>::default());
         let bars = Rc::new(VecModel::<TileHandle>::default());
         ui.set_open_tabs(ModelRc::new(open.clone()));
@@ -619,7 +618,7 @@ impl Tabs {
     }
 
     /// The group's page tab model: the same instance for the life of the group, so a sync only replaces its rows.
-    fn group_tab_model(&self, id: i32) -> Rc<VecModel<TabItem>> {
+    fn group_tab_model(&self, id: i32) -> Rc<VecModel<TabStripItem>> {
         self.group_tabs
             .borrow_mut()
             .entry(id)
@@ -809,7 +808,7 @@ impl Tabs {
         let mut groups = Vec::new();
         let mut bars = Vec::new();
         let mut handles = Vec::new();
-        let mut focused_rows: Vec<TabItem> = Vec::new();
+        let mut focused_rows: Vec<TabStripItem> = Vec::new();
         let (mut open_active, mut open_pinned) = (0usize, 0usize);
         let drag = self.drag.borrow();
         {
@@ -835,7 +834,7 @@ impl Tabs {
                     };
                     let pages = group.tabs();
                     let is_focused = rect.id == focused;
-                    let items: Vec<TabItem> = pages.pages.iter().map(tab_item).collect();
+                    let items: Vec<TabStripItem> = pages.pages.iter().map(tab_item).collect();
                     let tabs_model = self.group_tab_model(rect.id.0 as i32);
                     replace_rows(&tabs_model, items.clone());
                     let route = pages.active_route().unwrap_or_default();
@@ -898,13 +897,12 @@ impl Tabs {
     /// The workspace strip, its flags, and the back and forward flags of the focused tab.
     fn sync_workspaces(&self, ui: &AppWindow) {
         let workspaces = self.workspaces.borrow();
-        let rows: Vec<TabItem> = (0..workspaces.len())
+        let rows: Vec<TabStripItem> = (0..workspaces.len())
             .map(|at| {
                 let name = workspaces.display_name(at).unwrap_or_default();
-                TabItem {
+                TabStripItem {
                     short_label: short_label(&name),
                     label: name.as_str().into(),
-                    pinned: workspaces.get(at).is_some_and(|tab| tab.pinned()),
                 }
             })
             .collect();
@@ -1385,23 +1383,21 @@ fn more_items(ui: &AppWindow) -> Vec<RailItem> {
 }
 
 /// One sidebar entry of a nav domain: a section heading (drawn muted, always open) or a route row.
-fn sidebar_item(icons: &Icons<'_>, entry: &Entry) -> SidebarItem {
+fn sidebar_item(entry: &Entry) -> SidebarItem {
     match entry {
         Entry::Heading(title) => SidebarItem {
             label: (*title).into(),
-            header: true,
-            kind: SidebarKind::Heading,
-            expanded: true,
-            indented: false,
+            kind: SidebarItemKind::Heading,
+            open: true,
+            depth: 0,
             ..Default::default()
         },
         Entry::Row(link) => SidebarItem {
             label: link.label.into(),
-            header: false,
-            icon: icons.invoke_icon_for(link.icon.into()),
-            kind: SidebarKind::Page,
-            expanded: false,
-            indented: false,
+            icon: link.icon.into(),
+            kind: SidebarItemKind::Page,
+            open: false,
+            depth: 0,
             ..Default::default()
         },
     }
@@ -1423,14 +1419,9 @@ fn show_route(ui: &AppWindow, route: &str) {
     };
     ui.set_shell_area(index as i32);
     ui.set_tab_selected(if index < PHONE_TABS { index as i32 } else { -1 });
-    let icons = ui.global::<Icons>();
     ui.set_sidebar_title(domain.title().into());
-    ui.set_sidebar_icon(icons.invoke_icon_for(domain.icon().into()));
-    let rows: Vec<SidebarItem> = domain
-        .entries()
-        .iter()
-        .map(|entry| sidebar_item(&icons, entry))
-        .collect();
+    ui.set_sidebar_icon(domain.icon().into());
+    let rows: Vec<SidebarItem> = domain.entries().iter().map(sidebar_item).collect();
     ui.set_sidebar_rows(ModelRc::new(VecModel::from(rows)));
     let selected = domain.sidebar_index(route).map_or(-1, |row| row as i32);
     ui.set_sidebar_selected(selected);
@@ -1669,7 +1660,8 @@ enum Pick {
 #[derive(Default)]
 struct PaletteState {
     hits: Vec<SearchHit>,
-    picks: Vec<Pick>,
+    /// Each row's id (its `CommandItem.value`) and what picking it does.
+    picks: Vec<(String, Pick)>,
     search: Option<Timer>,
 }
 
@@ -1684,7 +1676,7 @@ const PALETTE_SEARCH_DELAY: Duration = Duration::from_millis(300);
 const PALETTE_DRIVE_HITS: usize = 20;
 
 /// Fills the palette's rows: the commands whose title, subtitle or category contains `query` (case-insensitive), then the
-/// drive hits of the last search. Records each row's pick, so a picked row index maps to what it opens.
+/// drive hits of the last search. Records each row's pick, so a picked row id maps to what it opens.
 fn fill_palette(ui: &AppWindow, query: &str) {
     let needle = query.trim().to_lowercase();
     let matches: Vec<&Command> = COMMANDS
@@ -1697,39 +1689,45 @@ fn fill_palette(ui: &AppWindow, query: &str) {
         })
         .collect();
     // Each row shows its route's sidebar icon, as the nav rows do.
-    let icons = ui.global::<Icons>();
     let (rows, picks) = PALETTE.with(|cell| {
         let state = cell.borrow();
-        let mut rows: Vec<PaletteRow> = matches
+        let mut rows: Vec<CommandItem> = matches
             .iter()
-            .map(|command| PaletteRow {
-                title: command.title.into(),
+            .map(|command| CommandItem {
+                value: command.route.into(),
+                label: command.title.into(),
+                icon: icon_of(command.route).into(),
+                description: command.subtitle.into(),
                 route: command.route.into(),
-                subtitle: command.subtitle.into(),
                 category: command.category.into(),
-                icon: icons.invoke_icon_for(icon_of(command.route).into()),
+                group: "".into(),
+                kbds: ModelRc::default(),
+                disabled: false,
             })
             .collect();
-        let mut picks: Vec<Pick> = matches
+        let mut picks: Vec<(String, Pick)> = matches
             .iter()
-            .map(|command| Pick::Route(command.route))
+            .map(|command| (command.route.to_owned(), Pick::Route(command.route)))
             .collect();
-        for hit in &state.hits {
-            rows.push(PaletteRow {
-                title: hit.name.as_str().into(),
+        for (n, hit) in state.hits.iter().enumerate() {
+            let id = format!("drive-hit-{n}");
+            rows.push(CommandItem {
+                value: id.as_str().into(),
+                label: hit.name.as_str().into(),
+                icon: hit.icon().into(),
+                description: hit.location().into(),
                 route: "/assets".into(),
-                subtitle: hit.location().into(),
                 category: "Assets".into(),
-                icon: icons.invoke_icon_for(hit.icon().into()),
+                group: "".into(),
+                kbds: ModelRc::default(),
+                disabled: false,
             });
-            picks.push(Pick::Drive(hit.clone()));
+            picks.push((id, Pick::Drive(hit.clone())));
         }
         (rows, picks)
     });
-    let highlight = if rows.is_empty() { -1 } else { 0 };
     PALETTE.with(|cell| cell.borrow_mut().picks = picks);
     ui.set_palette_rows(ModelRc::new(VecModel::from(rows)));
-    ui.set_palette_highlight(highlight);
 }
 
 /// Starts the drive search for `query` once typing pauses: each keystroke replaces the timer, which cancels the one before.
@@ -1762,51 +1760,33 @@ fn drive_hits_arrived(weak: slint::Weak<AppWindow>, asked: String, hits: Vec<Sea
 /// Brings the toast model in line with the queue's visible toasts, newest first.
 fn sync_toasts(queue: &ToastQueue, model: &VecModel<ToastItem>) {
     let rows: Vec<ToastItem> = queue.visible().into_iter().map(toast_entry).collect();
-    sync_model(model, &rows, |row| row.id);
+    sync_model(model, &rows, |row| row.id.to_string());
 }
 
 fn toast_entry(record: &Record) -> ToastItem {
     ToastItem {
-        id: record.id,
-        tone: toast_tone(record.tone),
+        id: record.id.as_str().into(),
+        color: toast_color(record.tone),
+        // Slint counts the toast down (0 keeps it until it is closed).
+        duration: record.duration_ms as i32,
+        dismissible: true,
         title: record.title.as_str().into(),
         description: record.description.as_str().into(),
-        icon_name: record.icon.as_deref().unwrap_or_default().into(),
+        icon: record.icon.as_deref().unwrap_or_default().into(),
         action_label: record.action_label.as_deref().unwrap_or_default().into(),
         aria_label: record.close_label.as_str().into(),
-        closing: record.closing,
     }
 }
 
-fn toast_tone(tone: Tone) -> ToastTone {
+/// The intent colour of a toast (`UiPalette`: danger is the error colour).
+fn toast_color(tone: Tone) -> UiPalette {
     match tone {
-        Tone::Neutral => ToastTone::Neutral,
-        Tone::Success => ToastTone::Success,
-        Tone::Warning => ToastTone::Warning,
-        Tone::Danger => ToastTone::Danger,
-        Tone::Info => ToastTone::Info,
+        Tone::Neutral => UiPalette::Neutral,
+        Tone::Success => UiPalette::Success,
+        Tone::Warning => UiPalette::Warning,
+        Tone::Danger => UiPalette::Error,
+        Tone::Info => UiPalette::Info,
     }
-}
-
-/// The menu glue: answers the `MenuNav` callbacks that the ContextMenus read their rows through (as Rimelight Space does).
-pub(crate) mod menu_glue {
-    use crate::generated::{CheckState, MenuItem, MenuItemKind, MenuNav, MenuRow, UiPalette};
-
-    rimelight_ui_kit::wire_menu!(
-        MenuItem,
-        MenuRow,
-        MenuNav,
-        MenuItemKind,
-        CheckState,
-        UiPalette
-    );
-}
-
-/// The select glue: answers the `SelectNav` callbacks that every Select and InputMenu reads its label, keys and filter through.
-pub(crate) mod select_glue {
-    use crate::generated::{SelectItem, SelectNav};
-
-    rimelight_ui_kit::wire_select!(SelectItem, SelectNav);
 }
 
 /// Applies the interface language: `pt` is the Portuguese translation (translations/pt-BR), anything else English. The status bar's
@@ -2188,8 +2168,6 @@ pub fn run(
     ui.set_more_areas(ModelRc::new(VecModel::from(more_items(&ui))));
     ui.set_mac_keys(cfg!(target_os = "macos"));
     refresh_shortcuts(&ui);
-    menu_glue::wire_nav(&ui.global::<MenuNav>());
-    select_glue::wire_nav(&ui.global::<crate::generated::SelectNav>());
     wire_about(&ui, about);
 
     // Sign-in first: the pages' API client carries the bearer token of the session.
@@ -2362,7 +2340,7 @@ pub fn run(
     std::mem::forget(subscription);
 
     // The toasts: one queue and one model. Pages announce through rimelight_ui_kit::toast::announce; the timer below moves
-    // them into the queue and counts them down.
+    // them into the queue. Slint counts each toast down and reports its dismissal (`toast-exit`).
     let queue = Rc::new(RefCell::new(ToastQueue::new()));
     let toasts = Rc::new(VecModel::<ToastItem>::default());
     ui.set_toasts(ModelRc::new(toasts.clone()));
@@ -2378,7 +2356,6 @@ pub fn run(
                 for toast in take_announced() {
                     queue.show(toast);
                 }
-                queue.tick(TICK_MS as u32);
                 sync_toasts(&queue, &toasts);
             },
         );
@@ -2987,23 +2964,16 @@ pub fn run(
         });
     }
     {
-        let ui_ref = palette_ui.clone();
-        ui.on_palette_move(move |delta| {
-            let Some(ui) = ui_ref.upgrade() else { return };
-            let rows = ui.get_palette_rows().row_count() as i32;
-            if rows == 0 {
-                return;
-            }
-            ui.set_palette_highlight((ui.get_palette_highlight() + delta).clamp(0, rows - 1));
-        });
-    }
-    {
         let (ui_ref, weak_shell) = (palette_ui.clone(), Rc::downgrade(&shell));
-        ui.on_palette_picked(move |index| {
-            // A pick on no row (an empty result, or a stale index) keeps the palette open.
-            let pick = usize::try_from(index)
-                .ok()
-                .and_then(|i| PALETTE.with(|cell| cell.borrow().picks.get(i).cloned()));
+        ui.on_palette_picked(move |value| {
+            // A pick on no row (an empty result, or a stale id) keeps the palette open.
+            let pick = PALETTE.with(|cell| {
+                cell.borrow()
+                    .picks
+                    .iter()
+                    .find(|(id, _)| id.as_str() == value.as_str())
+                    .map(|(_, pick)| pick.clone())
+            });
             let Some(pick) = pick else { return };
             if let Some(ui) = ui_ref.upgrade() {
                 ui.set_palette_open(false);
@@ -3113,28 +3083,16 @@ pub fn run(
     {
         let (q, m) = (queue.clone(), toasts.clone());
         ui.on_toast_action(move |id| {
-            q.borrow_mut().action(id);
+            q.borrow_mut().action(&id);
             sync_toasts(&q.borrow(), &m);
         });
     }
     {
-        let (q, m) = (queue.clone(), toasts.clone());
-        ui.on_toast_close(move |id| {
-            q.borrow_mut().dismiss(id);
-            sync_toasts(&q.borrow(), &m);
-        });
-    }
-    {
+        // Slint has counted the toast down (or its close control was pressed) and faded it out: the queue drops it.
         let (q, m) = (queue.clone(), toasts.clone());
         ui.on_toast_exit(move |id| {
-            q.borrow_mut().remove(id);
+            q.borrow_mut().remove(&id);
             sync_toasts(&q.borrow(), &m);
-        });
-    }
-    {
-        let q = queue.clone();
-        ui.on_toast_paused(move |id, paused| {
-            q.borrow_mut().set_paused(id, paused);
         });
     }
 

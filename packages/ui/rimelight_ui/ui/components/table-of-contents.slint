@@ -1,3 +1,242 @@
-// TableOfContents (stub; spec packages/design/spec/components/TableOfContents.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component TableOfContents { }
+// TableOfContents (spec packages/design/spec/components/TableOfContents.json). An index of the page's headings. A heading is
+// listed when its depth is in the range [min-heading-level, max-heading-level] (the web's `tableOfContents` config; default
+// levels 2 and 3). `table-of-contents: false` hides the index. The heading that is current (`active-slug`, set by the app as
+// the reader scrolls) is drawn selected. Choosing a heading fires `selected(slug)`, and the app scrolls to it.
+//
+// Collapsible. `collapsible` draws the index as a dropdown: a trigger with the title and a chevron, and the list under it when
+// it is open (the mobile form of the web's details/summary). The trigger toggles it.
+//
+// Paint. Every painted element reads its style from the theme "table-of-contents" through Ui.box and Ui.text (the slots of
+// the spec: root, container, title, item, link, linkText, trigger, triggerLabel, triggerIcon, trailingIcon, body, bodyList).
+// The depth variant ("depth=2", "depth=3") picks the indent and weight of a heading.
+//
+// Spec additions for Slint (the web keeps its config object and scroll-spy): `min-heading-level` and `max-heading-level` stand
+// for the config's minHeadingLevel and maxHeadingLevel; `active-slug` is the current heading, which the web finds from the
+// scroll position; `selected(slug)` is the click the web does with a plain anchor link.
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { TableOfContentsHeading } from "@rimelight_design/generated/structs.slint";
+
+// One heading row. It takes no room when its depth is outside the range.
+component TableOfContentsRow inherits Rectangle {
+    in property <TableOfContentsHeading> heading;
+    in property <int> min-level;
+    in property <int> max-level;
+    in property <string> active-slug;
+
+    callback selected(slug: string);
+
+    property <bool> in-range: root.heading.depth >= root.min-level && root.heading.depth <= root.max-level;
+    property <string> depth-key: root.heading.depth == 3 ? "depth=3" : "depth=2";
+    // The current heading is the `selected` state of its row and link.
+    property <UiState> row-state: {
+        hovered: false,
+        pressed: false,
+        focus-visible: false,
+        disabled: false,
+        selected: root.active-slug == root.heading.slug
+    };
+    property <BoxStyle> item-style: Ui.box("table-of-contents", "item", root.depth-key, "", root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> link-style: Ui.text("table-of-contents", "linkText", root.depth-key, "", root.row-state, root.row-state, Ui.env);
+
+    visible: root.in-range;
+    height: root.in-range ? label.preferred-height + root.item-style.padding-top + root.item-style.padding-bottom : 0px;
+    background: transparent;
+
+    label := Text {
+        x: root.item-style.padding-left;
+        y: root.item-style.padding-top;
+        width: root.width - root.item-style.padding-left - root.item-style.padding-right;
+        text: root.heading.text;
+        color: root.link-style.color;
+        font-size: root.link-style.font-size;
+        font-weight: root.link-style.font-weight;
+        font-family: root.link-style.font-family;
+        font-italic: root.link-style.font-italic;
+        overflow: elide;
+        accessible-role: AccessibleRole.text;
+        accessible-label: root.heading.text;
+    }
+
+    ta := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        mouse-cursor: pointer;
+        clicked => {
+            root.selected(root.heading.slug);
+        }
+    }
+}
+
+// The rows of the index, in document order.
+component TableOfContentsList inherits VerticalLayout {
+    in property <[TableOfContentsHeading]> headings;
+    in property <int> min-level;
+    in property <int> max-level;
+    in property <string> active-slug;
+
+    callback selected(slug: string);
+
+    spacing: 0px;
+
+    for heading in root.headings : TableOfContentsRow {
+        heading: heading;
+        min-level: root.min-level;
+        max-level: root.max-level;
+        active-slug: root.active-slug;
+        selected(slug) => { root.selected(slug); }
+    }
+}
+
+export component TableOfContents inherits Rectangle {
+    // Headings to list, in document order (spec `headings`).
+    in property <[TableOfContentsHeading]> headings;
+    // false hides the index entirely (spec `tableOfContents`).
+    in property <bool> table-of-contents: true;
+    // Shallowest heading level to list. Spec addition for Slint: the config's minHeadingLevel.
+    in property <int> min-heading-level: 2;
+    // Deepest heading level to list. Spec addition for Slint: the config's maxHeadingLevel.
+    in property <int> max-heading-level: 3;
+    // Draws the index as a dropdown (spec `collapsible`).
+    in property <bool> collapsible: false;
+    // The heading the reader is at (spec addition: the web finds it from the scroll position). Empty means none.
+    in property <string> active-slug: "";
+
+    // A heading was chosen; the app scrolls to it (spec addition: the web's anchor link).
+    callback selected(slug: string);
+
+    // The dropdown's open state (collapsible only).
+    property <bool> expanded: false;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("table-of-contents", "root", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> container-style: Ui.box("table-of-contents", "container", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> trigger-style: Ui.box("table-of-contents", "trigger", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> body-style: Ui.box("table-of-contents", "body", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> title-style: Ui.text("table-of-contents", "title", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> trigger-style-text: Ui.text("table-of-contents", "triggerLabel", "", "", root.rest, root.rest, Ui.env);
+    property <bool> shown: root.table-of-contents && root.headings.length > 0;
+
+    width: column.preferred-width;
+    height: root.shown ? column.preferred-height : 0px;
+    visible: root.shown;
+
+    accessible-role: AccessibleRole.none;
+
+    column := VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        spacing: 0px;
+
+        // Fixed form: the title and the list in a container.
+        if !root.collapsible : VerticalLayout {
+            padding-left: root.container-style.padding-left;
+            padding-top: root.container-style.padding-top;
+            padding-right: root.container-style.padding-right;
+            padding-bottom: root.container-style.padding-bottom;
+            spacing: root.container-style.spacing;
+
+            Text {
+                text: UiStrings.toc-heading;
+                color: root.title-style.color;
+                font-size: root.title-style.font-size;
+                font-weight: root.title-style.font-weight;
+                font-family: root.title-style.font-family;
+                overflow: elide;
+                accessible-role: AccessibleRole.text;
+                accessible-label: UiStrings.toc-heading;
+            }
+
+            TableOfContentsList {
+                headings: root.headings;
+                min-level: root.min-heading-level;
+                max-level: root.max-heading-level;
+                active-slug: root.active-slug;
+                selected(slug) => { root.selected(slug); }
+            }
+        }
+
+        // Collapsible form: a trigger that opens the list under it.
+        if root.collapsible : VerticalLayout {
+            spacing: 0px;
+
+            trigger := Rectangle {
+                background: root.trigger-style.background;
+                height: trigger-row.preferred-height + root.trigger-style.padding-top + root.trigger-style.padding-bottom;
+
+                trigger-row := HorizontalLayout {
+                    x: root.trigger-style.padding-left;
+                    y: root.trigger-style.padding-top;
+                    width: parent.width - root.trigger-style.padding-left - root.trigger-style.padding-right;
+                    spacing: root.trigger-style.spacing;
+
+                    Image {
+                        source: Icons.icon-for("list");
+                        colorize: root.trigger-style-text.color;
+                        width: Tokens.icon-small;
+                        height: Tokens.icon-small;
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: UiStrings.toc-heading;
+                        color: root.trigger-style-text.color;
+                        font-size: root.trigger-style-text.font-size;
+                        font-weight: root.trigger-style-text.font-weight;
+                        font-family: root.trigger-style-text.font-family;
+                        vertical-alignment: center;
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: UiStrings.toc-heading;
+                    }
+
+                    Image {
+                        source: Icons.icon-for("chevron-down");
+                        colorize: root.trigger-style-text.color;
+                        width: Tokens.icon-small;
+                        height: Tokens.icon-small;
+                        transform-rotation: root.expanded ? 180deg : 0deg;
+                    }
+                }
+
+                TouchArea {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.expanded = !root.expanded;
+                    }
+                }
+            }
+
+            if root.expanded : Rectangle {
+                background: root.body-style.background;
+                height: body-list.preferred-height + root.body-style.padding-top + root.body-style.padding-bottom;
+
+                body-list := VerticalLayout {
+                    x: root.body-style.padding-left;
+                    y: root.body-style.padding-top;
+                    width: parent.width - root.body-style.padding-left - root.body-style.padding-right;
+                    spacing: 0px;
+
+                    TableOfContentsList {
+                        headings: root.headings;
+                        min-level: root.min-heading-level;
+                        max-level: root.max-heading-level;
+                        active-slug: root.active-slug;
+                        selected(slug) => {
+                            root.expanded = false;
+                            root.selected(slug);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

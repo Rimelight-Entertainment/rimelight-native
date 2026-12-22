@@ -22,14 +22,35 @@
 //! This crate depends on `slint` for the model helpers and the `Color` type, and on `rimelight_design` for the colour
 //! ramps, roles and length tokens that [`ui`] reads.
 
+pub mod accordion;
+/// Desktop playback behind the Audio component. Needs the `audio-playback` feature (it pulls in FFmpeg).
+#[cfg(feature = "audio-playback")]
+pub mod audio_playback;
 pub mod board;
+pub mod calendar;
+pub mod chart;
+pub mod chat;
+pub mod checkbox_group;
 pub mod clipboard;
 pub mod color;
+pub mod date_format;
+pub mod date_input;
 pub mod display;
+pub mod file_upload;
+pub mod form;
+pub mod input_menu;
+pub mod input_pin;
+pub mod input_tags;
 pub mod list;
+pub mod listbox;
+pub mod locale_select;
 pub mod menu;
+pub mod package_managers;
 pub mod page_state;
+pub mod radio_nav;
 pub mod select;
+pub mod sidebar;
+pub mod splitter;
 pub mod table;
 pub mod theme;
 pub mod toast;
@@ -37,3 +58,4 @@ pub mod tree;
 /// The shared utility-class resolver behind `Ui.box` and `Ui.text`: parsed once per slot, folded per state.
 pub mod ui;
 mod ui_wire;
+pub mod video;

@@ -168,7 +168,7 @@ pub fn departments_arrows_and_selection_show_head_and_teams() {
         .map(|c| team.cells.row_data(c).expect("cell").to_string())
         .collect();
     assert_eq!(cells, vec!["Gameplay", "3 members"]);
-    assert_eq!(view.team_ids.row_data(0).expect("id").as_str(), TEAM);
+    assert_eq!(team.id.as_str(), TEAM);
     assert_eq!(app.departments.selected(), ENG);
 
     // Art has no head and no teams.

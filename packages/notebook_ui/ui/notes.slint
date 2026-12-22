@@ -317,21 +317,21 @@ export component NotesPage inherits VerticalLayout {
     // Opening and closing the dialogs follows the data.
     changed editor-visible => {
         if (root.editor-visible) {
-            editor-dialog.open();
+            editor-dialog.show();
         } else {
             editor-dialog.close();
         }
     }
     changed quick-open => {
         if (root.quick-open) {
-            quick-dialog.open();
+            quick-dialog.show();
         } else {
             quick-dialog.close();
         }
     }
     changed confirm-open => {
         if (root.confirm-open) {
-            confirm-dialog.open();
+            confirm-dialog.show();
         } else {
             confirm-dialog.close();
         }
@@ -844,10 +844,9 @@ export component NotesPage inherits VerticalLayout {
         }
 
         ModalFooter {
-            cancel-label: @tr("Cancel");
-            cancel-clicked => {
+            Button { label: @tr("Cancel"); variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 root.quick-cancel-requested();
-            }
+            }}
             Button {
                 label: root.quick-creating ? @tr("Creating...") : @tr("Create Note");
                 color: UiPalette.primary;

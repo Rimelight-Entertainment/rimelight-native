@@ -1,84 +1,177 @@
-// Table (P0.17 batch 5). A header of columns above rows. The rows are a `for` loop inside a `ListView`, so Slint creates
-// only the rows on screen; 10,000 rows are the target. The caller sorts the rows (src/slint_ui/table.rs, `sort_rows`) and
-// passes the sort state back in `sort-column` and `sort-descending`, which draws the indicator. The selection flags are
-// on the rows, and the caller applies each pick (`Selection`). Column widths are owned by the caller: a drag reports the
-// new width and the caller sets it (clamped with `clamp_width`).
+// Table (spec packages/design/spec/components/Table.json). Rows and columns with multi-key sorting, selection, tree rows,
+// row actions, drag and drop, column resize, filters, grouping, pinning, reordering, paging, export, empty and loading
+// states. The look comes from the theme slots through Ui.box and Ui.text (the variant key names every prop the theme
+// selects on: striped, bordered, hoverable, sticky, loading-bar). A row's `class` and a column's `cell-class` and
+// `header-class` are passed as the Ui.box class.
+//
+// Work a Slint markup cannot do (filtering, sorting keys, shift and ctrl selection, the icon column test, the column
+// geometry and the spans) is in the `TableModel` global, computed in Rust (rimelight_ui_kit table.rs, installed by wire_ui!
+// as TreeModel is). The caller sorts the rows (table::sort_rows with the keys from `sorting`) and stores `update-sorting`.
+// The caller stores `selected` from `update-selected`.
+//
+// Sticky. With `sticky` header or both, the header stays above the rows. Otherwise the header is the first item of the
+// list and scrolls with the rows. The footer is always drawn at the bottom of the table.
 //
 // Keyboard. The table has two Tab stops: the header, then the body.
-// - Header: Left and Right move the focused column. Enter or Space calls `sort-requested(column)` on it. Down moves to
-//   the body. A click on a header label does the same as Enter on it.
-// - Body: Down and Up move the focus row by one, Home and End go to the first and last row, Page Up and Page Down move by
-//   the rows that fit, and the focus row is scrolled into view. Space calls `picked(row, false, true)` (a toggle); Enter
-//   calls `picked(row, false, false)` (select only that row). A click on a row calls `picked(row, shift, ctrl)`.
-// Mouse, body rows. A double-click calls `activated(row)` (Enter does not). A right press calls `context-requested(row, x, y)`
-//   with the pointer at (x, y) in the table's own coordinates; a row that is not selected is picked first, with
-//   `picked(row, false, false)`, so the menu acts on the row it was opened on. Tables that do not use these callbacks are unaffected.
-// Resize: a drag on the 6px handle at the right of a header cell calls `column-resized(column, width)` with the width the
-// column would have now (its width at the start of the drag plus the drag distance). The caller clamps it.
+// - Header: Left and Right move the focused column. Enter or Space sorts on it (Shift adds a key), when sortable. Down moves
+//   to the body.
+// - Body: Down and Up move the focus row by one, Home and End go to the first and last row, Page Up and Page Down move
+//   by the rows that fit, and the focus row is scrolled into view. The positions run over the top pinned rows, the list
+//   and the bottom pinned rows. Space toggles the focus row (a ctrl pick). Enter activates it (on a group header it
+//   collapses or expands the group). Right expands and Left collapses the focus row when it is expandable.
+// Mouse. A click picks the row: shift selects the range from the anchor, ctrl toggles the row, a plain click selects it.
+//   A double click activates it. A right press calls `context-menu(id, x, y)` on the row it was opened on. A click on a
+//   group header collapses or expands its rows. A click on a header cell sorts (Shift adds a key).
+// Row menu. With `row-menu` on, every row shows an ellipsis button. Its click calls `row-menu-requested(id, x, y)` and
+//   does not pick the row. A row with `actions` also opens them in a menu below the button; picking one calls
+//   `row-action-selected(id, action)`.
+// Hover and drag. `row-hovered(id, hovered)` reports the pointer entering and leaving a row. With `row-draggable` on, a
+//   left press on a row that moves past a few pixels starts a drag (`row-drag-started`). The drag over a row whose
+//   drop-target is set reports `row-drag-over` and `row-drag-left`, and a drop calls `row-dropped(from, to)`.
+// Column resize. With `column-resizing` on, a 6px handle at a header cell's right edge calls `column-resized(id, width)`,
+//   kept between the column's min-width and max-width.
+// Filter. `searchable` shows a filter field. The rows are filtered by `TableModel.matches`: any cell contains the text,
+//   and each `column-filters` entry narrows its column.
+// Visible rows. `visible-range-changed(first, last)` reports the list rows on screen (0, -1 for none).
 //
-// Row icons. `row-icons[row]` is drawn before the first column's text when it is set (an image with a width). When any
-//   row has an icon, every row keeps the icon space, so the text lines up.
-// Row drag. With `rows-draggable` on, a left press on a body row that moves more than a few pixels starts a drag. Dropping
-//   it on a row flagged in `row-drop-targets` calls `row-dropped(from-row, to-row)`. Drop targets are highlighted while the
-//   pointer is over them. Nothing is dragged when the flag is off.
-// Viewport. `visible-range-changed(first, last)` reports the body rows on screen (with no overscan), and (0, -1) when there
-//   are none. It fires when the scroll position, the height or the row count changes.
-// Tree rows. A row's `indent` is its depth: the first column moves right by `tree-step` per level, so titles line up by
-//   depth whether or not a row has children. A row with `expandable` set draws a chevron (pointing down when `expanded`)
-//   at the right edge of the first column, and its title is cut short to leave room. Its click calls `expand-toggled(row)`
-//   and does not pick or activate the row. On the body, Right expands and Left collapses the focus row when it is
-//   expandable and not already in that state. The caller lists the rows depth-first and sets the flags.
+// Grouping. `grouping` (the first id) draws a header row per value, showing the row count, then its rows. A click on the
+//   header toggles the group in `collapsed-groups` (`update-collapsed-groups`): its rows hide while it is collapsed.
+//   Pinned rows (`row-pinning`) sit in fixed areas above (top) and below (bottom) the list. Column pinning
+//   (`column-pinning`) keeps columns at the left and right edges while the body scrolls.
+// Column order and visibility. `column-order` (ids) orders the columns; `column-visibility` lists hidden ids. A header
+//   drag reorders when `column-reordering` is on (calls `update-column-order`). `column-visibility-menu` adds a Columns
+//   toolbar menu with a checkbox per column that can be hidden.
+// Spans. A row's `spans` (column id, colspan) let a cell cover the columns after it. Rowspan is not drawn (see the report).
+// Editing. With `editing` on, a double click on a cell (or F2 on the focus row, for the keyboard's column) edits that
+//   body column. Enter submits (`cell-edited`), and clicking elsewhere cancels. `editing-cell` is controlled.
+// Export. `exportable` shows CSV and JSON buttons (`export-requested`); the caller writes the file from TableModel.
+// Footer. A column's `footer` text, or its `aggregation` over the matching rows, is drawn in the footer row.
+// Pagination. `pagination` (page index and size) slices the body rows; `page-count` is the number of pages.
 //
-// Horizontal scroll. When the columns are wider than the table, the body scrolls sideways (trackpad, shift-wheel or a
-//   drag) and the header moves by the same offset, so each header label stays over its column. The header stays pinned
-//   vertically. The table draws no horizontal bar.
-// Limits: no column reordering, no sort on the body, no row grouping, no auto-scroll while dragging. Up on the first row
-// does not move to the header.
+// Slots. `empty`, `loading`, `caption`, `body-top`, `body-bottom` and `toolbar` are named slots; `footer` is the per-column
+// loop of TableFooterCell parts, replaced whole by a caller. The `caption` slot is not drawn (the caption is the accessible
+// label). The `body-top` and `body-bottom` slots are fixed bands above and below the list, they do not scroll with it.
+// `rows` replaces the body whole: the virtualized list and the fixed rows (pinned). Its default draws them, and a caller
+// places its own rows from the readouts (`visible-rows`, `visible-columns`, `column-widths`, `group-values`,
+// `group-counts`), selecting and expanding through `select-row` and `toggle-expand`. The column header is drawn by the
+// default rows (pinned when sticky, else in the list), not by `visible-rows`, so a caller that replaces `rows` draws its
+// own header from `visible-columns` and `column-widths`.
+// Limits (see the report): `virtualize` is accepted and the default always virtualizes.
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
-import { Type } from "../typography.slint";
+import { Size, TableSticky, TableAggregation, ButtonVariant, CheckState } from "@rimelight_design/generated/enums.slint";
+import { TableColumn, TableDataRow, TableCellData, TableColumnPinning, TableRowPinning, TableCellRef, TablePagination, TableSort, TableColumnFilter, TableCellSpan, TableRowAction } from "@rimelight_design/generated/structs.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { ListView } from "std-widgets.slint";
 import { ScrollThumb } from "scroll-area.slint";
-import { Icons } from "@rimelight_design/generated/icons.slint";
+import { Input } from "input.slint";
 import { Button } from "button.slint";
+import { Checkbox } from "checkbox.slint";
 
+export { TableColumn, TableDataRow, TableCellData, TableSticky, TableSort, TableColumnFilter, TableCellSpan, TableRowAction, TableAggregation }
 
-export struct TableColumn {
-    title: string,
-    width: length,
-    // False hides the sort indicator and makes the header label not sort on click.
-    sortable: bool,
+// Work Slint cannot do in markup (filtering, sorting keys, shift and ctrl selection, the icon column test, the column
+// geometry and spans). The app installs these in Rust with wire_ui!, as it installs TreeModel.
+export global TableModel {
+    // The indices of the rows that match: the rows whose any cell contains `query`, and whose cell in each column of
+    // `filters` contains that filter's text (an empty text, or an unknown column, is no filter).
+    pure callback matches(rows: [TableDataRow], columns: [TableColumn], query: string, filters: [TableColumnFilter]) -> [int];
+    // The list the body draws, in order, as indices into `rows`: the matching rows, paged first. A -1 is the header (only
+    // when `header-in-list` is set and a row is drawn). With `group-column` (a column index, or -1), each group is a header
+    // value -2 - n (n indexes `group-values`) followed by its rows, and a group whose value is in `collapsed` has no rows
+    // drawn. The rows pinned to the top and bottom are not in the list (see pinned-top and pinned-bottom). `page-size` rows
+    // to a page (0 for all), page `page-index` (clamped).
+    pure callback items(rows: [TableDataRow], matches: [int], header-in-list: bool, group-column: int, pin-top: [string], pin-bottom: [string], page-index: int, page-size: int, collapsed: [string]) -> [int];
+    // The matching rows pinned to the top, in pin order (indices into `rows`), and to the bottom.
+    pure callback pinned-top(rows: [TableDataRow], matches: [int], pin-top: [string], pin-bottom: [string]) -> [int];
+    pure callback pinned-bottom(rows: [TableDataRow], matches: [int], pin-top: [string], pin-bottom: [string]) -> [int];
+    // The rows of the fixed areas, in order: the header (-1, when `header` is set), the top rows, then the bottom rows.
+    pure callback pinned-rows(header: bool, top: [int], bottom: [int]) -> [int];
+    // The drawn order from the top rows, the list and the bottom rows: the keyboard positions, and the selection's order.
+    pure callback concat-items(top: [int], list: [int], bottom: [int]) -> [int];
+    // The distinct values of the grouping column among the paged body rows, in order of first appearance.
+    pure callback group-values(rows: [TableDataRow], matches: [int], group-column: int, pin-top: [string], pin-bottom: [string], page-index: int, page-size: int) -> [string];
+    // The number of rows of each group, in the order of `group-values`.
+    pure callback group-counts(rows: [TableDataRow], matches: [int], group-column: int, pin-top: [string], pin-bottom: [string], page-index: int, page-size: int) -> [int];
+    // The number of pages of the body rows (at least 1).
+    pure callback page-count(rows: [TableDataRow], matches: [int], pin-top: [string], pin-bottom: [string], page-size: int) -> int;
+    // The column indices in display order: the left-pinned columns, then the rest in `order` (ids; unnamed columns follow
+    // in definition order), then the right-pinned columns. The hidden columns are left out, but a column that is not
+    // hideable stays shown. A column that is not pinnable is not pinned.
+    pure callback column-order(columns: [TableColumn], order: [string], pin-left: [string], pin-right: [string], hidden: [string]) -> [int];
+    // Whether column `id` is in `hidden`.
+    pure callback is-hidden(hidden: [string], id: string) -> bool;
+    // `hidden` with column `id` shown when it is hidden, or hidden when it is shown.
+    pure callback toggle-hidden(hidden: [string], id: string) -> [string];
+    // The column ids in order after the column `from` is dragged onto `to` (see `update-column-order`).
+    pure callback move-column(columns: [TableColumn], order: [string], from: string, to: string) -> [string];
+    // The table as CSV (a header line, then the rows) and as JSON (an array of objects keyed by the headers), over all
+    // the columns in definition order and all the rows given.
+    pure callback export-csv(columns: [TableColumn], rows: [TableDataRow]) -> string;
+    pure callback export-json(columns: [TableColumn], rows: [TableDataRow]) -> string;
+    // The column index of `id`, or -1 when there is none (or `id` is "").
+    pure callback column-index(columns: [TableColumn], id: string) -> int;
+    // The index of the row with id `id` in `rows`, or -1 when there is none (or `id` is "").
+    pure callback row-index(rows: [TableDataRow], id: string) -> int;
+    // The selection after a pick of row `target` (an index into `rows`). `shown` is the order from `concat-items`. Ctrl
+    // toggles, shift selects the range from `anchor` (an index, or -1 for none), a plain pick selects only the target.
+    pure callback selection(rows: [TableDataRow], shown: [int], selected: [string], anchor: int, target: int, shift: bool, ctrl: bool) -> [string];
+    // True when any row has an icon.
+    pure callback any-icon(rows: [TableDataRow]) -> bool;
+    // True when any column has a footer text or an aggregation.
+    pure callback has-footer(columns: [TableColumn]) -> bool;
+    // The sort keys after a click on the header of column `id`: none, ascending, descending, then none. Shift (`multi`)
+    // changes the keys among the others.
+    pure callback sort-next(sorting: [TableSort], id: string, multi: bool) -> [TableSort];
+    // The header indicator of column `id`: 0 for no sort, 1 ascending, 2 descending.
+    pure callback sort-direction(sorting: [TableSort], id: string) -> int;
+    // The width of each visible column, in display order (`order` holds the column indices from `column-order`). A column
+    // of width 0 shares what `available` leaves over, after the sized columns. Each width is kept between its min-width and
+    // max-width (0 for no limit).
+    pure callback column-widths(columns: [TableColumn], order: [int], available: length) -> [length];
+    // The number of visible columns pinned to the left, and to the right: [left, right].
+    pure callback column-pin-counts(columns: [TableColumn], left: [string], right: [string], hidden: [string]) -> [int];
+    // The x of each visible column in a row, in display order. Left-pinned columns keep their place while the row scrolls
+    // (`scroll` is how far the body is scrolled right), and right-pinned columns keep their place at the right edge of
+    // `view`. The others sit at their left edge.
+    pure callback column-cell-x(widths: [length], left-count: int, right-count: int, scroll: length, view: length) -> [length];
+    // The display positions in the order their cells are drawn: the unpinned columns first, then the pinned ones, so a
+    // pinned cell covers the scrolled cells under it.
+    pure callback column-draw-order(count: int, left-count: int, right-count: int) -> [int];
+    // The display position of the column under `x` (a row's x), or -1 when there is none.
+    pure callback column-at(xs: [length], widths: [length], x: length) -> int;
+    // The sum of the widths.
+    pure callback sum-width(widths: [length]) -> length;
+    // The number of columns each drawn cell covers, by display position (1 for a plain cell, n for a span's start, 0 for a
+    // cell a span covers). `order` holds the column indices in display order, `spans` the row's spans.
+    pure callback span-plan(columns: [TableColumn], order: [int], spans: [TableCellSpan]) -> [int];
+    // The width of each drawn cell from a span plan: a span's cell is as wide as the columns it covers, a covered cell is 0.
+    pure callback span-widths(widths: [length], plan: [int]) -> [length];
+    // The footer value of column `column` over the matching rows: kind 0 none, 1 count, 2 sum, 3 average, 4 min, 5 max.
+    pure callback column-aggregate(rows: [TableDataRow], matches: [int], column: int, kind: int) -> string;
 }
 
-export struct TableDataRow {
-    // One text per column, in column order.
-    cells: [string],
-    selected: bool,
-    // The row's depth in a tree (0 at the top). The first column moves right by the table's tree step per level.
-    indent: int,
-    // True when the row has children the caller can show or hide. Draws the chevron.
-    expandable: bool,
-    // The chevron's state: pointing down when true.
-    expanded: bool,
-}
+// Composed table parts (the web's TableRow and TableCell). They are for a small table whose cells hold controls. The
+// caller sets each cell's width (or horizontal-stretch). A cell with no `text` shows no text, so its children fill it.
+// The header look lives on the cell: set `header` on each cell of a column-title row.
 
-// Composed table parts (the web's TableRow and TableCell). They are for a small table whose cells hold controls, where the
-// `Table` above takes text cells only. The caller sets each cell's width (or horizontal-stretch). A cell with no `text` shows
-// no text, so its children fill it. The header look lives on the cell: set `header` on each cell of a column-title row.
-
-// One row of cells, laid out left to right. `divider` draws the 1px line under it.
+// One row of cells, laid out left to right. `divider` draws the line under it (the theme's row bottom border).
 export component TableRow inherits VerticalLayout {
     in property <bool> divider: true;
 
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> row-style: Ui.box("table", "tr", "", "", root.rest, root.rest, Ui.env);
+
     HorizontalLayout {
-        height: Tokens.size-control-md;
+        height: root.row-style.height > 0px ? root.row-style.height : Tokens.size-control-md;
         spacing: Tokens.space-3;
         @children
     }
 
     if root.divider : Rectangle {
-        height: 1px;
-        background: Tokens.border-subtle;
+        height: root.row-style.border-width-bottom;
+        background: root.row-style.border-color;
     }
 }
 
@@ -87,15 +180,18 @@ export component TableCell inherits HorizontalLayout {
     in property <string> text;
     in property <bool> header: false;
 
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <UiTextStyle> cell-text: Ui.text("table", root.header ? "th" : "td", "", "", root.rest, root.rest, Ui.env);
+
     spacing: Tokens.space-2;
 
     if root.text != "" : Text {
         horizontal-stretch: 1;
-        text: root.text;
-        color: root.header ? Tokens.text-muted : Tokens.text-primary;
-        font-family: root.header ? Type.caption.family : Type.body.family;
-        font-size: root.header ? Type.caption.size : Type.body.size;
-        font-weight: root.header ? Type.caption.weight : Type.body.weight;
+        text: root.cell-text.uppercase ? root.text.to-uppercase() : root.text;
+        color: root.cell-text.color;
+        font-family: root.cell-text.font-family;
+        font-size: root.cell-text.font-size;
+        font-weight: root.cell-text.font-weight;
         vertical-alignment: center;
         overflow: elide;
     }
@@ -103,477 +199,1656 @@ export component TableCell inherits HorizontalLayout {
     @children
 }
 
-export component Table inherits Rectangle {
-    in property <[TableColumn]> columns;
-    in property <[TableDataRow]> rows;
-    // Accessible name of the table.
-    in property <string> accessible-name;
-    // The row with the keyboard focus in the body. Two-way, so the caller can read or move it.
-    in-out property <int> focus-row: 0;
-    // The header column with the keyboard focus. Two-way.
-    in-out property <int> header-column: 0;
-    // The column the rows are sorted by, or -1, and the direction. The caller sets them after it sorts.
-    in property <int> sort-column: -1;
-    in property <bool> sort-descending: false;
-    // Forced look for captures: 2 shows the focus rings. Real keyboard focus takes precedence.
-    in property <int> forced-state: 0;
-    // True while the header or the body holds keyboard focus.
-    out property <bool> has-focus: header-fs.has-focus || body-fs.has-focus;
-    // Column index. Fires on a header click, and on Enter or Space on the focused header column.
-    callback sort-requested(int);
-    // Row index, shift, ctrl. Ctrl stands for a toggle (Space). See the header comment.
-    callback picked(int, bool, bool);
-    // Column index and the new width, while the handle is dragged. The caller clamps it and sets the column.
-    callback column-resized(int, float);
-    // Row index. A double-click on a body row. See the header comment.
-    callback activated(int);
-    // Row index, and the pointer's x and y in the table's coordinates, on a right press on a body row. See the header comment.
-    callback context-requested(int, length, length);
-    // When true, every body row shows an ellipsis button at its right end (a trailing column, not a cell). Its click calls
-    // `row-menu-requested(row, x, y)` with the button's bottom left in the table's coordinates. The click does not pick
-    // or activate the row.
-    in property <bool> row-menu: false;
-    callback row-menu-requested(int, length, length);
-    // Per-row leading icon, by row index. Empty (or no entry) draws none. See the header comment.
-    in property <[image]> row-icons;
-    // Per-row drop target flags, by row index. Empty means no row is a target. See the header comment.
-    in property <[bool]> row-drop-targets;
-    // When true, a body row can be dragged onto a flagged target row. Off by default.
-    in property <bool> rows-draggable: false;
-    // From row, to row. Fires on the drop. See the header comment.
-    callback row-dropped(int, int);
-    // First and last body row on screen, or (0, -1). See the header comment.
-    callback visible-range-changed(int, int);
-    // Row index. A click on a row's chevron, or Left or Right on the focus row. See the header comment.
-    callback expand-toggled(int);
+// The state every drawn row reads. The table binds it once, and each TableBodyRow reads it.
+struct TableRowContext {
+    columns: [TableColumn],
+    col-order: [int],
+    draw-order: [int],
+    cell-x: [length],
+    cell-w: [length],
+    pinned-left: int,
+    pinned-right: int,
+    variant-key: string,
+    any-icon: bool,
+    striped: bool,
+    hoverable: bool,
+    bordered: bool,
+    row-menu: bool,
+    selected: [string],
+    editing: bool,
+    editing-cell: TableCellRef,
+    focus-row: int,
+    body-ring-on: bool,
+    drag-target: int,
+    sorting: [TableSort],
+    header-column: int,
+    header-ring-on: bool,
+    column-resizing: bool,
+    column-reordering: bool,
+    col-dragging: bool,
+    col-drop-over: int,
+    col-drag-from: int
+}
+
+// One drawn row of the table: a body row, the header, or a group header. The table gives it the shared context and its
+// own item. The row draws its cells at the x and width the context gives, and reports presses, drags and header, group
+// and editing events back to the table.
+component TableBodyRow inherits Rectangle {
+    // Keyboard position: the top rows, then the list, then the bottom rows. -1 for the pinned header.
+    in property <int> pos;
+    // The drawn item: a row index, -1 for the header, or -2 - n for group n.
+    in property <int> item;
+    // The row's data (the first row's, for the header and a group).
+    in property <TableDataRow> entry;
+    // The state every row of the table shares.
+    in property <TableRowContext> ctx;
+    // A group header: its title (the column and the value), its row count, and whether it is collapsed.
+    in property <string> group-title;
+    in property <int> group-count;
+    in property <bool> group-collapsed;
+
+    callback row-pressed(int, bool, bool);
+    callback row-released(int);
+    callback row-right-pressed(int, length, length);
+    callback row-dragged(int, length, length);
+    callback row-double-clicked(int, length);
+    callback row-hovered(int, bool);
+    callback group-clicked(int);
+    callback expand-clicked(string);
+    callback menu-requested(int, length, length);
+    callback header-down(int, length);
+    callback header-up();
+    callback header-moved(int, length);
+    callback header-hover(int);
+    callback header-clicked(int, int, bool);
+    callback resize-down(int, length);
+    callback resize-up();
+    callback resize-moved(int, length);
+    callback edit-submit(string);
+    callback edit-blur();
+
+    property <bool> is-header: root.item == -1;
+    property <bool> is-row: root.item >= 0;
+    property <bool> is-group: root.item <= -2;
+    property <int> group-index: -2 - root.item;
+
+    // Theme. The variant key names every prop the theme selects on.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <UiState> selected-state: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <UiState> row-state: {
+        hovered: ta.has-hover && root.ctx.hoverable && root.is-row,
+        pressed: ta.pressed,
+        focus-visible: root.ctx.body-ring-on && root.ctx.focus-row == root.pos,
+        disabled: root.entry.disabled,
+        highlighted: root.ctx.drag-target >= 0 && root.ctx.drag-target == root.pos
+    };
+
+    property <BoxStyle> row-style: Ui.box("table", "tr", root.ctx.variant-key, root.entry.class, root.row-state, root.rest, Ui.env);
+    property <BoxStyle> striped-style: Ui.box("table", "tr", root.ctx.variant-key, root.entry.class, root.rest, root.rest, Ui.env);
+    property <BoxStyle> selected-style: Ui.box("table", "tr", root.ctx.variant-key, root.entry.class, root.selected-state, root.rest, Ui.env);
+    property <BoxStyle> thead-style: Ui.box("table", "thead", root.ctx.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> th-style: Ui.box("table", "th", root.ctx.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> td-style: Ui.box("table", "td", root.ctx.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> group-style: Ui.box("table", "trGroup", root.ctx.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> th-text: Ui.text("table", "th", root.ctx.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> td-text: Ui.text("table", "td", root.ctx.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> group-text: Ui.text("table", "tdGroup", root.ctx.variant-key, "", root.rest, root.rest, Ui.env);
+
+    // Lengths: the cell padding of this kind of row, the tree step, and the room of an icon and of a chevron.
+    property <length> pad-left: root.is-header ? root.th-style.padding-left : root.td-style.padding-left;
+    property <length> pad-right: root.is-header ? root.th-style.padding-right : root.td-style.padding-right;
     property <length> tree-step: Tokens.space-4;
-    // The room a row's chevron takes at the right of the first column.
     property <length> chevron-slot: Tokens.icon-small + Tokens.space-2;
-
-    property <int> count: root.rows.length;
-    property <int> column-count: root.columns.length;
-    property <length> row-height: Tokens.size-tree-row-height;
-    property <length> header-height: Tokens.size-control-md;
+    property <length> icon-space: Tokens.icon-small + Tokens.space-2;
+    property <length> icon-inset: root.ctx.any-icon ? root.icon-space : 0px;
+    property <length> indent: root.is-row ? root.entry.depth * root.tree-step : 0px;
     property <length> handle-width: 6px;
-    property <bool> body-ring-on: body-fs.has-focus || root.forced-state == 2;
-    property <bool> header-ring-on: header-fs.has-focus || root.forced-state == 2;
-    // Space the leading icon takes in the first column, or 0 when no row has one.
-    property <length> icon-inset: root.row-icons.length > 0 ? Tokens.icon-small + Tokens.space-2 : 0px;
-    // The body's scroll offset (down is positive) and visible height, for the viewport report.
-    property <length> scroll-top: -lv.content-y;
-    property <length> view-height: lv.visible-height;
-    // The row drag in progress: the row dragged from (-1 for none), the drop target under the pointer (-1 for none), and
-    // whether a drag has started.
-    property <int> row-drag-from: -1;
-    property <int> row-drag-over: -1;
-    property <bool> row-dragging: false;
-    // The width of the scrolled content: the table's width, or the columns' total when that is wider. The rows and the
-    // ListView use it, and the header's x follows the ListView's content-x, so header and body scroll sideways together.
-    property <length> table-width: max(root.width, header-row.preferred-width);
 
-    changed scroll-top => { root.report-visible(); }
-    changed view-height => { root.report-visible(); }
-    changed count => { root.report-visible(); }
-    // The drag in progress: the column, and the drag origin and the width at its start.
-    property <int> drag-column: -1;
-    property <length> drag-origin;
-    property <length> drag-start;
+    // The cells a row's spans cover: how many columns each drawn cell covers, and the width of each. A header or group
+    // row has no spans.
+    property <[int]> span-plan: root.is-row ? TableModel.span-plan(root.ctx.columns, root.ctx.col-order, root.entry.spans) : [];
+    property <[length]> span-w: root.span-plan.length > 0 ? TableModel.span-widths(root.ctx.cell-w, root.span-plan) : root.ctx.cell-w;
 
-    // The whole rows that fit in the body, at least one. Page Up and Page Down move by this many, and a reveal at the
-    // bottom scrolls by it.
-    function page-rows() -> int {
-        return max(1, Math.floor((root.height - root.header-height) / root.row-height));
-    }
-
-    function move-to(i: int) {
-        if (root.count > 0) {
-            root.focus-row = i < 0 ? 0 : (i >= root.count ? root.count - 1 : i);
-            root.reveal(root.focus-row);
+    // The inset of a cell's text. The header's is the icon space on every column; a body row's is its tree indent and
+    // icon on the first column.
+    pure function inset-of(oi: int) -> length {
+        if (root.is-header) {
+            return root.icon-inset;
         }
-    }
-
-    // The ListView scrolls in whole rows (it snaps an offset to a row boundary), so the bottom case scrolls to a whole
-    // row count that leaves the focus row fully in view.
-    function reveal(i: int) {
-        let view = root.height - root.header-height;
-        if (i * root.row-height < -lv.content-y) {
-            lv.content-y = -(i * root.row-height);
-        } else if ((i + 1) * root.row-height > view - lv.content-y) {
-            lv.content-y = -(max(0, i + 1 - root.page-rows()) * root.row-height);
+        if (oi == 0) {
+            return root.indent + root.icon-inset;
         }
+        return 0px;
     }
 
-    // Reports the body rows on screen. Rows are row-height tall and start at the top of the body.
-    function report-visible() {
-        if (root.count == 0) {
-            root.visible-range-changed(0, -1);
-        } else {
-            root.visible-range-changed(
-                max(0, floor(root.scroll-top / root.row-height)),
-                min(root.count - 1, floor((root.scroll-top + root.view-height) / root.row-height)));
+    background: root.is-header ? root.thead-style.background
+        : (root.is-group ? root.group-style.background
+        : (root.ctx.striped && Math.mod(root.pos, 2) == 1 ? root.striped-style.background : root.row-style.background));
+    border-width: root.row-style.border-width;
+    border-color: root.row-style.border-color;
+    border-radius: root.row-style.radius-top-left;
+
+    // The cells, in display order. Each sits at its x and width from the context. The pinned cells are drawn last, over the
+    // scrolled ones, and take the row's background so the scrolled cells pass under them. A cell a span covers is 0 wide.
+    for oi in root.ctx.draw-order : Rectangle {
+        property <int> ci: root.ctx.col-order[oi];
+        property <TableColumn> column: root.ctx.columns[self.ci];
+        property <bool> pinned: oi < root.ctx.pinned-left || oi >= root.ctx.col-order.length - root.ctx.pinned-right;
+        property <int> sort-dir: TableModel.sort-direction(root.ctx.sorting, column.id);
+        property <BoxStyle> cell-style: Ui.box("table", root.is-header ? "th" : "td", root.ctx.variant-key, root.is-header ? column.header-class : column.cell-class, root.rest, root.rest, Ui.env);
+        x: root.ctx.cell-x[oi];
+        y: 0px;
+        width: root.span-w[oi];
+        height: parent.height;
+        background: self.pinned ? root.background : self.cell-style.background;
+        border-width: root.is-header && root.ctx.header-ring-on && root.ctx.header-column == oi ? 2px : 0px;
+        border-color: root.th-style.outline-color;
+
+        Text {
+            x: root.pad-left + root.inset-of(oi);
+            width: parent.width - root.pad-left - root.pad-right - root.inset-of(oi)
+                - (root.is-row && oi == 0 && root.entry.expandable ? root.chevron-slot : 0px)
+                - (root.is-header && column.sortable && parent.sort-dir > 0 ? root.icon-space : 0px);
+            height: parent.height;
+            text: root.is-header ? (root.th-text.uppercase ? column.header.to-uppercase() : column.header)
+                : (root.td-text.uppercase ? root.entry.cells[ci].to-uppercase() : root.entry.cells[ci]);
+            color: root.is-header ? root.th-text.color : root.td-text.color;
+            font-family: root.is-header ? root.th-text.font-family : root.td-text.font-family;
+            font-size: root.is-header ? root.th-text.font-size : root.td-text.font-size;
+            font-weight: root.is-header ? root.th-text.font-weight : root.td-text.font-weight;
+            vertical-alignment: center;
+            overflow: elide;
         }
-    }
 
-    // Focuses the header, so a caller (or a test) can give it the keyboard.
-    public function focus-header() {
-        header-fs.focus();
-    }
+        // The cell being edited: an input over the text, submitted with Enter.
+        if root.is-row && root.ctx.editing && root.ctx.editing-cell.row-id == root.entry.id && root.ctx.editing-cell.column-id == column.id : Input {
+            x: root.pad-left + root.inset-of(oi);
+            width: parent.width - root.pad-left - root.pad-right - root.inset-of(oi);
+            height: parent.height;
+            size: Size.sm;
+            value: root.entry.cells[ci];
+            submit(v) => {
+                root.edit-submit(v);
+            }
+            blurred => {
+                root.edit-blur();
+            }
+        }
 
-    // Test hooks. `test-pick-row` is a press on body row `i` (what its TouchArea does, with no modifiers).
-    // `test-sort-click` is a click on the sort label of column `c` (what the header label does). `test-body-row-on-screen`
-    // reports whether body row `i` lies in the body, which is where the ListView creates rows. The geometry values are
-    // the header's own, for a test that presses the resize handle with real pointer events.
-    public function test-pick-row(i: int) {
-        root.focus-row = i;
-        body-fs.focus();
-        root.picked(i, false, false);
-    }
-    public function test-sort-click(c: int) {
-        root.header-column = c;
-        header-fs.focus();
-        root.sort-requested(c);
-    }
-    public function test-body-row-on-screen(i: int) -> bool {
-        let top = i * root.row-height + lv.content-y;
-        return top + root.row-height > 0px && top < root.height - root.header-height;
-    }
-    out property <length> test-header-height: root.header-height;
-    out property <length> test-handle-width: root.handle-width;
+        // The header: its sort indicator (ascending points up, descending down).
+        if root.is-header && column.sortable && sort-dir > 0 : Image {
+            x: parent.width - root.pad-right - Tokens.icon-small;
+            y: (parent.height - self.height) / 2;
+            width: Tokens.icon-small;
+            height: Tokens.icon-small;
+            source: Icons.chevron-down;
+            colorize: root.th-text.color;
+            transform-rotation: sort-dir == 2 ? 0deg : 180deg;
+        }
 
-    min-width: 240px;
-
-    // Plain positioning, not a layout: a VerticalLayout reported its children's sizes back to the parent and made a
-    // height binding loop when a page sized the table from its content.
-    Rectangle {
-
-        // The header. Clipped, so columns wider than the table do not draw past it.
-        Rectangle {
-            x: 0;
-            y: 0;
-            width: parent.width;
-            height: root.header-height;
-            clip: true;
-            background: Tokens.surface-raised;
-
-            header-fs := FocusScope {
-                enabled: root.column-count > 0;
-                focus-on-click: false;
-
-                key-pressed(event) => {
-                    if (event.text == Key.LeftArrow) {
-                        root.header-column = root.header-column > 0 ? root.header-column - 1 : 0;
-                        return accept;
-                    }
-                    if (event.text == Key.RightArrow) {
-                        root.header-column = root.header-column < root.column-count - 1 ? root.header-column + 1 : root.column-count - 1;
-                        return accept;
-                    }
-                    if (event.text == Key.Return || event.text == Key.Space) {
-                        if (root.columns[root.header-column].sortable) {
-                            root.sort-requested(root.header-column);
-                        }
-                        return accept;
-                    }
-                    if (event.text == Key.DownArrow) {
-                        body-fs.focus();
-                        return accept;
-                    }
-                    return reject;
+        // The header cell: a press starts a column drag (when reordering is on) and a click sorts the column.
+        if root.is-header : TouchArea {
+            x: 0px;
+            width: parent.width - (root.ctx.column-resizing ? root.handle-width : 0px);
+            height: parent.height;
+            accessible-role: AccessibleRole.button;
+            accessible-label: "\{UiStrings.table-sort-by} \{column.header}";
+            property <bool> shift-down: false;
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                    self.shift-down = event.modifiers.shift;
+                    root.header-down(oi, self.absolute-position.x + self.mouse-x);
                 }
+                if (event.kind == PointerEventKind.up) {
+                    root.header-up();
+                }
+            }
+            moved => {
+                root.header-moved(oi, self.absolute-position.x + self.mouse-x);
+            }
+            changed has-hover => {
+                if (self.has-hover) {
+                    root.header-hover(oi);
+                }
+            }
+            clicked => {
+                root.header-clicked(oi, ci, self.shift-down);
+            }
+        }
 
-                header-row := HorizontalLayout {
-                    alignment: start;
-                    height: parent.height;
-                    // The body's horizontal scroll offset (0 or negative), so the labels stay over their columns.
-                    x: lv.content-x;
+        // The resize handle at the column's right edge: a drag changes the width of this column.
+        if root.is-header && root.ctx.column-resizing : Rectangle {
+            x: parent.width - root.handle-width;
+            width: root.handle-width;
+            height: parent.height;
 
-                    for col[ci] in root.columns : Rectangle {
-                        // Pinned, so the layout cannot shrink a column when the header is narrow.
-                        min-width: col.width;
-                        max-width: col.width;
-                        height: parent.height;
-                        border-width: root.header-ring-on && root.header-column == ci ? 2px : 0px;
-                        border-color: Tokens.focus-ring;
-
-                        Text {
-                            x: Tokens.space-3;
-                            width: parent.width - Tokens.space-6 - Tokens.space-3 - Tokens.icon-small;
-                            height: parent.height;
-                            text: col.title;
-                            color: Tokens.text-primary;
-                            font-family: Type.label.family;
-                            font-size: Type.label.size;
-                            font-weight: Type.label.weight;
-                            vertical-alignment: center;
-                            overflow: elide;
-                        }
-
-                        if col.sortable && root.sort-column == ci : Image {
-                            x: parent.width - Tokens.icon-small - Tokens.space-3;
-                            y: (parent.height - self.height) / 2;
-                            width: Tokens.icon-small;
-                            height: Tokens.icon-small;
-                            source: Icons.chevron-down;
-                            colorize: Tokens.text-muted;
-                            transform-rotation: root.sort-descending ? 0deg : 180deg;
-                        }
-
-                        TouchArea {
-                            x: 0;
-                            width: parent.width - root.handle-width;
-                            height: parent.height;
-                            accessible-role: button;
-                            accessible-label: "Sort by \{col.title}";
-                            clicked => {
-                                root.header-column = ci;
-                                header-fs.focus();
-                                if (col.sortable) {
-                                    root.sort-requested(ci);
-                                }
-                            }
-                        }
-
-                        // The resize handle: a drag on it changes the width of this column.
-                        Rectangle {
-                            x: parent.width - root.handle-width;
-                            width: root.handle-width;
-                            height: parent.height;
-
-                            TouchArea {
-                                mouse-cursor: ew-resize;
-                                accessible-role: button;
-                                accessible-label: "Resize column \{col.title}";
-                                pointer-event(event) => {
-                                    if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
-                                        root.drag-column = ci;
-                                        root.drag-origin = self.absolute-position.x + self.mouse-x;
-                                        root.drag-start = col.width;
-                                    }
-                                    if (event.kind == PointerEventKind.up) {
-                                        root.drag-column = -1;
-                                    }
-                                }
-                                moved => {
-                                    if (self.pressed && root.drag-column == ci) {
-                                        root.column-resized(ci, (root.drag-start + (self.absolute-position.x + self.mouse-x - root.drag-origin)) / 1px);
-                                    }
-                                }
-                            }
-                        }
+            TouchArea {
+                mouse-cursor: ew-resize;
+                accessible-role: AccessibleRole.button;
+                accessible-label: "\{UiStrings.table-resize-column} \{column.header}";
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                        root.resize-down(oi, self.absolute-position.x + self.mouse-x);
+                    }
+                    if (event.kind == PointerEventKind.up) {
+                        root.resize-up();
+                    }
+                }
+                moved => {
+                    if (self.pressed) {
+                        root.resize-moved(oi, self.absolute-position.x + self.mouse-x);
                     }
                 }
             }
         }
 
-        // The body. Clipped, so cells wider than the table are cut off at the edge.
-        Rectangle {
-            clip: true;
-            x: 0;
-            y: root.header-height;
+        // The drop position of a column drag: a bar at the cell's left edge.
+        if root.is-header && root.ctx.col-dragging && root.ctx.col-drop-over == oi && root.ctx.col-drop-over != root.ctx.col-drag-from : Rectangle {
+            x: 0px;
+            y: 0px;
+            width: 2px;
+            height: parent.height;
+            background: root.th-style.outline-color;
+        }
+
+        // Cell borders.
+        if root.ctx.bordered : Rectangle {
+            x: parent.width - 1px;
+            y: 0px;
+            width: 1px;
+            height: parent.height;
+            background: root.is-header ? root.th-style.border-color : root.td-style.border-color;
+        }
+    }
+
+    // Selection: a tint over the row (drawn after the cells, so it shows over the pinned cells too).
+    for sid in root.ctx.selected : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        visible: root.is-row && sid == root.entry.id;
+        background: root.selected-style.background;
+    }
+
+    // The row's icon, over the first column.
+    if root.is-row && root.entry.icon != "" : Image {
+        x: root.ctx.cell-x[0] + root.td-style.padding-left + root.indent;
+        y: (parent.height - self.height) / 2;
+        width: Tokens.icon-small;
+        height: Tokens.icon-small;
+        source: Icons.icon-for(root.entry.icon);
+        colorize: root.td-text.color;
+    }
+
+    // A group header: a chevron, its column and value, and the row count on the right. A click collapses or expands it.
+    if root.is-group : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+
+        Image {
+            x: root.group-style.padding-left;
+            y: (parent.height - self.height) / 2;
+            width: Tokens.icon-small;
+            height: Tokens.icon-small;
+            source: Icons.chevron-down;
+            colorize: root.group-text.color;
+            transform-rotation: root.group-collapsed ? -90deg : 0deg;
+        }
+
+        group-label := Text {
+            x: root.group-style.padding-left + Tokens.icon-small + Tokens.space-2;
+            width: parent.width - self.x - root.group-style.padding-right - group-count-label.preferred-width - Tokens.space-3;
+            height: parent.height;
+            text: root.group-title;
+            color: root.group-text.color;
+            font-family: root.group-text.font-family;
+            font-size: root.group-text.font-size;
+            font-weight: root.group-text.font-weight;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        group-count-label := Text {
+            x: parent.width - root.group-style.padding-right - self.preferred-width;
+            width: self.preferred-width;
+            height: parent.height;
+            text: "(\{root.group-count})";
+            color: root.group-text.color;
+            font-family: root.group-text.font-family;
+            font-size: root.group-text.font-size;
+            font-weight: root.group-text.font-weight;
+            vertical-alignment: center;
+        }
+
+        TouchArea {
             width: parent.width;
-            height: root.height - root.header-height;
+            height: parent.height;
+            accessible-role: AccessibleRole.button;
+            accessible-label: root.group-title;
+            clicked => {
+                root.group-clicked(root.group-index);
+            }
+        }
+    }
 
-            body-fs := FocusScope {
-                enabled: root.count > 0;
-                focus-on-click: false;
+    // The row's bottom line (the theme's divider; the header's border).
+    Rectangle {
+        y: parent.height - self.height;
+        width: parent.width;
+        height: root.is-header ? root.thead-style.border-width-bottom : root.td-style.border-width-bottom;
+        background: root.is-header ? root.thead-style.border-color : root.td-style.border-color;
+    }
 
-                key-pressed(event) => {
-                    if (event.text == Key.DownArrow) {
-                        root.move-to(root.focus-row + 1);
-                        return accept;
-                    }
-                    if (event.text == Key.UpArrow) {
-                        root.move-to(root.focus-row - 1);
-                        return accept;
-                    }
-                    if (event.text == Key.Home) {
-                        root.move-to(0);
-                        return accept;
-                    }
-                    if (event.text == Key.End) {
-                        root.move-to(root.count - 1);
-                        return accept;
-                    }
-                    if (event.text == Key.PageDown) {
-                        root.move-to(root.focus-row + root.page-rows());
-                        return accept;
-                    }
-                    if (event.text == Key.PageUp) {
-                        root.move-to(root.focus-row - root.page-rows());
-                        return accept;
-                    }
-                    if (event.text == Key.Space) {
-                        root.picked(root.focus-row, false, true);
-                        return accept;
-                    }
-                    if (event.text == Key.Return) {
-                        root.picked(root.focus-row, false, false);
-                        return accept;
-                    }
-                    // Right expands and Left collapses the focus row, when it is expandable and not in that state already.
-                    if (event.text == Key.RightArrow || event.text == Key.LeftArrow) {
-                        if (root.focus-row >= 0 && root.focus-row < root.count && root.rows[root.focus-row].expandable
-                            && root.rows[root.focus-row].expanded == (event.text == Key.LeftArrow)) {
-                            root.expand-toggled(root.focus-row);
-                            return accept;
-                        }
-                        return reject;
-                    }
-                    return reject;
+    // The row's pointer area: a pick, a drag, a double click and a right press. Off on the row being edited, so its input
+    // gets the clicks, and clicking another row ends the edit.
+    ta := TouchArea {
+        enabled: root.is-row && root.ctx.editing-cell.row-id != root.entry.id;
+        width: root.ctx.row-menu ? parent.width - Tokens.size-control-md - Tokens.space-3 : parent.width;
+        height: parent.height;
+        accessible-role: AccessibleRole.button;
+        accessible-label: root.entry.cells[0];
+        // The pointer's y in the table's coordinates at the press, for the drag threshold.
+        property <length> press-y;
+
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                self.press-y = self.absolute-position.y + self.mouse-y;
+                root.row-pressed(root.pos, event.modifiers.shift, event.modifiers.control);
+            }
+            if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
+                root.row-released(root.pos);
+            }
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                root.row-right-pressed(root.pos, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+        double-clicked => {
+            root.row-double-clicked(root.pos, self.mouse-x);
+        }
+        changed has-hover => {
+            if (root.is-row) {
+                root.row-hovered(root.pos, self.has-hover);
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.row-dragged(root.pos, self.absolute-position.y + self.mouse-y, self.press-y);
+            }
+        }
+    }
+
+    // The tree chevron, at the right edge of the first column. Declared after the row's pointer area, so it gets its own
+    // clicks and a click does not pick the row.
+    if root.is-row && root.entry.expandable && root.ctx.col-order.length > 0 : Rectangle {
+        x: root.ctx.cell-x[0] + root.ctx.cell-w[0] - Tokens.space-2 - Tokens.icon-small;
+        width: Tokens.icon-small;
+        height: parent.height;
+
+        Image {
+            x: 0px;
+            y: (parent.height - self.height) / 2;
+            width: Tokens.icon-small;
+            height: Tokens.icon-small;
+            source: Icons.chevron-down;
+            colorize: root.td-text.color;
+            transform-rotation: root.entry.expanded ? 0deg : -90deg;
+        }
+
+        TouchArea {
+            accessible-role: AccessibleRole.button;
+            accessible-label: root.entry.expanded ? "\{UiStrings.table-collapse} \{root.entry.cells[0]}" : "\{UiStrings.table-expand} \{root.entry.cells[0]}";
+            clicked => {
+                root.expand-clicked(root.entry.id);
+            }
+        }
+    }
+
+    // The trailing actions button. Declared after the row's pointer area, so it gets its own clicks.
+    if root.ctx.row-menu && root.is-row : Button {
+        x: parent.width - Tokens.size-control-md - Tokens.space-3;
+        y: (parent.height - self.height) / 2;
+        width: Tokens.size-control-md;
+        height: Tokens.size-control-md;
+        icon: "ellipsis-vertical";
+        aria-label: UiStrings.table-more-actions;
+        tooltip: UiStrings.table-more-actions;
+        variant: ButtonVariant.ghost;
+        size: Size.sm;
+        click => {
+            root.menu-requested(root.pos, self.absolute-position.x, self.absolute-position.y + self.height);
+        }
+    }
+}
+
+// One footer cell of a column: its footer text, aligned by the column's `align` ("start", "center" or "end"). The table's
+// `footer` slot draws one per drawn column.
+export component TableFooterCell inherits Rectangle {
+    in property <string> value;
+    in property <string> align: "start";
+    in property <BoxStyle> cell-style;
+    in property <UiTextStyle> text-style;
+
+    background: transparent;
+
+    Text {
+        x: root.cell-style.padding-left;
+        width: parent.width - root.cell-style.padding-left - root.cell-style.padding-right;
+        height: parent.height;
+        text: root.text-style.uppercase ? root.value.to-uppercase() : root.value;
+        color: root.text-style.color;
+        font-family: root.text-style.font-family;
+        font-size: root.text-style.font-size;
+        font-weight: root.text-style.font-weight;
+        horizontal-alignment: root.align == "end" ? right : (root.align == "center" ? center : left);
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+export component Table inherits Rectangle {
+    // Accessible caption of the table.
+    in property <string> caption;
+    // Sort keys in priority order, each a column id with its direction. Controlled with `update-sorting`.
+    in property <[TableSort]> sorting;
+    // Selected row ids. Controlled with `update-selected`.
+    in property <[string]> selected;
+    // Alternating row background.
+    in property <bool> striped: false;
+    // Cell borders.
+    in property <bool> bordered: false;
+    // Highlights the row under the pointer.
+    in property <bool> hoverable: true;
+    // Keeps the header and/or footer visible while scrolling. Header and both pin the header; none and footer let it scroll.
+    in property <TableSticky> sticky: TableSticky.none;
+    // Shows the loading state instead of rows.
+    in property <bool> loading: false;
+    // Text when there are no rows.
+    in property <string> empty: UiStrings.table-empty;
+    // Shows a filter field in the toolbar.
+    in property <bool> searchable: false;
+    // Shows CSV and JSON export buttons in the toolbar. They call `export-requested`; the caller writes the file with
+    // TableModel.export-csv or TableModel.export-json.
+    in property <bool> exportable: false;
+    // The file name the caller gives an export (without extension).
+    in property <string> export-filename: "export";
+    // Placeholder of the filter field.
+    in property <string> search-placeholder: UiStrings.table-search-placeholder;
+    // Text of the filter field. The field sets it and calls `search`.
+    in-out property <string> search;
+    // Renders only visible rows. The ListView always does this, so the value changes nothing.
+    in property <bool> virtualize: false;
+    // Shows a trailing actions button on every row.
+    in property <bool> row-menu: false;
+    // Drag a row onto a row whose drop-target is set.
+    in property <bool> row-draggable: false;
+    // Drag column edges.
+    in property <bool> column-resizing: false;
+    // Group rows by these column ids. Only the first id groups (a header row per value, then its rows).
+    in property <[string]> grouping;
+    // Group values whose group is collapsed. A click on a group header toggles it (`update-collapsed-groups`).
+    in-out property <[string]> collapsed-groups;
+    // Columns pinned to the left and right edges (ids). Controlled by the caller.
+    in property <TableColumnPinning> column-pinning;
+    // Rows pinned to the top and bottom (row ids). Controlled by the caller.
+    in property <TableRowPinning> row-pinning;
+    // The page shown: `page-size` rows to a page (0 shows every row). The caller sets it, with the Pagination component
+    // beside the table, which reads `page-count`.
+    in property <TablePagination> pagination;
+    // The number of pages of the rows, given the filter and the pinned rows.
+    property <int> page-count: TableModel.page-count(root.data, root.matched-rows, root.row-pinning.top, root.row-pinning.bottom, root.pagination.page-size);
+    // Per-column text filters. Controlled by the caller (`update-column-filters`).
+    in property <[TableColumnFilter]> column-filters;
+    // Column ids in display order (empty: the definition order). Controlled with `update-column-order`.
+    in property <[string]> column-order;
+    // Editable cells. The cell being edited (empty row id for none). Controlled with `update-editing-cell`.
+    in property <bool> editing: false;
+    in property <TableCellRef> editing-cell;
+    // Ids of the hidden columns. Controlled with `update-column-visibility`.
+    in property <[string]> column-visibility;
+    // Shows the Columns button in the toolbar: a menu with a checkbox per column, to show or hide it.
+    in property <bool> column-visibility-menu: false;
+    // Drag a header cell onto another to reorder the columns.
+    in property <bool> column-reordering: false;
+    // Drag a row onto any row to reorder (calls `row-dropped`, whatever `row-draggable` or `drop-target` say).
+    in property <bool> row-reordering: false;
+    in property <[TableColumn]> columns;
+    in property <[TableDataRow]> data;
+
+    // A row was picked: its id, and the shift and ctrl modifiers.
+    callback select(string, bool, bool);
+    // The selection changed to these ids (computed by TableModel.selection). The caller stores them in `selected`.
+    callback update-selected([string]);
+    // Enter or double click on a row. Row id.
+    callback row-activate(string);
+    // The sort keys changed: a header was clicked (Shift adds a key), or Enter or Space on the header.
+    callback update-sorting([TableSort]);
+    // A right press on a row: the row id, and the pointer in the table's coordinates.
+    callback context-menu(string, length, length);
+    // The filter text changed.
+    callback update-search(string);
+    // A row's actions button was clicked: the row id, and the button's bottom left in the table's coordinates.
+    callback row-menu-requested(string, length, length);
+    // An item of a row's actions menu was picked: the row id, and the action id.
+    callback row-action-selected(string, string);
+    // A row's chevron was clicked, or Left or Right on the focus row. Row id.
+    callback expand-toggled(string);
+    // A column was shown or hidden: the new hidden column ids.
+    callback update-column-visibility([string]);
+    // An export button was clicked: "csv" or "json", and the file name.
+    callback export-requested(string, string);
+    // A cell's editing state changed: the cell now being edited (empty row id when none).
+    callback update-editing-cell(TableCellRef);
+    // An edited cell was submitted: row id, column id, and the new text.
+    callback cell-edited(string, string, string);
+    // A header cell was dragged onto another: the new column order (ids). The caller stores it in `column-order`.
+    callback update-column-order([string]);
+    // A dragged row was dropped on a drop target: from id, to id.
+    callback row-dropped(string, string);
+    // A dragged row started, is over a row that can take the drop, and left it. Row ids.
+    callback row-drag-started(string);
+    callback row-drag-over(string);
+    callback row-drag-left(string);
+    // The pointer entered (true) or left (false) a row.
+    callback row-hovered(string, bool);
+    // A column edge was dragged to this width. Column id, and the width.
+    callback column-resized(string, length);
+    // First and last list row index on screen, or (0, -1).
+    callback visible-range-changed(int, int);
+    // The filter of the columns changed: the new filters. Controlled with `column-filters`.
+    callback update-column-filters([TableColumnFilter]);
+    // The column pinning changed: the new left and right lists. Controlled with `column-pinning`.
+    callback update-column-pinning(TableColumnPinning);
+    // The row pinning changed: the new top and bottom lists. Controlled with `row-pinning`.
+    callback update-row-pinning(TableRowPinning);
+    // The page or the page size changed. Controlled with `pagination`.
+    callback update-pagination(TablePagination);
+    // The collapsed groups changed: the group values now collapsed.
+    callback update-collapsed-groups([string]);
+
+    // Slots. The slots `empty`, `loading`, `caption`, `body-top` and `body-bottom` share the names of the props or of the
+    // bands below. A slot and a property of one name are separate in Slint (as Post `title`).
+    slot toolbar << toolbar-default := HorizontalLayout {
+        width: root.width;
+        height: root.toolbar-h;
+        padding-left: toolbar-style.padding-left;
+        padding-top: toolbar-style.padding-top;
+        padding-right: toolbar-style.padding-right;
+        padding-bottom: toolbar-style.padding-bottom;
+        spacing: Tokens.space-3;
+        alignment: start;
+        visible: root.searchable || root.exportable || root.column-visibility-menu;
+
+        Input {
+            placeholder: root.search-placeholder;
+            leading-icon: "search";
+            size: Size.sm;
+            horizontal-stretch: 0;
+            min-width: 120px;
+            max-width: 320px;
+            visible: root.searchable;
+            update-value(v) => {
+                root.search = v;
+                root.update-search(v);
+            }
+        }
+
+        // The export buttons, at the right end of the toolbar. Each asks the caller to write the file.
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+        if root.column-visibility-menu : Button {
+            label: UiStrings.table-columns;
+            size: Size.sm;
+            variant: ButtonVariant.outline;
+            click => {
+                root.columns-open = !root.columns-open;
+            }
+        }
+        if root.exportable : Button {
+            label: UiStrings.table-export-csv;
+            size: Size.sm;
+            variant: ButtonVariant.outline;
+            click => {
+                root.export-requested("csv", root.export-filename);
+            }
+        }
+        if root.exportable : Button {
+            label: UiStrings.table-export-json;
+            size: Size.sm;
+            variant: ButtonVariant.outline;
+            click => {
+                root.export-requested("json", root.export-filename);
+            }
+        }
+    }
+
+    slot empty << empty-default := VerticalLayout {
+        width: root.width;
+        height: root.height - root.body-top;
+        alignment: center;
+        spacing: Tokens.space-2;
+
+        Image {
+            source: Icons.icon-for("inbox");
+            colorize: empty-text.color;
+            horizontal-alignment: center;
+            width: Tokens.icon-small * 3;
+            height: Tokens.icon-small * 3;
+        }
+        Text {
+            text: root.empty;
+            color: empty-text.color;
+            font-family: empty-text.font-family;
+            font-size: empty-text.font-size;
+            font-weight: empty-text.font-weight;
+            horizontal-alignment: center;
+        }
+    }
+
+    slot loading << loading-default := VerticalLayout {
+        width: root.width;
+        height: root.height - root.body-top;
+        alignment: center;
+        spacing: Tokens.space-2;
+
+        Image {
+            source: Icons.icon-for("loader-circle");
+            colorize: loading-text.color;
+            horizontal-alignment: center;
+            width: Tokens.icon-small;
+            height: Tokens.icon-small;
+        }
+        Text {
+            text: UiStrings.table-loading;
+            color: loading-text.color;
+            font-family: loading-text.font-family;
+            font-size: loading-text.font-size;
+            font-weight: loading-text.font-weight;
+            horizontal-alignment: center;
+        }
+    }
+
+    // The rows: the list (virtualized, in a ListView) and the fixed rows (the pinned header, the top and bottom pinned rows).
+    // The default. A caller replaces it whole with `rows << …`, placing its own rows from the readouts (visible-rows,
+    // visible-columns, column-widths, group-values, group-counts) and the public select-row and toggle-expand.
+    slot rows << rows-default := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height - root.body-top;
+
+        lv := ListView {
+            x: 0px;
+            y: root.top-h;
+            width: root.width;
+            height: root.list-view-h;
+            content-width: root.table-width;
+            // The scroll offsets are shared with the root, so the fixed rows, the footer and the readouts follow the list.
+            content-x <=> root.list-content-x;
+            content-y <=> root.list-content-y;
+            // The shared thumb (below) draws the scrollbar; the platform bars are off.
+            vertical-scrollbar-policy: always-off;
+            horizontal-scrollbar-policy: always-off;
+
+            for it[lpos] in root.list-items : TableBodyRow {
+                item: it;
+                pos: root.top-count + lpos;
+                entry: root.data[it < 0 ? 0 : it];
+                ctx: root.row-ctx;
+                group-title: it <= -2 ? root.columns[root.group-column].header + ": " + root.group-values[-2 - it] : "";
+                group-count: it <= -2 ? root.group-counts[-2 - it] : 0;
+                group-collapsed: it <= -2 ? TableModel.is-hidden(root.collapsed-groups, root.group-values[-2 - it]) : false;
+                width: root.table-width;
+                height: it == -1 ? root.header-h : root.row-h;
+
+                row-pressed(p, s, c) => { root.press-row(p, s, c); }
+                row-released(p) => { root.release-row(p); }
+                row-right-pressed(p, ax, ay) => { root.right-press-row(p, ax, ay); }
+                row-dragged(p, py, press) => { root.drag-row(p, py, press); }
+                row-double-clicked(p, x) => { root.dbl-row(p, x); }
+                row-hovered(p, h) => { root.hover-row(p, h); }
+                group-clicked(n) => { root.toggle-group(n); }
+                expand-clicked(id) => { root.expand-toggled(id); }
+                menu-requested(p, ax, ay) => { root.open-row-menu(p, ax, ay); }
+                header-down(oi, x) => { root.header-press(oi, x); }
+                header-up() => { root.header-release(); }
+                header-moved(oi, x) => { root.header-drag(oi, x); }
+                header-hover(oi) => { root.header-enter(oi); }
+                header-clicked(oi, ci, multi) => { root.header-click(oi, ci, multi); }
+                resize-down(oi, x) => { root.resize-press(oi, x); }
+                resize-up() => { root.resize-release(); }
+                resize-moved(oi, x) => { root.resize-drag(oi, x); }
+                edit-submit(v) => { root.end-edit(true, v); }
+                edit-blur() => { root.end-edit(false, ""); }
+            }
+        }
+
+        ScrollThumb {
+            x: lv.x;
+            y: lv.y;
+            width: lv.width;
+            height: lv.height;
+            content-length: lv.content-height;
+            visible-length: lv.visible-height;
+            content-offset <=> lv.content-y;
+        }
+
+        // The fixed rows: they sit outside the list, so they stay in view while it scrolls. They scroll sideways with the body.
+        for it[pi] in root.pinned-list : TableBodyRow {
+            item: it;
+            pos: root.pinned-pos(pi);
+            entry: root.data[it < 0 ? 0 : it];
+            ctx: root.row-ctx;
+            x: root.list-content-x;
+            y: root.pinned-y(pi) - root.body-top;
+            width: root.table-width;
+            height: it == -1 ? root.header-h : root.row-h;
+
+            row-pressed(p, s, c) => { root.press-row(p, s, c); }
+            row-released(p) => { root.release-row(p); }
+            row-right-pressed(p, ax, ay) => { root.right-press-row(p, ax, ay); }
+            row-dragged(p, py, press) => { root.drag-row(p, py, press); }
+            row-double-clicked(p, x) => { root.dbl-row(p, x); }
+            row-hovered(p, h) => { root.hover-row(p, h); }
+            expand-clicked(id) => { root.expand-toggled(id); }
+            menu-requested(p, ax, ay) => { root.open-row-menu(p, ax, ay); }
+            header-down(oi, x) => { root.header-press(oi, x); }
+            header-up() => { root.header-release(); }
+            header-moved(oi, x) => { root.header-drag(oi, x); }
+            header-hover(oi) => { root.header-enter(oi); }
+            header-clicked(oi, ci, multi) => { root.header-click(oi, ci, multi); }
+            resize-down(oi, x) => { root.resize-press(oi, x); }
+            resize-up() => { root.resize-release(); }
+            resize-moved(oi, x) => { root.resize-drag(oi, x); }
+            edit-submit(v) => { root.end-edit(true, v); }
+            edit-blur() => { root.end-edit(false, ""); }
+        }
+    }
+
+    // The caption slot: the table's accessible label is `caption` (the web's sr-only caption), so the slot content is not drawn.
+    slot caption << caption-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
+
+    // Rows drawn before the data rows, inside the body. A fixed band below the header (it does not scroll with the list).
+    slot body-top << body-top-default := VerticalLayout {
+        width: root.width;
+    }
+
+    // Rows drawn after the data rows, inside the body. A fixed band above the footer.
+    slot body-bottom << body-bottom-default := VerticalLayout {
+        width: root.width;
+    }
+
+    // The footer cells, one per drawn column, inside the footer row. The default is the column's footer text (or its
+    // aggregation); a caller replaces the whole loop with its own TableFooterCell instances.
+    slot footer << footer-default := Rectangle {
+        width: root.table-width;
+        height: root.foot-h;
+
+        for oi in root.draw-order : TableFooterCell {
+            x: root.cell-x[oi];
+            y: 0px;
+            width: root.cell-w[oi];
+            height: parent.height;
+            value: root.footer-value(oi);
+            align: root.col-align(oi);
+            cell-style: root.foot-cell-style;
+            text-style: root.foot-text;
+        }
+    }
+
+    // The footer text of the column at display position `oi`: its footer text, or its aggregation over the matching rows.
+    function footer-value(oi: int) -> string {
+        let ci = root.col-order[oi];
+        let column = root.columns[ci];
+        return column.footer != "" ? column.footer : TableModel.column-aggregate(root.data, root.matched-rows, ci, root.agg-kind(column.aggregation));
+    }
+
+    // The alignment of the column at display position `oi` ("start", "center" or "end").
+    function col-align(oi: int) -> string {
+        return root.columns[root.col-order[oi]].align;
+    }
+
+    // Theme. The variant key names every prop the theme selects on.
+    pure function sticky-name(s: TableSticky) -> string {
+        if (s == TableSticky.header) { return "header"; }
+        if (s == TableSticky.footer) { return "footer"; }
+        if (s == TableSticky.both) { return "both"; }
+        return "none";
+    }
+
+    // The aggregation kind TableModel.column-aggregate takes: 0 none, 1 count, 2 sum, 3 average, 4 min, 5 max.
+    pure function agg-kind(a: TableAggregation) -> int {
+        if (a == TableAggregation.count) { return 1; }
+        if (a == TableAggregation.sum) { return 2; }
+        if (a == TableAggregation.avg) { return 3; }
+        if (a == TableAggregation.min) { return 4; }
+        if (a == TableAggregation.max) { return 5; }
+        return 0;
+    }
+
+    property <string> variant-key: "striped=" + (root.striped ? "true" : "false")
+        + " bordered=" + (root.bordered ? "true" : "false")
+        + " hoverable=" + (root.hoverable ? "true" : "false")
+        + " sticky=" + root.sticky-name(root.sticky)
+        + " loading-bar=" + (root.loading ? "true" : "false");
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("table", "root", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> toolbar-style: Ui.box("table", "toolbar", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> thead-style: Ui.box("table", "thead", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> tr-style: Ui.box("table", "tr", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> tfoot-style: Ui.box("table", "tfoot", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> foot-cell-style: Ui.box("table", "td", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> loading-line-style: Ui.box("table", "loadingLine", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> menu-style: Ui.box("table", "actionsMenu", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> empty-text: Ui.text("table", "empty", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> loading-text: Ui.text("table", "loading", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> foot-text: Ui.text("table", "tfoot", root.variant-key, "", root.rest, root.rest, Ui.env);
+
+    // Lengths the theme may set (0 means not set, so the size tokens apply).
+    property <length> header-h: root.thead-style.height > 0px ? root.thead-style.height : Tokens.size-control-md;
+    property <length> row-h: root.tr-style.height > 0px ? root.tr-style.height : Tokens.size-tree-row-height;
+    property <length> foot-row-h: root.tfoot-style.height > 0px ? root.tfoot-style.height : Tokens.size-control-md;
+    property <length> toolbar-h: (root.searchable || root.exportable || root.column-visibility-menu) ? root.toolbar-style.padding-top + Tokens.size-control-md + root.toolbar-style.padding-bottom : 0px;
+
+    // Filter, sticky header, the bands and the body's top.
+    property <bool> header-pinned: root.sticky == TableSticky.header || root.sticky == TableSticky.both;
+    property <bool> header-in-list: !root.header-pinned;
+    property <bool> has-footer: TableModel.has-footer(root.columns);
+    property <length> foot-h: root.has-footer ? root.foot-row-h : 0px;
+    // The body-top band: below the header (when pinned), above the top pinned rows and the list.
+    property <length> band-y: root.toolbar-h + (root.header-pinned ? root.header-h : 0px);
+    property <length> band-top-h: top-band.height;
+    property <length> body-top: root.band-y + root.band-top-h;
+    // The bottom band sits above the footer; the bottom pinned rows sit above the band.
+    property <length> bottom-band-h: bottom-band.height;
+    property <length> bottom-end: root.height - root.foot-h - root.bottom-band-h;
+
+    // The grouping column (the first `grouping` id), and the group values and counts the group headers draw.
+    property <int> group-column: TableModel.column-index(root.columns, root.grouping.length > 0 ? root.grouping[0] : "");
+    out property <[string]> group-values: TableModel.group-values(root.data, root.matched-rows, root.group-column, root.row-pinning.top, root.row-pinning.bottom, root.pagination.page-index, root.pagination.page-size);
+    out property <[int]> group-counts: TableModel.group-counts(root.data, root.matched-rows, root.group-column, root.row-pinning.top, root.row-pinning.bottom, root.pagination.page-index, root.pagination.page-size);
+
+    // The rows the filters keep, the drawn rows: the fixed areas (the pinned header, the top rows, the bottom rows) and the list.
+    property <[int]> matched-rows: TableModel.matches(root.data, root.columns, root.search, root.column-filters);
+    property <[int]> top-items: TableModel.pinned-top(root.data, root.matched-rows, root.row-pinning.top, root.row-pinning.bottom);
+    property <[int]> bottom-items: TableModel.pinned-bottom(root.data, root.matched-rows, root.row-pinning.top, root.row-pinning.bottom);
+    property <[int]> list-items: TableModel.items(root.data, root.matched-rows, root.header-in-list, root.group-column, root.row-pinning.top, root.row-pinning.bottom, root.pagination.page-index, root.pagination.page-size, root.collapsed-groups);
+    property <[int]> pinned-list: TableModel.pinned-rows(root.header-pinned, root.top-items, root.bottom-items);
+    // Every keyboard position in order: the top rows, the list, then the bottom rows.
+    property <[int]> shown: TableModel.concat-items(root.top-items, root.list-items, root.bottom-items);
+    property <int> top-count: root.top-items.length;
+    property <int> list-count: root.list-items.length;
+    property <int> bottom-count: root.bottom-items.length;
+    property <int> shown-count: root.shown.length;
+    // The first position a keyboard focus can take: the header, when it is the first list item, is not one.
+    property <int> first-pos: root.shown-count > 0 && root.shown[0] == -1 ? 1 : 0;
+    property <bool> any-icon: TableModel.any-icon(root.data);
+    property <length> top-h: root.top-count * root.row-h;
+    property <length> bottom-h: root.bottom-count * root.row-h;
+    // The top of the bottom pinned rows: they end where the bottom band starts.
+    property <length> bottom-start: root.bottom-end - root.bottom-h;
+    // The height of the list: the body less the fixed rows and bands.
+    property <length> list-view-h: max(0px, root.bottom-start - root.body-top - root.top-h);
+
+    // The columns: their display order, widths, x positions, and the pinned counts.
+    property <[int]> col-order: TableModel.column-order(root.columns, root.column-order, root.column-pinning.left, root.column-pinning.right, root.column-visibility);
+    property <int> column-count: root.col-order.length;
+    // The readouts of the `rows` slot. `visible-rows` is every drawn row in display order (the top pinned rows, the list,
+    // the bottom pinned rows; the column header is not one): a row's index into `data`, or -2 - n for the group header of
+    // `group-values[n]` (its count is `group-counts[n]`). `visible-columns` holds the indices into `columns` in display
+    // order, and `column-widths` the width of each of them.
+    out property <[int]> visible-rows: TableModel.concat-items(root.top-items, TableModel.items(root.data, root.matched-rows, false, root.group-column, root.row-pinning.top, root.row-pinning.bottom, root.pagination.page-index, root.pagination.page-size, root.collapsed-groups), root.bottom-items);
+    out property <[int]> visible-columns: root.col-order;
+    out property <[length]> column-widths: root.cell-w;
+    property <[int]> pin-counts: TableModel.column-pin-counts(root.columns, root.column-pinning.left, root.column-pinning.right, root.column-visibility);
+    property <int> pinned-left: root.pin-counts[0];
+    property <int> pinned-right: root.pin-counts[1];
+    property <[length]> cell-w: TableModel.column-widths(root.columns, root.col-order, root.width);
+    // How far the body is scrolled right (0 or more).
+    property <length> scroll-left: -root.list-content-x;
+    property <[length]> cell-x: TableModel.column-cell-x(root.cell-w, root.pinned-left, root.pinned-right, root.scroll-left, root.width);
+    property <[int]> draw-order: TableModel.column-draw-order(root.column-count, root.pinned-left, root.pinned-right);
+    // The width of the scrolled content: the table's width, or the columns' total when that is wider.
+    property <length> table-width: max(root.width, TableModel.sum-width(root.cell-w));
+
+    // The keyboard focus: a position in the drawn order, the header column (a display position), and the column that
+    // editing starts on (Left and Right move it while editing is on).
+    property <int> focus-row: root.first-pos;
+    property <int> header-column: 0;
+    property <int> body-column: 0;
+    // Whether the Columns menu is open.
+    property <bool> columns-open: false;
+    // The row a plain or ctrl pick last set: the anchor for a shift pick (an index into rows, or -1).
+    property <int> anchor: -1;
+    property <bool> body-ring-on: body-fs.has-focus;
+    property <bool> header-ring-on: header-fs.has-focus;
+    // The list's scroll offsets (the ListView's content-x and content-y, both 0 or less): in-out, so the `rows` slot's list
+    // and the root's readouts share them.
+    property <length> list-content-x: 0px;
+    property <length> list-content-y: 0px;
+    // The list's scroll offset (down is positive) and visible height, for the visible-range report.
+    property <length> scroll-top: -root.list-content-y;
+    property <length> view-height: root.list-view-h;
+    // The row drag in progress: the position dragged from (-1 for none), the position under the pointer (-1 for none), and
+    // whether a drag has started.
+    property <int> row-drag-from: -1;
+    property <int> row-drag-target: -1;
+    property <bool> row-dragging: false;
+    // The header-cell drag in progress: the display position dragged from (-1 for none), the position under the pointer
+    // (-1 for none), whether a drag has started, and the pointer's x at the press.
+    property <int> col-drag-from: -1;
+    property <int> col-drop-over: -1;
+    property <bool> col-dragging: false;
+    property <length> col-press-x;
+    // The column drag in progress: the column, and the drag origin and the width at its start.
+    property <int> drag-column: -1;
+    property <length> drag-origin;
+    property <length> drag-start;
+    // The row actions menu: the row index it is open for (-1 when closed), and its place in the table.
+    property <int> menu-row: -1;
+    property <length> menu-x;
+    property <length> menu-y;
+    property <[TableRowAction]> menu-actions: root.menu-row >= 0 && root.menu-row < root.data.length ? root.data[root.menu-row].actions : [];
+
+    // What every drawn row reads.
+    property <TableRowContext> row-ctx: {
+        columns: root.columns,
+        col-order: root.col-order,
+        draw-order: root.draw-order,
+        cell-x: root.cell-x,
+        cell-w: root.cell-w,
+        pinned-left: root.pinned-left,
+        pinned-right: root.pinned-right,
+        variant-key: root.variant-key,
+        any-icon: root.any-icon,
+        striped: root.striped,
+        hoverable: root.hoverable,
+        bordered: root.bordered,
+        row-menu: root.row-menu,
+        selected: root.selected,
+        editing: root.editing,
+        editing-cell: root.editing-cell,
+        focus-row: root.focus-row,
+        body-ring-on: root.body-ring-on,
+        drag-target: root.row-drag-target,
+        sorting: root.sorting,
+        header-column: root.header-column,
+        header-ring-on: root.header-ring-on,
+        column-resizing: root.column-resizing,
+        column-reordering: root.column-reordering,
+        col-dragging: root.col-dragging,
+        col-drop-over: root.col-drop-over,
+        col-drag-from: root.col-drag-from
+    };
+
+    changed scroll-top => { root.report-visible(); }
+    changed view-height => { root.report-visible(); }
+    changed list-count => { root.report-visible(); }
+
+    min-width: 240px;
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    clip: true;
+    accessible-role: AccessibleRole.table;
+    accessible-label: root.caption;
+
+    // The top of list position `pos` in the list. The header, when it is the list's first item, has its own height.
+    pure function top-of(pos: int) -> length {
+        if (!root.header-in-list) {
+            return pos * root.row-h;
+        }
+        if (pos <= 0) {
+            return 0px;
+        }
+        return root.header-h + (pos - 1) * root.row-h;
+    }
+
+    // The keyboard position of the pinned row `pi` (an index into `pinned-list`). The pinned header has none.
+    pure function pinned-pos(pi: int) -> int {
+        let h = root.header-pinned ? 1 : 0;
+        if (pi < h) {
+            return -1;
+        }
+        let k = pi - h;
+        if (k < root.top-count) {
+            return k;
+        }
+        return root.top-count + root.list-count + (k - root.top-count);
+    }
+
+    // The top of the pinned row `pi` in the table.
+    pure function pinned-y(pi: int) -> length {
+        let h = root.header-pinned ? 1 : 0;
+        if (pi < h) {
+            return root.toolbar-h;
+        }
+        let k = pi - h;
+        if (k < root.top-count) {
+            return root.band-y + root.band-top-h + k * root.row-h;
+        }
+        return root.bottom-start + (k - root.top-count) * root.row-h;
+    }
+
+    // The next keyboard position from `pos`, moving in `dir` (1 or -1), that is not the list's header.
+    pure function nav-pos(pos: int, dir: int) -> int {
+        let p = pos < 0 ? 0 : (pos >= root.shown-count ? root.shown-count - 1 : pos);
+        if (root.shown[p] == -1) {
+            if (p + dir >= 0 && p + dir < root.shown-count) {
+                return p + dir;
+            }
+            return p - dir;
+        }
+        return p;
+    }
+
+    function move-to(pos: int, dir: int) {
+        if (root.shown-count > 0) {
+            root.focus-row = root.nav-pos(pos, dir);
+            root.reveal(root.focus-row);
+        }
+    }
+
+    // Scrolls the list so the focus position is in view. The pinned rows are always in view.
+    function reveal(pos: int) {
+        let li = pos - root.top-count;
+        if (li >= 0 && li < root.list-count) {
+            let top = root.top-of(li);
+            if (top < root.scroll-top) {
+                root.list-content-y = -top;
+            } else if (top + root.row-h > root.scroll-top + root.list-view-h) {
+                root.list-content-y = -(top + root.row-h - root.list-view-h);
+            }
+        }
+    }
+
+    function page-rows() -> int {
+        return max(1, Math.floor(root.list-view-h / root.row-h));
+    }
+
+    // Reports the list rows on screen (the header position maps to row 0).
+    function report-visible() {
+        if (root.list-count == 0) {
+            root.visible-range-changed(0, -1);
+        } else {
+            let first = max(0, min(root.list-count - 1, floor(root.scroll-top / root.row-h)));
+            let last = max(0, min(root.list-count - 1, floor((root.scroll-top + root.view-height) / root.row-h)));
+            root.visible-range-changed(max(0, root.list-items[first]), max(0, root.list-items[last]));
+        }
+    }
+
+    // The keyboard position under the table's pointer y (an absolute y), or -1 for none.
+    function pos-at(py: length) -> int {
+        let rel = py - root.absolute-position.y;
+        if (rel >= root.body-top && rel < root.body-top + root.top-h) {
+            return floor((rel - root.body-top) / root.row-h);
+        }
+        if (rel >= root.body-top + root.top-h && rel < root.bottom-start) {
+            return root.top-count + floor((rel - root.body-top - root.top-h + root.scroll-top) / root.row-h);
+        }
+        if (rel >= root.bottom-start && rel < root.bottom-end) {
+            return root.top-count + root.list-count + floor((rel - root.bottom-start) / root.row-h);
+        }
+        return -1;
+    }
+
+    // A pick of drawn position `pos`. The select event, then the new selection from TableModel.selection.
+    function pick(pos: int, shift: bool, ctrl: bool) {
+        if (pos >= 0 && pos < root.shown-count && root.shown[pos] >= 0) {
+            let ri = root.shown[pos];
+            if (!root.data[ri].disabled) {
+                root.focus-row = pos;
+                root.select(root.data[ri].id, shift, ctrl);
+                root.update-selected(TableModel.selection(root.data, root.shown, root.selected, root.anchor, ri, shift, ctrl));
+                if (!shift) {
+                    root.anchor = ri;
                 }
+            }
+        }
+    }
 
-                lv := ListView {
-                    width: parent.width;
+    // Enter on a row activates it. Enter on a group header collapses or expands the group.
+    function activate(pos: int) {
+        if (pos >= 0 && pos < root.shown-count) {
+            let ri = root.shown[pos];
+            if (ri >= 0) {
+                root.row-activate(root.data[ri].id);
+            } else if (ri <= -2) {
+                root.toggle-group(-2 - ri);
+            }
+        }
+    }
+
+    // Collapses or expands group `n` (its value is `group-values[n]`).
+    function toggle-group(n: int) {
+        if (n >= 0 && n < root.group-values.length) {
+            root.collapsed-groups = TableModel.toggle-hidden(root.collapsed-groups, root.group-values[n]);
+            root.update-collapsed-groups(root.collapsed-groups);
+        }
+    }
+
+    // A click on header cell `ci` (a column index), or Enter and Space on the header: the sort keys change, Shift adding a key.
+    function sort-by(ci: int, multi: bool) {
+        if (ci >= 0 && ci < root.columns.length && root.columns[ci].sortable) {
+            root.update-sorting(TableModel.sort-next(root.sorting, root.columns[ci].id, multi));
+        }
+    }
+
+    // Starts editing the body column (`body-column`, a display position) of the row at drawn position `pos`.
+    function begin-edit(pos: int) {
+        if (root.editing && pos >= 0 && pos < root.shown-count && root.shown[pos] >= 0 && root.column-count > 0) {
+            let ri = root.shown[pos];
+            if (!root.data[ri].disabled) {
+                root.update-editing-cell({
+                    row-id: root.data[ri].id,
+                    column-id: root.columns[root.col-order[root.body-column]].id
+                });
+            }
+        }
+    }
+
+    // Ends the edit. A submitted edit reports the new text; `commit` false drops it.
+    function end-edit(commit: bool, value: string) {
+        if (root.editing-cell.row-id != "") {
+            if (commit) {
+                root.cell-edited(root.editing-cell.row-id, root.editing-cell.column-id, value);
+            }
+            root.update-editing-cell({ row-id: "", column-id: "" });
+        }
+    }
+
+    // A header cell's pointer moved while pressed at display position `pos`: a drag starts once it passes a few pixels.
+    function column-pointer-moved(pos: int, x: length) {
+        if (root.column-reordering && root.col-drag-from >= 0 && !root.col-dragging && abs(x - root.col-press-x) > Tokens.space-2) {
+            root.col-dragging = true;
+            root.col-drop-over = pos;
+        }
+    }
+
+    // The pointer went up: a drag onto another column reorders the columns, and the drag ends.
+    function column-drag-ended() {
+        if (root.col-dragging && root.col-drop-over >= 0 && root.col-drop-over != root.col-drag-from) {
+            root.update-column-order(TableModel.move-column(root.columns, root.column-order,
+                root.columns[root.col-order[root.col-drag-from]].id,
+                root.columns[root.col-order[root.col-drop-over]].id));
+        }
+        root.col-dragging = false;
+        root.col-drag-from = -1;
+        root.col-drop-over = -1;
+    }
+
+    // A row's left press: it takes the focus and is picked.
+    function press-row(pos: int, shift: bool, ctrl: bool) {
+        root.focus-row = pos;
+        body-fs.focus();
+        root.pick(pos, shift, ctrl);
+        root.menu-row = -1;
+    }
+
+    // A row's left release: a drag that was over a drop target reports the drop, and the drag ends.
+    function release-row(pos: int) {
+        if (root.row-dragging && root.row-drag-from == pos) {
+            if (root.row-drag-target >= 0) {
+                root.row-dropped(root.data[root.shown[pos]].id, root.data[root.shown[root.row-drag-target]].id);
+                root.row-drag-left(root.data[root.shown[root.row-drag-target]].id);
+            }
+            root.row-dragging = false;
+            root.row-drag-from = -1;
+            root.row-drag-target = -1;
+        }
+    }
+
+    // A row's right press: it takes the focus, and the table reports the context menu at the pointer.
+    function right-press-row(pos: int, ax: length, ay: length) {
+        root.focus-row = pos;
+        body-fs.focus();
+        let ri = root.shown[pos];
+        if (ri >= 0) {
+            root.context-menu(root.data[ri].id, ax - root.absolute-position.x, ay - root.absolute-position.y);
+        }
+    }
+
+    // The row actions button of drawn position `pos` was clicked: the table reports it, and opens the row's actions (when
+    // it has any) below the button.
+    function open-row-menu(pos: int, ax: length, ay: length) {
+        let ri = root.shown[pos];
+        if (ri >= 0) {
+            let x = ax - root.absolute-position.x;
+            let y = ay - root.absolute-position.y;
+            root.row-menu-requested(root.data[ri].id, x, y);
+            if (root.data[ri].actions.length > 0) {
+                root.menu-row = ri;
+                root.menu-x = min(x, root.width - Tokens.space-40 - Tokens.space-2);
+                root.menu-y = y;
+            }
+        }
+    }
+
+    // A row's pointer moved while pressed: a drag starts once it passes a few pixels, and the drop target under the
+    // pointer is highlighted. `press` is the pointer's y at the press.
+    function drag-row(pos: int, py: length, press: length) {
+        if ((root.row-draggable || root.row-reordering) && !root.row-dragging && abs(py - press) > Tokens.space-2) {
+            root.row-dragging = true;
+            root.row-drag-from = pos;
+            root.row-drag-started(root.data[root.shown[pos]].id);
+        }
+        if (root.row-dragging && root.row-drag-from == pos) {
+            let over: int = root.pos-at(py);
+            let next = over >= 0 && over < root.shown-count && over != pos && root.shown[over] >= 0
+                && (root.row-reordering || root.data[root.shown[over]].drop-target) ? over : -1;
+            if (next != root.row-drag-target) {
+                if (root.row-drag-target >= 0) {
+                    root.row-drag-left(root.data[root.shown[root.row-drag-target]].id);
+                }
+                root.row-drag-target = next;
+                if (next >= 0) {
+                    root.row-drag-over(root.data[root.shown[next]].id);
+                }
+            }
+        }
+    }
+
+    // A row's double click: edits the cell under the pointer (column `x` in the row) when editing is on, else activates.
+    function dbl-row(pos: int, x: length) {
+        if (root.editing) {
+            let ci = TableModel.column-at(root.cell-x, root.cell-w, x);
+            if (ci >= 0) {
+                root.body-column = ci;
+            }
+            root.begin-edit(pos);
+        } else {
+            root.activate(pos);
+        }
+    }
+
+    // A row's pointer entered or left: reported for a body row.
+    function hover-row(pos: int, hovered: bool) {
+        if (pos >= 0 && pos < root.shown-count && root.shown[pos] >= 0) {
+            root.row-hovered(root.data[root.shown[pos]].id, hovered);
+        }
+    }
+
+    // A header cell's press: a column drag may start from it.
+    function header-press(oi: int, x: length) {
+        if (root.column-reordering) {
+            root.col-drag-from = oi;
+            root.col-press-x = x;
+        }
+    }
+
+    function header-release() {
+        root.column-drag-ended();
+    }
+
+    function header-drag(oi: int, x: length) {
+        root.column-pointer-moved(oi, x);
+    }
+
+    // The pointer entered a header cell during a column drag: it is the drop position.
+    function header-enter(oi: int) {
+        if (root.col-dragging) {
+            root.col-drop-over = oi;
+        }
+    }
+
+    // A header cell was clicked: it takes the header focus and sorts its column (`ci`, a column index).
+    function header-click(oi: int, ci: int, multi: bool) {
+        root.header-column = oi;
+        header-fs.focus();
+        root.sort-by(ci, multi);
+    }
+
+    function resize-press(oi: int, x: length) {
+        let ci = root.col-order[oi];
+        root.drag-column = ci;
+        root.drag-origin = x;
+        root.drag-start = root.cell-w[oi];
+    }
+
+    function resize-release() {
+        root.drag-column = -1;
+    }
+
+    // A column edge dragged: the width, kept between the column's min-width and max-width (web defaults: 40px and 2000px).
+    function resize-drag(oi: int, x: length) {
+        let ci = root.col-order[oi];
+        if (root.drag-column == ci) {
+            let c = root.columns[ci];
+            let lo = c.min-width > 0px ? c.min-width : 40px;
+            let hi = c.max-width > 0px ? c.max-width : 2000px;
+            root.column-resized(c.id, max(lo, min(hi, root.drag-start + (x - root.drag-origin))));
+        }
+    }
+
+    // Focuses the header, so a caller (or a test) can give it the keyboard.
+    // Selects the row with id `id` as a click does (`select`, then `update-selected`): shift selects the range from the
+    // anchor, ctrl toggles the row, and a plain select takes only the row. A disabled row is not selected.
+    public function select-row(id: string, shift: bool, ctrl: bool) {
+        let ri = TableModel.row-index(root.data, id);
+        if (ri >= 0 && !root.data[ri].disabled) {
+            root.select(id, shift, ctrl);
+            root.update-selected(TableModel.selection(root.data, root.shown, root.selected, root.anchor, ri, shift, ctrl));
+            if (!shift) {
+                root.anchor = ri;
+            }
+        }
+    }
+
+    // Expands or collapses the row with id `id`, as its chevron does (`expand-toggled`; the caller sets the row's expanded).
+    public function toggle-expand(id: string) {
+        root.expand-toggled(id);
+    }
+
+    public function focus-header() {
+        header-fs.focus();
+    }
+
+    // The toolbar row (empty when not searchable, exportable or with a Columns menu).
+    toolbar-bar := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.toolbar-h;
+        background: root.toolbar-style.background;
+
+        toolbar {}
+    }
+
+    // The header's keyboard focus. The pinned header itself is drawn by the fixed rows below.
+    header-fs := FocusScope {
+        x: 0px;
+        y: root.toolbar-h;
+        width: root.width;
+        height: root.header-h;
+        enabled: root.column-count > 0;
+        focus-on-click: false;
+
+        key-pressed(event) => {
+            if (event.text == Key.LeftArrow) {
+                root.header-column = max(0, root.header-column - 1);
+                return accept;
+            }
+            if (event.text == Key.RightArrow) {
+                root.header-column = min(root.column-count - 1, root.header-column + 1);
+                return accept;
+            }
+            if (event.text == Key.Return || event.text == Key.Space) {
+                root.sort-by(root.col-order[root.header-column], event.modifiers.shift);
+                return accept;
+            }
+            if (event.text == Key.DownArrow) {
+                body-fs.focus();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    // The top band (the bodyTop slot), below the header. The list starts under it.
+    top-band := VerticalLayout {
+        x: 0px;
+        y: root.band-y;
+        width: root.width;
+        height: self.preferred-height;
+        body-top {}
+    }
+
+    // The keyboard focus of the body. It holds the `rows` slot, whose default is the list and the fixed rows.
+    body-fs := FocusScope {
+        x: 0px;
+        y: root.body-top;
+        width: root.width;
+        height: root.height - root.body-top;
+        enabled: root.shown-count > 0;
+        focus-on-click: false;
+
+        key-pressed(event) => {
+            if (event.text == Key.DownArrow) {
+                root.move-to(root.focus-row + 1, 1);
+                return accept;
+            }
+            if (event.text == Key.UpArrow) {
+                root.move-to(root.focus-row - 1, -1);
+                return accept;
+            }
+            if (event.text == Key.Home) {
+                root.move-to(0, 1);
+                return accept;
+            }
+            if (event.text == Key.End) {
+                root.move-to(root.shown-count - 1, -1);
+                return accept;
+            }
+            if (event.text == Key.PageDown) {
+                root.move-to(root.focus-row + root.page-rows(), 1);
+                return accept;
+            }
+            if (event.text == Key.PageUp) {
+                root.move-to(root.focus-row - root.page-rows(), -1);
+                return accept;
+            }
+            if (event.text == Key.Space) {
+                // Space toggles the focus row, so it is a ctrl pick.
+                root.pick(root.focus-row, false, true);
+                return accept;
+            }
+            if (event.text == Key.F2 && root.editing) {
+                root.begin-edit(root.focus-row);
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                root.activate(root.focus-row);
+                return accept;
+            }
+            // While editing is on, Left and Right move the column that F2 and a double click edit (so they do not expand).
+            if (root.editing && (event.text == Key.LeftArrow || event.text == Key.RightArrow)) {
+                root.body-column = event.text == Key.LeftArrow
+                    ? max(0, root.body-column - 1)
+                    : min(root.column-count - 1, root.body-column + 1);
+                return accept;
+            }
+            // Right expands and Left collapses the focus row, when it is expandable and not in that state already.
+            if (event.text == Key.RightArrow || event.text == Key.LeftArrow) {
+                let ri = root.shown[root.focus-row];
+                if (ri >= 0 && root.data[ri].expandable && root.data[ri].expanded == (event.text == Key.LeftArrow)) {
+                    root.expand-toggled(root.data[ri].id);
+                    return accept;
+                }
+                return reject;
+            }
+            return reject;
+        }
+
+        rows {}
+    }
+
+    // The empty state: shown with no rows, and not while loading.
+    Rectangle {
+        x: 0px;
+        y: root.body-top;
+        width: root.width;
+        height: root.height - root.body-top;
+        visible: !root.loading && root.shown-count == 0;
+
+        empty {}
+    }
+
+    // The loading state replaces the rows, with the theme's loading line along the bottom.
+    Rectangle {
+        x: 0px;
+        y: root.body-top;
+        width: root.width;
+        height: root.height - root.body-top;
+        visible: root.loading;
+
+        loading {}
+
+        Rectangle {
+            y: parent.height - self.height;
+            width: parent.width;
+            height: root.loading-line-style.height;
+            background: root.loading-line-style.background;
+        }
+    }
+
+    // The bottom band (the bodyBottom slot), above the footer.
+    bottom-band := VerticalLayout {
+        x: 0px;
+        y: root.bottom-end;
+        width: root.width;
+        height: self.preferred-height;
+        body-bottom {}
+    }
+
+    // The caption slot is placed here, so its content is part of the element tree (it is not drawn).
+    Rectangle {
+        width: 0px;
+        height: 0px;
+        caption {}
+    }
+
+    // The footer row: each column's footer text, or its aggregation over the matching rows. It scrolls sideways with the
+    // body, and is drawn at the bottom of the table.
+    footer-row := Rectangle {
+        x: root.list-content-x;
+        y: root.height - root.foot-h;
+        width: root.table-width;
+        height: root.foot-h;
+        visible: root.has-footer;
+        background: root.tfoot-style.background;
+        clip: true;
+
+        // The footer cells. The default draws one TableFooterCell per drawn column; a caller replaces the whole loop.
+        footer {}
+
+        Rectangle {
+            y: 0px;
+            width: parent.width;
+            height: root.tfoot-style.border-width-top;
+            background: root.tfoot-style.border-color;
+        }
+    }
+
+    // The row actions menu: a panel of the row's actions, below its button. An overlay closes it on a click elsewhere.
+    if root.menu-row >= 0 : TouchArea {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        clicked => {
+            root.menu-row = -1;
+        }
+    }
+
+    if root.menu-row >= 0 : Rectangle {
+        x: root.menu-x;
+        y: root.menu-y;
+        width: Tokens.space-40;
+        height: menu-layout.preferred-height + root.menu-style.padding-top + root.menu-style.padding-bottom;
+        background: root.menu-style.background;
+        border-width: root.menu-style.border-width;
+        border-color: root.menu-style.border-color;
+        border-radius: root.menu-style.radius-top-left;
+
+        menu-layout := VerticalLayout {
+            x: root.menu-style.padding-left;
+            y: root.menu-style.padding-top;
+            width: parent.width - root.menu-style.padding-left - root.menu-style.padding-right;
+            spacing: Tokens.space-1;
+
+            for act in root.menu-actions : action-item := Rectangle {
+                property <UiState> item-state: {
+                    hovered: item-ta.has-hover && !act.disabled,
+                    pressed: item-ta.pressed,
+                    focus-visible: false,
+                    disabled: act.disabled
+                };
+                property <BoxStyle> item-style: Ui.box("table", "actionItem", root.variant-key, act.destructive ? "text-error" : "", self.item-state, root.rest, Ui.env);
+                property <UiTextStyle> item-text: Ui.text("table", "actionItem", root.variant-key, act.destructive ? "text-error" : "", self.item-state, root.rest, Ui.env);
+                height: Tokens.size-menu-row-height;
+                background: self.item-style.background;
+                border-radius: self.item-style.radius-top-left;
+
+                HorizontalLayout {
+                    x: Tokens.space-2;
+                    width: parent.width - 2 * Tokens.space-2;
                     height: parent.height;
-                    content-width: root.table-width;
-                    // The shared thumb (below) draws the scrollbar; the platform bars are off.
-                    vertical-scrollbar-policy: always-off;
-                    horizontal-scrollbar-policy: always-off;
+                    spacing: Tokens.space-2;
+                    alignment: start;
 
-                    for entry[i] in root.rows : Rectangle {
-                        height: root.row-height;
-                        width: root.table-width;
-                        background: root.row-drag-over == i ? Tokens.accent-fill : entry.selected ? Tokens.selection : transparent;
-                        border-radius: Tokens.radius-control;
-                        border-width: root.body-ring-on && root.focus-row == i ? 2px : 0px;
-                        border-color: Tokens.focus-ring;
-
-                        // The leading icon, drawn over the first column when the row has one.
-                        if i < root.row-icons.length && root.row-icons[i].width > 0 : Image {
-                            x: Tokens.space-3 + entry.indent * root.tree-step;
-                            y: (parent.height - self.height) / 2;
-                            width: Tokens.icon-small;
-                            height: Tokens.icon-small;
-                            source: root.row-icons[i];
-                            colorize: Tokens.text-muted;
-                        }
-
-                        HorizontalLayout {
-                            alignment: start;
-                            height: parent.height;
-
-                            for col[ci] in root.columns : Rectangle {
-                                min-width: col.width;
-                                max-width: col.width;
-                                height: parent.height;
-
-                                Text {
-                                    x: Tokens.space-3 + (ci == 0 ? root.icon-inset + entry.indent * root.tree-step : 0px);
-                                    width: parent.width - Tokens.space-6 - (ci == 0 ? root.icon-inset + entry.indent * root.tree-step + (entry.expandable ? root.chevron-slot : 0px) : 0px);
-                                    height: parent.height;
-                                    text: entry.cells[ci];
-                                    color: Tokens.text-primary;
-                                    font-family: Type.body.family;
-                                    font-size: Type.body.size;
-                                    font-weight: Type.body.weight;
-                                    vertical-alignment: center;
-                                    overflow: elide;
-                                }
-                            }
-                        }
-
-                        TouchArea {
-                            width: root.row-menu ? parent.width - Tokens.size-control-md - Tokens.space-3 : parent.width;
-                            height: parent.height;
-                            accessible-role: button;
-                            accessible-label: entry.cells[0];
-                            // The pointer's y in window coordinates at the press, for the drag threshold.
-                            property <length> press-y;
-
-                            pointer-event(event) => {
-                                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
-                                    root.focus-row = i;
-                                    body-fs.focus();
-                                    self.press-y = self.absolute-position.y + self.mouse-y;
-                                    root.picked(i, event.modifiers.shift, event.modifiers.control);
-                                }
-                                if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left && root.row-dragging && root.row-drag-from == i) {
-                                    if (root.row-drag-over >= 0) {
-                                        root.row-dropped(i, root.row-drag-over);
-                                    }
-                                    root.row-dragging = false;
-                                    root.row-drag-from = -1;
-                                    root.row-drag-over = -1;
-                                }
-                                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
-                                    root.focus-row = i;
-                                    body-fs.focus();
-                                    if (!entry.selected) {
-                                        root.picked(i, false, false);
-                                    }
-                                    root.context-requested(i,
-                                        self.absolute-position.x + self.mouse-x - root.absolute-position.x,
-                                        self.absolute-position.y + self.mouse-y - root.absolute-position.y);
-                                }
-                            }
-                            double-clicked => {
-                                root.activated(i);
-                            }
-                            moved => {
-                                if (self.pressed && root.rows-draggable && !root.row-dragging
-                                    && abs(self.absolute-position.y + self.mouse-y - self.press-y) > Tokens.space-2) {
-                                    root.row-dragging = true;
-                                    root.row-drag-from = i;
-                                }
-                                if (root.row-dragging && root.row-drag-from == i) {
-                                    // The row under the pointer: the list starts at its top less the scroll offset.
-                                    let over: int = floor((self.absolute-position.y + self.mouse-y - lv.absolute-position.y - lv.content-y) / root.row-height);
-                                    root.row-drag-over = over >= 0 && over < root.count && over != i && over < root.row-drop-targets.length && root.row-drop-targets[over] ? over : -1;
-                                }
-                            }
-                        }
-
-                        // The tree chevron, at the right edge of the first column. Declared after the row's TouchArea, so it gets
-                        // its own clicks and a click does not pick the row.
-                        if entry.expandable && root.column-count > 0 : Rectangle {
-                            x: root.columns[0].width - Tokens.space-2 - Tokens.icon-small;
-                            width: Tokens.icon-small;
-                            height: parent.height;
-
-                            Image {
-                                x: 0px;
-                                y: (parent.height - self.height) / 2;
-                                width: Tokens.icon-small;
-                                height: Tokens.icon-small;
-                                source: Icons.chevron-down;
-                                colorize: Tokens.text-muted;
-                                transform-rotation: entry.expanded ? 0deg : -90deg;
-                            }
-
-                            TouchArea {
-                                accessible-role: button;
-                                accessible-label: entry.expanded ? "Collapse \{entry.cells[0]}" : "Expand \{entry.cells[0]}";
-                                clicked => {
-                                    root.expand-toggled(i);
-                                }
-                            }
-                        }
-
-                        // The trailing ellipsis button. Declared after the row's TouchArea, so it gets its own clicks.
-                        if root.row-menu : Button {
-                            x: parent.width - Tokens.size-control-md - Tokens.space-3;
-                            y: (parent.height - self.height) / 2;
-                            width: Tokens.size-control-md;
-                            height: Tokens.size-control-md;
-                            icon: "ellipsis-vertical";
-                            aria-label: "More actions";
-                            tooltip: "More actions";
-                            variant: ButtonVariant.ghost;
-                            size: Size.sm;
-                            click => {
-                                root.row-menu-requested(i,
-                                    self.absolute-position.x - root.absolute-position.x,
-                                    self.absolute-position.y - root.absolute-position.y + self.height);
-                            }}
+                    if act.icon != "" : Image {
+                        width: Tokens.icon-small;
+                        height: Tokens.icon-small;
+                        source: Icons.icon-for(act.icon);
+                        colorize: action-item.item-text.color;
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: act.label;
+                        color: action-item.item-text.color;
+                        font-family: action-item.item-text.font-family;
+                        font-size: action-item.item-text.font-size;
+                        font-weight: action-item.item-text.font-weight;
+                        vertical-alignment: center;
+                        overflow: elide;
                     }
                 }
 
-                ScrollThumb {
-                    width: lv.width;
-                    height: lv.height;
-                    content-length: lv.content-height;
-                    visible-length: lv.visible-height;
-                    content-offset <=> lv.content-y;
+                item-ta := TouchArea {
+                    enabled: !act.disabled;
+                    accessible-role: AccessibleRole.button;
+                    accessible-label: act.label;
+                    clicked => {
+                        root.row-action-selected(root.data[root.menu-row].id, act.id);
+                        root.menu-row = -1;
+                    }
+                }
+            }
+        }
+    }
+
+    // The Columns menu: a checkbox per hideable column, drawn last so it sits over the rows. Shown from the toolbar's button.
+    Rectangle {
+        x: root.width - self.width - Tokens.space-3;
+        y: root.toolbar-h;
+        width: 200px;
+        height: menu-layout-cols.preferred-height + 2 * Tokens.space-2;
+        visible: root.column-visibility-menu && root.columns-open;
+        background: root.toolbar-style.background;
+        border-width: 1px;
+        border-color: root.thead-style.border-color;
+        border-radius: Tokens.radius-md;
+
+        menu-layout-cols := VerticalLayout {
+            x: Tokens.space-2;
+            y: Tokens.space-2;
+            width: parent.width - 2 * Tokens.space-2;
+            spacing: Tokens.space-2;
+
+            // A column that cannot be hidden has no row in the menu (its row takes no height).
+            for col in root.columns : Rectangle {
+                height: col.hideable ? cb.preferred-height : 0px;
+                visible: col.hideable;
+
+                cb := Checkbox {
+                    label: col.header;
+                    size: Size.sm;
+                    checked: TableModel.is-hidden(root.column-visibility, col.id) ? CheckState.unchecked : CheckState.checked;
+                    update-checked(state) => {
+                        root.update-column-visibility(TableModel.toggle-hidden(root.column-visibility, col.id));
+                    }
                 }
             }
         }

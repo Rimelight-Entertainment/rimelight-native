@@ -65,8 +65,9 @@ pub fn flatten(items: &[Entry], expanded: &str) -> Vec<Row> {
     rows
 }
 
-/// The next selectable row from `from` in direction `dir` (1 down, -1 up). Non-selectable rows are skipped and the search does
-/// not wrap: at either end it returns `from`. `from` is -1 when nothing is highlighted yet.
+/// The next selectable row from `from` in direction `dir` (1 down, -1 up), as web ContextMenu: the search wraps past the
+/// ends. Non-selectable rows are skipped. `from` is -1 when nothing is highlighted yet. Returns `from` when no row is
+/// selectable.
 pub fn next_row(items: &[Entry], rows: &[Row], from: i32, dir: i32) -> i32 {
     let n = rows.len() as i32;
     if n == 0 || dir == 0 {
@@ -77,15 +78,13 @@ pub fn next_row(items: &[Entry], rows: &[Row], from: i32, dir: i32) -> i32 {
     } else {
         from.min(n)
     };
-    loop {
-        at += dir;
-        if at < 0 || at >= n {
-            return from;
-        }
+    for _ in 0..n {
+        at = (at + dir).rem_euclid(n);
         if selectable(&items[rows[at as usize].index as usize]) {
             return at;
         }
     }
+    from
 }
 
 /// The row of the entry with this id, or -1.
@@ -423,8 +422,16 @@ mod tests {
             "rule and heading are skipped"
         );
         assert_eq!(next_row(&items, &rows, 4, -1), 1, "back over them");
-        assert_eq!(next_row(&items, &rows, 1, -1), 1, "no wrap at the top");
-        assert_eq!(next_row(&items, &rows, 5, 1), 5, "no wrap at the bottom");
+        assert_eq!(
+            next_row(&items, &rows, 1, -1),
+            5,
+            "wraps from the top to Delete"
+        );
+        assert_eq!(
+            next_row(&items, &rows, 5, 1),
+            1,
+            "wraps from Delete to Redo"
+        );
     }
 
     #[test]

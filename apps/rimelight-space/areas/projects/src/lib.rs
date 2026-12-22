@@ -20,14 +20,14 @@ pub const UI_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/ui");
 /// window, and the `projects_glue` helpers (load state, select options, calendar days).
 ///
 /// The arguments are the generated types, in this order: the window, `PageLoadState`, `SelectItem`, `MultiOption`,
-/// `CalendarDay`, `BoardChip`, `BoardItem`, `BoardLane`, `OverviewCountRow`, `OverviewAreaRow`, then the issue
+/// `CalendarGridDay`, `BoardChip`, `BoardItem`, `BoardLane`, `OverviewCountRow`, `OverviewAreaRow`, then the issue
 /// page's `AreaChip`, `IssueDetailView`, `IssueRef`, `LinkRow`, `CommentRow`, `WorkRow`, `AttachmentRow`, `AttachmentItem`
 /// and `ImageViewerItem`, and last the path of the app's clipboard function `fn(&AppWindow, &str, impl FnOnce(bool) + 'static)`
 /// (the issue page's copy link).
 #[macro_export]
 macro_rules! wire_projects {
     (
-        $AppWindow:ident, $PageLoadState:ident, $SelectItem:ident, $MultiOption:ident, $CalendarDay:ident,
+        $AppWindow:ident, $PageLoadState:ident, $SelectItem:ident, $MultiOption:ident, $CalendarGridDay:ident,
         $BoardChip:ident, $BoardItem:ident, $BoardLane:ident, $OverviewCountRow:ident,
         $OverviewAreaRow:ident, $AreaChip:ident, $IssueDetailView:ident, $IssueRef:ident, $LinkRow:ident,
         $CommentRow:ident, $WorkRow:ident, $AttachmentRow:ident, $AttachmentItem:ident,
@@ -45,10 +45,10 @@ macro_rules! wire_projects {
             /// The month's cells as the window's day model.
             pub fn days(
                 cells: Vec<$crate::space_page_kit::dates::CalendarCell>,
-            ) -> $crate::space_page_kit::__slint::ModelRc<$CalendarDay> {
-                let days: Vec<$CalendarDay> = cells
+            ) -> $crate::space_page_kit::__slint::ModelRc<$CalendarGridDay> {
+                let days: Vec<$CalendarGridDay> = cells
                     .into_iter()
-                    .map(|cell| $CalendarDay {
+                    .map(|cell| $CalendarGridDay {
                         day: cell.day,
                         in_month: cell.in_month,
                         today: cell.today,
@@ -233,7 +233,6 @@ macro_rules! wire_projects {
                 );
                 self.set_overview_recent_columns(recent.columns);
                 self.set_overview_recent_rows(recent.rows);
-                self.set_overview_recent_ids(recent.ids);
                 match v.sprint {
                     Some(sprint) => {
                         self.set_overview_sprint_present(true);
@@ -331,7 +330,6 @@ macro_rules! wire_projects {
                         .collect(),
                 );
                 self.set_issues_rows(table.rows);
-                self.set_issues_ids(table.ids);
             }
             fn show_board(&self, columns: Vec<$crate::issues::BoardColumnView>) {
                 let columns: Vec<$BoardLane> = columns

@@ -1,3 +1,101 @@
-// Collapsible (stub; spec packages/design/spec/components/Collapsible.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Collapsible { }
+// Collapsible. Spec packages/design/spec/components/Collapsible.json. One section that shows or hides its content from a
+// trigger. The look comes from the theme slots "root", "trigger" and "body" through Ui.box.
+//
+// Open state. `open` is controlled: bind it, and `update-open` reports each toggle. The trigger's `open` context is this
+// same value, so a trigger element that draws the state binds its own `open` to the component's `open`.
+//
+// Trigger. The `trigger` slot is the element that toggles the content. A press on it (outside its own widgets) or Enter or
+// Space while it has focus calls `update-open`. Disabled ignores both. The `children` content is shown while open.
+//
+// Keyboard: the trigger is a Tab stop. Enter and Space toggle it.
+import { Ui, UiState, BoxStyle, UiCursor } from "../ui.slint";
+
+export component Collapsible inherits Rectangle {
+    // Controlled open state. Bind with `update-open`.
+    in property <bool> open: false;
+    // The user toggled the section.
+    callback update-open(bool);
+    // Prevents toggling.
+    in property <bool> disabled: false;
+
+    // The element that toggles the content (spec slot `trigger`). Its default is empty: the caller fills it.
+    slot trigger << trigger-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <UiState> trigger-state: {
+        hovered: trigger-ta.has-hover,
+        pressed: trigger-ta.pressed,
+        focus-visible: trigger-fs.has-focus,
+        disabled: root.disabled,
+    };
+    property <string> variant-key: "disabled=" + (root.disabled ? "true" : "false");
+
+    property <BoxStyle> root-style: Ui.box("collapsible", "root", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> trigger-style: Ui.box("collapsible", "trigger", root.variant-key, "", root.trigger-state, root.rest, Ui.env);
+    property <BoxStyle> body-style: Ui.box("collapsible", "body", root.variant-key, "", root.rest, root.rest, Ui.env);
+
+    accessible-role: AccessibleRole.none;
+
+    background: root-style.background;
+    opacity: root-style.opacity;
+    horizontal-stretch: 1;
+    height: column.preferred-height;
+
+    column := VerticalLayout {
+        width: parent.width;
+        spacing: 0px;
+        alignment: start;
+
+        trigger-area := Rectangle {
+            horizontal-stretch: 1;
+            height: Math.max(trigger-style.min-height, trigger-host.preferred-height);
+            background: trigger-style.background;
+            opacity: trigger-style.opacity;
+
+            // The press area sits behind the trigger's content, so the content keeps its own presses.
+            trigger-ta := TouchArea {
+                width: parent.width;
+                height: parent.height;
+                enabled: !root.disabled;
+                mouse-cursor: UiCursor.mouse(trigger-style.cursor);
+                clicked => { root.update-open(!root.open); }
+            }
+
+            trigger-fs := FocusScope {
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (!root.disabled && (event.text == Key.Space || event.text == Key.Return)) {
+                        root.update-open(!root.open);
+                        return accept;
+                    }
+                    return reject;
+                }
+            }
+
+            trigger-host := VerticalLayout {
+                width: parent.width;
+                alignment: start;
+                trigger {}
+            }
+        }
+
+        // The content: shown while open. Its height is zero while closed, so it takes no room.
+        body-box := VerticalLayout {
+            visible: root.open;
+            horizontal-stretch: 1;
+            padding-left: body-style.padding-left;
+            padding-top: body-style.padding-top;
+            padding-right: body-style.padding-right;
+            padding-bottom: body-style.padding-bottom;
+            spacing: body-style.spacing;
+            alignment: start;
+
+            @children
+        }
+    }
+}

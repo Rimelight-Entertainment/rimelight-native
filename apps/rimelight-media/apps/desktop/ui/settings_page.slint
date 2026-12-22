@@ -1,7 +1,7 @@
 // Settings, as a modal: appearance, background keys, screenshots, screen recording. Install, updates, default apps and About
 // are in the About dialog (the help menu), shared by all three apps.
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
-import { ButtonVariant, ButtonActiveVariant } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Switch } from "@rimelight_ui/components/switch.slint";
@@ -37,33 +37,13 @@ export component SettingsContent inherits VerticalLayout {
                 // Theme values stored in the prefs: 0 light, 1 dark, 2 system. The segments are in display order
                 // (System, Light, Dark), so the index maps: 0 -> 2, 1 -> 0, 2 -> 1, and back.
                 FieldGroup {
-                    Button {
-                        label: "System";
-                        icon: "monitor";
-                        tooltip: "Follow the system theme";
-                        variant: ButtonVariant.ghost;
-                        active: Settings.theme == 2;
-                        active-variant: ButtonActiveVariant.soft;
-                        click => { Settings.theme = 2; Settings.changed(); }
-                    }
-                    Button {
-                        label: "Light";
-                        icon: "sun";
-                        tooltip: "Light theme";
-                        variant: ButtonVariant.ghost;
-                        active: Settings.theme == 0;
-                        active-variant: ButtonActiveVariant.soft;
-                        click => { Settings.theme = 0; Settings.changed(); }
-                    }
-                    Button {
-                        label: "Dark";
-                        icon: "moon";
-                        tooltip: "Dark theme";
-                        variant: ButtonVariant.ghost;
-                        active: Settings.theme == 1;
-                        active-variant: ButtonActiveVariant.soft;
-                        click => { Settings.theme = 1; Settings.changed(); }
-                    }
+                    items: [
+                        { value: "2", label: "System", icon: "monitor", tooltip: "Follow the system theme", aria-label: "System", disabled: false },
+                        { value: "0", label: "Light", icon: "sun", tooltip: "Light theme", aria-label: "Light", disabled: false },
+                        { value: "1", label: "Dark", icon: "moon", tooltip: "Dark theme", aria-label: "Dark", disabled: false },
+                    ];
+                    value: "\{Settings.theme}";
+                    select(v) => { Settings.theme = round(v.to-float()); Settings.changed(); }
                 }
             }
 

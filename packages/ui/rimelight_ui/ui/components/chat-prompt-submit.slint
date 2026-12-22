@@ -1,3 +1,47 @@
-// ChatPromptSubmit (stub; spec packages/design/spec/components/ChatPromptSubmit.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component ChatPromptSubmit { }
+// ChatPromptSubmit (spec packages/design/spec/components/ChatPromptSubmit.json). The send button of a prompt. It becomes a stop
+// button while the conversation streams. It is a primary icon button drawn by the shared Button, with the spec root classes
+// ("shrink-0 rounded-full") on its root slot.
+//
+// `status`: ready shows the send icon, streaming the stop icon, submitted the loading icon (and it takes no press).
+// A press while streaming calls `stop`. Otherwise a press calls `submit`: the app passes it to ChatPrompt's `submit-prompt()`,
+// which is what a form's submit does on the web. Enter in the prompt field submits without this button.
+import { Button } from "button.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ChatStatus } from "chat.slint";
+
+export component ChatPromptSubmit {
+    // Request state. `streaming` shows a stop control; `submitted` shows a loading state.
+    in property <ChatStatus> status: ChatStatus.ready;
+    // Disables the button.
+    in property <bool> disabled: false;
+    // Accessible name for the button. Empty names it "Send message", or "Stop generating" while streaming.
+    in property <string> aria-label;
+
+    // Called when the stop control is pressed while `status` is `streaming`.
+    callback stop();
+    // Called when the send control is pressed while `status` is not `streaming`.
+    callback submit();
+
+    // A layout root: it takes the button's size.
+    HorizontalLayout {
+        btn := Button {
+            color: UiPalette.primary;
+            icon: root.status == ChatStatus.streaming ? "square" : "send";
+            loading: root.status == ChatStatus.submitted;
+            disabled: root.disabled;
+            aria-label: root.aria-label != ""
+                ? root.aria-label
+                : (root.status == ChatStatus.streaming ? UiStrings.chat-prompt-submit-stop : UiStrings.chat-prompt-submit-send);
+            class: "shrink-0 rounded-full";
+
+            click => {
+                if (root.status == ChatStatus.streaming) {
+                    root.stop();
+                } else {
+                    root.submit();
+                }
+            }
+        }
+    }
+}

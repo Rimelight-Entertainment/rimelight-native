@@ -19,18 +19,24 @@ use drive_ui::{
 use rimelight_personal_core::ApiClient;
 use rimelight_personal_feature_storage::{AssetsController, Thumb};
 use slint::{
-    ComponentHandle as _, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer,
-    TimerMode, VecModel,
+    ComponentHandle as _, Image, Model as _, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString,
+    Timer, TimerMode, VecModel,
 };
 
 use crate::AppWindow;
 use crate::generated::{
     AssetsState, DriveCrumb, DriveFileItem, DriveFolderItem, DrivePendingKind, DriveRefItem,
     DriveTagOption, DriveTargetOption, DriveUploadItem, Icons, TableDataRow, TransfersState,
-    TreeRow,
+    TreeItem,
 };
 
 rimelight_ui_kit::wire_clipboard!(crate::AppWindow);
+
+thread_local! {
+    /// The expanded folder ids last given to the Tree (the drive root's id included). The Tree reports the whole list on each
+    /// chevron press; the difference from this list is the folder that changed.
+    static TREE_EXPANDED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
 
 /// The type pills, in the order the toolbar shows them (the drive toolbar's type index).
 const TYPE_ORDER: [TypeFilter; 7] = [
@@ -437,52 +443,47 @@ fn inspected(
     }
 }
 
-/// The folder tree's rows, each with a folder icon. The drive root has the empty key. `node` and `parent_row` are row indexes.
-fn tree_rows(view: &DriveView, icons: &Icons<'_>) -> Vec<TreeRow> {
-    let folder_icon = icon(icons, "folder");
-    let mut stack: Vec<i32> = Vec::new();
+/// The folder tree's items, in pre-order: one per folder, the drive root first with the empty id. The shared Tree shows only
+/// the children of an expanded item, and `flatten_folder_tree` lists children only while their parent is expanded.
+fn tree_items(view: &DriveView) -> Vec<TreeItem> {
     drive_ui::flatten_folder_tree(&view.tree)
         .iter()
-        .enumerate()
-        .map(|(index, row)| {
-            stack.truncate(row.depth);
-            let parent_row = stack.last().copied().unwrap_or(-1);
-            stack.push(index as i32);
-            TreeRow {
-                label: text(&row.name),
-                icon: folder_icon.clone(),
-                depth: row.depth as i32,
-                expanded: row.expanded,
-                has_children: row.has_children,
-                parent_row,
-                node: index as i32,
-                key: text(row.folder.as_deref().unwrap_or("")),
-                kind: Default::default(),
-                selected: false,
-                action: false,
-                tile_kind: Default::default(),
-                current: false,
-                avatar: false,
-                avatar_text: Default::default(),
-                avatar_src: Default::default(),
-                detail: Default::default(),
-            }
+        .map(|row| TreeItem {
+            id: text(row.folder.as_deref().unwrap_or("")),
+            label: text(&row.name),
+            icon: "folder".into(),
+            kind: "node".into(),
+            has_children: row.has_children,
+            depth: row.depth as i32,
+            ..Default::default()
         })
         .collect()
 }
 
-/// The index of the open folder's row in [`tree_rows`], or -1 when no row is open.
-fn tree_selected(view: &DriveView) -> i32 {
+/// The ids of the expanded folders (the drive root's id, the empty string, included when it is open).
+fn tree_expanded(view: &DriveView) -> Vec<String> {
     drive_ui::flatten_folder_tree(&view.tree)
         .iter()
-        .position(|row| row.selected)
-        .map_or(-1, |index| index as i32)
+        .filter(|row| row.expanded)
+        .map(|row| row.folder.clone().unwrap_or_default())
+        .collect()
+}
+
+/// The id of the open folder's row, or "" (the drive root) when no folder row is open.
+fn tree_selected_folder(view: &DriveView) -> SharedString {
+    drive_ui::flatten_folder_tree(&view.tree)
+        .iter()
+        .find(|row| row.selected)
+        .map(|row| text(row.folder.as_deref().unwrap_or("")))
+        .unwrap_or_default()
 }
 
 /// Maps the drive view, the upload queue and the thumbnails onto the page. Runs on the event loop.
 /// The list view's rows: a row per folder, then a row per file, in the order the grid's cards use. The cells are name,
 /// size, modified and type.
 fn table_rows(view: &DriveView) -> Vec<TableDataRow> {
+    // A row's id is its index in the list (folders first): the table reports the index back. Each row carries its icon's
+    // name, and the folder rows accept drops.
     let folders = view.folders.iter().map(|row| {
         let cells: Vec<SharedString> = vec![
             text(&row.folder.name),
@@ -490,13 +491,7 @@ fn table_rows(view: &DriveView) -> Vec<TableDataRow> {
             text(&format_date(row.folder.created_at)),
             text("Folder"),
         ];
-        TableDataRow {
-            cells: model(cells),
-            selected: row.selected,
-            indent: 0,
-            expandable: false,
-            expanded: false,
-        }
+        (cells, "folder", true)
     });
     let files = view.files.iter().map(|row| {
         let file = &row.file;
@@ -506,36 +501,30 @@ fn table_rows(view: &DriveView) -> Vec<TableDataRow> {
             text(&format_date(file.created_at)),
             text(&drive_ui::file_type_label(&file.name)),
         ];
-        TableDataRow {
-            cells: model(cells),
-            selected: row.selected,
-            indent: 0,
-            expandable: false,
-            expanded: false,
-        }
+        (cells, kind_icon(&file.mime), false)
     });
-    folders.chain(files).collect()
-}
-
-/// The list view's leading icon per row, in the order of [`table_rows`]: the folder glyph, or the kind glyph of a file.
-fn table_icons(view: &DriveView, icons: &Icons<'_>) -> Vec<Image> {
-    view.folders
-        .iter()
-        .map(|_| icon(icons, "folder"))
-        .chain(
-            view.files
-                .iter()
-                .map(|row| icon(icons, kind_icon(&row.file.mime))),
-        )
+    folders
+        .chain(files)
+        .enumerate()
+        .map(|(index, (cells, icon_name, drop_target))| TableDataRow {
+            id: index.to_string().into(),
+            cells: model(cells),
+            icon: icon_name.into(),
+            drop_target,
+            ..Default::default()
+        })
         .collect()
 }
 
-/// Which list rows accept a drop, in the order of [`table_rows`]: the folder rows.
-fn table_drop_targets(view: &DriveView) -> Vec<bool> {
+/// The ids of the selected list rows, in the order of [`table_rows`].
+fn table_selected(view: &DriveView) -> Vec<SharedString> {
     view.folders
         .iter()
-        .map(|_| true)
-        .chain(view.files.iter().map(|_| false))
+        .map(|row| row.selected)
+        .chain(view.files.iter().map(|row| row.selected))
+        .enumerate()
+        .filter(|(_, selected)| *selected)
+        .map(|(index, _)| text(&index.to_string()))
         .collect()
 }
 
@@ -597,10 +586,12 @@ fn show(ui: &AppWindow, assets: &AssetsController) {
     // Listing.
     state.set_loading(view.loading);
     state.set_table_rows(model(table_rows(&view)));
-    state.set_tree_rows(model(tree_rows(&view, &icons)));
-    state.set_tree_selected(tree_selected(&view));
-    state.set_table_icons(model(table_icons(&view, &icons)));
-    state.set_table_drop_targets(model(table_drop_targets(&view)));
+    state.set_table_selected(model(table_selected(&view)));
+    state.set_tree_items(model(tree_items(&view)));
+    let expanded = tree_expanded(&view);
+    state.set_tree_expanded(model(expanded.iter().map(|id| text(id)).collect()));
+    TREE_EXPANDED.with(|cell| *cell.borrow_mut() = expanded);
+    state.set_tree_selected_folder(tree_selected_folder(&view));
     state.set_folders(model(
         view.folders
             .iter()
@@ -1005,9 +996,23 @@ fn wire(ui: &AppWindow, assets: &Arc<AssetsController>) {
     });
 
     let a = assets.clone();
-    state.on_tree_folder_toggled(move |id, expanded| {
-        let folder = (!id.is_empty()).then(|| id.to_string());
-        drive(&a, |c| c.tree_toggle(folder, expanded));
+    state.on_tree_folder_expanded(move |ids| {
+        // The Tree reports the whole expanded list. The one id that differs from the last list is the chevron pressed.
+        let now: Vec<String> = ids.iter().map(|id| id.to_string()).collect();
+        let before =
+            TREE_EXPANDED.with(|cell| std::mem::replace(&mut *cell.borrow_mut(), now.clone()));
+        let opened = now
+            .iter()
+            .filter(|id| !before.contains(id))
+            .map(|id| (id, true));
+        let closed = before
+            .iter()
+            .filter(|id| !now.contains(id))
+            .map(|id| (id, false));
+        for (id, expanded) in opened.chain(closed) {
+            let folder = (!id.is_empty()).then(|| id.clone());
+            drive(&a, |c| c.tree_toggle(folder, expanded));
+        }
     });
 
     let a = assets.clone();

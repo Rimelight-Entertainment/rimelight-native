@@ -35,6 +35,8 @@ fn type_text(ui: &Form, s: &str) {
 pub fn pointer_focus_typing_tab_and_activation() {
     crate::support::init();
     let ui = Form::new().expect("create the form");
+    style::install_ui(&ui, |_| {});
+    style::install_ui_strings(&ui, false);
     ui.show().expect("show the form");
 
     // Nothing is focused yet, so typing goes nowhere: a negative control for the assertions below.

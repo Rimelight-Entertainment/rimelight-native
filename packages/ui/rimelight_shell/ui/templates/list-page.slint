@@ -16,7 +16,8 @@ import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
+import { PageState } from "@rimelight_ui/components/page-state.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 
 // One action shown at the end of every row (an icon button with its label as tooltip and accessible name). `id` is what
@@ -52,10 +53,12 @@ export component ListPage inherits Rectangle {
     // the bulk bar.
     in property <string> bulk-label;
     in property <int> selected-count: 0;
+    // The ids of the selected rows, drawn as chosen by the table (controlled: the caller sets it from `picked`).
+    in property <[string]> selected;
     // The table: its columns, its rows (cells and selection), and the sorted column (-1 for none).
     in property <[TableColumn]> columns;
     in property <[TableDataRow]> rows;
-    in property <int> sort-column: -1;
+    in property <string> sort-column: "";
     in property <bool> sort-descending: false;
     // Load more: shown when the list has a next page. The button waits while `loading-more` is set.
     in property <bool> has-more: false;
@@ -64,15 +67,15 @@ export component ListPage inherits Rectangle {
     // rows are drawn as a list: each row has one cell per column (in column order), a button for its first cell (the
     // row pick, reachable by keyboard), and one icon button per action.
     in property <[ListRowAction]> row-actions;
-    // A row action was pressed: the row's index in `rows` and the action's `id`.
-    callback row-action(int, string);
+    // A row action was pressed: the row's id in `rows` and the action's `id`.
+    callback row-action(string, string);
 
     // The search text changed.
     callback search(string);
-    // A column header was pressed: the column index (the caller flips the direction on a second press).
-    callback sort(int);
-    // A row was picked: its index in `rows`, and whether shift or ctrl was held.
-    callback picked(int, bool, bool);
+    // A column header was pressed: the column's id and the direction it sorts to (the caller keeps the direction).
+    callback sort(string, bool);
+    // A row was picked: its id in `rows`, and whether shift or ctrl was held.
+    callback picked(string, bool, bool);
     callback action();
     callback bulk-action();
     callback load-more();
@@ -169,16 +172,23 @@ export component ListPage inherits Rectangle {
 
         if root.state == PageLoadState.loaded && root.row-actions.length == 0 : Table {
             vertical-stretch: 1;
-            accessible-name: root.table-label != "" ? root.table-label : root.title;
+            caption: root.table-label != "" ? root.table-label : root.title;
             columns: root.columns;
-            rows: root.rows;
-            sort-column: root.sort-column;
-            sort-descending: root.sort-descending;
-            sort-requested(column) => {
-                root.sort(column);
+            data: root.rows;
+            selected: root.selected;
+            // The page keeps one sort (its id and direction). The Table's keys are that one key; a header press reports
+            // the key the Table made, and a press that clears the sort re-sorts the same column (so the page keeps its
+            // two-step order: ascending, then descending).
+            sorting: root.sort-column == "" ? [] : [{ column: root.sort-column, descending: root.sort-descending }];
+            update-sorting(keys) => {
+                if (keys.length > 0) {
+                    root.sort(keys[keys.length - 1].column, keys[keys.length - 1].descending);
+                } else if (root.sort-column != "") {
+                    root.sort(root.sort-column, !root.sort-descending);
+                }
             }
-            picked(index, shift, ctrl) => {
-                root.picked(index, shift, ctrl);
+            select(id, shift, ctrl) => {
+                root.picked(id, shift, ctrl);
             }
         }
 
@@ -193,7 +203,7 @@ export component ListPage inherits Rectangle {
 
                 for column in root.columns : Text {
                     width: column.width;
-                    text: column.title;
+                    text: column.header;
                     overflow: elide;
                     color: Tokens.text-muted;
                     font-family: Type.caption.family;
@@ -216,7 +226,7 @@ export component ListPage inherits Rectangle {
                     width: parent.width;
                     spacing: Tokens.space-1;
 
-                    for row[index] in root.rows : HorizontalLayout {
+                    for row in root.rows : HorizontalLayout {
                         spacing: Tokens.space-2;
                         height: Tokens.size-control-md;
 
@@ -227,7 +237,7 @@ export component ListPage inherits Rectangle {
                             size: Size.sm;
                             aria-label: cell;
                             click => {
-                                root.picked(index, false, false);
+                                root.picked(row.id, false, false);
                             }}
                         Rectangle {
                             horizontal-stretch: 1;
@@ -241,7 +251,7 @@ export component ListPage inherits Rectangle {
                             color: action.danger ? UiPalette.error : UiPalette.primary;
                             size: Size.sm;
                             click => {
-                                root.row-action(index, action.id);
+                                root.row-action(row.id, action.id);
                             }}
                     }
                 }

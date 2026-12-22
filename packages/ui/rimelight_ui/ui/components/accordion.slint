@@ -1,156 +1,285 @@
-// Accordion (P0.17 batch 2). A list of collapsible items. Each header is a row with the title and a chevron that turns when
-// the item opens. The body is plain text (`body`): a caller that needs richer bodies builds them with Section or its own
-// layout (see the README gaps).
+// Accordion. Spec packages/design/spec/components/Accordion.json. Stacked sections that open one at a time (type single) or
+// several at once (type multiple). The open items are the controlled `value` (bind with `update-value`). The look comes
+// from the theme slots "root", "item", "trigger", "body", "leading-icon", "trailing-icon" and "label" through Ui.box and
+// Ui.text. The item utility string `class` applies to the item's root slot.
 //
-// Single or multiple. With `multiple` false (the default) opening one item closes the others, and `open-index` holds the
-// open item (-1 for none). With `multiple` true each item opens and closes on its own, and `open-index` is not used.
+// Keyboard (native details/summary in the web): each trigger is a Tab stop, in order. Enter or Space toggles the focused
+// trigger. Arrow keys do not move between triggers.
 //
-// Keyboard: each header is its own Tab stop, in order. Enter or Space toggles the focused header. Tab moves on to the
-// next header and leaves the accordion after the last one. Arrow keys and Home and End do not move between headers yet
-// (see the README gaps). A click toggles the header and does not move keyboard focus. The focus ring is 2 px.
+// Slots. `leading`, `trailing` and `body` are per item (context: the item and its index). They are declared on AccordionRow,
+// the part that draws one item, because a component-level slot cannot carry a per-item context in Slint. Defaults: the
+// item's icon, its trailing chevron (the item's `trailing-icon`, else the accordion's) and its `content`.
 //
-// Callbacks. `toggled(index, open)` fires after every change, from a click or a key, with the new state of that item.
+// Model work. Slint has no array append or filter, so the multiple-mode toggle is `AccordionModel.toggled`, which the app
+// installs in Rust (rimelight_ui_kit).
+import { CheckboxGroupModel } from "checkbox-group.slint";
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText, UiCursor } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
+import { AccordionType } from "@rimelight_design/generated/enums.slint";
+import { AccordionItem } from "@rimelight_design/generated/structs.slint";
 
-export struct AccordionEntry {
-    title: string,
-    body: string,
+// Work Slint cannot do in markup. The app installs it in Rust.
+export global AccordionModel {
+    // `value` with `key` removed when it is there, else with `key` added (multiple mode).
+    pure callback toggled(value: [string], key: string) -> [string];
 }
 
-// One item: a header that requests its own open state, and the body while open. The accordion decides whether the request
-// is granted: in single mode through `open-index`, in multiple mode the row keeps its own state.
-component AccordionRow inherits VerticalLayout {
-    in property <string> title;
-    in property <string> body;
-    in property <bool> multiple;
-    // In single mode: this row is the open one (from the accordion's `open-index`).
-    in property <bool> open-when-single;
-    // In multiple mode: the row's own state.
-    property <bool> own-open: false;
-    out property <bool> expanded: root.multiple ? root.own-open : root.open-when-single;
-    // Asks for the item to be open (true) or closed (false). Fires after the row's own state is updated.
-    callback requested(bool);
+// One item: its trigger, its body while open, and its divider. Exported as the part of the Accordion that draws a row.
+component AccordionRow inherits Rectangle {
+    in property <AccordionItem> item;
+    // The item's position in the accordion. Slot content reads it as the slot context index.
+    in property <int> index;
+    // The accordion's trailing icon, used when the item has none of its own.
+    in property <string> accordion-trailing-icon;
+    // The accordion or the item is disabled.
+    in property <bool> disabled;
+    in property <bool> expanded;
+    // The last row has no divider below it.
+    in property <bool> last;
+    // The trigger was pressed (click, Enter or Space). The accordion decides what changes.
+    callback pressed();
 
-    function press() {
-        let want = !root.expanded;
-        if (root.multiple) {
-            root.own-open = want;
+    // The per-item slots, with their defaults.
+    slot leading << leading-default := Rectangle {
+        visible: root.item.icon != "";
+        width: self.visible ? root.leading-size + root.gap : 0px;
+        min-height: self.visible ? root.leading-size : 0px;
+
+        leading-icon := Image {
+            visible: root.item.icon != "";
+            source: Icons.icon-for(root.item.icon);
+            colorize: root.leading-text.color;
+            x: 0px;
+            y: (parent.height - self.height) / 2;
+            width: root.leading-size;
+            height: root.leading-size;
         }
-        root.requested(want);
     }
 
-    spacing: Tokens.space-0;
-    alignment: start;
+    slot trailing << trailing-default := Rectangle {
+        visible: root.trailing-name != "";
+        width: self.visible ? root.trailing-size + root.gap : 0px;
+        min-height: self.visible ? root.trailing-size : 0px;
 
-    header := Rectangle {
-        height: Tokens.size-control-md;
-        border-radius: Tokens.radius-control;
-        border-width: fs.has-focus ? 2px : 0px;
-        border-color: Tokens.focus-ring;
-        background: transparent;
-        accessible-role: button;
-        accessible-label: root.title;
-        accessible-expanded: root.expanded;
-        accessible-action-default => { root.press(); }
+        trailing-icon := Image {
+            visible: root.trailing-name != "";
+            source: Icons.icon-for(root.trailing-name);
+            colorize: root.trailing-text.color;
+            x: root.gap;
+            y: (parent.height - self.height) / 2;
+            width: root.trailing-size;
+            height: root.trailing-size;
+            transform-rotation: (root.trailing-style.rotate + (root.expanded ? 180.0 : 0.0)) * 1deg;
+        }
+    }
 
-        HorizontalLayout {
-            padding-left: Tokens.space-3;
-            padding-right: Tokens.space-3;
-            spacing: Tokens.space-2;
+    slot body << body-default := Text {
+        horizontal-stretch: 1;
+        text: root.item.content;
+        color: root.body-text.color;
+        font-family: root.body-text.font-family;
+        font-italic: root.body-text.font-italic;
+        font-size: root.body-text.font-size;
+        font-weight: root.body-text.font-weight;
+        letter-spacing: root.body-text.letter-spacing;
+        line-height-factor: UiText.line-height-factor(root.body-text.line-height, root.body-text.font-size);
+        wrap: word-wrap;
+        horizontal-alignment: left;
+        accessible-role: AccessibleRole.text;
+        accessible-label: root.item.content;
+    }
+
+    property <string> variant-key: "disabled=" + (root.disabled ? "true" : "false");
+    property <string> trailing-name: root.item.trailing-icon != "" ? root.item.trailing-icon : root.accordion-trailing-icon;
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <UiState> trigger-state: {
+        hovered: trigger-ta.has-hover,
+        pressed: trigger-ta.pressed,
+        focus-visible: trigger-fs.has-focus,
+        disabled: root.disabled,
+    };
+
+    property <BoxStyle> item-style: Ui.box("accordion", "item", "", root.item.class, root.rest, root.rest, Ui.env);
+    property <BoxStyle> trigger-style: Ui.box("accordion", "trigger", root.variant-key, "", root.trigger-state, root.rest, Ui.env);
+    property <UiTextStyle> label-style: Ui.text("accordion", "label", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> leading-style: Ui.box("accordion", "leading-icon", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> leading-text: Ui.text("accordion", "leading-icon", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> trailing-style: Ui.box("accordion", "trailing-icon", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> trailing-text: Ui.text("accordion", "trailing-icon", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> body-style: Ui.box("accordion", "body", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> body-text: Ui.text("accordion", "body", root.variant-key, "", root.rest, root.rest, Ui.env);
+
+    // Icon sizes: a theme width of 0 means not set, so the icon-small token applies.
+    property <length> leading-size: root.leading-style.width > 0px ? root.leading-style.width : Tokens.icon-small;
+    property <length> trailing-size: root.trailing-style.width > 0px ? root.trailing-style.width : Tokens.icon-small;
+    // The gap (CSS gap) sits inside each icon slot: the leading slot after its icon, the trailing slot before it.
+    property <length> gap: root.trigger-style.spacing;
+
+    background: root.item-style.background;
+    opacity: root.item-style.opacity;
+    height: column.preferred-height;
+
+    column := VerticalLayout {
+        width: parent.width;
+        spacing: 0px;
+        alignment: start;
+
+        trigger-area := Rectangle {
+            horizontal-stretch: 1;
+            height: Math.max(root.trigger-style.min-height, trigger-host.preferred-height);
+            background: root.trigger-style.background;
+            opacity: root.trigger-style.opacity;
+            accessible-role: AccessibleRole.button;
+            accessible-label: root.item.label;
+            accessible-expanded: root.expanded;
+            accessible-action-default => { root.pressed(); }
+
+            // The press area sits behind the trigger's content, so the content keeps its own presses.
+            trigger-ta := TouchArea {
+                width: parent.width;
+                height: parent.height;
+                enabled: !root.disabled;
+                mouse-cursor: UiCursor.mouse(root.trigger-style.cursor);
+                clicked => { root.pressed(); }
+            }
+
+            trigger-fs := FocusScope {
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (!root.disabled && (event.text == Key.Space || event.text == Key.Return)) {
+                        root.pressed();
+                        return accept;
+                    }
+                    return reject;
+                }
+            }
+
+            // The focus ring: the theme's outline of the trigger, drawn over the trigger.
+            Rectangle {
+                width: parent.width;
+                height: parent.height;
+                visible: root.trigger-style.outline-width > 0px;
+                border-width: root.trigger-style.outline-width;
+                border-color: root.trigger-style.outline-color;
+                border-radius: root.trigger-style.radius-top-left;
+            }
+
+            trigger-host := HorizontalLayout {
+                width: parent.width;
+                height: parent.height;
+                padding-left: root.trigger-style.padding-left;
+                padding-top: root.trigger-style.padding-top;
+                padding-right: root.trigger-style.padding-right;
+                padding-bottom: root.trigger-style.padding-bottom;
+                spacing: 0px;
+                alignment: start;
+
+                leading {}
+
+                label-text := Text {
+                    horizontal-stretch: 1;
+                    visible: root.label-style.visible;
+                    text: root.item.label;
+                    color: root.label-style.color;
+                    font-family: root.label-style.font-family;
+                    font-italic: root.label-style.font-italic;
+                    font-size: root.label-style.font-size;
+                    font-weight: root.label-style.font-weight;
+                    letter-spacing: root.label-style.letter-spacing;
+                    line-height-factor: UiText.line-height-factor(root.label-style.line-height, root.label-style.font-size);
+                    wrap: root.label-style.wrap;
+                    overflow: elide;
+                    horizontal-alignment: left;
+                    vertical-alignment: center;
+                    accessible-role: AccessibleRole.none;
+                }
+
+                trailing {}
+            }
+        }
+
+        // Body: visible only while the item is open.
+        body-box := VerticalLayout {
+            visible: root.expanded;
+            horizontal-stretch: 1;
+            padding-left: root.body-style.padding-left;
+            padding-top: root.body-style.padding-top;
+            padding-right: root.body-style.padding-right;
+            padding-bottom: root.body-style.padding-bottom;
+            spacing: root.body-style.spacing;
             alignment: start;
 
-            Text {
-                horizontal-stretch: 1;
-                text: root.title;
-                color: Tokens.text-primary;
-                font-family: Type.body-strong.family;
-                font-size: Type.body-strong.size;
-                font-weight: Type.body-strong.weight;
-                vertical-alignment: center;
-                overflow: elide;
-                accessible-role: none;
-            }
-
-            Image {
-                width: Tokens.icon-small;
-                height: Tokens.icon-small;
-                y: (parent.height - self.height) / 2;
-                source: Icons.chevron-down;
-                colorize: Tokens.text-muted;
-                transform-rotation: root.expanded ? 180deg : 0deg;
-            }
+            body {}
         }
 
-        ta := TouchArea {
-            clicked => { root.press(); }
-        }
-
-        fs := FocusScope {
-            focus-on-click: false;
-            key-pressed(event) => {
-                if (event.text == Key.Space || event.text == Key.Return) {
-                    root.press();
-                    return accept;
-                }
-                return reject;
-            }
-        }
-    }
-
-    if root.expanded : HorizontalLayout {
-        padding-left: Tokens.space-3;
-        padding-right: Tokens.space-3;
-        padding-bottom: Tokens.space-3;
-
-        Text {
-            horizontal-stretch: 1;
-            text: root.body;
-            color: Tokens.text-muted;
-            font-family: Type.body.family;
-            font-size: Type.body.size;
-            font-weight: Type.body.weight;
-            wrap: word-wrap;
-            accessible-role: text;
-            accessible-label: root.body;
+        // The divider under the item. The last item has none (the theme's last:border-b-0).
+        divider := Rectangle {
+            height: root.last ? 0px : root.item-style.border-width-bottom;
+            background: root.item-style.border-color;
         }
     }
 }
 
 export component Accordion inherits VerticalLayout {
-    in property <[AccordionEntry]> items;
-    // False: one item open at a time. True: each item opens and closes on its own.
-    in property <bool> multiple: false;
-    // Single mode only: the index of the open item, or -1 for none. Two-way, so the caller can open an item by index.
-    in-out property <int> open-index: -1;
-    // The index of the item and whether it is open after the change.
-    callback toggled(int, bool);
+    // Sections, in order.
+    in property <[AccordionItem]> items: [];
+    // One item open at a time (single) or each item on its own (multiple).
+    in property <AccordionType> type: AccordionType.single;
+    // Single: the open item can be closed by its trigger.
+    in property <bool> collapsible: true;
+    // Open item values (controlled). An item without a value is identified by its index.
+    in property <[string]> value: [];
+    // The user changed the open items.
+    callback update-value([string]);
+    // Icon on the right of each trigger. An item's own trailing-icon overrides it.
+    in property <string> trailing-icon: "chevron-down";
+    // Disables the whole accordion.
+    in property <bool> disabled: false;
 
-    function request(i: int, want: bool) {
-        if (!root.multiple) {
-            root.open-index = want ? i : -1;
+    property <bool> multiple: root.type == AccordionType.multiple;
+
+    // The identifier of item i: its value, else its index.
+    pure function key-of(i: int) -> string {
+        return root.items[i].value != "" ? root.items[i].value : "" + i;
+    }
+
+    // Whether item i is open in the controlled `value`.
+    pure function is-open(i: int) -> bool {
+        let key = root.key-of(i);
+        return root.multiple ? CheckboxGroupModel.includes(root.value, key) : (root.value.length > 0 && root.value[0] == key);
+    }
+
+    // A press on item i: toggles it (multiple), or opens it and closes the others (single, closed again when collapsible).
+    function press(i: int) {
+        if (root.disabled || root.items[i].disabled) {
+            return;
         }
-        root.toggled(i, want);
+        let key = root.key-of(i);
+        if (root.multiple) {
+            root.update-value(AccordionModel.toggled(root.value, key));
+        } else if (root.is-open(i)) {
+            if (root.collapsible) {
+                root.update-value([]);
+            }
+        } else {
+            root.update-value([key]);
+        }
     }
 
-    // Test hooks. `test-request` is the request a header makes on a press, with the open state it asks for. In single
-    // mode it is the whole path. `test-title` reads an item's title.
-    public function test-request(i: int, want: bool) {
-        root.request(i, want);
-    }
-    public function test-title(i: int) -> string {
-        return root.items[i].title;
-    }
-
-    spacing: Tokens.space-1;
+    spacing: 0px;
     alignment: start;
+    horizontal-stretch: 1;
 
     for entry[i] in root.items : AccordionRow {
-        title: entry.title;
-        body: entry.body;
-        multiple: root.multiple;
-        open-when-single: root.open-index == i;
-        requested(want) => { root.request(i, want); }
+        item: entry;
+        index: i;
+        accordion-trailing-icon: root.trailing-icon;
+        disabled: root.disabled || entry.disabled;
+        expanded: root.is-open(i);
+        last: i == root.items.length - 1;
+        pressed => { root.press(i); }
     }
 }

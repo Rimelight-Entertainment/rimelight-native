@@ -1,40 +1,20 @@
-// Charts (Slint port of the web charts used by the Rimelight Personal pages): a line chart, a bar chart, a progress ring, a
-// donut and a radar chart. Drawn with Rectangle and Path only, from models and Tokens (no literal colours). Used by the
-// measurements and fasting history, budget pacing and the overview numbers.
+// Charts (Slint side of the web Chart, plus the Slint-only ProgressRing and RadarChart). Specs: packages/design/spec/components/
+// Chart.json, ProgressRing.json and RadarChart.json. Every paint comes from the spec theme slots through Ui.box and Ui.text;
+// the data colours come from the points, or from ChartPalette when a point has none.
 //
-// Data: a list of ChartPoint { label, value } in the order to show (oldest first). The caller sets the value range
-// (`y-min`, `y-max`) and the series colour; the markup has no loop to find the range itself, so the caller passes it.
-// For a donut, each ChartSlice carries its `start` and `span` as fractions of the whole circle (0 to 1, clockwise from
-// the top), with the colour; the caller computes those from its values.
+// Rules that Slint cannot express (value range, donut arcs, hex colours) are in the `ChartModel` global, which rimelight_ui_kit
+// wires through wire_ui!.
 //
-// Axes: line and bar charts draw five horizontal guides with the value at each (y-min to y-max) on the left, and the
-// point labels below the plot. `x-label-every` shows every nth label when there are many points.
-//
-// Hover: each point (line or bar) has its own hit area; hovering shows a tooltip with "label: value" and the unit.
-// The donut shows its `centre-text` and has no per-slice hover (the caller lists the values beside it).
-//
-// Empty state: with no points or slices the chart draws its frame and `empty-text`.
-//
-// Accessibility: each chart is an image with `accessible-name`. The values are not announced per point; the caller
-// puts the numbers in a list or table when they must be read by a screen reader.
+// Chart: `type` picks bar, line, area, pie or donut. Bars, line and area share one value range: `y-min` up to `y-max`, where a
+// `y-max` of 0 scales to the largest value (the web). The plot is `plot-height` tall; `@children` sit between the plot and the
+// legend. Hovering a column shows "label: value unit".
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "../typography.slint";
+import { ChartType } from "@rimelight_design/generated/enums.slint";
+import { ChartDataPoint, RadarSeries } from "@rimelight_design/generated/structs.slint";
 
-export struct ChartPoint {
-    label: string,
-    value: float,
-}
-
-// One part of a donut. start and span are fractions of the whole (0 to 1). The colour comes from the caller (ChartPalette).
-export struct ChartSlice {
-    label: string,
-    value: float,
-    start: float,
-    span: float,
-    colour: color,
-}
-
-// The series colours, from the Tokens palette: accent first, then status hues. Charts take their colour from here.
+// The series colours, from the Tokens palette: accent first, then status hues. Charts take their colour from here when
+// the caller leaves one unset.
 export global ChartPalette {
     out property <[color]> series: [
         Tokens.accent-default,
@@ -45,280 +25,457 @@ export global ChartPalette {
     ];
 }
 
-// A line through the points, with a dot on each. The value range is set by the caller.
-export component LineChart inherits Rectangle {
-    in property <[ChartPoint]> points;
+// The chart rules that need loops or string parsing, implemented in Rust (rimelight_ui_kit::chart).
+export global ChartModel {
+    // The top of the value range when y-max is 0: the largest value, or 1 when there is none above 0.
+    pure callback value-max(data: [ChartDataPoint]) -> float;
+    // Start and span of donut slice `index`, as fractions of the whole circle (0 to 1, clockwise from the top).
+    pure callback donut-start(data: [ChartDataPoint], index: int) -> float;
+    pure callback donut-span(data: [ChartDataPoint], index: int) -> float;
+    // The colour of point `index`: its own `color` when it is a hex string, else fallback[index mod length].
+    pure callback colour-at(data: [ChartDataPoint], fallback: [color], index: int) -> color;
+}
+
+export component Chart inherits Rectangle {
+    // Chart type: bar, line, area, pie or donut.
+    in property <ChartType> type: ChartType.bar;
+    // Points to plot, in order (oldest first). For a donut, each point is one slice.
+    in property <[ChartDataPoint]> data;
+    // Title above the chart. Also the accessible name when set.
+    in property <string> title;
+    // Height of the plot in pixels.
+    in property <length> plot-height: 280px * Tokens.zoom-factor;
+    // The value range: from y-min up to y-max. A y-max of 0 scales to the largest value.
     in property <float> y-min: 0;
-    in property <float> y-max: 100;
+    in property <float> y-max: 0;
     // Suffix for the tooltip value, for example "kg" or "%".
     in property <string> unit: "";
     // Show every nth x label (1 shows all; use 2 or more when there are many points).
     in property <int> x-label-every: 1;
+    // Colour of the bars, line and area. A point with its own colour keeps it.
     in property <color> colour: ChartPalette.series[0];
+    // Shown in the plot when there are no points.
     in property <string> empty-text: "No data yet";
+    // Accessible name when there is no title.
     in property <string> accessible-name;
 
-    property <length> pad-left: 44px * Tokens.zoom-factor;
-    property <length> pad-right: 12px * Tokens.zoom-factor;
-    property <length> pad-top: 12px * Tokens.zoom-factor;
-    property <length> pad-bottom: 24px * Tokens.zoom-factor;
-    property <length> plot-w: max(0px, root.width - root.pad-left - root.pad-right);
-    property <length> plot-h: max(0px, root.height - root.pad-top - root.pad-bottom);
-    property <int> count: root.points.length;
-    property <length> slot: root.count > 0 ? root.plot-w / root.count : 0px;
-    property <float> span-y: root.y-max - root.y-min;
-
-    // The position of a value in the range: 0 at y-min, 1 at y-max.
-    function frac(v: float) -> float {
-        return root.span-y > 0 ? max(0, min(1, (v - root.y-min) / root.span-y)) : 0;
+    pure function frac-of(v: float) -> float {
+        return root.span-y > 0 ? Math.max(0, Math.min(1, (v - root.y-min) / root.span-y)) : 0;
     }
-    // The x of point i (the centre of its slot).
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("chart", "root", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> title-style: Ui.text("chart", "title", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> container-style: Ui.box("chart", "container", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> line-wrap-style: Ui.box("chart", "lineWrap", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> pie-wrap-style: Ui.box("chart", "pieWrap", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> bar-style: Ui.box("chart", "bar", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> line-style: Ui.box("chart", "line", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> slice-style: Ui.box("chart", "slice", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> axis-style: Ui.text("chart", "axis", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> bar-value-style: Ui.text("chart", "barValue", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> legend-style: Ui.box("chart", "legend", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> legend-item-style: Ui.box("chart", "legendItem", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> legend-item-text: Ui.text("chart", "legendItem", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> legend-swatch-style: Ui.box("chart", "legendSwatch", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> pie-legend-style: Ui.box("chart", "pieLegend", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> pie-legend-item-style: Ui.box("chart", "pieLegendItem", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> pie-legend-item-text: Ui.text("chart", "pieLegendItem", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> pie-swatch-style: Ui.box("chart", "pieSwatch", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> pie-legend-value-style: Ui.text("chart", "pieLegendValue", "", "", root.rest, root.rest, Ui.env);
+
+    property <int> count: root.data.length;
+    property <bool> is-pie: root.type == ChartType.pie || root.type == ChartType.donut;
+    property <bool> is-line: root.type == ChartType.line || root.type == ChartType.area;
+    property <bool> is-plot: !root.is-pie;
+
+    // The top of the range: y-max, or the largest value when y-max is 0.
+    property <float> top: root.y-max > 0 ? root.y-max : ChartModel.value-max(root.data);
+    property <float> span-y: Math.max(0, root.top - root.y-min);
+
+    // Plot geometry. The padding is set from the theme's text and spacing, so it follows the axis font.
+    property <length> pad-left: 4 * axis-style.font-size;
+    property <length> pad-right: root-style.spacing;
+    property <length> pad-top: bar-value-style.font-size;
+    property <length> pad-bottom: axis-style.line-height;
+    property <length> plot-w: Math.max(0px, plot.width - root.pad-left - root.pad-right);
+    property <length> plot-h: Math.max(0px, plot.height - root.pad-top - root.pad-bottom);
+    property <length> slot: root.count > 0 ? root.plot-w / root.count : 0px;
+    property <length> dot: Math.max(line-style.stroke-width, 1px * Tokens.zoom-factor) * 4;
+    property <length> legend-size: legend-swatch-style.width > 0px ? legend-swatch-style.width : Tokens.icon-small;
+
+    // Donut and pie geometry: the ring is a square on the left of the plot, with the legend to its right.
+    property <length> ring-d: Math.max(0px, Math.min(plot.height, plot.width / 2));
+    property <length> ring-cx: root.ring-d / 2;
+    property <length> ring-cy: plot.height / 2;
+    property <length> ring-t: slice-style.stroke-width > 0px ? slice-style.stroke-width : 0.2 * root.ring-d;
+    property <length> ring-r: Math.max(0px, root.ring-d / 2 - root.ring-t / 2);
+
+    property <[color]> series-fallback: [root.colour];
+    property <[color]> pie-fallback: ChartPalette.series;
+
     function fx(i: int) -> length {
         return root.pad-left + root.slot * (i * 1.0 + 0.5);
     }
-    // The y of value v, in the chart's own box.
     function fy(v: float) -> length {
-        return root.pad-top + root.plot-h * (1 - root.frac(v));
+        return root.pad-top + root.plot-h * (1 - root.frac-of(v));
+    }
+    function point-colour(i: int) -> color {
+        return ChartModel.colour-at(root.data, root.series-fallback, i);
+    }
+    function pie-colour(i: int) -> color {
+        return ChartModel.colour-at(root.data, root.pie-fallback, i);
+    }
+    // A point on the ring at fraction f of the circle (clockwise from the top) and distance r from the centre.
+    function ring-x(f: float, r: length) -> length {
+        return root.ring-cx + r * Math.sin(f * 360deg);
+    }
+    function ring-y(f: float, r: length) -> length {
+        return root.ring-cy - r * Math.cos(f * 360deg);
     }
 
-    accessible-role: image;
-    accessible-label: root.accessible-name;
-    min-width: 160px * Tokens.zoom-factor;
-    min-height: 120px * Tokens.zoom-factor;
+    accessible-role: AccessibleRole.image;
+    accessible-label: root.title != "" ? root.title : root.accessible-name;
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    opacity: root-style.opacity;
+    min-width: root-style.min-width;
+    height: body.preferred-height;
 
-    // Guides and their value labels: five levels from y-min to y-max.
-    for level[k] in [0.0, 0.25, 0.5, 0.75, 1.0] : Rectangle {
-        x: root.pad-left;
-        width: root.plot-w;
-        y: root.pad-top + root.plot-h * (1 - level);
-        height: 1px;
-        background: Tokens.border-subtle;
-    }
-    for level[k] in [0.0, 0.25, 0.5, 0.75, 1.0] : Text {
-        x: 0px;
-        width: root.pad-left - 6px * Tokens.zoom-factor;
-        y: root.pad-top + root.plot-h * (1 - level) - self.height / 2;
-        text: "\{round(root.y-min + level * root.span-y)}";
-        color: Tokens.text-muted;
-        horizontal-alignment: right;
-        font-family: Type.caption.family;
-        font-size: Type.caption.size;
-        font-weight: Type.caption.weight;
-    }
+    body := VerticalLayout {
+        width: parent.width;
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: root-style.spacing;
 
-    // The line: one short Path per segment (Slint has no for-in inside a Path). Each Path's viewbox is the chart box,
-    // so its coordinates are the chart's own.
-    for point[i] in root.points : Path {
-        visible: i > 0;
-        viewbox-width: root.width / 1px;
-        viewbox-height: root.height / 1px;
-        stroke: root.colour;
-        stroke-width: 2px * Tokens.zoom-factor;
-        MoveTo {
-            x: (root.fx(max(i - 1, 0))) / 1px;
-            y: (root.fy(root.points[max(i - 1, 0)].value)) / 1px;
-        }
-        LineTo {
-            x: (root.fx(i)) / 1px;
-            y: (root.fy(point.value)) / 1px;
-        }
-    }
-
-    // One column per point: its dot, its x label and the hover area with the tooltip.
-    for point[i] in root.points : Rectangle {
-        x: root.pad-left + root.slot * i;
-        y: root.pad-top;
-        width: root.slot;
-        height: root.plot-h;
-
-        hit := TouchArea { }
-
-        Rectangle {
-            x: root.slot / 2 - 4px * Tokens.zoom-factor;
-            y: root.fy(point.value) - root.pad-top - 4px * Tokens.zoom-factor;
-            width: 8px * Tokens.zoom-factor;
-            height: 8px * Tokens.zoom-factor;
-            border-radius: Tokens.radius-pill;
-            background: root.colour;
+        if root.title != "" : Text {
+            text: root.title;
+            color: root.title-style.color;
+            font-family: root.title-style.font-family;
+            font-size: root.title-style.font-size;
+            font-weight: root.title-style.font-weight;
+            line-height-factor: UiText.line-height-factor(root.title-style.line-height, root.title-style.font-size);
+            horizontal-alignment: left;
         }
 
-        if hit.has-hover : Rectangle {
-            x: root.slot / 2 - self.width / 2;
-            y: root.fy(point.value) - root.pad-top - self.height - 10px * Tokens.zoom-factor;
-            width: tip-text.preferred-width + 2 * Tokens.space-2;
-            height: tip-text.preferred-height + 2 * Tokens.space-1;
-            border-radius: Tokens.radius-control;
-            background: Tokens.surface-overlay;
-            tip-text := Text {
-                x: Tokens.space-2;
-                y: Tokens.space-1;
-                text: "\{point.label}: \{point.value}\{root.unit}";
-                color: Tokens.text-primary;
-                font-family: Type.caption.family;
-                font-size: Type.caption.size;
-                font-weight: Type.caption.weight;
+        plot := Rectangle {
+            height: root.plot-height;
+            background: root.is-pie ? root.pie-wrap-style.background : root.container-style.background;
+
+            // Guides and their value labels: five levels from y-min to the top (bar, line and area).
+            for level[k] in [0.0, 0.25, 0.5, 0.75, 1.0] : Rectangle {
+                visible: root.is-plot;
+                x: root.pad-left;
+                width: root.plot-w;
+                y: root.pad-top + root.plot-h * (1 - level);
+                height: Math.max(root-style.border-width, 1px * Tokens.zoom-factor);
+                background: root-style.border-color;
+            }
+            for level[k] in [0.0, 0.25, 0.5, 0.75, 1.0] : Text {
+                visible: root.is-plot;
+                x: 0px;
+                width: root.pad-left - root-style.spacing / 2;
+                y: root.pad-top + root.plot-h * (1 - level) - self.height / 2;
+                text: "\{round(root.y-min + level * root.span-y)}";
+                color: root.axis-style.color;
+                horizontal-alignment: right;
+                font-family: root.axis-style.font-family;
+                font-size: root.axis-style.font-size;
+                font-weight: root.axis-style.font-weight;
+            }
+
+            // One column per point: its bar or dot, and the hover area with the tooltip.
+            for point[i] in root.data : Rectangle {
+                visible: root.is-plot;
+                x: root.pad-left + root.slot * i;
+                y: root.pad-top;
+                width: root.slot;
+                height: root.plot-h;
+
+                hit := TouchArea { }
+
+                Rectangle {
+                    visible: root.type == ChartType.bar;
+                    x: root.slot * 0.2;
+                    width: root.slot * 0.6;
+                    height: root.plot-h * root.frac-of(point.value);
+                    y: root.plot-h - self.height;
+                    border-radius: root.bar-style.radius-top-left;
+                    background: hit.has-hover ? root.point-colour(i).transparentize(0.25) : root.point-colour(i);
+                }
+
+                Rectangle {
+                    visible: root.is-line;
+                    x: root.slot / 2 - root.dot / 2;
+                    y: root.plot-h * (1 - root.frac-of(point.value)) - root.dot / 2;
+                    width: root.dot;
+                    height: root.dot;
+                    border-radius: root.dot / 2;
+                    background: root.point-colour(i);
+                }
+
+                if hit.has-hover : Rectangle {
+                    x: root.slot / 2 - self.width / 2;
+                    y: root.plot-h * (1 - root.frac-of(point.value)) - self.height - root-style.spacing;
+                    width: tip.preferred-width + 2 * root-style.spacing;
+                    height: tip.preferred-height + root-style.spacing;
+                    border-radius: root-style.radius-top-left;
+                    background: root-style.background;
+                    border-width: root-style.border-width;
+                    border-color: root-style.border-color;
+
+                    tip := Text {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        text: "\{point.label}: \{point.value}\{root.unit}";
+                        color: root.bar-value-style.color;
+                        font-family: root.bar-value-style.font-family;
+                        font-size: root.bar-value-style.font-size;
+                        font-weight: root.bar-value-style.font-weight;
+                    }
+                }
+            }
+
+            // The line, one short Path per segment (Slint has no for-in inside a Path). Each Path's viewbox is the plot.
+            for point[i] in root.data : Path {
+                visible: root.is-line && i > 0;
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                viewbox-width: parent.width / 1px;
+                viewbox-height: parent.height / 1px;
+                stroke: root.colour;
+                stroke-width: Math.max(root.line-style.stroke-width, 1px * Tokens.zoom-factor);
+                MoveTo {
+                    x: root.fx(Math.max(i - 1, 0)) / 1px;
+                    y: root.fy(root.data[max(i - 1, 0)].value) / 1px;
+                }
+                LineTo {
+                    x: root.fx(i) / 1px;
+                    y: root.fy(point.value) / 1px;
+                }
+            }
+
+            // The area under the line: one trapezoid per segment, in the point's colour at 15 % opacity.
+            for point[i] in root.data : Path {
+                visible: root.type == ChartType.area && i > 0;
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                viewbox-width: parent.width / 1px;
+                viewbox-height: parent.height / 1px;
+                fill: root.point-colour(i).transparentize(0.85);
+                MoveTo {
+                    x: root.fx(Math.max(i - 1, 0)) / 1px;
+                    y: root.fy(root.data[max(i - 1, 0)].value) / 1px;
+                }
+                LineTo {
+                    x: root.fx(i) / 1px;
+                    y: root.fy(point.value) / 1px;
+                }
+                LineTo {
+                    x: root.fx(i) / 1px;
+                    y: (root.pad-top + root.plot-h) / 1px;
+                }
+                LineTo {
+                    x: root.fx(Math.max(i - 1, 0)) / 1px;
+                    y: (root.pad-top + root.plot-h) / 1px;
+                }
+                Close {}
+            }
+
+            // Category labels under each column.
+            for point[i] in root.data : Text {
+                visible: root.is-plot && Math.mod(i, root.x-label-every) == 0;
+                x: root.pad-left + root.slot * i;
+                y: root.pad-top + root.plot-h;
+                width: root.slot;
+                height: root.pad-bottom;
+                text: point.label;
+                color: root.axis-style.color;
+                horizontal-alignment: center;
+                overflow: elide;
+                font-family: root.axis-style.font-family;
+                font-size: root.axis-style.font-size;
+                font-weight: root.axis-style.font-weight;
+            }
+
+            // Donut: each slice an arc stroked on the ring. A full slice stops just short of the start so the arc still draws.
+            for point[i] in root.data : Path {
+                visible: root.type == ChartType.donut && ChartModel.donut-span(root.data, i) > 0;
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                viewbox-width: parent.width / 1px;
+                viewbox-height: parent.height / 1px;
+                stroke: root.pie-colour(i);
+                stroke-width: root.ring-t;
+                MoveTo {
+                    x: root.ring-x(ChartModel.donut-start(root.data, i), root.ring-r) / 1px;
+                    y: root.ring-y(ChartModel.donut-start(root.data, i), root.ring-r) / 1px;
+                }
+                ArcTo {
+                    x: root.ring-x(ChartModel.donut-start(root.data, i) + Math.min(ChartModel.donut-span(root.data, i), 0.9999), root.ring-r) / 1px;
+                    y: root.ring-y(ChartModel.donut-start(root.data, i) + Math.min(ChartModel.donut-span(root.data, i), 0.9999), root.ring-r) / 1px;
+                    radius-x: root.ring-r / 1px;
+                    radius-y: root.ring-r / 1px;
+                    large-arc: ChartModel.donut-span(root.data, i) > 0.5;
+                    sweep: true;
+                }
+            }
+
+            // Pie: each slice a filled wedge from the centre.
+            for point[i] in root.data : Path {
+                visible: root.type == ChartType.pie && ChartModel.donut-span(root.data, i) > 0;
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                viewbox-width: parent.width / 1px;
+                viewbox-height: parent.height / 1px;
+                fill: root.pie-colour(i);
+                MoveTo {
+                    x: root.ring-cx / 1px;
+                    y: root.ring-cy / 1px;
+                }
+                LineTo {
+                    x: root.ring-x(ChartModel.donut-start(root.data, i), root.ring-d / 2) / 1px;
+                    y: root.ring-y(ChartModel.donut-start(root.data, i), root.ring-d / 2) / 1px;
+                }
+                ArcTo {
+                    x: root.ring-x(ChartModel.donut-start(root.data, i) + Math.min(ChartModel.donut-span(root.data, i), 0.9999), root.ring-d / 2) / 1px;
+                    y: root.ring-y(ChartModel.donut-start(root.data, i) + Math.min(ChartModel.donut-span(root.data, i), 0.9999), root.ring-d / 2) / 1px;
+                    radius-x: root.ring-d / 2 / 1px;
+                    radius-y: root.ring-d / 2 / 1px;
+                    large-arc: ChartModel.donut-span(root.data, i) > 0.5;
+                    sweep: true;
+                }
+                Close {}
+            }
+
+            // Pie and donut legend: swatch, label and value, to the right of the ring.
+            if root.is-pie : VerticalLayout {
+                x: root.ring-d + root-style.spacing;
+                y: 0px;
+                width: Math.max(0px, plot.width - root.ring-d - root-style.spacing);
+                height: plot.height;
+                spacing: root.pie-legend-style.spacing;
+                alignment: center;
+
+                for point[i] in root.data : HorizontalLayout {
+                    spacing: root.pie-legend-item-style.spacing;
+                    alignment: start;
+
+                    Rectangle {
+                        width: root.pie-swatch-style.width > 0px ? root.pie-swatch-style.width : Tokens.icon-small;
+                        height: self.width;
+                        background: root.pie-colour(i);
+                        border-radius: root.pie-swatch-style.radius-top-left;
+                    }
+                    Text {
+                        text: point.label;
+                        color: root.pie-legend-item-text.color;
+                        font-family: root.pie-legend-item-text.font-family;
+                        font-size: root.pie-legend-item-text.font-size;
+                        font-weight: root.pie-legend-item-text.font-weight;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "\{point.value}";
+                        color: root.pie-legend-value-style.color;
+                        font-family: root.pie-legend-value-style.font-family;
+                        font-size: root.pie-legend-value-style.font-size;
+                        font-weight: root.pie-legend-value-style.font-weight;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            if root.count == 0 : Text {
+                x: 0px;
+                y: 0px;
+                width: plot.width;
+                height: plot.height;
+                text: root.empty-text;
+                color: root.axis-style.color;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                font-family: root.axis-style.font-family;
+                font-size: root.axis-style.font-size;
+                font-weight: root.axis-style.font-weight;
             }
         }
-    }
 
-    for point[i] in root.points : Text {
-        visible: Math.mod(i, root.x-label-every) == 0;
-        x: root.pad-left + root.slot * i;
-        y: root.height - root.pad-bottom + 4px * Tokens.zoom-factor;
-        width: root.slot;
-        text: point.label;
-        color: Tokens.text-muted;
-        horizontal-alignment: center;
-        overflow: elide;
-        font-family: Type.caption.family;
-        font-size: Type.caption.size;
-        font-weight: Type.caption.weight;
-    }
+        // Content between the plot and the legend.
+        @children
 
-    if root.count == 0 : Text {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
-        text: root.empty-text;
-        color: Tokens.text-muted;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        font-family: Type.label.family;
-        font-size: Type.label.size;
-        font-weight: Type.label.weight;
-    }
-}
+        // Bar, line and area legend: a swatch and label per point.
+        if root.is-plot && root.count > 0 : HorizontalLayout {
+            spacing: root.legend-style.spacing;
+            alignment: center;
 
-// Vertical bars from the bottom of the plot (y-min) to each value. Same axes and tooltip as LineChart.
-export component BarChart inherits Rectangle {
-    in property <[ChartPoint]> points;
-    in property <float> y-min: 0;
-    in property <float> y-max: 100;
-    in property <string> unit: "";
-    in property <int> x-label-every: 1;
-    in property <color> colour: ChartPalette.series[0];
-    in property <string> empty-text: "No data yet";
-    in property <string> accessible-name;
+            for point[i] in root.data : HorizontalLayout {
+                spacing: root.legend-item-style.spacing;
+                alignment: center;
 
-    property <length> pad-left: 44px * Tokens.zoom-factor;
-    property <length> pad-right: 12px * Tokens.zoom-factor;
-    property <length> pad-top: 12px * Tokens.zoom-factor;
-    property <length> pad-bottom: 24px * Tokens.zoom-factor;
-    property <length> plot-w: max(0px, root.width - root.pad-left - root.pad-right);
-    property <length> plot-h: max(0px, root.height - root.pad-top - root.pad-bottom);
-    property <int> count: root.points.length;
-    property <length> slot: root.count > 0 ? root.plot-w / root.count : 0px;
-    property <float> span-y: root.y-max - root.y-min;
-
-    function frac(v: float) -> float {
-        return root.span-y > 0 ? max(0, min(1, (v - root.y-min) / root.span-y)) : 0;
-    }
-
-    accessible-role: image;
-    accessible-label: root.accessible-name;
-    min-width: 160px * Tokens.zoom-factor;
-    min-height: 120px * Tokens.zoom-factor;
-
-    for level[k] in [0.0, 0.25, 0.5, 0.75, 1.0] : Rectangle {
-        x: root.pad-left;
-        width: root.plot-w;
-        y: root.pad-top + root.plot-h * (1 - level);
-        height: 1px;
-        background: Tokens.border-subtle;
-    }
-    for level[k] in [0.0, 0.25, 0.5, 0.75, 1.0] : Text {
-        x: 0px;
-        width: root.pad-left - 6px * Tokens.zoom-factor;
-        y: root.pad-top + root.plot-h * (1 - level) - self.height / 2;
-        text: "\{round(root.y-min + level * root.span-y)}";
-        color: Tokens.text-muted;
-        horizontal-alignment: right;
-        font-family: Type.caption.family;
-        font-size: Type.caption.size;
-        font-weight: Type.caption.weight;
-    }
-
-    for point[i] in root.points : Rectangle {
-        x: root.pad-left + root.slot * i;
-        y: root.pad-top;
-        width: root.slot;
-        height: root.plot-h;
-
-        hit := TouchArea { }
-
-        Rectangle {
-            x: root.slot * 0.2;
-            width: root.slot * 0.6;
-            height: root.plot-h * root.frac(point.value);
-            y: root.plot-h - self.height;
-            border-radius: Tokens.radius-r4;
-            background: hit.has-hover ? root.colour.transparentize(0.25) : root.colour;
-        }
-
-        if hit.has-hover : Rectangle {
-            x: root.slot / 2 - self.width / 2;
-            y: root.plot-h - root.plot-h * root.frac(point.value) - self.height - 6px * Tokens.zoom-factor;
-            width: tip-text.preferred-width + 2 * Tokens.space-2;
-            height: tip-text.preferred-height + 2 * Tokens.space-1;
-            border-radius: Tokens.radius-control;
-            background: Tokens.surface-overlay;
-            tip-text := Text {
-                x: Tokens.space-2;
-                y: Tokens.space-1;
-                text: "\{point.label}: \{point.value}\{root.unit}";
-                color: Tokens.text-primary;
-                font-family: Type.caption.family;
-                font-size: Type.caption.size;
-                font-weight: Type.caption.weight;
+                Rectangle {
+                    width: root.legend-size;
+                    height: root.legend-size;
+                    border-radius: root.legend-size / 2;
+                    background: root.point-colour(i);
+                }
+                Text {
+                    text: point.label;
+                    color: root.legend-item-text.color;
+                    font-family: root.legend-item-text.font-family;
+                    font-size: root.legend-item-text.font-size;
+                    font-weight: root.legend-item-text.font-weight;
+                    vertical-alignment: center;
+                }
             }
         }
-    }
-
-    for point[i] in root.points : Text {
-        visible: Math.mod(i, root.x-label-every) == 0;
-        x: root.pad-left + root.slot * i;
-        y: root.height - root.pad-bottom + 4px * Tokens.zoom-factor;
-        width: root.slot;
-        text: point.label;
-        color: Tokens.text-muted;
-        horizontal-alignment: center;
-        overflow: elide;
-        font-family: Type.caption.family;
-        font-size: Type.caption.size;
-        font-weight: Type.caption.weight;
-    }
-
-    if root.count == 0 : Text {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
-        text: root.empty-text;
-        color: Tokens.text-muted;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        font-family: Type.label.family;
-        font-size: Type.label.size;
-        font-weight: Type.label.weight;
     }
 }
 
 // A progress ring: a track with an arc from the top, clockwise, to `value` (0 to 1). `centre-text` sits in the middle
-// (for example "72 %"). Used for goal progress and the fasting timer.
+// (for example "72 %"); the caller's children sit there too. Used for goal progress and the fasting timer.
+// Thickness is the track's border width from the theme. The arc takes `colour`, or the arc slot's border colour when unset.
 export component ProgressRing inherits Rectangle {
+    // Fraction of the goal, 0 to 1.
     in property <float> value: 0;
-    in property <color> colour: ChartPalette.series[0];
+    // Arc colour. Transparent takes the arc slot's border colour.
+    in property <color> colour: transparent;
+    // Text in the middle, for example "72 %".
     in property <string> centre-text;
-    in property <length> thickness: 8px * Tokens.zoom-factor;
+    // Accessible name of the ring.
     in property <string> accessible-name;
 
-    property <float> fraction: max(0, min(1, root.value));
-    property <length> d: min(root.width, root.height);
-    property <length> rr: max(0px, root.d / 2 - root.thickness / 2);
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("progress-ring", "root", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> track-style: Ui.box("progress-ring", "track", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> arc-style: Ui.box("progress-ring", "arc", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> centre-style: Ui.text("progress-ring", "centre", "", "", root.rest, root.rest, Ui.env);
 
-    accessible-role: image;
+    property <float> fraction: Math.max(0, Math.min(1, root.value));
+    property <length> thickness: track-style.border-width;
+    property <length> d: Math.min(root.width, root.height);
+    property <length> rr: Math.max(0px, root.d / 2 - root.thickness / 2);
+    property <color> arc-colour: root.colour.alpha == 0 ? arc-style.border-color : root.colour;
+
+    accessible-role: AccessibleRole.image;
     accessible-label: root.accessible-name;
+    background: root-style.background;
     min-width: 64px * Tokens.zoom-factor;
     min-height: 64px * Tokens.zoom-factor;
 
@@ -330,22 +487,22 @@ export component ProgressRing inherits Rectangle {
         height: root.d;
         border-radius: root.d / 2;
         border-width: root.thickness;
-        border-color: Tokens.border-subtle;
+        border-color: track-style.border-color;
     }
 
-    // The arc. Drawn only above zero; a full ring is the track filled with the arc ending at the top again.
+    // The arc. Drawn only above zero; a full ring stops just short of the start so the arc still draws.
     if root.fraction > 0.001 : Path {
         viewbox-width: root.width / 1px;
         viewbox-height: root.height / 1px;
-        stroke: root.colour;
+        stroke: root.arc-colour;
         stroke-width: root.thickness;
         MoveTo {
             x: (root.width / 2) / 1px;
             y: (root.height / 2 - root.rr) / 1px;
         }
         ArcTo {
-            x: (root.width / 2 + root.rr * Math.sin(root.fraction * 360deg)) / 1px;
-            y: (root.height / 2 - root.rr * Math.cos(root.fraction * 360deg)) / 1px;
+            x: (root.width / 2 + root.rr * Math.sin(Math.min(root.fraction, 0.9999) * 360deg)) / 1px;
+            y: (root.height / 2 - root.rr * Math.cos(Math.min(root.fraction, 0.9999) * 360deg)) / 1px;
             radius-x: (root.rr) / 1px;
             radius-y: (root.rr) / 1px;
             large-arc: root.fraction > 0.5;
@@ -359,103 +516,24 @@ export component ProgressRing inherits Rectangle {
         width: root.width;
         height: root.height;
         text: root.centre-text;
-        color: Tokens.text-primary;
+        color: centre-style.color;
         horizontal-alignment: center;
         vertical-alignment: center;
-        font-family: Type.label.family;
-        font-size: Type.label.size;
-        font-weight: Type.label.weight;
-    }
-}
-
-// A donut of slices, each an arc in its own colour (see ChartSlice for start and span). Same track as ProgressRing
-// when there are no slices. Use ProgressRing for one value that fills the whole circle.
-export component DonutChart inherits Rectangle {
-    in property <[ChartSlice]> slices;
-    in property <string> centre-text;
-    in property <string> empty-text: "No data yet";
-    in property <length> thickness: 14px * Tokens.zoom-factor;
-    in property <string> accessible-name;
-
-    property <length> d: min(root.width, root.height);
-    property <length> rr: max(0px, root.d / 2 - root.thickness / 2);
-
-    accessible-role: image;
-    accessible-label: root.accessible-name;
-    min-width: 96px * Tokens.zoom-factor;
-    min-height: 96px * Tokens.zoom-factor;
-
-    Rectangle {
-        x: (root.width - root.d) / 2;
-        y: (root.height - root.d) / 2;
-        width: root.d;
-        height: root.d;
-        border-radius: root.d / 2;
-        border-width: root.thickness;
-        border-color: Tokens.border-subtle;
+        font-family: centre-style.font-family;
+        font-size: centre-style.font-size;
+        font-weight: centre-style.font-weight;
     }
 
-    for slice[i] in root.slices : Path {
-        viewbox-width: root.width / 1px;
-        viewbox-height: root.height / 1px;
-        stroke: slice.colour;
-        stroke-width: root.thickness;
-        MoveTo {
-            x: (root.width / 2 + root.rr * Math.sin(slice.start * 360deg)) / 1px;
-            y: (root.height / 2 - root.rr * Math.cos(slice.start * 360deg)) / 1px;
-        }
-        ArcTo {
-            x: (root.width / 2 + root.rr * Math.sin((slice.start + slice.span) * 360deg)) / 1px;
-            y: (root.height / 2 - root.rr * Math.cos((slice.start + slice.span) * 360deg)) / 1px;
-            radius-x: (root.rr) / 1px;
-            radius-y: (root.rr) / 1px;
-            large-arc: slice.span > 0.5;
-            sweep: true;
-        }
-    }
-
-    if root.slices.length == 0 : Text {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
-        text: root.empty-text;
-        color: Tokens.text-muted;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        font-family: Type.caption.family;
-        font-size: Type.caption.size;
-        font-weight: Type.caption.weight;
-        wrap: word-wrap;
-    }
-
-    if root.centre-text != "" : Text {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
-        text: root.centre-text;
-        color: Tokens.text-primary;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        font-family: Type.label.family;
-        font-size: Type.label.size;
-        font-weight: Type.label.weight;
-    }
+    @children
 }
 
 // A radar chart: a regular polygon web with one corner per axis, the first at the top and the rest clockwise. Each
-// series is a filled polygon (see RadarSeries). Takes 3 to 12 axes; with fewer, more, or no series it shows `empty-text`.
-// `steps` rings are drawn for values 0 to steps (values are clamped; rings past 12 are not drawn). With one series each
-// axis label shows its value ("Offense 5"). With more, a legend sits under the chart and hovering a corner shows
-// "series: value".
-export struct RadarSeries {
-    name: string,
-    values: [int],
-    colour: color,
-}
-
+// series is a filled polygon (see RadarSeries, from the generated structs). Takes 3 to 12 axes; with fewer, more, or no
+// series it shows `empty-text`. `steps` rings are drawn for values 0 to steps (values are clamped; rings past 12 are not
+// drawn). With one series each axis label shows its value ("Offense 5"). With more, a legend sits under the chart and
+// hovering a corner shows "series: value". Rings, spokes and text take the root slot's border and text colours.
 export component RadarChart inherits Rectangle {
+    // Axis names, one per corner.
     in property <[string]> axes;
     // Ring count. Values run from 0 to steps.
     in property <int> steps: 5;
@@ -463,16 +541,20 @@ export component RadarChart inherits Rectangle {
     in property <string> empty-text: "No data yet";
     in property <string> accessible-name;
 
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("radar-chart", "root", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> text-style: Ui.text("radar-chart", "root", "", "", root.rest, root.rest, Ui.env);
+
     property <[int]> ring-levels: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
     property <int> axis-count: root.axes.length;
-    property <float> axis-div: max(1, root.axis-count) * 1.0;
-    property <float> steps-f: max(1, root.steps) * 1.0;
+    property <float> axis-div: Math.max(1, root.axis-count) * 1.0;
+    property <float> steps-f: Math.max(1, root.steps) * 1.0;
     property <bool> drawable: root.axis-count >= 3 && root.axis-count <= 12 && root.series.length > 0;
-    property <length> legend-h: root.series.length > 1 ? 22px * Tokens.zoom-factor : 0px;
+    property <length> legend-h: root.series.length > 1 ? root-style.spacing * 2 + text-style.font-size : 0px;
     property <length> cx: root.width / 2;
     property <length> cy: (root.height - root.legend-h) / 2;
     // Outer radius: room across for the side labels, and above and below for the top and bottom labels.
-    property <length> ring-r: max(0px, min(root.width / 2 - 72px * Tokens.zoom-factor, (root.height - root.legend-h) / 2 - 26px * Tokens.zoom-factor));
+    property <length> ring-r: Math.max(0px, Math.min(root.width / 2 - 4 * text-style.font-size, (root.height - root.legend-h) / 2 - 2 * text-style.font-size));
 
     // Sine and cosine of axis k's angle from the top, clockwise.
     function sn(k: int) -> float {
@@ -494,29 +576,36 @@ export component RadarChart inherits Rectangle {
     }
     // The clamped value of series s on axis k (0 when it has none there).
     function sval(s: RadarSeries, k: int) -> int {
-        return k >= 0 && k < s.values.length ? max(0, min(root.steps, s.values[k])) : 0;
+        return k >= 0 && k < s.values.length ? Math.max(0, Math.min(root.steps, s.values[k])) : 0;
     }
     // Corner k of a series polygon. A Path lists 12 corners; past the last axis it repeats the last one.
     function px(s: RadarSeries, k: int) -> length {
-        return root.vx(min(k, root.axis-count - 1), root.vr(root.sval(s, min(k, root.axis-count - 1))));
+        return root.vx(Math.min(k, root.axis-count - 1), root.vr(root.sval(s, Math.min(k, root.axis-count - 1))));
     }
     function py(s: RadarSeries, k: int) -> length {
-        return root.vy(min(k, root.axis-count - 1), root.vr(root.sval(s, min(k, root.axis-count - 1))));
+        return root.vy(Math.min(k, root.axis-count - 1), root.vr(root.sval(s, Math.min(k, root.axis-count - 1))));
     }
     // Corner k of ring level `level`.
     function ring-x(level: int, k: int) -> length {
-        return root.vx(min(k, root.axis-count - 1), root.vr(level));
+        return root.vx(Math.min(k, root.axis-count - 1), root.vr(level));
     }
     function ring-y(level: int, k: int) -> length {
-        return root.vy(min(k, root.axis-count - 1), root.vr(level));
+        return root.vy(Math.min(k, root.axis-count - 1), root.vr(level));
     }
     // The series colour; the ChartPalette colour when the caller leaves it transparent.
     function series-ink(s: RadarSeries, i: int) -> color {
         return s.colour.alpha == 0 ? ChartPalette.series[Math.mod(i, ChartPalette.series.length)] : s.colour;
     }
 
-    accessible-role: image;
+    accessible-role: AccessibleRole.image;
     accessible-label: root.accessible-name;
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
     min-width: 160px * Tokens.zoom-factor;
     min-height: 160px * Tokens.zoom-factor;
 
@@ -525,8 +614,8 @@ export component RadarChart inherits Rectangle {
         visible: root.drawable && level <= root.steps;
         viewbox-width: root.width / 1px;
         viewbox-height: root.height / 1px;
-        stroke: Tokens.border-subtle;
-        stroke-width: 1px;
+        stroke: root-style.border-color;
+        stroke-width: Math.max(root-style.border-width, 1px * Tokens.zoom-factor);
         MoveTo {
             x: root.ring-x(level, 0) / 1px;
             y: root.ring-y(level, 0) / 1px;
@@ -550,8 +639,8 @@ export component RadarChart inherits Rectangle {
         visible: root.drawable;
         viewbox-width: root.width / 1px;
         viewbox-height: root.height / 1px;
-        stroke: Tokens.border-strong;
-        stroke-width: 1px;
+        stroke: root-style.border-color;
+        stroke-width: Math.max(root-style.border-width, 1px * Tokens.zoom-factor);
         MoveTo {
             x: root.cx / 1px;
             y: root.cy / 1px;
@@ -565,15 +654,15 @@ export component RadarChart inherits Rectangle {
     // Ring numbers along the first spoke.
     for level in root.ring-levels : Text {
         visible: root.drawable && level <= root.steps;
-        x: root.cx + 3px * Tokens.zoom-factor;
-        y: root.cy - root.vr(level) - 14px * Tokens.zoom-factor;
-        width: 16px * Tokens.zoom-factor;
-        height: 14px * Tokens.zoom-factor;
+        x: root.cx + root-style.spacing / 4;
+        y: root.cy - root.vr(level) - text-style.font-size;
+        width: 2 * text-style.font-size;
+        height: text-style.font-size;
         text: "\{level}";
-        color: Tokens.text-muted;
-        font-family: Type.caption.family;
-        font-size: Type.caption.size;
-        font-weight: Type.caption.weight;
+        color: text-style.color;
+        font-family: text-style.font-family;
+        font-size: text-style.font-size;
+        font-weight: text-style.font-weight;
     }
 
     // Each series: a low-alpha fill and a solid stroke.
@@ -583,23 +672,23 @@ export component RadarChart inherits Rectangle {
         viewbox-height: root.height / 1px;
         fill: root.series-ink(s, si).transparentize(0.75);
         stroke: root.series-ink(s, si);
-        stroke-width: 2px * Tokens.zoom-factor;
+        stroke-width: Math.max(root-style.border-width, 1px * Tokens.zoom-factor) * 2;
         MoveTo {
             x: root.px(s, 0) / 1px;
             y: root.py(s, 0) / 1px;
         }
-            LineTo { x: root.px(s, 1) / 1px; y: root.py(s, 1) / 1px; }
-            LineTo { x: root.px(s, 2) / 1px; y: root.py(s, 2) / 1px; }
-            LineTo { x: root.px(s, 3) / 1px; y: root.py(s, 3) / 1px; }
-            LineTo { x: root.px(s, 4) / 1px; y: root.py(s, 4) / 1px; }
-            LineTo { x: root.px(s, 5) / 1px; y: root.py(s, 5) / 1px; }
-            LineTo { x: root.px(s, 6) / 1px; y: root.py(s, 6) / 1px; }
-            LineTo { x: root.px(s, 7) / 1px; y: root.py(s, 7) / 1px; }
-            LineTo { x: root.px(s, 8) / 1px; y: root.py(s, 8) / 1px; }
-            LineTo { x: root.px(s, 9) / 1px; y: root.py(s, 9) / 1px; }
-            LineTo { x: root.px(s, 10) / 1px; y: root.py(s, 10) / 1px; }
-            LineTo { x: root.px(s, 11) / 1px; y: root.py(s, 11) / 1px; }
-            Close {}
+        LineTo { x: root.px(s, 1) / 1px; y: root.py(s, 1) / 1px; }
+        LineTo { x: root.px(s, 2) / 1px; y: root.py(s, 2) / 1px; }
+        LineTo { x: root.px(s, 3) / 1px; y: root.py(s, 3) / 1px; }
+        LineTo { x: root.px(s, 4) / 1px; y: root.py(s, 4) / 1px; }
+        LineTo { x: root.px(s, 5) / 1px; y: root.py(s, 5) / 1px; }
+        LineTo { x: root.px(s, 6) / 1px; y: root.py(s, 6) / 1px; }
+        LineTo { x: root.px(s, 7) / 1px; y: root.py(s, 7) / 1px; }
+        LineTo { x: root.px(s, 8) / 1px; y: root.py(s, 8) / 1px; }
+        LineTo { x: root.px(s, 9) / 1px; y: root.py(s, 9) / 1px; }
+        LineTo { x: root.px(s, 10) / 1px; y: root.py(s, 10) / 1px; }
+        LineTo { x: root.px(s, 11) / 1px; y: root.py(s, 11) / 1px; }
+        Close {}
     }
 
     // Per series, one hover area and dot per corner, with the tooltip "series: value".
@@ -614,36 +703,38 @@ export component RadarChart inherits Rectangle {
             height: root.height;
 
             hit := TouchArea {
-                x: root.px(s, k) - 8px * Tokens.zoom-factor;
-                y: root.py(s, k) - 8px * Tokens.zoom-factor;
-                width: 16px * Tokens.zoom-factor;
-                height: 16px * Tokens.zoom-factor;
+                x: root.px(s, k) - 2 * text-style.font-size / 2;
+                y: root.py(s, k) - 2 * text-style.font-size / 2;
+                width: 2 * text-style.font-size;
+                height: 2 * text-style.font-size;
             }
 
             Rectangle {
-                x: root.px(s, k) - 3px * Tokens.zoom-factor;
-                y: root.py(s, k) - 3px * Tokens.zoom-factor;
-                width: 6px * Tokens.zoom-factor;
-                height: 6px * Tokens.zoom-factor;
+                x: root.px(s, k) - text-style.font-size / 4;
+                y: root.py(s, k) - text-style.font-size / 4;
+                width: text-style.font-size / 2;
+                height: text-style.font-size / 2;
                 border-radius: Tokens.radius-pill;
                 background: root.series-ink(s, si);
             }
 
             if hit.has-hover : Rectangle {
                 x: root.px(s, k) - self.width / 2;
-                y: root.py(s, k) - self.height - 10px * Tokens.zoom-factor;
-                width: tip-text.preferred-width + 2 * Tokens.space-2;
-                height: tip-text.preferred-height + 2 * Tokens.space-1;
-                border-radius: Tokens.radius-control;
-                background: Tokens.surface-overlay;
+                y: root.py(s, k) - self.height - root-style.spacing;
+                width: tip-text.preferred-width + 2 * root-style.spacing;
+                height: tip-text.preferred-height + root-style.spacing;
+                border-radius: root-style.radius-top-left;
+                background: root-style.background;
+                border-width: root-style.border-width;
+                border-color: root-style.border-color;
                 tip-text := Text {
-                    x: Tokens.space-2;
-                    y: Tokens.space-1;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
                     text: "\{s.name}: \{root.sval(s, k)}";
-                    color: Tokens.text-primary;
-                    font-family: Type.caption.family;
-                    font-size: Type.caption.size;
-                    font-weight: Type.caption.weight;
+                    color: text-style.color;
+                    font-family: text-style.font-family;
+                    font-size: text-style.font-size;
+                    font-weight: text-style.font-weight;
                 }
             }
         }
@@ -652,17 +743,17 @@ export component RadarChart inherits Rectangle {
     // Axis labels outside each corner. With one series the value follows the name.
     for axis[k] in root.axes : Text {
         visible: root.drawable;
-        x: root.vx(k, root.ring-r + 8px * Tokens.zoom-factor) - (1 - root.sn(k)) / 2 * self.width;
-        y: root.vy(k, root.ring-r + 8px * Tokens.zoom-factor) - self.height / 2;
-        width: 140px * Tokens.zoom-factor;
-        height: 16px * Tokens.zoom-factor;
+        x: root.vx(k, root.ring-r + root-style.spacing) - (1 - root.sn(k)) / 2 * self.width;
+        y: root.vy(k, root.ring-r + root-style.spacing) - self.height / 2;
+        width: 10 * text-style.font-size;
+        height: 2 * text-style.font-size;
         text: root.series.length == 1 ? "\{axis} \{root.sval(root.series[0], k)}" : axis;
-        color: Tokens.text-primary;
+        color: text-style.color;
         horizontal-alignment: root.sn(k) > 0.3 ? left : root.sn(k) < -0.3 ? right : center;
         overflow: elide;
-        font-family: Type.label.family;
-        font-size: Type.label.size;
-        font-weight: Type.label.weight;
+        font-family: text-style.font-family;
+        font-size: text-style.font-size;
+        font-weight: text-style.font-weight;
     }
 
     // Legend under the chart when there is more than one series.
@@ -671,26 +762,26 @@ export component RadarChart inherits Rectangle {
         y: root.height - root.legend-h;
         width: root.width;
         height: root.legend-h;
-        spacing: Tokens.space-2;
+        spacing: root-style.spacing;
         alignment: center;
 
         for s[si] in root.series : HorizontalLayout {
-            spacing: Tokens.space-1;
+            spacing: root-style.spacing / 2;
             alignment: center;
 
             Rectangle {
-                width: 10px * Tokens.zoom-factor;
-                height: 10px * Tokens.zoom-factor;
+                width: text-style.font-size;
+                height: text-style.font-size;
                 border-radius: Tokens.radius-pill;
                 background: root.series-ink(s, si);
             }
             Text {
                 text: s.name;
-                color: Tokens.text-primary;
+                color: text-style.color;
                 vertical-alignment: center;
-                font-family: Type.caption.family;
-                font-size: Type.caption.size;
-                font-weight: Type.caption.weight;
+                font-family: text-style.font-family;
+                font-size: text-style.font-size;
+                font-weight: text-style.font-weight;
             }
         }
     }
@@ -701,12 +792,12 @@ export component RadarChart inherits Rectangle {
         width: root.width;
         height: root.height;
         text: root.empty-text;
-        color: Tokens.text-muted;
+        color: text-style.color;
         horizontal-alignment: center;
         vertical-alignment: center;
-        font-family: Type.caption.family;
-        font-size: Type.caption.size;
-        font-weight: Type.caption.weight;
+        font-family: text-style.font-family;
+        font-size: text-style.font-size;
+        font-weight: text-style.font-weight;
         wrap: word-wrap;
     }
 }

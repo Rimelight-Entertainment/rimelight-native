@@ -37,6 +37,8 @@ pub fn number_input_behaviour_with_real_events() {
     // Up and Down step the value from the field, after a click on it.
     {
         let ui = Form::new().expect("create the form");
+        style::install_ui(&ui, |_| {});
+        style::install_ui_strings(&ui, false);
         ui.show().expect("show the form");
         ui.invoke_click_quantity();
         press_named(&ui, Key::UpArrow);
@@ -49,6 +51,8 @@ pub fn number_input_behaviour_with_real_events() {
     // The labelled buttons step the value.
     {
         let ui = Form::new().expect("create the form");
+        style::install_ui(&ui, |_| {});
+        style::install_ui_strings(&ui, false);
         ui.show().expect("show the form");
         ui.invoke_click_increase();
         assert_eq!(ui.get_amount(), 6.0, "increase button steps up");
@@ -59,6 +63,8 @@ pub fn number_input_behaviour_with_real_events() {
     // Clamp on Enter: typed 99 with a maximum of 10 becomes 10.
     {
         let ui = Form::new().expect("create the form");
+        style::install_ui(&ui, |_| {});
+        style::install_ui_strings(&ui, false);
         ui.show().expect("show the form");
         ui.invoke_click_quantity();
         for _ in 0..8 {
@@ -73,6 +79,8 @@ pub fn number_input_behaviour_with_real_events() {
     // Clamp on focus loss: typed -4 with a minimum of 0 becomes 0 when focus moves away.
     {
         let ui = Form::new().expect("create the form");
+        style::install_ui(&ui, |_| {});
+        style::install_ui_strings(&ui, false);
         ui.show().expect("show the form");
         ui.invoke_click_quantity();
         for _ in 0..8 {
@@ -90,6 +98,8 @@ pub fn number_input_behaviour_with_real_events() {
     // A click on the empty field focuses it, then typing reaches it.
     {
         let ui = Form::new().expect("create the form");
+        style::install_ui(&ui, |_| {});
+        style::install_ui_strings(&ui, false);
         ui.show().expect("show the form");
         assert_eq!(
             ui.get_empty_text().as_str(),
@@ -112,6 +122,8 @@ pub fn number_input_behaviour_with_real_events() {
     // Letters are rejected; the field keeps its number.
     {
         let ui = Form::new().expect("create the form");
+        style::install_ui(&ui, |_| {});
+        style::install_ui_strings(&ui, false);
         ui.show().expect("show the form");
         ui.invoke_click_quantity();
         type_text(&ui, "ab");

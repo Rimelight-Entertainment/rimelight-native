@@ -1,4 +1,34 @@
+// The types and globals the Rust side wires with `wire_ui!` (src/ui.rs): the root exports each one, so the generated Rust
+// types exist. The `Ui`, `Router` and `UiStrings` globals are below.
+export { TreeModel, TreeRowInfo } from "@rimelight_ui/components/tree.slint";
+export { TreeItem, RadioItem, TagItem, SidebarItem, SplitterPanel, ChartDataPoint, ListItem, LocaleItem, FormValue } from "@rimelight_design/generated/structs.slint";
+export { SidebarItemKind } from "@rimelight_design/generated/enums.slint";
+export { TableModel, TableSort, TableColumnFilter, TableCellSpan, TableAggregation } from "@rimelight_ui/components/table.slint";
+export { RadioNav } from "@rimelight_ui/components/radio-group.slint";
+export { InputDateModel } from "@rimelight_ui/components/input-date.slint";
+export { CalendarGridDay } from "@rimelight_ui/components/calendar-grid.slint";
+export { CalendarDay } from "@rimelight_design/generated/structs.slint";
+export { InputTimeModel } from "@rimelight_ui/components/input-time.slint";
+export { LocaleSelectorModel } from "@rimelight_ui/components/locale-selector.slint";
+export { CheckboxGroupModel } from "@rimelight_ui/components/checkbox-group.slint";
+export { ListboxModel } from "@rimelight_ui/components/listbox.slint";
+export { InputTagsModel } from "@rimelight_ui/components/input-tags.slint";
+export { InputPinModel } from "@rimelight_ui/components/input-pin.slint";
+export { FileUploadModel } from "@rimelight_ui/components/file-upload.slint";
+export { SidebarModel, SidebarRowInfo } from "@rimelight_ui/components/sidebar.slint";
+export { InputMenuNav } from "@rimelight_ui/components/input-menu.slint";
+export { VideoModel } from "@rimelight_ui/components/video.slint";
+export { SplitterModel } from "@rimelight_ui/components/splitter.slint";
+export { DateModel } from "@rimelight_ui/components/date.slint";
+export { PackageManagersModel } from "@rimelight_ui/components/package-managers.slint";
+export { CalendarModel } from "@rimelight_ui/components/calendar.slint";
+export { ChartModel } from "@rimelight_ui/components/chart.slint";
+export { AccordionModel } from "@rimelight_ui/components/accordion.slint";
+export { ColorHex } from "@rimelight_ui/components/color-picker.slint";
+export { FormValues } from "@rimelight_ui/components/form.slint";
+export { ChatPromptModel } from "@rimelight_ui/components/chat-prompt.slint";
 import { Tokens, ThemeChoice } from "@rimelight_design/tokens.slint";
+import { Ui } from "@rimelight_ui/ui.slint";
 export { Ui, Router, UiState, UiEnv, BoxStyle, UiTextStyle, CursorKind } from "@rimelight_ui/ui.slint";
 export { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { Brand } from "brand.slint";
@@ -6,7 +36,7 @@ import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { ButtonVariant, ButtonActiveVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Choice, MediaStatusBar, EmptyState, ShortcutsCtl, BarState } from "widgets.slint";
-import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 import { Tooltip, TooltipOverlay, TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { ToolDivider, ToolbarRow } from "@rimelight_ui/components/toolbar.slint";
@@ -14,7 +44,8 @@ import { FileKindTile } from "@rimelight_ui/components/tile.slint";
 import { Shell, Viewer, Player, Voice, Camera, Settings, TextDoc, RecentItem, Mark, MdBlock, MdCell, JsonRow, Cast } from "state.slint";
 import { CastPanel } from "cast_popup.slint";
 import { MediaShortcuts } from "shortcuts.slint";
-import { ToastItem, ToastStack } from "@rimelight_ui/components/toast.slint";
+import { Toaster } from "@rimelight_ui/components/toaster.slint";
+import { ToastItem } from "@rimelight_design/generated/structs.slint";
 import { HomePage } from "home.slint";
 import { FilesPage, Files, FileRow } from "files_page.slint";
 import { TableDataRow, TableColumn } from "@rimelight_ui/components/table.slint";
@@ -30,7 +61,8 @@ import { AppMenu } from "@rimelight_shell/components/account-menu.slint";
 import { Tabs } from "@rimelight_ui/components/content-tabs.slint";
 
 import { Button } from "@rimelight_ui/components/button.slint";
-import { Popover, PopoverAlign } from "@rimelight_ui/components/popover.slint";
+import { Popover } from "@rimelight_ui/components/popover.slint";
+import { PopoverAlign } from "@rimelight_design/generated/enums.slint";
 
 export { Shell, Viewer, Player, Voice, Camera, Settings, TextDoc, Tokens, ThemeChoice, RecentItem, Mark, MdBlock, MdCell, JsonRow, Choice, Cast, ShortcutsCtl }
 export { Files, FileRow, TableDataRow, TableColumn, BarState }
@@ -39,7 +71,7 @@ export { SelectNav } from "@rimelight_ui/components/select.slint";
 export { MenuRow, MenuNav } from "@rimelight_ui/components/menu.slint";
 export { MenuItem } from "@rimelight_design/generated/structs.slint";
 export { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
-export { ToastItem, ToastTone } from "@rimelight_ui/components/toast.slint";
+export { ToastItem } from "@rimelight_design/generated/structs.slint";
 export { SnipWindow, RecBar, Tray, WindowBox } from "capture.slint";
 export { KeyboardShortcutSection, KeyboardShortcutRow, KeyboardShortcutChord } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
 export { TrayAction } from "@rimelight_shell/components/tray.slint";
@@ -262,6 +294,8 @@ component MediaSlot inherits Rectangle {
 }
 
 export component AppWindow inherits Window {
+    // True once the unsaved-changes question has been answered by a button, so the close that follows does not answer again.
+    property <bool> unsaved-decided: false;
     // The help menu's forms: Rust opens the GitHub issue for a submit and sets the status (0 nothing, 1 opened, 2 failed).
     in-out property <int> feedback-status: 0;
     in property <string> feedback-detail;
@@ -271,19 +305,20 @@ export component AppWindow inherits Window {
     callback report-submitted(string, string);
     callback quit-clicked();
     callback settings-opened();
-    // Toasts, newest first. Rust owns the queue and its countdown (rimelight_ui_kit::toast, app.rs wire_toasts).
+    // Toasts, newest first. Rust owns the model (app.rs wire_toasts); each toast's countdown and exit fade are the Toaster's.
     in property <[ToastItem]> toasts: [];
-    callback toast-action(int);
-    callback toast-close(int);
-    callback toast-exit(int);
-    callback toast-paused(int, bool);
+    callback toast-action(string);
+    callback toast-close(string);
+    // The viewport: popups (Popover, Menu, ContextMenu) flip and clamp inside the window on both axes.
     // The window size, for TooltipBounds (tooltips and the overlays of every page use it).
     init => {
+        Ui.viewport-width = root.width;
+        Ui.viewport-height = root.height;
         TooltipBounds.width = root.width;
         TooltipBounds.height = root.height;
     }
-    changed width => { TooltipBounds.width = root.width; }
-    changed height => { TooltipBounds.height = root.height; }
+    changed width => { Ui.viewport-width = self.width; TooltipBounds.width = root.width; }
+    changed height => { Ui.viewport-height = self.height; TooltipBounds.height = root.height; }
 
     title: Shell.title == "" ? "Rimelight Media" : Shell.title + " - Rimelight Media";
     icon: Brand.logo;
@@ -372,7 +407,7 @@ export component AppWindow inherits Window {
                         about-clicked => { help-menu.close(); about-modal.open(); }
                         submit-feedback-clicked => { help-menu.close(); feedback-dlg.open(); }
                         report-issue-clicked => { help-menu.close(); report-dlg.open(); }
-                        settings-clicked => { help-menu.close(); settings-modal.open(); root.settings-opened(); }
+                        settings-clicked => { help-menu.close(); settings-modal.show(); root.settings-opened(); }
                         quit-clicked => { help-menu.close(); root.quit-clicked(); }
 
                         trigger << Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "menu"; aria-label: "Menu"; tooltip: "Menu"; }
@@ -461,31 +496,76 @@ export component AppWindow inherits Window {
         // reports a dismissal.
         // The unsaved-changes question: the shared Confirm (Cancel, the discarding answer in error colour, then the primary
         // answer). Its dismissal (close, Escape, scrim) is Cancel.
-        if Shell.confirm-open: unsaved := Confirm {
+        // Answers: 0 primary (Save), 1 secondary (Don't save, shown only when the name is set), 2 Cancel. Cancel, Escape, the
+        // close control and a scrim press all answer 2 once; `unsaved-decided` stops the close that follows a button from answering again.
+        if Shell.confirm-open: unsaved := Modal {
             size: Size.sm;
-            title: Shell.confirm-title;
-            description: Shell.confirm-name + "\n" + Shell.confirm-detail;
-            action-label: Shell.confirm-primary;
-            secondary-label: Shell.confirm-secondary;
-            secondary-color: UiPalette.error;
-            init => { unsaved.open(); }
-            confirm => { Shell.confirm-answer(0); }
-            secondary => { Shell.confirm-answer(1); }
-            cancel => { Shell.confirm-answer(2); }
+            init => {
+                root.unsaved-decided = false;
+                unsaved.show();
+            }
+            closed => {
+                if (!root.unsaved-decided) {
+                    Shell.confirm-answer(2);
+                }
+                root.unsaved-decided = true;
+            }
+
+            ModalHeader {
+                title: Shell.confirm-title;
+                description: Shell.confirm-name + "\n" + Shell.confirm-detail;
+            }
+
+            ModalFooter {
+                Button {
+                    label: "Cancel";
+                    variant: ButtonVariant.outline;
+                    color: UiPalette.neutral;
+                    click => {
+                        root.unsaved-decided = true;
+                        unsaved.close();
+                        Shell.confirm-answer(2);
+                    }
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+
+                if Shell.confirm-secondary != "" : Button {
+                    label: Shell.confirm-secondary;
+                    variant: ButtonVariant.solid;
+                    color: UiPalette.error;
+                    click => {
+                        root.unsaved-decided = true;
+                        unsaved.close();
+                        Shell.confirm-answer(1);
+                    }
+                }
+
+                Button {
+                    label: Shell.confirm-primary;
+                    variant: ButtonVariant.solid;
+                    color: UiPalette.primary;
+                    click => {
+                        root.unsaved-decided = true;
+                        unsaved.close();
+                        Shell.confirm-answer(0);
+                    }
+                }
+            }
         }
 
         // The Ctrl+? shortcut list for the current tab (ui/shortcuts.slint). Its rows come from the keymap (keymap.rs).
         shortcuts := MediaShortcuts { }
 
-        // The toasts: the bottom-right stack, above the status bar and over everything. Rust owns the queue (app.rs).
-        ToastStack {
+        // The toasts: the bottom-right stack, above the status bar and over everything. Rust owns the model (app.rs).
+        Toaster {
             x: root.width - self.width - Tokens.space-4;
             y: root.height - self.height - (Shell.full-screen ? Tokens.space-4 : Tokens.component-status-bar-height + Tokens.space-4);
             toasts: root.toasts;
-            action-clicked(id) => { root.toast-action(id); }
-            close-requested(id) => { root.toast-close(id); }
-            exit-done(id) => { root.toast-exit(id); }
-            paused-changed(id, paused) => { root.toast-paused(id, paused); }
+            dismiss(id) => { root.toast-close(id); }
+            action(id) => { root.toast-action(id); }
         }
     }
 

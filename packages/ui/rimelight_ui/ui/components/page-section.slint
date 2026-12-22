@@ -1,3 +1,301 @@
-// PageSection (stub; spec packages/design/spec/components/PageSection.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component PageSection { }
+// PageSection (spec packages/design/spec/components/PageSection.json). A marketing-style section: an optional background,
+// a header (leading icon, eyebrow headline, title, description), the body, a footer (the links and the action slot) and the
+// children. The look comes from the theme slots through Ui.box and Ui.text, keyed by the `layout`, `orientation`,
+// `cta-variant` and `reverse` axes.
+//
+// Layout. The wrapper holds the header, body and footer; the children sit after it. `reverse` swaps the two, and the hero
+// layout puts the wrapper after the children unless reversed. From lg (1024px), a horizontal section puts the wrapper and the
+// children side by side. The gap between the two follows the theme's spacing when both are drawn.
+//
+// Not drawn or not complete (see the report):
+//   - `content-visibility` and `contain-intrinsic-size`: Slint has no way to skip laying out offscreen content. Declared only.
+//   - `has-headline` and `has-title`: the web derives these from the props. Here they are declared and the look follows the
+//     props' own values.
+//   - `links` do not wrap onto a second line: Slint has no flex-wrap.
+//   - The margins between header, body and footer are theme margins drawn as gaps; Slint layouts have no per-child margin.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Size, ButtonVariant, ActionButtonVariant, PageSectionLayout, PageSectionCtaVariant, PageSectionOrientation, PageSectionContentVisibility } from "@rimelight_design/generated/enums.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { ActionButton } from "@rimelight_design/generated/structs.slint";
+import { Button } from "button.slint";
+
+export component PageSection inherits Rectangle {
+    // Section layout.
+    in property <PageSectionLayout> layout: PageSectionLayout.default;
+    // Surface treatment used when `layout` is cta.
+    in property <PageSectionCtaVariant> cta-variant: PageSectionCtaVariant.solid;
+    // Eyebrow text rendered above the title.
+    in property <string> headline;
+    // Icon name rendered in the leading position.
+    in property <string> icon;
+    // Section title. An h1 in the hero layout and an h2 otherwise (Slint has no heading roles: the text is plain).
+    in property <string> title;
+    // Section description, below the title.
+    in property <string> description;
+    // Links rendered in the footer, each a button.
+    in property <[ActionButton]> links;
+    // Arrangement of the header and body.
+    in property <PageSectionOrientation> orientation: PageSectionOrientation.vertical;
+    // Places the wrapper after the body on the default and cta layouts, and before it on hero.
+    in property <bool> reverse: false;
+    // Skips offscreen content. Declared for the spec: Slint has no content-visibility (see the note above).
+    in property <PageSectionContentVisibility> content-visibility;
+    // Intrinsic size used while offscreen content is skipped. Declared for the spec (see the note above).
+    in property <string> contain-intrinsic-size;
+    // Derived on the web from the props. Declared for the spec: the look follows the props (see the note above).
+    in property <bool> has-headline: false;
+    in property <bool> has-title: false;
+
+    // Replaces the background layer.
+    slot background << background-default := Rectangle { }
+    // Replaces the whole header block, including the default leading, title and description.
+    slot header << header-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
+
+    // Replaces the leading icon.
+    slot leading << leading-default := Rectangle {
+        width: root.icon != "" ? root.leading-icon-size : 0px;
+        height: root.icon != "" ? root.leading-icon-size : 0px;
+
+        Image {
+            visible: root.icon != "";
+            source: Icons.icon-for(root.icon);
+            colorize: root.leading-icon-text.color;
+            width: parent.width;
+            height: parent.height;
+        }
+    }
+
+    // Replaces the title text.
+    slot title << title-default := Text {
+        visible: root.title != "";
+        text: root.title;
+        font-family: root.title-style.font-family;
+        font-italic: root.title-style.font-italic;
+        color: root.title-style.color;
+        font-size: root.title-style.font-size;
+        font-weight: root.title-style.font-weight;
+        letter-spacing: root.title-style.letter-spacing;
+        line-height-factor: UiText.line-height-factor(root.title-style.line-height, root.title-style.font-size);
+        horizontal-alignment: root.orientation == PageSectionOrientation.vertical ? center : left;
+        wrap: word-wrap;
+        accessible-role: AccessibleRole.text;
+        accessible-label: root.title;
+    }
+
+    // Replaces the description text.
+    slot description << description-default := Text {
+        visible: root.description != "";
+        text: root.description;
+        font-family: root.description-style.font-family;
+        font-italic: root.description-style.font-italic;
+        color: root.description-style.color;
+        font-size: root.description-style.font-size;
+        font-weight: root.description-style.font-weight;
+        letter-spacing: root.description-style.letter-spacing;
+        line-height-factor: UiText.line-height-factor(root.description-style.line-height, root.description-style.font-size);
+        horizontal-alignment: root.orientation == PageSectionOrientation.vertical ? center : left;
+        wrap: word-wrap;
+        accessible-role: AccessibleRole.text;
+        accessible-label: root.description;
+    }
+
+    // Content rendered between the header and the footer.
+    slot body << body-default := Rectangle { }
+
+    // Replaces the footer, including the links and the action slot.
+    slot footer << footer-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
+
+    // Content rendered after the links in the footer.
+    slot action << action-default := Rectangle { }
+
+    pure function layout-name(l: PageSectionLayout) -> string {
+        if (l == PageSectionLayout.hero) { return "hero"; }
+        if (l == PageSectionLayout.cta) { return "cta"; }
+        return "default";
+    }
+
+    pure function orientation-name(o: PageSectionOrientation) -> string {
+        if (o == PageSectionOrientation.horizontal) { return "horizontal"; }
+        return "vertical";
+    }
+
+    pure function cta-name(v: PageSectionCtaVariant) -> string {
+        if (v == PageSectionCtaVariant.outline) { return "outline"; }
+        if (v == PageSectionCtaVariant.soft) { return "soft"; }
+        if (v == PageSectionCtaVariant.subtle) { return "subtle"; }
+        if (v == PageSectionCtaVariant.ghost) { return "ghost"; }
+        return "solid";
+    }
+
+    // An action's variant, as the button draws it (the two enums name the same six looks).
+    pure function button-variant(v: ActionButtonVariant) -> ButtonVariant {
+        if (v == ActionButtonVariant.solid) { return ButtonVariant.solid; }
+        if (v == ActionButtonVariant.outline) { return ButtonVariant.outline; }
+        if (v == ActionButtonVariant.soft) { return ButtonVariant.soft; }
+        if (v == ActionButtonVariant.subtle) { return ButtonVariant.subtle; }
+        if (v == ActionButtonVariant.ghost) { return ButtonVariant.ghost; }
+        return ButtonVariant.link;
+    }
+
+    // The variant key for the theme resolver. The cta variant is only an axis of the cta layout, as on the web.
+    property <string> variant-key: "layout=" + root.layout-name(root.layout)
+        + " orientation=" + root.orientation-name(root.orientation)
+        + (root.layout == PageSectionLayout.cta ? " cta-variant=" + root.cta-name(root.cta-variant) : "")
+        + " reverse=" + (root.reverse ? "true" : "false")
+        + " has-headline=" + (root.has-headline || root.headline != "" ? "true" : "false")
+        + " has-title=" + (root.has-title || root.title != "" ? "true" : "false");
+
+    // A section takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("page-section", "root", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> background-style: Ui.box("page-section", "background", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> container-style: Ui.box("page-section", "container", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> leading-icon-style: Ui.box("page-section", "leadingIcon", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> leading-icon-text: Ui.text("page-section", "leadingIcon", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> headline-style: Ui.text("page-section", "headline", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> title-style: Ui.text("page-section", "title", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> description-style: Ui.text("page-section", "description", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> body-style: Ui.box("page-section", "body", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> footer-style: Ui.box("page-section", "footer", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> links-style: Ui.box("page-section", "links", root.variant-key, "", root.rest, root.rest, Ui.env);
+
+    // The leading icon is drawn at the theme's width, or the Icon large token when none is set.
+    property <length> leading-icon-size: leading-icon-style.width > 0px ? leading-icon-style.width : Tokens.icon-large;
+
+    // The wrapper comes first unless it is reversed; the hero layout is the other way round.
+    property <bool> wrapper-first: root.layout == PageSectionLayout.hero ? root.reverse : !root.reverse;
+    // Side by side only from lg, and only for a horizontal section.
+    property <bool> side-by-side: root.orientation == PageSectionOrientation.horizontal && Ui.viewport-width >= 1024px;
+    property <bool> wrapper-shown: wrapper.preferred-width > 0px;
+    property <bool> children-shown: children-holder.preferred-width > 0px;
+
+    accessible-role: AccessibleRole.none;
+    visible: root-style.visible;
+    opacity: root-style.opacity;
+    background: root-style.background;
+    clip: root.layout == PageSectionLayout.cta;
+    horizontal-stretch: 1;
+    min-height: container.min-height;
+
+    // The background layer: an absolute fill behind everything else.
+    background-holder := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        opacity: background-style.opacity;
+
+        background {}
+    }
+
+    container := GridLayout {
+        padding-left: container-style.padding-left;
+        padding-top: container-style.padding-top;
+        padding-right: container-style.padding-right;
+        padding-bottom: container-style.padding-bottom;
+        spacing: (root.wrapper-shown && root.children-shown) ? container-style.spacing : 0px;
+
+        wrapper := VerticalLayout {
+            row: root.side-by-side ? 0 : (root.wrapper-first ? 0 : 1);
+            col: root.side-by-side ? (root.wrapper-first ? 0 : 1) : 0;
+            horizontal-stretch: 1;
+            spacing: 0px;
+
+            header-holder := VerticalLayout {
+                spacing: 0px;
+
+                header-custom := VerticalLayout {
+                    header {}
+                }
+
+                header-block := VerticalLayout {
+                    visible: header-custom.preferred-height == 0px;
+                    height: self.visible ? self.preferred-height : 0px;
+                    spacing: 0px;
+            
+                    leading-row := HorizontalLayout {
+                        alignment: root.orientation == PageSectionOrientation.vertical ? center : start;
+            
+                        leading {}
+                    }
+            
+                    headline-text := Text {
+                        visible: root.headline != "";
+                        text: root.headline;
+                        font-family: headline-style.font-family;
+                        font-italic: headline-style.font-italic;
+                        color: headline-style.color;
+                        font-size: headline-style.font-size;
+                        font-weight: headline-style.font-weight;
+                        letter-spacing: headline-style.letter-spacing;
+                        line-height-factor: UiText.line-height-factor(headline-style.line-height, headline-style.font-size);
+                        horizontal-alignment: root.orientation == PageSectionOrientation.vertical ? center : left;
+                        wrap: word-wrap;
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: root.headline;
+                    }
+            
+                    title {}
+            
+                    description {}
+                }
+            }
+
+            body-gap := Rectangle {
+                height: body-holder.preferred-height > 0px ? body-style.margin-top : 0px;
+            }
+
+            body-holder := VerticalLayout {
+                spacing: 0px;
+
+                body {}
+            }
+
+            footer-gap := Rectangle {
+                height: footer-holder.preferred-height > 0px ? footer-style.margin-top : 0px;
+            }
+
+            footer-holder := VerticalLayout {
+                spacing: 0px;
+
+                footer-custom := VerticalLayout {
+                    footer {}
+                }
+
+                footer-line := HorizontalLayout {
+                    visible: footer-custom.preferred-height == 0px;
+                    height: self.visible ? self.preferred-height : 0px;
+                    spacing: root.links-style.spacing;
+            
+                    for entry in root.links : Button {
+                        label: entry.label;
+                        leading-icon: entry.icon;
+                        variant: root.button-variant(entry.variant);
+                        color: entry.color;
+                        size: Size.lg;
+                        href: entry.href;
+                    }
+            
+                    action {}
+                }
+            }
+        }
+
+        children-holder := VerticalLayout {
+            row: root.side-by-side ? 0 : (root.wrapper-first ? 1 : 0);
+            col: root.side-by-side ? (root.wrapper-first ? 1 : 0) : 0;
+            horizontal-stretch: 1;
+            spacing: 0px;
+
+            @children
+        }
+    }
+}

@@ -22,10 +22,10 @@ fn press(ui: &B6Form, key: Key) {
 }
 
 /// The 42 cells of the grid for a month, as the Slint struct. `selection` and `today` come from the Rust rules.
-fn days_for(year: i32, month: u32, today: Date, selection: &Selection) -> Vec<CalendarDay> {
+fn days_for(year: i32, month: u32, today: Date, selection: &Selection) -> Vec<CalendarGridDay> {
     calendar::day_flags(year, month, 0, today, selection)
         .into_iter()
-        .map(|flags| CalendarDay {
+        .map(|flags| CalendarGridDay {
             day: flags.cell.date.day as i32,
             in_month: flags.cell.in_month,
             today: flags.today,

@@ -61,6 +61,8 @@ pub fn select_with_real_key_and_pointer_events() {
     // Click on the trigger opens the menu; a second click closes it with no change.
     {
         let ui = FruitForm::new().expect("create the form");
+        style::install_ui(&ui, |_| {});
+        style::install_ui_strings(&ui, false);
         ui.invoke_focus_fruit();
         wire_nav(&ui, &ui.global::<SelectNav>());
         ui.invoke_click_fruit();
@@ -80,6 +82,8 @@ pub fn select_with_real_key_and_pointer_events() {
     // Enter opens; Down skips the disabled Apricot; Enter chooses Banana, closes, and fires changed once.
     {
         let ui = FruitForm::new().expect("create the form");
+        style::install_ui(&ui, |_| {});
+        style::install_ui_strings(&ui, false);
         ui.invoke_focus_fruit();
         wire_nav(&ui, &ui.global::<SelectNav>());
         press_special(&ui, DOWN);
@@ -103,6 +107,8 @@ pub fn select_with_real_key_and_pointer_events() {
     // Escape closes with no change, and focus stays on the trigger.
     {
         let ui = FruitForm::new().expect("create the form");
+        style::install_ui(&ui, |_| {});
+        style::install_ui_strings(&ui, false);
         ui.invoke_focus_fruit();
         wire_nav(&ui, &ui.global::<SelectNav>());
         ui.invoke_click_fruit();
@@ -117,6 +123,8 @@ pub fn select_with_real_key_and_pointer_events() {
     // Tab closes the menu with no change.
     {
         let ui = FruitForm::new().expect("create the form");
+        style::install_ui(&ui, |_| {});
+        style::install_ui_strings(&ui, false);
         ui.invoke_focus_fruit();
         wire_nav(&ui, &ui.global::<SelectNav>());
         press_key(&ui, ENTER);
@@ -128,6 +136,8 @@ pub fn select_with_real_key_and_pointer_events() {
     // Clicking an option selects it, skips a disabled option, and closes the menu.
     {
         let ui = FruitForm::new().expect("create the form");
+        style::install_ui(&ui, |_| {});
+        style::install_ui_strings(&ui, false);
         ui.invoke_focus_fruit();
         wire_nav(&ui, &ui.global::<SelectNav>());
         ui.invoke_click_fruit();
@@ -150,6 +160,8 @@ pub fn select_with_real_key_and_pointer_events() {
     // Typeahead on the closed trigger: "b" chooses Banana, then Blueberry on the next press.
     {
         let ui = FruitForm::new().expect("create the form");
+        style::install_ui(&ui, |_| {});
+        style::install_ui_strings(&ui, false);
         ui.invoke_focus_fruit();
         wire_nav(&ui, &ui.global::<SelectNav>());
         press_key(&ui, 'b');
@@ -162,6 +174,8 @@ pub fn select_with_real_key_and_pointer_events() {
     // Typeahead while open moves the highlight.
     {
         let ui = FruitForm::new().expect("create the form");
+        style::install_ui(&ui, |_| {});
+        style::install_ui_strings(&ui, false);
         ui.invoke_focus_fruit();
         wire_nav(&ui, &ui.global::<SelectNav>());
         press_key(&ui, ENTER);
@@ -183,6 +197,8 @@ pub fn select_with_real_key_and_pointer_events() {
     // A disabled Select does not open and does not change.
     {
         let ui = LockedForm::new().expect("create the form");
+        style::install_ui(&ui, |_| {});
+        style::install_ui_strings(&ui, false);
         wire_nav(&ui, &ui.global::<SelectNav>());
         ui.invoke_click_locked();
         assert!(!ui.get_menu_open(), "a disabled Select does not open");
@@ -194,6 +210,8 @@ pub fn select_with_real_key_and_pointer_events() {
     // A 200-option Select: the highlight can reach an item far below the visible rows, and the list scrolls to it.
     {
         let ui = LongForm::new().expect("create the form");
+        style::install_ui(&ui, |_| {});
+        style::install_ui_strings(&ui, false);
         ui.invoke_focus_long();
         wire_nav(&ui, &ui.global::<SelectNav>());
         let options: Vec<SelectItem> = (0..200)

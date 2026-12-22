@@ -8,7 +8,8 @@
 //! are left out: a pick has no id to fill in, as in the sidebar (PLAN 6.4). Each page's `aliases` are searched too
 //! (OQ6: Pipelines is also found by "Builds" and "Jobs").
 
-use crate::slint_ui::PaletteRow;
+use crate::slint_ui::CommandItem;
+use slint::{ModelRc, SharedString, VecModel};
 use space_nav::{format_route, pages};
 use space_page_kit::projects;
 
@@ -46,16 +47,22 @@ pub fn entries_for(project_key: &str) -> Vec<Entry> {
         .collect()
 }
 
-/// The palette rows that match `query`, as Slint rows.
-pub fn rows_for(query: &str, all: &[Entry]) -> Vec<PaletteRow> {
+/// The palette rows that match `query`, as Slint rows. A row's `value` is its position in the list (the caller keeps what
+/// each position picks).
+pub fn rows_for(query: &str, all: &[Entry]) -> Vec<CommandItem> {
     filter(query, all)
         .into_iter()
-        .map(|index| PaletteRow {
-            title: all[index].title.into(),
+        .enumerate()
+        .map(|(row, index)| CommandItem {
+            value: row.to_string().into(),
+            label: all[index].title.into(),
+            icon: SharedString::default(),
+            description: SharedString::default(),
             route: all[index].route.as_str().into(),
-            subtitle: "".into(),
-            category: "".into(),
-            icon: Default::default(),
+            category: SharedString::default(),
+            group: SharedString::default(),
+            kbds: ModelRc::new(VecModel::default()),
+            disabled: false,
         })
         .collect()
 }

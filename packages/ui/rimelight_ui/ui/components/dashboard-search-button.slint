@@ -1,3 +1,198 @@
-// DashboardSearchButton (stub; spec packages/design/spec/components/DashboardSearchButton.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component DashboardSearchButton { }
+// DashboardSearchButton (spec packages/design/spec/components/DashboardSearchButton.json). The search field's stand-in in a dashboard:
+// a button with an icon, a label and keyboard hints. It opens the search dialog; the app sets the dialog's `open` from `click`.
+// The look comes from the theme slots "root", "icon", "label", "trailing", "kbds" and "kbd" through Ui.box and Ui.text. `collapsed`
+// selects the variant that shows the icon alone (the web's `collapsed=true`).
+//
+// Values. `icon` is an icon name; an empty name hides the icon (the web's `icon={false}`). `label` falls back to the search label
+// when empty. `kbds` lists the keys to hint: "meta" draws ⌘ and "k" draws K. An empty list hides the hints. The `trailing` slot
+// replaces the hints.
+//
+// Keyboard. A FocusScope takes Tab focus; Enter and Space press it. It does not take focus on a pointer press.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText, UiCursor } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+
+export component DashboardSearchButton inherits Rectangle {
+    // Slot "trailing": its default is drawn where `trailing {}` sits below.
+        slot trailing << trailing-default := HorizontalLayout {
+            spacing: kbds-style.spacing;
+            alignment: end;
+
+            for kbd-value in root.kbds : kbd-box := Rectangle {
+                visible: kbd-style.visible;
+                min-width: kbd-style.min-width > 0px ? kbd-style.min-width : 20px * Tokens.zoom-factor;
+                height: kbd-style.height > 0px ? kbd-style.height : 20px * Tokens.zoom-factor;
+                background: kbd-style.background;
+                border-width: kbd-style.border-width;
+                border-color: kbd-style.border-color;
+                border-top-left-radius: kbd-style.radius-top-left;
+                border-top-right-radius: kbd-style.radius-top-right;
+                border-bottom-left-radius: kbd-style.radius-bottom-left;
+                border-bottom-right-radius: kbd-style.radius-bottom-right;
+
+                Text {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    text: root.kbd-label(kbd-value);
+                    color: kbd-text.color;
+                    font-family: kbd-text.font-family;
+                    font-size: kbd-text.font-size;
+                    font-weight: kbd-text.font-weight;
+                    line-height-factor: UiText.line-height-factor(kbd-text.line-height, kbd-text.font-size);
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    // Icon name shown before the label. Empty hides the icon.
+    in property <string> icon: "search";
+    // Visible label text. Empty shows the search label.
+    in property <string> label;
+    // Keyboard shortcut hints. "meta" draws ⌘ and "k" draws K.
+    in property <[string]> kbds: ["meta", "k"];
+    // Collapsed to icon width: the label and the hints hide.
+    in property <bool> collapsed: false;
+
+    // The button was pressed (a click, Enter or Space).
+    callback click();
+
+    // The variant selection: the `collapsed` axis.
+    property <string> variant-key: "collapsed=" + (root.collapsed ? "true" : "false");
+    // The interaction state: hover over the pointer target, pressed, and keyboard focus.
+    property <UiState> ui-state: { hovered: ta.has-hover, pressed: ta.pressed, focus-visible: fs.has-focus, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("dashboard-search-button", "root", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> icon-style: Ui.box("dashboard-search-button", "icon", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> trailing-style: Ui.box("dashboard-search-button", "trailing", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> kbds-style: Ui.box("dashboard-search-button", "kbds", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> kbd-style: Ui.box("dashboard-search-button", "kbd", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
+    property <UiTextStyle> label-style: Ui.text("dashboard-search-button", "label", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
+    // The root's text (`text-sm text-muted hover:text-default`): the label and the icon inherit it, as on the web.
+    property <UiTextStyle> root-text: Ui.text("dashboard-search-button", "root", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
+    property <UiTextStyle> kbd-text: Ui.text("dashboard-search-button", "kbd", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
+
+    // Icon size: 20 px (`size-5`) unless the theme sets a width.
+    property <length> icon-size: icon-style.width > 0px ? icon-style.width : Tokens.icon-medium;
+    // The label shown: the caller's, else the search label.
+    property <string> label-value: root.label != "" ? root.label : UiStrings.search-label;
+
+    // The web's key names: "meta" is ⌘, "k" is K, and any other key shows as it is named.
+    pure function kbd-label(value: string) -> string {
+        if (value == "meta") { return "⌘"; }
+        if (value == "k") { return "K"; }
+        return value;
+    }
+
+    // Full width of its row (`w-full`), the height of its content (or the theme's height).
+    horizontal-stretch: 1;
+    height: root-style.height > 0px ? root-style.height : row.preferred-height;
+    visible: root-style.visible;
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    opacity: root-style.opacity;
+
+    // The focus ring (the theme's outline), drawn outside the button.
+    outline := Rectangle {
+        x: -(root-style.outline-offset + root-style.outline-width);
+        y: -(root-style.outline-offset + root-style.outline-width);
+        width: parent.width + 2 * (root-style.outline-offset + root-style.outline-width);
+        height: parent.height + 2 * (root-style.outline-offset + root-style.outline-width);
+        visible: root-style.outline-width > 0px && fs.has-focus;
+        border-width: root-style.outline-width;
+        border-color: root-style.outline-color;
+        border-radius: root-style.radius-top-left;
+    }
+
+    row := HorizontalLayout {
+        width: parent.width;
+        height: parent.height;
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: root-style.spacing;
+        alignment: start;
+
+        // The icon. Empty hides it; the gap after it is the root's gap.
+        icon-area := Rectangle {
+            visible: root.icon != "" && icon-style.visible;
+            width: self.visible ? root.icon-size + root-style.spacing : 0px;
+
+            icon-image := Image {
+                x: 0px;
+                y: (parent.height - self.height) / 2;
+                width: root.icon-size;
+                height: root.icon-size;
+                source: Icons.icon-for(root.icon);
+                colorize: root-text.color;
+            }
+        }
+
+        // The label: `flex-1 text-start truncate`. The theme hides it when collapsed.
+        label-area := Rectangle {
+            visible: label-style.visible;
+            horizontal-stretch: 1;
+            min-width: 0px;
+
+            label-text := Text {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                text: root.label-value;
+                color: root-text.color;
+                font-family: root-text.font-family;
+                font-italic: root-text.font-italic;
+                font-size: root-text.font-size;
+                font-weight: root-text.font-weight;
+                letter-spacing: root-text.letter-spacing;
+                line-height-factor: UiText.line-height-factor(root-text.line-height, root-text.font-size);
+                overflow: elide;
+                horizontal-alignment: left;
+                vertical-alignment: center;
+                accessible-role: AccessibleRole.text;
+                accessible-label: root.label-value;
+            }
+        }
+
+        // The keyboard hints: `ms-auto`, shown on desktop (the theme's `hidden lg:flex`). The `trailing` slot replaces them.
+        trailing-area := HorizontalLayout {
+            visible: trailing-style.visible;
+            horizontal-stretch: 0;
+            alignment: end;
+            spacing: trailing-style.spacing;
+
+            trailing {}
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root-style.pointer-events;
+        mouse-cursor: UiCursor.mouse(root-style.cursor);
+        clicked => { root.click(); }
+    }
+
+    fs := FocusScope {
+        enabled: root-style.pointer-events;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                root.click();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.label-value;
+    accessible-action-default => { root.click(); }
+}

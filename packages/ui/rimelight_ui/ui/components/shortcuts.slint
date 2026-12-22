@@ -1,3 +1,228 @@
-// Shortcuts (stub; spec packages/design/spec/components/Shortcuts.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Shortcuts { }
+// Shortcuts (spec packages/design/spec/components/Shortcuts.json). The modal cheat sheet listing the active keyboard shortcuts,
+// grouped by category. The dialog is a Modal (modal.slint) of size lg, with the close control, Escape, Android Back and "?"
+// (the toggle key, as the web's "?" shortcut) closing it. Its paint comes from the theme "shortcuts" through Ui.box and
+// Ui.text (the slots of the spec: dialog, title, body, categoryTitle, row, name, desc, keys, empty).
+//
+// Rows. The app builds `sections` from its keymap (ShortcutSection, shortcuts-dialog.slint), so the list always shows the keys
+// the app answers. A section's `title` is its category id. `categories` gives the label of a category by its `key`: where a
+// category's key equals a section's title, the label is drawn in place of the title (the web's merge of category labels).
+//
+// Open state. `open` is the controlled state (spec `open`): a write opens or closes the dialog, and `update-open` reports each
+// change (Escape, the close control, "?", a scrim press). Focus the opener before `open` is set, as Modal asks.
+//
+// Not on Slint: `portal`. A Modal is always a popup window, the only way to cover the whole window and take every press, so
+// the dialog is never drawn inline. The value is accepted and the dialog is drawn in the popup either way.
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Modal, ModalHeader, ModalBody } from "modal.slint";
+import { ScrollArea } from "scroll-area.slint";
+import { Kbd } from "kbd.slint";
+import { ShortcutItem, ShortcutSection } from "shortcuts-dialog.slint";
+
+// A category's label, by its key.
+export struct ShortcutCategory {
+    key: string,
+    label: string,
+}
+
+// The heading of one group. Its own title shows until a category with the same key covers it with the label.
+component ShortcutsGroupTitle inherits Rectangle {
+    in property <string> title;
+    in property <[ShortcutCategory]> categories;
+    in property <color> cover;
+    in property <UiTextStyle> style;
+
+    height: label.preferred-height;
+    horizontal-stretch: 1;
+
+    label := Text {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        text: root.title;
+        color: root.style.color;
+        font-size: root.style.font-size;
+        font-weight: root.style.font-weight;
+        font-family: root.style.font-family;
+        accessible-role: AccessibleRole.text;
+        accessible-label: root.title;
+    }
+
+    // One cover per category: the cover paints over the title, and carries the label when its key is this title.
+    for category in root.categories : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        visible: category.key == root.title;
+        background: root.cover;
+
+        Text {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            text: category.label;
+            color: root.style.color;
+            font-size: root.style.font-size;
+            font-weight: root.style.font-weight;
+            font-family: root.style.font-family;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.text;
+            accessible-label: category.label;
+        }
+    }
+}
+
+// One row: the action's name and its description, and its keys on the right, the ways to press it joined by "or".
+component ShortcutsRow inherits HorizontalLayout {
+    in property <ShortcutItem> shortcut;
+    in property <UiTextStyle> name-style;
+    in property <UiTextStyle> empty-style;
+
+    spacing: Tokens.space-3;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: Tokens.space-1;
+        alignment: center;
+
+        Text {
+            text: root.shortcut.label;
+            color: root.name-style.color;
+            font-size: root.name-style.font-size;
+            font-weight: root.name-style.font-weight;
+            font-family: root.name-style.font-family;
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.text;
+            accessible-label: root.shortcut.label;
+        }
+    }
+
+    HorizontalLayout {
+        horizontal-stretch: 0;
+        alignment: end;
+        spacing: Tokens.space-3;
+
+        if root.shortcut.alternatives.length == 0 : Text {
+            text: "No key";
+            color: root.empty-style.color;
+            font-size: root.empty-style.font-size;
+            font-weight: root.empty-style.font-weight;
+            font-family: root.empty-style.font-family;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.text;
+            accessible-label: "No key";
+        }
+
+        for chord[index] in root.shortcut.alternatives : HorizontalLayout {
+            spacing: Tokens.space-3;
+
+            if index > 0 : Text {
+                text: "or";
+                color: root.empty-style.color;
+                font-size: root.empty-style.font-size;
+                font-weight: root.empty-style.font-weight;
+                font-family: root.empty-style.font-family;
+                vertical-alignment: center;
+                accessible-role: AccessibleRole.text;
+                accessible-label: "or";
+            }
+
+            HorizontalLayout {
+                spacing: Tokens.space-1;
+
+                for key in chord : Kbd {
+                    text: key;
+                    size: Size.sm;
+                }
+            }
+        }
+    }
+}
+
+export component Shortcuts inherits Rectangle {
+    // The groups and their rows, from the app's keymap.
+    in property <[ShortcutSection]> sections: [];
+    // Category labels by key. Merged over the sections' own titles (see the header).
+    in property <[ShortcutCategory]> categories: [];
+    // Controlled open state (spec `open`). `update-open` reports each change.
+    in-out property <bool> open: false;
+    // Spec `portal`. Accepted; a Modal is always drawn in a popup window (see the header).
+    in property <bool> portal: true;
+
+    // Fires whenever the dialog opens or closes (spec `updateOpen`).
+    callback update-open(open: bool);
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> dialog-style: Ui.box("shortcuts", "dialog", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> body-style: Ui.box("shortcuts", "body", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> title-style: Ui.text("shortcuts", "categoryTitle", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> name-style: Ui.text("shortcuts", "name", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> empty-style: Ui.text("shortcuts", "empty", "", "", root.rest, root.rest, Ui.env);
+
+    width: 0px;
+    height: 0px;
+
+    accessible-role: AccessibleRole.none;
+
+    // The dialog's open state is `open` itself: a close made in the dialog writes it back through the two-way binding.
+    dlg := Modal {
+        open <=> root.open;
+        size: Size.lg;
+        aria-label: UiStrings.shortcuts-close;
+        // "?" opens the list and closes it again (the same key the shell uses to open it).
+        toggle-key: "?";
+        update-open(now-open) => {
+            root.update-open(now-open);
+        }
+
+        ModalHeader {
+            title: UiStrings.shortcuts-title;
+        }
+
+        ModalBody {
+            if root.sections.length == 0 : Text {
+                text: UiStrings.shortcuts-empty;
+                color: root.empty-style.color;
+                font-size: root.empty-style.font-size;
+                font-weight: root.empty-style.font-weight;
+                font-family: root.empty-style.font-family;
+                wrap: word-wrap;
+                accessible-role: AccessibleRole.text;
+                accessible-label: UiStrings.shortcuts-empty;
+            }
+
+            ScrollArea {
+                aria-label: UiStrings.shortcuts-title;
+                horizontal-stretch: 1;
+                height: root.body-style.max-height > 0px ? min(list.preferred-height, root.body-style.max-height) : list.preferred-height;
+
+                list := VerticalLayout {
+                    x: 0px;
+                    width: parent.width;
+                    spacing: Tokens.space-5;
+
+                    for section in root.sections : VerticalLayout {
+                        spacing: Tokens.space-2;
+
+                        ShortcutsGroupTitle {
+                            title: section.title;
+                            categories: root.categories;
+                            cover: root.dialog-style.background;
+                            style: root.title-style;
+                        }
+
+                        for row in section.rows : ShortcutsRow {
+                            shortcut: row;
+                            name-style: root.name-style;
+                            empty-style: root.empty-style;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

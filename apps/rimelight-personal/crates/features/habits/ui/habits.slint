@@ -16,7 +16,8 @@ import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Spinner } from "@rimelight_ui/components/spinner.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
 import { Confirm } from "@rimelight_ui/components/modal.slint";
-import { Heatmap, HeatmapWeek } from "@rimelight_ui/components/heatmap.slint";
+import { Heatmap } from "@rimelight_ui/components/heatmap.slint";
+import { HeatmapWeek } from "@rimelight_design/generated/structs.slint";
 
 // One year tab. `label` is the year as text.
 export struct HabitYearTab {
@@ -27,7 +28,7 @@ export struct HabitYearTab {
 
 // The day cell and the week row are the shared heatmap's structs. The names the Rust glue (src/pages/habits.rs) builds are
 // kept as aliases below.
-export { HeatmapDay as HabitDay, HeatmapWeek as HabitWeek } from "@rimelight_ui/components/heatmap.slint";
+export { HeatmapDay, HeatmapWeek } from "@rimelight_design/generated/structs.slint";
 
 // One habit. The calendar line shows the streak badge (when current-streak > 0) and month-percent; the streaks view
 // shows the year figures, the two streaks and the year grid (`year-weeks`).
@@ -356,7 +357,7 @@ export component HabitsPage inherits VerticalLayout {
 
     changed pending-delete => {
         if (root.pending-delete != "") {
-            confirm-dialog.open();
+            confirm-dialog.show();
         } else {
             confirm-dialog.close();
         }

@@ -1,46 +1,59 @@
-// Stat (P0.17 batch 4). A label, a large value, and an optional delta with its trend and an optional caption.
+// Stat (spec packages/design/spec/components/Stat.json). A KPI tile: a label, a large value, an optional delta with its
+// trend, an optional caption. The delta's icon points down for down, up for up, and is a minus for flat, so the trend
+// is not carried by colour alone; the delta text carries the amount. The caller writes the value and delta text (for
+// example "+12 %"); the component does not format numbers. `children` is placed under the caption.
 //
-// The delta's tone follows its trend: up is the success colour, down the danger colour, flat the muted text colour.
-// The icon is a chevron pointing down for down, turned to point up for up, and a minus for flat. The trend is drawn
-// as an icon and the delta text carries the amount, so the state does not rest on colour alone.
+// The look comes from the theme slots "root", "label", "value", "delta" and "caption" through Ui.box and Ui.text, for the
+// `trend` key (the delta is coloured by it). Each text takes its own slot's classes.
 //
-// Keyboard: none. A stat is display only; it has no focus stop and handles no keys. The caller writes the value and the
-// delta text (for example "+12 %"); the component does not format numbers.
+// Keyboard: none. A stat is display only; it has no focus stop and handles no keys.
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "../typography.slint";
+import { DeltaTrend } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 
-export enum DeltaTrend { up, down, flat }
-
 export component Stat inherits VerticalLayout {
+    // Label above the value.
     in property <string> label;
+    // The value, large.
     in property <string> value;
-    // Empty hides the delta row.
+    // Delta text with its trend icon. Empty hides the delta row.
     in property <string> delta;
+    // Trend of the delta: up, down or flat.
     in property <DeltaTrend> trend: DeltaTrend.flat;
-    // Empty hides the caption.
+    // Caption under the delta. Empty hides it.
     in property <string> caption;
 
-    property <color> delta-ink: root.trend == DeltaTrend.up ? Tokens.status-success-text-on-surface
-        : (root.trend == DeltaTrend.down ? Tokens.status-danger-text-on-surface : Tokens.text-muted);
+    // A stat takes no pointer or keyboard input: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <string> trend-key: "trend=" + (root.trend == DeltaTrend.up ? "up" : root.trend == DeltaTrend.down ? "down" : "flat");
+    property <BoxStyle> root-style: Ui.box("stat", "root", root.trend-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> label-style: Ui.text("stat", "label", root.trend-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> value-style: Ui.text("stat", "value", root.trend-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> delta-style: Ui.text("stat", "delta", root.trend-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> caption-style: Ui.text("stat", "caption", root.trend-key, "", root.rest, root.rest, Ui.env);
 
-    spacing: Tokens.space-1;
+    spacing: root-style.spacing;
+    padding-left: root-style.padding-left;
+    padding-right: root-style.padding-right;
+    padding-top: root-style.padding-top;
+    padding-bottom: root-style.padding-bottom;
     alignment: start;
 
     Text {
         text: root.label;
-        color: Tokens.text-muted;
-        font-family: Type.label.family;
-        font-size: Type.label.size;
-        font-weight: Type.label.weight;
+        color: label-style.color;
+        font-family: label-style.font-family;
+        font-size: label-style.font-size;
+        font-weight: label-style.font-weight;
         wrap: word-wrap;
     }
     Text {
         text: root.value;
-        color: Tokens.text-primary;
-        font-family: Type.title.family;
-        font-size: Type.title.size;
-        font-weight: Type.title.weight;
+        color: value-style.color;
+        font-family: value-style.font-family;
+        font-size: value-style.font-size;
+        font-weight: value-style.font-weight;
         wrap: word-wrap;
     }
     if root.delta != "" : HorizontalLayout {
@@ -51,24 +64,25 @@ export component Stat inherits VerticalLayout {
             width: Tokens.icon-small * Tokens.text-factor;
             height: Tokens.icon-small * Tokens.text-factor;
             source: root.trend == DeltaTrend.flat ? Icons.minus : Icons.chevron-down;
-            colorize: root.delta-ink;
+            colorize: delta-style.color;
             transform-rotation: root.trend == DeltaTrend.up ? 180deg : 0deg;
         }
         Text {
             text: root.delta;
-            color: root.delta-ink;
-            font-family: Type.body-strong.family;
-            font-size: Type.body-strong.size;
-            font-weight: Type.body-strong.weight;
+            color: delta-style.color;
+            font-family: delta-style.font-family;
+            font-size: delta-style.font-size;
+            font-weight: delta-style.font-weight;
             wrap: word-wrap;
         }
     }
     if root.caption != "" : Text {
         text: root.caption;
-        color: Tokens.text-muted;
-        font-family: Type.caption.family;
-        font-size: Type.caption.size;
-        font-weight: Type.caption.weight;
+        color: caption-style.color;
+        font-family: caption-style.font-family;
+        font-size: caption-style.font-size;
         wrap: word-wrap;
     }
+
+    @children
 }

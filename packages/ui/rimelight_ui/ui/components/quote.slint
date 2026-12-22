@@ -1,3 +1,88 @@
-// Quote (stub; spec packages/design/spec/components/Quote.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Quote { }
+// Quote (spec packages/design/spec/components/Quote.json). A testimonial: the quoted text with a quote icon, and an
+// optional attribution. The look comes from the theme slots "root", "icon", "quote" and "caption" through Ui.box.
+//
+// Regions. The quote slot's default is the children (the quoted text). The caption slot has no default and takes no room
+// until the caller fills it. The icon sits above the quote (the web places it beside the quote on wide windows).
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { QuoteUi } from "@rimelight_design/generated/structs.slint";
+
+export component Quote inherits Rectangle {
+    // Extra utility classes on the root slot.
+    in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <QuoteUi> ui;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("quote", "root", "", root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+    property <BoxStyle> icon-style: Ui.box("quote", "icon", "", root.ui.icon, root.rest, root.rest, Ui.env);
+    // The icon is drawn in the text colour of its slot.
+    property <UiTextStyle> icon-text: Ui.text("quote", "icon", "", root.ui.icon, root.rest, root.rest, Ui.env);
+    property <BoxStyle> quote-style: Ui.box("quote", "quote", "", root.ui.quote, root.rest, root.rest, Ui.env);
+    property <BoxStyle> caption-style: Ui.box("quote", "caption", "", root.ui.caption, root.rest, root.rest, Ui.env);
+
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    opacity: root-style.opacity;
+    visible: root-style.visible;
+    clip: true;
+
+    min-width: content.min-width;
+    min-height: content.min-height;
+
+    // The quoted text: the caller's slot, followed by the children.
+    slot quote << quote-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
+
+    // The attribution, shown only when the caller fills the slot.
+    slot caption << caption-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
+
+    content := VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: root-style.spacing;
+        alignment: start;
+
+        quote-icon := Image {
+            visible: icon-style.visible;
+            source: Icons.quote;
+            colorize: icon-text.color;
+            width: icon-style.width > 0px ? icon-style.width : 24px;
+            height: icon-style.height > 0px ? icon-style.height : 24px;
+            image-fit: contain;
+        }
+
+        VerticalLayout {
+            padding-left: quote-style.padding-left;
+            padding-top: quote-style.padding-top;
+            padding-right: quote-style.padding-right;
+            padding-bottom: quote-style.padding-bottom;
+            spacing: quote-style.spacing;
+
+            quote {}
+            @children
+        }
+
+        caption-layout := VerticalLayout {
+            visible: caption-style.visible;
+            padding-top: caption-style.padding-top;
+            spacing: caption-style.spacing;
+
+            caption {}
+        }
+    }
+}

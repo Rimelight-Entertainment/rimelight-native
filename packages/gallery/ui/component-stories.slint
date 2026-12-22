@@ -1,6 +1,7 @@
-﻿// Action component stories (S3): Button, FieldGroup, and Link, with every variant,
+// Action component stories (S3): Button, FieldGroup, and Link, with every variant,
+import { ListRow } from "@rimelight_design/generated/structs.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
-import { ButtonVariant, ButtonActiveVariant, ActionButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ButtonActiveVariant, ActionButtonVariant, SlideoverSide } from "@rimelight_design/generated/enums.slint";
 // size and state, in the light and dark themes. The gallery (gallery.slint) shows one at a time, in the order of the Rust
 // registry (apps/gallery/src/registry.rs). The forced states (hover, pressed, focus) are set by the story, not by input, so a
 // capture shows them without a pointer.
@@ -25,26 +26,29 @@ import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { InputNumber } from "@rimelight_ui/components/input-number.slint";
 import { FormField } from "@rimelight_ui/components/field.slint";
 import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
-import { RadioGroup, RadioOrientation } from "@rimelight_ui/components/radio-group.slint";
+import { RadioGroup } from "@rimelight_ui/components/radio-group.slint";
+import { RadioGroupOrientation, DeltaTrend, Presence, AccordionType, PageLoadState, SlideoverSide, ChartType } from "@rimelight_design/generated/enums.slint";
+import { HeatmapWeek, ChartDataPoint, RadarSeries } from "@rimelight_design/generated/structs.slint";
 import { Switch } from "@rimelight_ui/components/switch.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
-import { ColorPicker, ColorField } from "@rimelight_ui/components/color-picker.slint";
+import { ColorPicker, ColorField, ColorMath } from "@rimelight_ui/components/color-picker.slint";
 import { ToolbarRow, ToolDivider } from "@rimelight_ui/components/toolbar.slint";
 import { ActionRow } from "@rimelight_shell/components/action-row.slint";
-import { Heatmap, HeatmapWeek } from "@rimelight_ui/components/heatmap.slint";
+import { Heatmap } from "@rimelight_ui/components/heatmap.slint";
 import { Tile, FileKindTile } from "@rimelight_ui/components/tile.slint";
 import { RecentList } from "@rimelight_shell/components/recent-list.slint";
 import { Select } from "@rimelight_ui/components/select.slint";
 import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { InputMenu } from "@rimelight_ui/components/input-menu.slint";
-import { LineChart, BarChart, DonutChart, ProgressRing, RadarChart, RadarSeries, ChartPoint, ChartSlice, ChartPalette } from "@rimelight_ui/components/chart.slint";
+import { Chart, ProgressRing, RadarChart, ChartPalette } from "@rimelight_ui/components/chart.slint";
 import { Avatar } from "@rimelight_ui/components/avatar.slint";
 import { DescriptionList, DescriptionItem } from "@rimelight_ui/components/description-list.slint";
-import { Stat, DeltaTrend } from "@rimelight_ui/components/stat.slint";
-import { Timeline, TimelineEvent } from "@rimelight_ui/components/timeline.slint";
-import { ActivityFeed, ActivityItem } from "@rimelight_ui/components/activity-feed.slint";
-import { List, ListRow } from "@rimelight_ui/components/list.slint";
+import { Stat } from "@rimelight_ui/components/stat.slint";
+import { Timeline } from "@rimelight_ui/components/timeline.slint";
+import { ActivityFeed } from "@rimelight_ui/components/activity-feed.slint";
+import { List } from "@rimelight_ui/components/list.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
+import { TableAggregation } from "@rimelight_design/generated/enums.slint";
 import { Separator } from "@rimelight_ui/components/separator.slint";
 import { Skeleton } from "@rimelight_ui/components/skeleton.slint";
 import { Spinner } from "@rimelight_ui/components/spinner.slint";
@@ -53,29 +57,29 @@ import { Progress } from "@rimelight_ui/components/progress.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Error } from "@rimelight_ui/components/error.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
-import { Slideover, SlideoverPlacement } from "@rimelight_ui/components/slideover.slint";
+import { Slideover } from "@rimelight_ui/components/slideover.slint";
 import { ImageViewer, ImageViewerItem } from "@rimelight_ui/components/image-viewer.slint";
 import { AttachmentGrid, AttachmentItem } from "@rimelight_ui/components/attachment-tile.slint";
-import { ToastStack, ToastItem, ToastTone } from "@rimelight_ui/components/toast.slint";
+import { Toaster } from "@rimelight_ui/components/toaster.slint";
 import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Card, CardVariant } from "@rimelight_ui/components/card.slint";
 import { Section } from "@rimelight_ui/components/section.slint";
 import { StatusDot } from "@rimelight_ui/components/status-dot.slint";
-import { PresenceDot, Presence } from "@rimelight_ui/components/presence-dot.slint";
+import { PresenceDot } from "@rimelight_ui/components/presence-dot.slint";
 import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
 import { Tabs, TabItem } from "@rimelight_ui/components/content-tabs.slint";
-import { Accordion, AccordionEntry } from "@rimelight_ui/components/accordion.slint";
-import { Stepper, StepItem } from "@rimelight_ui/components/stepper.slint";
+import { Accordion } from "@rimelight_ui/components/accordion.slint";
+import { Stepper } from "@rimelight_ui/components/stepper.slint";
 import { Pagination } from "@rimelight_ui/components/pagination.slint";
-import { Toolbar, ToolbarItem } from "@rimelight_ui/components/toolbar.slint";
-import { FilterBar, FilterChip } from "@rimelight_ui/components/filter-bar.slint";
-import { Tree, TreeRow } from "@rimelight_ui/components/tree.slint";
+import { Toolbar } from "@rimelight_ui/components/toolbar.slint";
+import { FilterBar } from "@rimelight_ui/components/filter-bar.slint";
+import { Tree } from "@rimelight_ui/components/tree.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { Splitter } from "@rimelight_ui/components/splitter.slint";
-import { PageState, PageLoadState } from "@rimelight_ui/components/page-state.slint";
+import { PageState } from "@rimelight_ui/components/page-state.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
 import { TimePicker } from "@rimelight_ui/components/time-picker.slint";
-import { CalendarGrid, CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
+import { CalendarGrid, CalendarGridDay } from "@rimelight_ui/components/calendar-grid.slint";
 import { ViewSwitcher } from "@rimelight_ui/components/view-switcher.slint";
 import { ListPage } from "@rimelight_shell/templates/list-page.slint";
 import { BoardPage } from "@rimelight_shell/templates/board-page.slint";
@@ -245,10 +249,10 @@ export component ErrorStory inherits VerticalLayout {
         background: Tokens.surface-raised;
         Error {
             width: 360px;
-            icon: Icons.triangle-alert;
+            icon: "triangle-alert";
             title: root.pt ? "NÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â£o foi possÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â­vel carregar os projetos" : "Could not load projects";
             description: root.pt ? "Verifique a conexÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â£o e tente de novo." : "Check your connection and try again.";
-            retry-label: root.pt ? "Tentar de novo" : "Try again";
+            actions: [{ label: root.pt ? "Tentar de novo" : "Try again", color: UiPalette.primary, variant: ActionButtonVariant.solid, value: "retry" }];
             details: "HTTP 503 from /api/projects";
         }
     }
@@ -261,7 +265,7 @@ export component ErrorStory inherits VerticalLayout {
         background: Tokens.surface-raised;
         Error {
             width: 360px;
-            icon: Icons.circle-x;
+            icon: "circle-x";
             title: root.pt ? "Algo deu errado" : "Something went wrong";
             description: root.pt ? "Volte mais tarde." : "Please come back later.";
         }
@@ -413,11 +417,11 @@ export component InputNumberStory inherits VerticalLayout {
     }
     CaptionRow {
         caption: "hover";
-        InputNumber { value: 5; text: "5"; aria-label: "Hover"; forced-state: 1; }
+        InputNumber { value: 5; text: "5"; aria-label: "Hover"; }
     }
     CaptionRow {
         caption: "focus";
-        InputNumber { value: 5; text: "5"; aria-label: "Focus"; forced-state: 2; }
+        InputNumber { value: 5; text: "5"; aria-label: "Focus"; }
     }
     CaptionRow {
         caption: "disabled";
@@ -542,7 +546,7 @@ export component RadioGroupStory inherits VerticalLayout {
         caption: "horizontal";
         RadioGroup {
             value: "alpha";
-            orientation: RadioOrientation.horizontal;
+            orientation: RadioGroupOrientation.horizontal;
             aria-label: "Horizontal";
             items: [
                 { value: "alpha", label: "Alpha", disabled: false },
@@ -592,7 +596,7 @@ export component RadioGroupStory inherits VerticalLayout {
         caption: "focus";
         RadioGroup {
             value: "two";
-            forced-state: 2;
+
             aria-label: "Focus";
             items: [
                 { value: "one", label: "One", disabled: false },
@@ -739,7 +743,7 @@ export component SliderStory inherits VerticalLayout {
     }
     CaptionRow {
         caption: "focus";
-        Slider { value: 60; min: 0; max: 100; step: 10; forced-state: 2; aria-label: "Focus"; }
+        Slider { value: 60; min: 0; max: 100; step: 10; aria-label: "Focus"; }
     }
 
     SectionCaption { text: root.pt ? "Em um campo" : "In a field"; }
@@ -807,10 +811,10 @@ export component SelectStory inherits VerticalLayout {
             Select { max-width: 280px; placeholder: "Pick a fruit"; items: root.fruit; aria-label: "Fruit placeholder"; }
         }
         StackedRow { caption: "hover";
-            Select { max-width: 280px; value: "banana"; items: root.fruit; forced-state: 1; aria-label: "Fruit hover"; }
+            Select { max-width: 280px; value: "banana"; items: root.fruit; aria-label: "Fruit hover"; }
         }
         StackedRow { caption: "focus";
-            Select { max-width: 280px; value: "banana"; items: root.fruit; forced-state: 2; aria-label: "Fruit focus"; }
+            Select { max-width: 280px; value: "banana"; items: root.fruit; aria-label: "Fruit focus"; }
         }
             }
             VerticalLayout {
@@ -853,7 +857,7 @@ export component SelectStory inherits VerticalLayout {
 
         StoryHeading { text: root.pt ? "Seleção aberta" : "Select open"; }
         SectionCaption { text: root.pt ? "Destaque diferente da escolha" : "Highlight differs from the chosen row"; }
-        Select { max-width: 280px; value: "apple"; items: root.fruit; forced-open: true; forced-highlight: 2; aria-label: "Fruit open"; }
+        Select { max-width: 280px; value: "apple"; items: root.fruit; aria-label: "Fruit open"; }
     }
 
     // The trigger sits at the bottom edge of the story: there is no room below, so the menu opens upward.
@@ -864,7 +868,7 @@ export component SelectStory inherits VerticalLayout {
         StoryHeading { text: root.pt ? "Seleção no fim da tela" : "Select at the bottom edge"; }
         Rectangle { height: 240px; }
         SectionCaption { text: root.pt ? "Abre para cima" : "Opens upward: no room below"; }
-        Select { max-width: 280px; value: "banana"; items: root.fruit; forced-open: true; forced-highlight: 3;
+        Select { max-width: 280px; value: "banana"; items: root.fruit;
             bottom-limit: root.absolute-position.y + root.height; aria-label: "Fruit flip"; }
     }
 }
@@ -918,10 +922,10 @@ export component InputMenuStory inherits VerticalLayout {
             InputMenu { max-width: 280px; placeholder: "Pick a fruit"; items: root.fruit; aria-label: "Fruit placeholder"; }
         }
         StackedRow { caption: "hover";
-            InputMenu { max-width: 280px; value: "banana"; items: root.fruit; forced-state: 1; aria-label: "Fruit hover"; }
+            InputMenu { max-width: 280px; value: "banana"; items: root.fruit; aria-label: "Fruit hover"; }
         }
         StackedRow { caption: "focus";
-            InputMenu { max-width: 280px; value: "banana"; items: root.fruit; forced-state: 2; aria-label: "Fruit focus"; }
+            InputMenu { max-width: 280px; value: "banana"; items: root.fruit; aria-label: "Fruit focus"; }
         }
             }
             VerticalLayout {
@@ -951,7 +955,7 @@ export component InputMenuStory inherits VerticalLayout {
 
         StoryHeading { text: root.pt ? "InputMenu aberto" : "InputMenu open"; }
         SectionCaption { text: root.pt ? "Filtro vazio, destaque diferente da escolha" : "Empty filter, highlight differs from the chosen row"; }
-        InputMenu { max-width: 280px; value: "apple"; items: root.fruit; forced-open: true; forced-highlight: 2;
+        InputMenu { max-width: 280px; value: "apple"; items: root.fruit;
             filter-placeholder: root.pt ? "Buscar" : "Search"; aria-label: "Fruit open"; }
     }
 
@@ -962,7 +966,7 @@ export component InputMenuStory inherits VerticalLayout {
 
         StoryHeading { text: root.pt ? "InputMenu filtrado" : "InputMenu filtered"; }
         SectionCaption { text: root.pt ? "Filtro com e" : "Filter has e"; }
-        InputMenu { max-width: 280px; value: "banana"; items: root.fruit; forced-open: true; forced-filter: "e";
+        InputMenu { max-width: 280px; value: "banana"; items: root.fruit;
             filter-placeholder: root.pt ? "Buscar" : "Search"; aria-label: "Fruit filtered"; }
     }
 
@@ -973,7 +977,7 @@ export component InputMenuStory inherits VerticalLayout {
 
         StoryHeading { text: root.pt ? "InputMenu sem resultado" : "InputMenu no results"; }
         SectionCaption { text: root.pt ? "Filtro sem correspondencia" : "Filter with no match"; }
-        InputMenu { max-width: 280px; value: "banana"; items: root.fruit; forced-open: true; forced-filter: "kiwi";
+        InputMenu { max-width: 280px; value: "banana"; items: root.fruit;
             filter-placeholder: root.pt ? "Buscar" : "Search";
             no-results-text: root.pt ? "Nenhuma fruta encontrada." : "No fruit matches."; aria-label: "Fruit none"; }
     }
@@ -1004,7 +1008,6 @@ component PopoverDemo inherits Rectangle {
         height: parent.height;
         aria-label: root.pt ? "Renomear" : "Rename";
         panel-width: 280px;
-        bottom-limit: root.flip ? root.absolute-position.y + root.height : 0px;
 
         trigger << Button {
             width: parent.width;
@@ -1063,7 +1066,7 @@ export component PopoverStory inherits VerticalLayout {
 
         SectionCaption { text: root.pt ? "Abre para cima: sem espaco abaixo" : "Opens upward: no room below"; }
         Rectangle { height: 220px; }
-        PopoverDemo { pt: root.pt; open-tick: root.open-tick; flip: true; }
+        PopoverDemo { pt: root.pt; open-tick: root.open-tick; }
     }
 }
 
@@ -1104,7 +1107,6 @@ component MenuDemo inherits Rectangle {
         accessible-name: root.pt ? "Ações" : "Actions";
         menu-width: 240px;
         items: root.items;
-        expanded-id: root.variant == 2 ? "more" : "";
 
         trigger << Button {
             label: root.pt ? "Ações" : "Actions";
@@ -1177,8 +1179,6 @@ component ContextMenuDemo inherits Rectangle {
     cm := ContextMenu {
         width: parent.width;
         height: parent.height;
-        bounds-width: root.host-width;
-        bounds-height: root.host-height;
         aria-label: root.pt ? "Arquivo" : "File";
         menu-width: 220px;
         items: root.items;
@@ -1246,7 +1246,7 @@ component DialogDemo inherits Rectangle {
 
     changed open-tick => {
         trig.focus-me();
-        dlg.open();
+        dlg.show();
     }
 
     trig := Button {
@@ -1257,7 +1257,7 @@ component DialogDemo inherits Rectangle {
         variant: ButtonVariant.outline;
                 click => {
             trig.focus-me();
-            dlg.open();
+            dlg.show();
         }}
 
     dlg := Modal {
@@ -1315,7 +1315,7 @@ component ConfirmDemo inherits Rectangle {
 
     changed open-tick => {
         trig.focus-me();
-        dlg.open();
+        dlg.show();
     }
 
     trig := Button {
@@ -1326,7 +1326,7 @@ component ConfirmDemo inherits Rectangle {
         variant: ButtonVariant.outline;
                 click => {
             trig.focus-me();
-            dlg.open();
+            dlg.show();
         }}
 
     dlg := Confirm {
@@ -1381,7 +1381,7 @@ export component DialogStory inherits VerticalLayout {
 component SlideoverDemo inherits Rectangle {
     in property <bool> pt: false;
     in property <int> open-tick: 0;
-    in property <SlideoverPlacement> placement: SlideoverPlacement.right;
+    in property <SlideoverSide> side: SlideoverSide.right;
     in property <length> host-width: TooltipBounds.width;
     in property <length> host-height: TooltipBounds.height;
 
@@ -1390,7 +1390,7 @@ component SlideoverDemo inherits Rectangle {
 
     changed open-tick => {
         trig.focus-me();
-        sh.open();
+        sh.show();
     }
 
     trig := Button {
@@ -1401,13 +1401,13 @@ component SlideoverDemo inherits Rectangle {
         variant: ButtonVariant.outline;
                 click => {
             trig.focus-me();
-            sh.open();
+            sh.show();
         }}
 
     sh := Slideover {
         title: root.pt ? "Detalhes" : "Details";
         description: root.pt ? "Edite os dados do item." : "Edit the item's details.";
-        placement: root.placement;
+        side: root.side;
         host-width: root.host-width;
         host-height: root.host-height;
         actions: [
@@ -1450,7 +1450,7 @@ export component SlideoverStory inherits VerticalLayout {
         alignment: start;
 
         SectionCaption { text: "Right"; }
-        SlideoverDemo { pt: root.pt; open-tick: root.open-tick; placement: SlideoverPlacement.right; host-width: root.host-width; host-height: root.host-height; }
+        SlideoverDemo { pt: root.pt; open-tick: root.open-tick; side: SlideoverSide.right; host-width: root.host-width; host-height: root.host-height; }
     }
 
     if root.variant == 1 : VerticalLayout {
@@ -1458,7 +1458,7 @@ export component SlideoverStory inherits VerticalLayout {
         alignment: start;
 
         SectionCaption { text: "Left"; }
-        SlideoverDemo { pt: root.pt; open-tick: root.open-tick; placement: SlideoverPlacement.left; host-width: root.host-width; host-height: root.host-height; }
+        SlideoverDemo { pt: root.pt; open-tick: root.open-tick; side: SlideoverSide.left; host-width: root.host-width; host-height: root.host-height; }
     }
 
     if root.variant == 2 : VerticalLayout {
@@ -1466,7 +1466,7 @@ export component SlideoverStory inherits VerticalLayout {
         alignment: start;
 
         SectionCaption { text: "Bottom"; }
-        SlideoverDemo { pt: root.pt; open-tick: root.open-tick; placement: SlideoverPlacement.bottom; host-width: root.host-width; host-height: root.host-height; }
+        SlideoverDemo { pt: root.pt; open-tick: root.open-tick; side: SlideoverSide.bottom; host-width: root.host-width; host-height: root.host-height; }
     }
 }
 
@@ -1486,16 +1486,15 @@ export component ToastStory inherits VerticalLayout {
         alignment: start;
 
         SectionCaption { text: "Every tone"; }
-        ToastStack {
+        Toaster {
             toasts: [
-                { id: 1, tone: ToastTone.neutral, title: "Sync started", description: "", action-label: "", aria-label: "Dismiss sync", icon-name: "", closing: false },
-                { id: 2, tone: ToastTone.success, title: "Saved", description: "Your changes are in.", action-label: "", aria-label: "Dismiss saved", icon-name: "", closing: false },
-                { id: 3, tone: ToastTone.warning, title: "Storage almost full", description: "About 90 percent of your quota is used.", action-label: "", aria-label: "Dismiss storage", icon-name: "", closing: false },
-                { id: 4, tone: ToastTone.danger, title: "Upload failed", description: "The file was not saved.", action-label: "", aria-label: "Dismiss upload", icon-name: "", closing: false },
-                { id: 5, tone: ToastTone.info, title: "New version available", description: "", action-label: "", aria-label: "Dismiss update", icon-name: "", closing: false },
+                { id: "1", color: UiPalette.neutral, duration: 0, dismissible: true, title: "Sync started", description: "", action-label: "", aria-label: "Dismiss sync", icon: "" },
+                { id: "2", color: UiPalette.success, duration: 0, dismissible: true, title: "Saved", description: "Your changes are in.", action-label: "", aria-label: "Dismiss saved", icon: "" },
+                { id: "3", color: UiPalette.warning, duration: 0, dismissible: true, title: "Storage almost full", description: "About 90 percent of your quota is used.", action-label: "", aria-label: "Dismiss storage", icon: "" },
+                { id: "4", color: UiPalette.error, duration: 0, dismissible: true, title: "Upload failed", description: "The file was not saved.", action-label: "", aria-label: "Dismiss upload", icon: "" },
+                { id: "5", color: UiPalette.info, duration: 0, dismissible: true, title: "New version available", description: "", action-label: "", aria-label: "Dismiss update", icon: "" },
             ];
-            host-width: root.width + 2 * Tokens.space-4;
-            label: "Notifications";
+            aria-label: "Notifications";
         }
     }
 
@@ -1504,14 +1503,13 @@ export component ToastStory inherits VerticalLayout {
         alignment: start;
 
         SectionCaption { text: "Stack of three, newest first; danger has an action"; }
-        ToastStack {
+        Toaster {
             toasts: [
-                { id: 1, tone: ToastTone.danger, title: "Upload failed", description: "The file was not saved.", action-label: "Retry", aria-label: "Dismiss upload", icon-name: "", closing: false },
-                { id: 2, tone: ToastTone.warning, title: "Storage almost full", description: "", action-label: "Manage storage", aria-label: "Dismiss storage", icon-name: "", closing: false },
-                { id: 3, tone: ToastTone.success, title: "Saved", description: "Your changes are in.", action-label: "", aria-label: "Dismiss saved", icon-name: "", closing: false },
+                { id: "1", color: UiPalette.error, duration: 0, dismissible: true, title: "Upload failed", description: "The file was not saved.", action-label: "Retry", aria-label: "Dismiss upload", icon: "" },
+                { id: "2", color: UiPalette.warning, duration: 0, dismissible: true, title: "Storage almost full", description: "", action-label: "Manage storage", aria-label: "Dismiss storage", icon: "" },
+                { id: "3", color: UiPalette.success, duration: 0, dismissible: true, title: "Saved", description: "Your changes are in.", action-label: "", aria-label: "Dismiss saved", icon: "" },
             ];
-            host-width: root.width + 2 * Tokens.space-4;
-            label: "Notifications";
+            aria-label: "Notifications";
         }
     }
 }
@@ -1747,25 +1745,32 @@ export component AccordionStory inherits VerticalLayout {
 
     StoryHeading { text: "Accordion"; }
 
+    property <[string]> single-open: ["shipping"];
+    property <[string]> multiple-open: ["billing"];
+
     CaptionRow { caption: "Single";
         Accordion {
             width: 360px;
-            open-index: 0;
+            type: AccordionType.single;
             items: [
-                { title: "Shipping", body: "Orders leave the warehouse within two working days." },
-                { title: "Returns", body: "Returns are accepted for thirty days after delivery." },
-                { title: "Support", body: "Write to the support desk and expect an answer the same day." }
+                { value: "shipping", label: "Shipping", icon: "", trailing-icon: "", content: "Orders leave the warehouse within two working days.", disabled: false, class: "" },
+                { value: "returns", label: "Returns", icon: "", trailing-icon: "", content: "Returns are accepted for thirty days after delivery.", disabled: false, class: "" },
+                { value: "support", label: "Support", icon: "", trailing-icon: "", content: "Write to the support desk and expect an answer the same day.", disabled: false, class: "" }
             ];
+            value: root.single-open;
+            update-value(v) => { root.single-open = v; }
         }
     }
     CaptionRow { caption: "Multiple";
         Accordion {
             width: 360px;
-            multiple: true;
+            type: AccordionType.multiple;
             items: [
-                { title: "Billing", body: "Invoices are sent on the first day of each month." },
-                { title: "Security", body: "Two-factor sign-in is required for every account." }
+                { value: "billing", label: "Billing", icon: "", trailing-icon: "", content: "Invoices are sent on the first day of each month.", disabled: false, class: "" },
+                { value: "security", label: "Security", icon: "", trailing-icon: "", content: "Two-factor sign-in is required for every account.", disabled: false, class: "" }
             ];
+            value: root.multiple-open;
+            update-value(v) => { root.multiple-open = v; }
         }
     }
 }
@@ -1782,15 +1787,15 @@ export component StepperStory inherits VerticalLayout {
     CaptionRow { caption: "Second step";
         Stepper {
             width: 560px;
-            current: 1;
-            steps: [{ label: "Account" }, { label: "Profile" }, { label: "Team" }, { label: "Review" }];
+            value: "profile";
+            items: [{ value: "account", title: "Account", description: "", icon: "", content: "", disabled: false }, { value: "profile", title: "Profile", description: "", icon: "", content: "", disabled: false }, { value: "team", title: "Team", description: "", icon: "", content: "", disabled: false }, { value: "review", title: "Review", description: "", icon: "", content: "", disabled: false }];
         }
     }
     CaptionRow { caption: "Last step";
         Stepper {
             width: 560px;
-            current: 3;
-            steps: [{ label: "Account" }, { label: "Profile" }, { label: "Team" }, { label: "Review" }];
+            value: "review";
+            items: [{ value: "account", title: "Account", description: "", icon: "", content: "", disabled: false }, { value: "profile", title: "Profile", description: "", icon: "", content: "", disabled: false }, { value: "team", title: "Team", description: "", icon: "", content: "", disabled: false }, { value: "review", title: "Review", description: "", icon: "", content: "", disabled: false }];
         }
     }
 }
@@ -1828,7 +1833,6 @@ export component ToolbarStory inherits VerticalLayout {
         Toolbar {
             width: 360px;
             accessible-name: "Document";
-            forced-state: 2;
             items: [
                 { label: "Add", icon: Icons.plus, enabled: true, separator: false },
                 { label: "Delete", icon: Icons.minus, enabled: true, separator: false },
@@ -1873,19 +1877,23 @@ export component TreeStory inherits VerticalLayout {
 
     StoryHeading { text: "Tree"; }
 
+    property <[string]> expanded: ["projects"];
+    property <string> selected: "design";
+
     CaptionRow { caption: "Expanded and collapsed";
         Tree {
             width: 280px;
             height: 150px;
             accessible-name: "Project files";
-            forced-state: 2;
-            focus-row: 1;
-            selected-node: 1;
-            rows: [
-                { label: "Projects", icon: Icons.folder, depth: 0, expanded: true, has-children: true, parent-row: -1, node: 0, key: "projects" },
-                { label: "Design", icon: Icons.folder, depth: 1, expanded: false, has-children: false, parent-row: 0, node: 1, key: "design" },
-                { label: "Build", icon: Icons.folder, depth: 1, expanded: false, has-children: false, parent-row: 0, node: 2, key: "build" },
-                { label: "Archive", icon: Icons.folder, depth: 0, expanded: false, has-children: true, parent-row: -1, node: 3, key: "archive" }
+            value: root.selected;
+            expanded: root.expanded;
+            update-expanded(ids) => { root.expanded = ids; }
+            update-value(id) => { root.selected = id; }
+            items: [
+                { id: "projects", label: "Projects", icon: "folder", disabled: false, kind: "node", current: false, action: false, tile: "", avatar: false, avatar-text: "", avatar-src: "", avatar-image: @image-url(""), has-children: false, detail: "", depth: 0 },
+                { id: "design", label: "Design", icon: "folder", disabled: false, kind: "node", current: false, action: false, tile: "", avatar: false, avatar-text: "", avatar-src: "", avatar-image: @image-url(""), has-children: false, detail: "", depth: 1 },
+                { id: "build", label: "Build", icon: "folder", disabled: false, kind: "node", current: false, action: false, tile: "", avatar: false, avatar-text: "", avatar-src: "", avatar-image: @image-url(""), has-children: false, detail: "", depth: 1 },
+                { id: "archive", label: "Archive", icon: "folder", disabled: false, kind: "node", current: false, action: false, tile: "", avatar: false, avatar-text: "", avatar-src: "", avatar-image: @image-url(""), has-children: false, detail: "", depth: 0 }
             ];
         }
     }
@@ -1930,17 +1938,25 @@ export component SplitterStory inherits VerticalLayout {
 
     CaptionRow { caption: "Handle on the right";
         Splitter {
+            width: 480px;
             height: 120px;
-            size: 240px;
-            forced-state: 2;
-            Text {
-                x: Tokens.space-4;
-                y: Tokens.space-4;
-                text: "Panel contents";
-                color: Tokens.text-primary;
-                font-family: Type.body.family;
-                font-size: Type.body.size;
-                font-weight: Type.body.weight;
+            panels: [
+                { id: "panel", min: "120px", max: "", resizable: true, collapsible: false, collapsible-min: "", collapsed: false },
+                { id: "main", min: "", max: "", resizable: true, collapsible: false, collapsible-min: "", collapsed: false },
+            ];
+            value: ["240px", ""];
+            aria-label: "Resizable panel";
+
+            content << Rectangle {
+                Text {
+                    x: Tokens.space-4;
+                    y: Tokens.space-4;
+                    text: "Panel contents";
+                    color: Tokens.text-primary;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    font-weight: Type.body.weight;
+                }
             }
         }
     }
@@ -2031,10 +2047,10 @@ export component TimelineStory inherits VerticalLayout {
     CaptionRow { caption: "Three events";
         Timeline {
             width: 360px;
-            events: [
-                { when: "11 Nov, 09:40", title: "Build passed", body: "Release candidate 3 built.", tone: UiPalette.success },
-                { when: "10 Nov, 17:05", title: "Review requested", body: "Waiting on design sign-off.", tone: UiPalette.warning },
-                { when: "9 Nov, 08:12", title: "Project created", body: "", tone: UiPalette.neutral },
+            items: [
+                { value: "build", date: "11 Nov, 09:40", title: "Build passed", description: "Release candidate 3 built.", icon: "" },
+                { value: "review", date: "10 Nov, 17:05", title: "Review requested", description: "Waiting on design sign-off.", icon: "" },
+                { value: "created", date: "9 Nov, 08:12", title: "Project created", description: "", icon: "" },
             ];
         }
     }
@@ -2090,7 +2106,7 @@ export component TableStory inherits VerticalLayout {
     StoryHeading { text: "Table"; }
 
     CaptionRow { caption: "10,000 rows";
-        Table { width: 640px; height: 320px; columns: root.columns; rows: root.rows; accessible-name: "Items"; }
+        Table { width: 640px; height: 320px; columns: root.columns; data: root.rows; caption: "Items"; }
     }
 }
 
@@ -2188,7 +2204,7 @@ export component AttachmentGridStory inherits VerticalLayout {
 
 export component ColorPickerStory inherits VerticalLayout {
     in property <bool> pt: false;
-    property <color> field-colour: #1659C4;
+    property <string> field-colour: "#1659C4";
     spacing: Tokens.space-6;
     alignment: start;
 
@@ -2197,13 +2213,13 @@ export component ColorPickerStory inherits VerticalLayout {
     SectionCaption { text: root.pt ? "Selector" : "Picker"; }
     CaptionRow {
         caption: "square, hue, notations";
-        ColorPicker { color: #1659C4; accessible-name: "Colour"; }
+        ColorPicker { value: "#1659C4"; aria-label: "Colour"; }
     }
 
     SectionCaption { text: root.pt ? "Campo" : "Field"; }
     CaptionRow {
         caption: "opens a popover";
-        ColorField { width: 220px; color <=> root.field-colour; aria-label: "Area colour"; }
+        ColorField { width: 220px; value <=> root.field-colour; aria-label: "Area colour"; }
     }
 }
 
@@ -2298,6 +2314,21 @@ export component RecentListStory inherits VerticalLayout {
     }
 }
 
+// The ListPage sample: three columns and four people. Each column and row is a full record of TableColumn and TableDataRow.
+global ListPageSample {
+    out property <[TableColumn]> columns: [
+        { id: "name", header: "Name", field: "name", width: 220px, sortable: true, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "team", header: "Team", field: "team", width: 180px, sortable: true, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "status", header: "Status", field: "status", width: 120px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+    ];
+    out property <[TableDataRow]> rows: [
+        { id: "ada", cells: ["Ada Lovelace", "Design", "Active"], disabled: false, icon: "", depth: 0, expandable: false, expanded: false, drop-target: false, class: "", actions: [], spans: [] },
+        { id: "brook", cells: ["Brook Hale", "Platform", "Away"], disabled: false, icon: "", depth: 0, expandable: false, expanded: false, drop-target: false, class: "", actions: [], spans: [] },
+        { id: "chen", cells: ["Chen Wu", "Support", "Active"], disabled: false, icon: "", depth: 0, expandable: false, expanded: false, drop-target: false, class: "", actions: [], spans: [] },
+        { id: "dara", cells: ["Dara Okafor", "Growth", "Active"], disabled: false, icon: "", depth: 0, expandable: false, expanded: false, drop-target: false, class: "", actions: [], spans: [] },
+    ];
+}
+
 // ListPage (ST5.4, T-LIST): the header with its action, the search box, the bulk bar and the table, in the six variants of
 // the story: loaded, loading, empty, error, two rows selected, per-row actions (variant 5) and no heading (variant 6).
 export component ListPageStory inherits VerticalLayout {
@@ -2331,18 +2362,9 @@ export component ListPageStory inherits VerticalLayout {
                 search-placeholder: "Search people";
                 bulk-label: "Remove";
                 selected-count: root.variant == 4 ? 2 : 0;
-                columns: [
-                    { title: "Name", width: 220px, sortable: true },
-                    { title: "Team", width: 180px, sortable: true },
-                    { title: "Status", width: 120px, sortable: false },
-                ];
-                rows: [
-                    { cells: ["Ada Lovelace", "Design", "Active"], selected: root.variant == 4 },
-                    { cells: ["Brook Hale", "Platform", "Away"], selected: root.variant == 4 },
-                    { cells: ["Chen Wu", "Support", "Active"], selected: false },
-                    { cells: ["Dara Okafor", "Growth", "Active"], selected: false },
-                ];
-                sort-column: 0;
+                columns: ListPageSample.columns;
+                rows: ListPageSample.rows;
+                sort-column: "name";
                 // Variant 5: per-row actions at the end of each row (the rows are then drawn as a list, see the template).
                 row-actions: root.variant == 5 ? [
                     { id: "edit", label: "Edit", icon: "pencil", danger: false },
@@ -2481,7 +2503,7 @@ export component DetailPageStory inherits VerticalLayout {
 // The month of November 2026 as the calendar grid draws it: six weeks from Monday 26 October, with 15 November as today.
 // The caller owns the cells in an app (see src/slint_ui/calendar.rs); the stories pass fixed ones.
 global CalendarSample {
-    out property <[CalendarDay]> plain: [
+    out property <[CalendarGridDay]> plain: [
         { day: 26, in-month: false, today: false, selected: false, in-range: false },
         { day: 27, in-month: false, today: false, selected: false, in-range: false },
         { day: 28, in-month: false, today: false, selected: false, in-range: false },
@@ -2525,7 +2547,7 @@ global CalendarSample {
         { day: 5, in-month: false, today: false, selected: false, in-range: false },
         { day: 6, in-month: false, today: false, selected: false, in-range: false },
     ];
-    out property <[CalendarDay]> picked: [
+    out property <[CalendarGridDay]> picked: [
         { day: 26, in-month: false, today: false, selected: false, in-range: false },
         { day: 27, in-month: false, today: false, selected: false, in-range: false },
         { day: 28, in-month: false, today: false, selected: false, in-range: false },
@@ -2569,7 +2591,7 @@ global CalendarSample {
         { day: 5, in-month: false, today: false, selected: false, in-range: false },
         { day: 6, in-month: false, today: false, selected: false, in-range: false },
     ];
-    out property <[CalendarDay]> ranged: [
+    out property <[CalendarGridDay]> ranged: [
         { day: 26, in-month: false, today: false, selected: false, in-range: false },
         { day: 27, in-month: false, today: false, selected: false, in-range: false },
         { day: 28, in-month: false, today: false, selected: false, in-range: false },
@@ -2728,25 +2750,29 @@ export component CalendarStory inherits VerticalLayout {
     }
 }
 
-// ColorField (S5): a swatch and the hex on a button, which opens a ColorPicker. 0 default, 1 with presets.
+// ColorField (S5): a hex text field beside a swatch, which opens a ColorPicker and the presets. 0 default, 1 with presets.
 export component ColorFieldStory inherits VerticalLayout {
     in property <bool> pt: false;
     in property <int> variant: 0;
-    property <color> field-colour: Tokens.ramp-primary-500;
-    property <color> preset-colour: Tokens.ramp-success-500;
+    property <string> field-colour: ColorMath.color-to-hex(Tokens.ramp-primary-500);
+    property <string> preset-colour: ColorMath.color-to-hex(Tokens.ramp-success-500);
     spacing: Tokens.space-6;
     alignment: start;
 
     StoryHeading { text: root.pt ? "Campo de cor" : "ColorField"; }
 
     if root.variant == 0 : CaptionRow { caption: root.pt ? "Padrao" : "Default";
-        ColorField { width: 220px; color <=> root.field-colour; aria-label: root.pt ? "Cor da area" : "Area colour"; }
+        ColorField { width: 220px; value <=> root.field-colour; aria-label: root.pt ? "Cor da area" : "Area colour"; }
     }
     if root.variant == 1 : CaptionRow { caption: root.pt ? "Com predefinidas" : "With presets";
         ColorField {
             width: 220px;
-            color <=> root.preset-colour;
-            presets: [Tokens.ramp-primary-500, Tokens.ramp-success-500, Tokens.ramp-error-500, Tokens.ramp-ideation-500];
+            value <=> root.preset-colour;
+            presets: [
+                ColorMath.color-to-hex(Tokens.ramp-primary-500),
+                ColorMath.color-to-hex(Tokens.ramp-success-500),
+                ColorMath.color-to-hex(Tokens.ramp-error-500),
+                ColorMath.color-to-hex(Tokens.ramp-ideation-500)];
             aria-label: root.pt ? "Cor da area" : "Area colour";
         }
     }
@@ -2872,17 +2898,17 @@ export component ViewSwitcherStory inherits VerticalLayout {
 export component ChartStory inherits VerticalLayout {
     in property <bool> pt: false;
     in property <int> variant: 0;
-    property <[ChartPoint]> pts: [
-        { label: "Mon", value: 20 },
-        { label: "Tue", value: 45 },
-        { label: "Wed", value: 35 },
-        { label: "Thu", value: 70 },
-        { label: "Fri", value: 55 },
+    property <[ChartDataPoint]> pts: [
+        { label: "Mon", value: 20, color: "" },
+        { label: "Tue", value: 45, color: "" },
+        { label: "Wed", value: 35, color: "" },
+        { label: "Thu", value: 70, color: "" },
+        { label: "Fri", value: 55, color: "" },
     ];
-    property <[ChartSlice]> parts: [
-        { label: "A", value: 50, start: 0, span: 0.5, colour: ChartPalette.series[0] },
-        { label: "B", value: 30, start: 0.5, span: 0.3, colour: ChartPalette.series[1] },
-        { label: "C", value: 20, start: 0.8, span: 0.2, colour: ChartPalette.series[2] },
+    property <[ChartDataPoint]> parts: [
+        { label: "A", value: 50, color: "" },
+        { label: "B", value: 30, color: "" },
+        { label: "C", value: 20, color: "" },
     ];
     spacing: Tokens.space-6;
     alignment: start;
@@ -2890,56 +2916,61 @@ export component ChartStory inherits VerticalLayout {
     StoryHeading { text: root.pt ? "Graficos" : "Chart"; }
 
     if root.variant == 0 || root.variant == 1 : CaptionRow { caption: root.pt ? "Linha" : "Line";
-        LineChart {
+        Chart {
+            type: ChartType.line;
             width: 320px;
             height: 180px;
-            points: root.pts;
+            data: root.pts;
             unit: "%";
             accessible-name: root.pt ? "Grafico de linha" : "Line chart";
         }
     }
     if root.variant == 0 || root.variant == 2 : CaptionRow { caption: root.pt ? "Barras" : "Bar";
-        BarChart {
+        Chart {
+            type: ChartType.bar;
             width: 320px;
             height: 180px;
-            points: root.pts;
+            data: root.pts;
             unit: "%";
             colour: ChartPalette.series[1];
             accessible-name: root.pt ? "Grafico de barras" : "Bar chart";
         }
     }
     if root.variant == 0 || root.variant == 3 : CaptionRow { caption: root.pt ? "Rosca" : "Donut";
-        DonutChart {
+        Chart {
+            type: ChartType.donut;
             width: 160px;
             height: 160px;
-            slices: root.parts;
-            centre-text: "100";
+            data: root.parts;
             accessible-name: root.pt ? "Grafico de rosca" : "Donut chart";
         }
     }
     if root.variant == 4 : CaptionRow { caption: root.pt ? "Linha vazia" : "Line, no data";
-        LineChart {
+        Chart {
+            type: ChartType.line;
             width: 320px;
             height: 140px;
-            points: [];
+            data: [];
             empty-text: root.pt ? "Sem dados" : "No data yet";
             accessible-name: root.pt ? "Grafico de linha" : "Line chart";
         }
     }
     if root.variant == 4 : CaptionRow { caption: root.pt ? "Barras vazio" : "Bar, no data";
-        BarChart {
+        Chart {
+            type: ChartType.bar;
             width: 320px;
             height: 140px;
-            points: [];
+            data: [];
             empty-text: root.pt ? "Sem dados" : "No data yet";
             accessible-name: root.pt ? "Grafico de barras" : "Bar chart";
         }
     }
     if root.variant == 4 : CaptionRow { caption: root.pt ? "Rosca vazia" : "Donut, no data";
-        DonutChart {
+        Chart {
+            type: ChartType.donut;
             width: 120px;
             height: 120px;
-            slices: [];
+            data: [];
             empty-text: root.pt ? "Sem dados" : "No data yet";
             accessible-name: root.pt ? "Grafico de rosca" : "Donut chart";
         }

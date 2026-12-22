@@ -15,7 +15,7 @@ use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
 
 use crate::AppWindow;
 use crate::generated::{
-    CalendarDay, ChartPoint, HealthExerciseDay, HealthExerciseRow, HealthHistoryBar,
+    CalendarGridDay, ChartDataPoint, HealthExerciseDay, HealthExerciseRow, HealthHistoryBar,
     HealthMetricRow, HealthRoutine, HealthSetRow, HealthStageRow, HealthState, HealthStretchRow,
 };
 
@@ -98,7 +98,7 @@ fn show_fasting(state: &HealthState<'_>, view: &HealthView) {
     state.set_start_days(model(
         f.start_cells
             .iter()
-            .map(|c| CalendarDay {
+            .map(|c| CalendarGridDay {
                 day: c.day as i32,
                 in_month: c.in_month,
                 today: c.today,
@@ -253,9 +253,11 @@ fn show_measurements(state: &HealthState<'_>, view: &HealthView) {
     state.set_chart(model(
         m.chart
             .iter()
-            .map(|p| ChartPoint {
+            .map(|p| ChartDataPoint {
                 label: text(&p.label),
                 value: p.value,
+                // No colour of its own: the chart takes its series colour.
+                color: SharedString::new(),
             })
             .collect(),
     ));

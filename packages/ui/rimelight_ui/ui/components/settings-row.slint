@@ -1,3 +1,93 @@
-// SettingsRow (stub; spec packages/design/spec/components/SettingsRow.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component SettingsRow { }
+// SettingsRow (spec packages/design/spec/components/SettingsRow.json). One setting: a label and an optional description,
+// with its control as the children (a Switch, Select, Button or Chip). Shortcut rows pass `kbds`, drawn in a key column
+// after the text. The look comes from the theme slot "root" through Ui.box and Ui.text.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
+import { Kbd } from "kbd.slint";
+
+export component SettingsRow inherits Rectangle {
+    // Name of the setting.
+    in property <string> label;
+    // Second line under the label.
+    in property <string> description;
+    // Keyboard keys shown in a key column, for shortcut rows.
+    in property <[string]> kbds;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("settings-row", "root", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> label-style: Ui.text("settings-row", "root", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> description-style: Ui.text("settings-row", "root", "", "", root.rest, root.rest, Ui.env);
+
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    opacity: root-style.opacity;
+    visible: root-style.visible;
+
+    min-width: content.min-width;
+    min-height: content.min-height;
+
+    content := HorizontalLayout {
+        width: parent.width;
+        height: parent.height;
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: root-style.spacing;
+        alignment: space-between;
+
+        text-column := VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+
+            if root.label != "" : Text {
+                text: root.label;
+                visible: label-style.visible;
+                font-family: label-style.font-family;
+                font-italic: label-style.font-italic;
+                color: label-style.color;
+                font-size: label-style.font-size;
+                line-height-factor: UiText.line-height-factor(label-style.line-height, label-style.font-size);
+                font-weight: label-style.font-weight;
+                letter-spacing: label-style.letter-spacing;
+                wrap: word-wrap;
+                horizontal-alignment: left;
+                accessible-role: AccessibleRole.text;
+                accessible-label: root.label;
+            }
+            if root.description != "" : Text {
+                text: root.description;
+                visible: description-style.visible;
+                font-family: description-style.font-family;
+                font-italic: description-style.font-italic;
+                color: description-style.color;
+                font-size: description-style.font-size;
+                line-height-factor: UiText.line-height-factor(description-style.line-height, description-style.font-size);
+                font-weight: description-style.font-weight;
+                letter-spacing: description-style.letter-spacing;
+                wrap: word-wrap;
+                horizontal-alignment: left;
+                accessible-role: AccessibleRole.text;
+                accessible-label: root.description;
+            }
+        }
+
+        key-column := HorizontalLayout {
+            visible: root.kbds.length > 0;
+            alignment: end;
+            spacing: 4px;
+
+            for key in root.kbds : Kbd {
+                text: key;
+            }
+        }
+
+        // The control of the setting.
+        @children
+    }
+}

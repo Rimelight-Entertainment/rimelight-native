@@ -1,108 +1,428 @@
-// Tree (P0.17 batch 3). Expandable nodes shown as rows. The caller passes only the visible rows (see
-// src/slint_ui/tree.rs, `visible_rows`), each with its depth, its expanded state and the row of its parent. The Tree does
-// not change the expanded state itself: it reports the request and the caller updates the rows.
+// Tree. Spec packages/design/spec/components/Tree.json. A nested list of nodes with expand and collapse, and single or
+// multiple selection. The look comes from the theme slots "root", "item", "row", "toggle", "label", "icon", "tile", "text",
+// "action", "heading", "hint" and "children" through Ui.box and Ui.text. The utility string `class` applies to the root slot.
 //
-// Rows. A row can carry an icon (drawn before the label; an empty `icon` draws nothing and the label moves in over it), and
-// a `key` the caller uses to find its own data (a folder id, say). The Tree never reads `key`.
+// Items. `items` is the whole tree in pre-order (a node, then its descendants), each with its `depth` (0 at the top).
+// Slint cannot recurse through a struct, so the rows that show are computed by `TreeModel.rows`: a node's descendants show
+// only while the node is in `expanded`. `TreeModel.toggled` adds or removes an id in `expanded`. Both run in Rust.
+//
+// Rows. A row is a node (`kind` "node", the default, which can be chosen), a section title ("header") or a hint ("hint"):
+// the last two are text only, with no press and no chevron. The row draws, in order: the chevron (when it has children),
+// the item content (the file-type tile or the icon, the avatar, the label and the detail) and the trailing action.
+// The `item` slot holds the rows and the `item-content` slot of `TreeItemRow` replaces the icon and label of one row.
 //
 // Scrolling. The rows scroll inside the Tree when they do not fit. Moving the focus scrolls the focus row into view.
+// Rows have one height (the `size-tree-row-height` token); a section title is drawn inside that height.
 //
 // Keyboard (WAI-ARIA tree pattern, roving focus): the whole tree is ONE Tab stop. Tab lands on the focused row, which starts
 // on row 0. Down and Up move the focus to the next and previous row; Home and End go to the first and last row. Right on a
-// collapsed node asks for it to expand (`toggled(node, true)`); Right on an expanded node moves the focus to its first
-// child. Left on an expanded node asks for it to collapse (`toggled(node, false)`); Left on any other row moves the focus to
-// its parent row. Enter and Space select the focused row. Focus stays on the same row when the caller expands or collapses it.
+// collapsed node expands it; Right on an expanded node moves the focus to its first child. Left on an expanded node
+// collapses it; Left on any other row moves the focus to its parent row. Enter and Space choose the focused row. Focus stays
+// on the same row when the caller expands or collapses it. There is no type-ahead.
 //
-// Callbacks. `selected(node)` fires on Enter, Space or a click on a row, with the node's index in the caller's list.
-// `selected-node` is set before it runs. `toggled(node, expanded)` fires on the chevron click and on Left and Right; the
-// Tree does not change `rows` itself.
-//
-// Drops. `drop-row` highlights the row a drag is over (-1 for none); the caller sets it. `row-at(y)` maps a window y (a
-// pointer position during a drag) onto a row index, or -1 when no row is there.
-//
-// Limits. `focus-row` starts on row 0 and is not moved to the selected row. If the caller shrinks `rows` so that `focus-row`
-// is past the end, the focus is not moved; the caller should reset `focus-row`. There is no type-ahead.
+// Events. `update-value(id)` on a press with multiple selection off (disabled nodes do not fire it). `pick(id, shift, ctrl)`
+// on a press with `multiple` on: Shift and Ctrl (and Meta) come with it, and the caller decides what is chosen.
+// `update-expanded(ids)` on a chevron press and on Left and Right. `action(id)` on a trailing action press.
+// `update-selected` is declared for the spec; like the web, the Tree never fires it (the caller keeps `selected`).
+import { CheckboxGroupModel } from "checkbox-group.slint";
+import { Ui, UiState, BoxStyle, UiTextStyle, UiCursor } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { ScrollView } from "scroll-area.slint";
-import { FileKindTile, FileKinds } from "tile.slint";
-import { Avatar } from "avatar.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
+import { TreeItem } from "@rimelight_design/generated/structs.slint";
+import { FileKinds } from "tile.slint";
+import { Avatar } from "avatar.slint";
+import { ScrollView } from "scroll-area.slint";
 
-export struct TreeRow {
-    label: string,
-    // Drawn before the label when set. An empty image (the default) draws nothing.
-    icon: image,
-    depth: int,
-    expanded: bool,
-    has-children: bool,
-    // The index of the parent row in `rows`, or -1 for a top-level row.
-    parent-row: int,
-    // The index of the node in the caller's flat list. Reported by `selected` and `toggled`.
+// One visible row, as TreeModel.rows computes it. `node` is the index of the item in `items`; `parent-row` is the index of
+// the parent among the visible rows, or -1 at the top level.
+export struct TreeRowInfo {
     node: int,
-    // The caller's own key for the node (a folder id, say). Not used by the Tree.
-    key: string,
-    // "" (default) is a node: it can be chosen. "header" is a section title and "hint" a note under an empty section;
-    // neither takes a press, and neither has a chevron.
-    kind: string,
-    // Drawn as chosen. The caller keeps it in step with its own selection when `multiple` is set.
-    selected: bool,
-    // Shows a trailing action (a remove or unpin, say). Its press fires `action(node)`.
-    action: bool,
-    // A file-type tile drawn before the label, for the kind (see FileKinds); "" draws none. It takes the place of `icon`.
-    tile-kind: string,
-    // Drawn as the current location (a hover-like fill), apart from `selected`.
-    current: bool,
-    // Draws an Avatar before the label (after the icon or tile). Its initials and picture are `avatar-text` and `avatar-src`.
-    avatar: bool,
-    avatar-text: string,
-    avatar-src: image,
-    // A muted note at the row's right edge (a count, say). "" draws none.
-    detail: string,
+    depth: int,
+    has-children: bool,
+    expanded: bool,
+    parent-row: int,
+}
+
+// Work Slint cannot do in markup (no recursion, no array append, no image from a string). The app installs these in Rust,
+// as it installs the Ui callbacks.
+export global TreeModel {
+    // The visible rows of `items`, in order. A node's descendants show only while the node is in `expanded`.
+    pure callback rows(items: [TreeItem], expanded: [string]) -> [TreeRowInfo];
+    // `expanded` with `id` removed when it is there, else with `id` added.
+    pure callback toggled(expanded: [string], id: string) -> [string];
+    // The picture of an avatar from its source path or URL (an empty image when there is none).
+    pure callback avatar-image(src: string) -> image;
+}
+
+// One row of the tree: its chevron, its item content (slot `item-content`) and its trailing action. Exported as the part of
+// the Tree, so a caller can build its own rows inside the `item` slot.
+export component TreeItemRow inherits Rectangle {
+    in property <TreeItem> item;
+    // Nesting depth, 0 at the top.
+    in property <int> depth: 0;
+    in property <bool> has-children: false;
+    in property <bool> expanded: false;
+    // Drawn as chosen (the caller's selection).
+    in property <bool> chosen: false;
+    // The row a drag is over: drawn as chosen.
+    in property <bool> drop-target: false;
+    // Draws the focus ring: the row holds the keyboard focus.
+    in property <bool> focus-ring: false;
+
+    // The chevron was pressed.
+    callback toggle-pressed();
+    // The label was pressed, with Shift and with Ctrl (Meta counts as Ctrl).
+    callback label-pressed(bool, bool);
+    // The trailing action was pressed.
+    callback action-pressed();
+
+    property <bool> is-header: root.item.kind == "header";
+    property <bool> is-hint: root.item.kind == "hint";
+    property <bool> is-node: !root.is-header && !root.is-hint;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <UiState> row-state: {
+        hovered: row-hover.has-hover,
+        pressed: label-ta.pressed,
+        focus-visible: root.focus-ring,
+        disabled: root.item.disabled,
+        selected: root.chosen || root.drop-target,
+        current: root.item.current,
+    };
+    property <UiState> toggle-state: {
+        hovered: toggle-ta.has-hover,
+        pressed: toggle-ta.pressed,
+        focus-visible: false,
+        disabled: !root.has-children,
+    };
+    property <UiState> action-state: {
+        hovered: action-ta.has-hover,
+        pressed: action-ta.pressed,
+        focus-visible: false,
+        disabled: false,
+    };
+
+    property <BoxStyle> row-style: Ui.box("tree", "row", "", "", root.row-state, root.row-state, Ui.env);
+    property <BoxStyle> toggle-style: Ui.box("tree", "toggle", "", "", root.toggle-state, root.row-state, Ui.env);
+    property <UiTextStyle> toggle-text: Ui.text("tree", "toggle", "", "", root.toggle-state, root.row-state, Ui.env);
+    property <BoxStyle> label-style: Ui.box("tree", "label", "", "", root.row-state, root.row-state, Ui.env);
+    // The row's text colour (text-ink, or primary when chosen). The label and detail draw in it.
+    property <UiTextStyle> row-text: Ui.text("tree", "row", "", "", root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> text-style: Ui.text("tree", "text", "", "", root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> icon-text: Ui.text("tree", "icon", "", "", root.row-state, root.row-state, Ui.env);
+    property <BoxStyle> tile-style: Ui.box("tree", "tile", "", "", root.rest, root.row-state, Ui.env);
+    property <UiTextStyle> tile-text: Ui.text("tree", "tile", "", "", root.rest, root.row-state, Ui.env);
+    property <BoxStyle> action-style: Ui.box("tree", "action", "", "", root.action-state, root.row-state, Ui.env);
+    property <UiTextStyle> action-text: Ui.text("tree", "action", "", "", root.action-state, root.row-state, Ui.env);
+    property <BoxStyle> heading-style: Ui.box("tree", "heading", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> heading-text: Ui.text("tree", "heading", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> hint-style: Ui.box("tree", "hint", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> hint-text: Ui.text("tree", "hint", "", "", root.rest, root.rest, Ui.env);
+
+    // The step of one nesting level (the web indent per depth).
+    property <length> indent-step: Tokens.space-3;
+    property <length> toggle-width: toggle-style.width > 0px ? toggle-style.width : Tokens.size-control-sm;
+    property <length> action-width: action-style.width > 0px ? action-style.width : Tokens.size-control-sm;
+
+    background: root.is-node ? row-style.background : transparent;
+    border-radius: row-style.radius-top-left;
+    opacity: row-style.opacity;
+
+    // Hover of the whole row. It sits under the content, so the content keeps its own presses.
+    row-hover := TouchArea {
+        enabled: root.is-node;
+    }
+
+    // The focus ring of the row.
+    ring := Rectangle {
+        x: -(row-style.outline-offset + row-style.outline-width);
+        y: -(row-style.outline-offset + row-style.outline-width);
+        width: parent.width + 2 * (row-style.outline-offset + row-style.outline-width);
+        height: parent.height + 2 * (row-style.outline-offset + row-style.outline-width);
+        visible: root.is-node && row-style.outline-width > 0px;
+        border-width: row-style.outline-width;
+        border-color: row-style.outline-color;
+        border-radius: row-style.radius-top-left;
+    }
+
+    // A section title: text only, drawn with the heading's padding.
+    if root.is-header : Text {
+        x: heading-style.padding-left;
+        y: 0px;
+        width: parent.width - heading-style.padding-left - heading-style.padding-right;
+        height: parent.height - heading-style.padding-bottom;
+        text: root.item.label;
+        color: heading-text.color;
+        font-family: heading-text.font-family;
+        font-italic: heading-text.font-italic;
+        font-size: heading-text.font-size;
+        font-weight: heading-text.font-weight;
+        vertical-alignment: bottom;
+        overflow: elide;
+    }
+
+    // The hint under an empty section: text only.
+    if root.is-hint : Text {
+        x: hint-style.padding-left;
+        y: 0px;
+        width: parent.width - hint-style.padding-left - hint-style.padding-right;
+        height: parent.height;
+        text: root.item.label;
+        color: hint-text.color;
+        font-family: hint-text.font-family;
+        font-italic: hint-text.font-italic;
+        font-size: hint-text.font-size;
+        font-weight: hint-text.font-weight;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    // The item content: the file-type tile or the icon, the avatar, the label and the detail. A caller replaces it with
+    // its own content (the web `itemSlot`).
+    slot item-content << item-content-default := HorizontalLayout {
+        horizontal-stretch: 1;
+        spacing: label-style.spacing;
+        alignment: start;
+
+        if root.item.tile != "" : Rectangle {
+            width: tile-style.width > 0px ? tile-style.width : Tokens.icon-small;
+            height: tile-style.height > 0px ? tile-style.height : Tokens.icon-small;
+            border-radius: tile-style.radius-top-left;
+            background: @linear-gradient(135deg, FileKinds.top(root.item.tile) 0%, FileKinds.bottom(root.item.tile) 100%);
+
+            Image {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: parent.width * 0.586;
+                height: parent.height * 0.586;
+                source: FileKinds.glyph(root.item.tile);
+                colorize: tile-text.color;
+            }
+        }
+
+        if root.item.tile == "" && root.item.icon != "" : Rectangle {
+            width: Tokens.icon-small;
+
+            Image {
+                x: 0px;
+                y: (parent.height - self.height) / 2;
+                width: Tokens.icon-small;
+                height: Tokens.icon-small;
+                source: Icons.icon-for(root.item.icon);
+                colorize: icon-text.color;
+            }
+        }
+
+        if root.item.avatar : Avatar {
+            size: Size.sm;
+            alt: root.item.label;
+            text: root.item.avatar-text;
+            src: root.item.avatar-src == "" ? root.item.avatar-image : TreeModel.avatar-image(root.item.avatar-src);
+        }
+
+        Text {
+            text: root.item.label;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            color: row-text.color;
+            font-family: text-style.font-family;
+            font-italic: text-style.font-italic;
+            font-size: text-style.font-size;
+            font-weight: text-style.font-weight;
+            letter-spacing: text-style.letter-spacing;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if root.item.detail != "" : Text {
+            text: root.item.detail;
+            color: row-text.color;
+            font-family: text-style.font-family;
+            font-italic: text-style.font-italic;
+            font-size: text-style.font-size;
+            font-weight: text-style.font-weight;
+            letter-spacing: text-style.letter-spacing;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    // The node row: the chevron, the item content and the trailing action. Hidden for a section title or a hint.
+    row-layout := HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        visible: root.is-node;
+        padding-left: root.indent-step * root.depth + Tokens.space-1;
+        padding-right: row-style.padding-right;
+        padding-top: row-style.padding-top;
+        padding-bottom: row-style.padding-bottom;
+        spacing: row-style.spacing;
+        alignment: start;
+
+        // The chevron. Its box is always there, so the labels line up; a node without children draws no chevron.
+        toggle-slot := Rectangle {
+            width: root.toggle-width;
+            background: toggle-style.background;
+            border-radius: toggle-style.radius-top-left;
+
+            Image {
+                visible: root.has-children;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: Tokens.icon-small;
+                height: Tokens.icon-small;
+                source: Icons.icon-for(root.expanded ? "chevron-down" : "chevron-right");
+                colorize: toggle-text.color;
+            }
+        }
+
+        label-slot := HorizontalLayout {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            item-content {}
+        }
+
+        action-slot := Rectangle {
+            width: root.item.action ? root.action-width : 0px;
+
+            Image {
+                visible: root.item.action;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: Tokens.icon-small;
+                height: Tokens.icon-small;
+                source: Icons.icon-for("x");
+                colorize: action-text.color;
+            }
+        }
+    }
+
+    // The label press: a click on the label area reports the modifiers. Declared after the row so it takes the press.
+    label-ta := TouchArea {
+        x: label-slot.x;
+        y: 0px;
+        width: label-slot.width;
+        height: root.height;
+        enabled: root.is-node && !root.item.disabled;
+        accessible-role: AccessibleRole.button;
+        accessible-label: root.item.label;
+        mouse-cursor: UiCursor.mouse(label-style.cursor);
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
+                root.label-pressed(event.modifiers.shift, event.modifiers.control || event.modifiers.meta);
+            }
+        }
+    }
+
+    // The chevron press.
+    toggle-ta := TouchArea {
+        x: toggle-slot.x;
+        y: 0px;
+        width: toggle-slot.width;
+        height: root.height;
+        enabled: root.is-node && root.has-children;
+        accessible-role: AccessibleRole.button;
+        accessible-label: @tr("Toggle {}", root.item.label);
+        mouse-cursor: UiCursor.mouse(toggle-style.cursor);
+        clicked => { root.toggle-pressed(); }
+    }
+
+    // The trailing action press.
+    action-ta := TouchArea {
+        x: action-slot.x;
+        y: 0px;
+        width: action-slot.width;
+        height: root.height;
+        enabled: root.is-node && root.item.action;
+        accessible-role: AccessibleRole.button;
+        accessible-label: @tr("Remove {}", root.item.label);
+        mouse-cursor: UiCursor.mouse(action-style.cursor);
+        clicked => { root.action-pressed(); }
+    }
 }
 
 export component Tree inherits Rectangle {
-    in property <[TreeRow]> rows;
-    // Accessible name of the tree.
-    in property <string> accessible-name;
-    // The node that was last selected, or -1.
-    in-out property <int> selected-node: -1;
-    // The row that holds the roving focus, two-way.
-    in-out property <int> focus-row: 0;
-    // The row a drag is over, or -1. Drawn like the selected row.
-    in property <int> drop-row: -1;
-    // Forced look for captures: 2 shows the focus ring on the focused row. Real keyboard focus takes precedence.
-    in property <int> forced-state: 0;
-    // True while the tree holds keyboard focus.
-    out property <bool> has-focus: fs.has-focus;
-    // Multiple selection. Off (default): a press chooses the row (`selected`). On: a press reports the node and the
-    // modifiers, and the caller decides what is chosen (Shift and Ctrl extend the selection, as in a file list).
+    // The nodes in pre-order, each with its `depth`. See the comment at the top of the file.
+    in property <[TreeItem]> items: [];
+    // Selected node id (controlled: bind with `update-value`). Empty means none.
+    in property <string> value: "";
+    callback update-value(string);
+    // Accessible name of the tree (screen readers).
+    in property <string> accessible-name: "";
+    // The node a drag is over, drawn as chosen; "" for none. The caller sets it (see `row-at`).
+    in property <string> drop-target: "";
+    // Expanded node ids (controlled: bind with `update-expanded`).
+    in property <[string]> expanded: [];
+    callback update-expanded([string]);
+    // Multiple selection. Off: a press chooses one node (`value`). On: a press reports the node and the modifiers (`pick`).
     in property <bool> multiple: false;
-    callback selected(int);
-    callback toggled(int, bool);
-    // Multiple selection only: a press on a node row, with its modifiers (node index, shift, ctrl).
-    callback picked(int, bool, bool);
-    // A press on a row's trailing action (node index).
-    callback action(int);
+    // Chosen node ids when `multiple` is on (controlled: bind with `update-selected`).
+    in property <[string]> selected: [];
+    callback update-selected([string]);
+    callback pick(string, bool, bool);
+    // The trailing action of a node was pressed.
+    callback action(string);
+    // The utility string for the root slot.
+    in property <string> class;
 
-    property <int> count: root.rows.length;
-    property <bool> ring-on: fs.has-focus || root.forced-state == 2;
-    property <length> indent: Tokens.space-4;
-    property <length> row-height: Tokens.size-tree-row-height;
-    // The width of a row's `detail` note.
-    property <length> detail-width: 120px;
+    // The rows: the default is the loop over the visible rows, one `TreeItemRow` each. A caller replaces it with its own loop.
+    slot item << item-default := Rectangle {
+        width: sv.width;
+        height: root.count * root.stride;
 
-    // The row under the window point y, or -1. Rows are row-height tall and start at the top of the list.
+        for entry[i] in root.visible-rows : TreeItemRow {
+            x: 0px;
+            y: i * root.stride;
+            width: sv.width;
+            height: root.row-height;
+            item: root.items[entry.node];
+            depth: entry.depth;
+            has-children: entry.has-children;
+            expanded: entry.expanded;
+            chosen: root.is-chosen(root.items[entry.node].id);
+            drop-target: root.drop-target == root.items[entry.node].id;
+            focus-ring: fs.has-focus && root.focus-row == i;
+            toggle-pressed => { root.toggle-row(i); }
+            label-pressed(shift, ctrl) => { root.press-row(i, shift, ctrl); }
+            action-pressed => { root.action(root.items[entry.node].id); }
+        }
+    }
+
+    // Content after the items (the web children).
+    slot after << after-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("tree", "root", "", root.class, root.rest, root.rest, Ui.env);
+
+    // The row under the window point y (a drag's pointer), or -1. Rows are `stride` apart from the top of the list.
     public pure function row-at(y: length) -> int {
-        let i = floor((y - list.absolute-position.y) / root.row-height);
+        let i = floor((y - sv.absolute-position.y - sv.content-y) / root.stride);
         return i >= 0 && i < root.count ? i : -1;
+    }
+
+    // The rows that show, computed in Rust from `items` and `expanded`.
+    property <[TreeRowInfo]> visible-rows: TreeModel.rows(root.items, root.expanded);
+    property <int> count: root.visible-rows.length;
+    property <length> row-height: Tokens.size-tree-row-height;
+    // One row and the gap after it.
+    property <length> stride: root.row-height + root-style.spacing;
+    // The row that holds the roving focus.
+    property <int> focus-row: 0;
+
+    pure function is-chosen(id: string) -> bool {
+        return root.multiple ? CheckboxGroupModel.includes(root.selected, id) : root.value == id;
     }
 
     // Scrolls the view so row i is fully visible.
     function reveal(i: int) {
         if (sv.visible-height > 0px && i >= 0 && i < root.count) {
-            let top = i * root.row-height;
+            let top = i * root.stride;
             let bottom = top + root.row-height;
             if (top < -sv.content-y) {
                 sv.content-y = -top;
@@ -118,222 +438,80 @@ export component Tree inherits Rectangle {
         }
     }
 
-    function select(i: int) {
-        if (i >= 0 && i < root.count && root.rows[i].kind == "") {
-            root.focus-row = i;
-            if (root.multiple) {
-                root.picked(root.rows[i].node, false, false);
-            } else {
-                root.selected-node = root.rows[i].node;
-                root.selected(root.rows[i].node);
+    // A press on row i with the given modifiers. Section titles and hints take no press; disabled nodes do not fire.
+    function press-row(i: int, shift: bool, ctrl: bool) {
+        if (i >= 0 && i < root.count) {
+            let node = root.items[root.visible-rows[i].node];
+            if (node.kind != "header" && node.kind != "hint" && !node.disabled) {
+                root.focus-row = i;
+                fs.focus();
+                if (root.multiple) {
+                    root.pick(node.id, shift, ctrl);
+                } else {
+                    root.update-value(node.id);
+                }
             }
         }
     }
 
+    // The chevron of row i: asks for the node to open or close.
+    function toggle-row(i: int) {
+        if (i >= 0 && i < root.count) {
+            root.focus-row = i;
+            fs.focus();
+            root.update-expanded(TreeModel.toggled(root.expanded, root.items[root.visible-rows[i].node].id));
+        }
+    }
+
     function expand-or-enter(i: int) {
-        if (i >= 0 && i < root.count && root.rows[i].has-children) {
-            if (root.rows[i].expanded) {
-                root.focus-row = i + 1;
+        if (i >= 0 && i < root.count && root.visible-rows[i].has-children) {
+            if (root.visible-rows[i].expanded) {
+                root.focus-to(i + 1);
             } else {
-                root.toggled(root.rows[i].node, true);
+                root.toggle-row(i);
             }
         }
     }
 
     function collapse-or-parent(i: int) {
         if (i >= 0 && i < root.count) {
-            if (root.rows[i].has-children && root.rows[i].expanded) {
-                root.toggled(root.rows[i].node, false);
-            } else if (root.rows[i].parent-row >= 0) {
-                root.focus-row = root.rows[i].parent-row;
+            if (root.visible-rows[i].has-children && root.visible-rows[i].expanded) {
+                root.toggle-row(i);
+            } else if (root.visible-rows[i].parent-row >= 0) {
+                root.focus-to(root.visible-rows[i].parent-row);
             }
         }
     }
 
     changed focus-row => { root.reveal(root.focus-row); }
 
-    // Test hooks. `test-row-click` is a press on row `i` (what its row TouchArea does); `test-toggle-click` is a press
-    // on its chevron. `test-row-label` and `test-row-count` report the rows drawn.
-    public function test-row-click(i: int) {
-        root.select(i);
-    }
-    public function test-toggle-click(i: int) {
-        root.focus-to(i);
-        root.toggled(root.rows[i].node, !root.rows[i].expanded);
-    }
-    public function test-row-label(i: int) -> string {
-        return root.rows[i].label;
-    }
-    public function test-row-count() -> int {
-        return root.count;
-    }
-
-    min-width: 160px;
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    opacity: root-style.opacity;
     horizontal-stretch: 1;
+    accessible-role: AccessibleRole.list;
+    accessible-label: root.accessible-name;
 
     sv := ScrollView {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
-        content-width: root.width;
-        content-height: root.count * root.row-height;
+        x: root-style.padding-left;
+        y: root-style.padding-top;
+        width: root.width - root-style.padding-left - root-style.padding-right;
+        height: root.height - root-style.padding-top - root-style.padding-bottom;
+        content-width: sv.width;
+        content-height: content.preferred-height;
 
-        list := Rectangle {
-            x: 0px;
-            y: 0px;
-            width: parent.width;
-            height: root.count * root.row-height;
+        content := VerticalLayout {
+            width: sv.width;
+            spacing: 0px;
+            alignment: start;
 
-            for entry[i] in root.rows : Rectangle {
-                x: 0px;
-                y: i * root.row-height;
-                width: parent.width;
-                height: root.row-height;
-                background: entry.kind != "" ? transparent
-                    : entry.current ? Tokens.surface-hover
-                    : i == root.drop-row || entry.selected || (!root.multiple && entry.node == root.selected-node) ? Tokens.selection
-                    : transparent;
-                border-radius: Tokens.radius-control;
-                border-width: root.ring-on && root.focus-row == i && entry.kind == "" ? 2px : 0px;
-                border-color: Tokens.focus-ring;
-
-                // A section title, or the hint under an empty section: text only.
-                if entry.kind == "header" : Text {
-                    x: Tokens.space-2;
-                    width: parent.width - 2 * Tokens.space-2;
-                    height: parent.height;
-                    text: entry.label;
-                    color: Tokens.text-muted;
-                    font-family: Type.body.family;
-                    font-size: Type.body.size;
-                    font-weight: 600;
-                    vertical-alignment: bottom;
-                    overflow: elide;
-                }
-                if entry.kind == "hint" : Text {
-                    x: Tokens.space-2;
-                    width: parent.width - 2 * Tokens.space-2;
-                    height: parent.height;
-                    text: entry.label;
-                    color: Tokens.text-faint;
-                    font-family: Type.body.family;
-                    font-size: Type.body.size;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-
-                if entry.has-children && entry.kind == "" : Image {
-                    x: root.indent * entry.depth + Tokens.space-1;
-                    y: (parent.height - self.height) / 2;
-                    width: Tokens.icon-small;
-                    height: Tokens.icon-small;
-                    source: entry.expanded ? Icons.chevron-down : Icons.chevron-right;
-                    colorize: Tokens.text-muted;
-                }
-
-                if entry.tile-kind != "" : FileKindTile {
-                    x: root.indent * entry.depth + Tokens.space-6;
-                    y: (parent.height - self.height) / 2;
-                    tile-size: Tokens.icon-small;
-                    kind: entry.tile-kind;
-                    top-colour: FileKinds.top(entry.tile-kind);
-                    bottom-colour: FileKinds.bottom(entry.tile-kind);
-                    glyph: FileKinds.glyph(entry.tile-kind);
-                }
-                if entry.icon.width > 0 : Image {
-                    x: root.indent * entry.depth + Tokens.space-6;
-                    y: (parent.height - self.height) / 2;
-                    width: Tokens.icon-small;
-                    height: Tokens.icon-small;
-                    source: entry.icon;
-                    colorize: Tokens.text-muted;
-                }
-
-                if entry.avatar && entry.kind == "" : Avatar {
-                    x: root.indent * entry.depth + Tokens.space-6;
-                    y: (parent.height - self.height) / 2;
-                    size: Size.sm;
-                    alt: entry.label;
-                    text: entry.avatar-text;
-                    src: entry.avatar-src;
-                }
-
-                if entry.detail != "" && entry.kind == "" : Text {
-                    x: parent.width - root.detail-width - Tokens.space-2;
-                    width: root.detail-width;
-                    height: parent.height;
-                    text: entry.detail;
-                    color: Tokens.text-muted;
-                    font-family: Type.caption.family;
-                    font-size: Type.caption.size;
-                    font-weight: Type.caption.weight;
-                    horizontal-alignment: right;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-
-                Text {
-                    visible: entry.kind == "";
-                    x: root.indent * entry.depth + Tokens.space-6 + (entry.icon.width > 0 ? Tokens.icon-small + Tokens.space-1 : (entry.tile-kind != "" ? Tokens.icon-small + Tokens.space-2 : (entry.avatar ? Tokens.size-control-sm + Tokens.space-2 : 0px)));
-                    width: parent.width - self.x - Tokens.space-2 - (entry.detail != "" ? root.detail-width + Tokens.space-2 : 0px);
-                    height: parent.height;
-                    text: entry.label;
-                    color: Tokens.text-primary;
-                    font-family: Type.body.family;
-                    font-size: Type.body.size;
-                    font-weight: Type.body.weight;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-
-                // A node row takes presses. With `multiple` the press reports its modifiers (Shift and Ctrl) to `picked`.
-                row-ta := TouchArea {
-                    enabled: entry.kind == "";
-                    accessible-role: button;
-                    accessible-label: entry.label;
-                    clicked => {
-                        if (!root.multiple) {
-                            root.select(i);
-                        }
-                    }
-                    pointer-event(e) => {
-                        if (root.multiple && e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
-                            root.focus-row = i;
-                            root.picked(entry.node, e.modifiers.shift, e.modifiers.control);
-                        }
-                    }
-                }
-
-                // The trailing action, at the row's right edge: its press fires `action`.
-                if entry.action : Rectangle {
-                    x: parent.width - Tokens.size-control-sm;
-                    width: Tokens.size-control-sm;
-                    height: parent.height;
-                    Image {
-                        width: Tokens.icon-small;
-                        height: Tokens.icon-small;
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                        source: Icons.x;
-                        colorize: Tokens.text-muted;
-                    }
-                    action-ta := TouchArea {
-                        accessible-role: button;
-                        accessible-label: "Remove \{entry.label}";
-                        clicked => { root.action(entry.node); }
-                    }
-                }
-
-                if entry.has-children && entry.kind == "" : TouchArea {
-                    x: root.indent * entry.depth;
-                    width: Tokens.space-6;
-                    height: parent.height;
-                    accessible-role: button;
-                    accessible-label: "Toggle \{entry.label}";
-                    clicked => { root.focus-to(i); root.toggled(entry.node, !entry.expanded); }
-                }
-            }
+            item {}
+            after {}
         }
     }
 
@@ -367,7 +545,7 @@ export component Tree inherits Rectangle {
                 return accept;
             }
             if (event.text == Key.Return || event.text == Key.Space) {
-                root.select(root.focus-row);
+                root.press-row(root.focus-row, false, false);
                 return accept;
             }
             return reject;

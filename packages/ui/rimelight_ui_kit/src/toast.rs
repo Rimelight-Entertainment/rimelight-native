@@ -1,13 +1,14 @@
 //! Plain Rust: the queue holds no Slint types. `sync_model` is generic over the app's row type.
 //! The queue tests are unit tests of this crate.
 //!
-//! The queue holds every toast that has not left yet, in arrival order. The stack shows the newest [`VISIBLE`] of them,
-//! newest on top; the older ones wait in the queue and move onto the stack when a newer toast leaves.
+//! The queue holds every toast that has not been removed yet, in arrival order. The stack shows the newest [`VISIBLE`] of
+//! them, newest on top; the older ones wait in the queue and move onto the stack when a newer toast is removed.
 //!
-//! Timing lives here, not in the markup. Each toast's countdown is a number in the queue; the host calls
-//! [`ToastQueue::tick`] from one timer and [`ToastQueue::set_paused`] when the markup reports hover or focus. The markup
-//! only draws and runs the exit animation. The host calls [`ToastQueue::dismiss`] when the stack asks for a close, and
-//! [`ToastQueue::remove`] when the exit animation is done.
+//! Timing lives in the markup. The Toaster (`ToastItem.duration`, in milliseconds) owns each toast's countdown, its hover
+//! and focus pause and its exit animation. This queue only supplies the duration a toast starts with ([`Dismiss`]). When
+//! the markup reports that a toast is done (its countdown ended, or its close control was used), the host calls
+//! [`ToastQueue::remove`]. A toast's action runs through [`ToastQueue::action`]; the toast then fades out and is
+//! removed when the markup reports it.
 
 use std::cell::RefCell;
 
@@ -35,7 +36,7 @@ pub fn take_announced() -> Vec<Toast> {
     ANNOUNCED.with(|pending| std::mem::take(&mut *pending.borrow_mut()))
 }
 
-/// The tone of a toast. The markup draws each tone from the status tokens.
+/// The tone of a toast. The app maps each tone to the palette colour the markup draws (`Danger` is the error colour).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
     Neutral,
@@ -52,19 +53,19 @@ pub enum Dismiss {
     ToneDefault,
     /// Stays until closed.
     Never,
-    /// Dismisses after this many milliseconds (paused while hovered or focused).
+    /// Dismisses after this many milliseconds (the markup pauses the countdown while hovered or focused).
     After(u32),
 }
 
 impl Dismiss {
-    /// The countdown a toast of `tone` starts with, in milliseconds. `None` means it stays until it is closed.
-    pub fn countdown_ms(self, tone: Tone) -> Option<u32> {
-        let ms = match self {
+    /// The duration a toast of `tone` is shown for, in milliseconds, as `ToastItem.duration` takes it. 0 means it stays
+    /// until it is closed.
+    pub fn duration_ms(self, tone: Tone) -> u32 {
+        match self {
             Dismiss::ToneDefault => default_dismiss_ms(tone),
             Dismiss::Never => 0,
             Dismiss::After(ms) => ms,
-        };
-        (ms > 0).then_some(ms)
+        }
     }
 }
 
@@ -96,9 +97,9 @@ impl Toast {
     }
 }
 
-/// One toast in the queue: its id, what the markup shows, and whether it is leaving.
+/// One toast in the queue: its id, what the markup shows, and how long it stays on screen.
 pub struct Record {
-    pub id: i32,
+    pub id: String,
     pub tone: Tone,
     pub title: String,
     pub description: String,
@@ -106,20 +107,16 @@ pub struct Record {
     pub icon: Option<String>,
     pub action_label: Option<String>,
     pub close_label: String,
-    pub dismiss: Dismiss,
-    pub closing: bool,
-    /// Milliseconds left before the toast starts leaving. `None` when it never dismisses by itself.
-    pub remaining_ms: Option<u32>,
-    /// Set by the markup while the pointer or keyboard focus is on the toast. A paused toast keeps its remaining time.
-    pub paused: bool,
+    /// Milliseconds on screen before the markup dismisses it. 0 keeps it until it is closed.
+    pub duration_ms: u32,
     action: Option<Box<dyn FnMut()>>,
 }
 
-/// The toasts that have not left yet, in arrival order.
+/// The toasts that have not been removed yet, in arrival order.
 #[derive(Default)]
 pub struct ToastQueue {
     records: Vec<Record>,
-    next_id: i32,
+    next_id: u64,
 }
 
 impl ToastQueue {
@@ -128,90 +125,38 @@ impl ToastQueue {
     }
 
     /// Adds a toast and returns its id. The id is never reused.
-    pub fn show(&mut self, toast: Toast) -> i32 {
+    pub fn show(&mut self, toast: Toast) -> String {
         self.next_id += 1;
-        let id = self.next_id;
+        let id = format!("toast-{}", self.next_id);
         let (action_label, action) = match toast.action {
             Some((label, callback)) => (Some(label), Some(callback)),
             None => (None, None),
         };
         self.records.push(Record {
-            id,
+            id: id.clone(),
             tone: toast.tone,
             title: toast.title,
             description: toast.description,
             icon: toast.icon,
             action_label,
             close_label: toast.close_label,
-            dismiss: toast.dismiss,
-            closing: false,
-            remaining_ms: toast.dismiss.countdown_ms(toast.tone),
-            paused: false,
+            duration_ms: toast.dismiss.duration_ms(toast.tone),
             action,
         });
         id
     }
 
-    /// Sets whether a toast's countdown is paused. Called when the pointer or focus enters or leaves the toast.
-    pub fn set_paused(&mut self, id: i32, paused: bool) {
-        if let Some(record) = self.records.iter_mut().find(|r| r.id == id) {
-            record.paused = paused;
-        }
+    /// Takes the action of a toast, so the action runs once. The toast stays in the queue: the markup fades it out and
+    /// then reports it gone, and the caller removes it then ([`ToastQueue::remove`]). The caller runs the returned
+    /// callback after it releases the queue (a callback that reaches the queue would otherwise borrow it twice). `None`
+    /// when the toast is missing or has no action.
+    pub fn take_action(&mut self, id: &str) -> Option<Box<dyn FnMut()>> {
+        let index = self.records.iter().position(|r| r.id == id)?;
+        self.records[index].action.take()
     }
 
-    /// Counts the visible toasts down by `elapsed_ms`. A toast whose time runs out starts leaving, as if closed. Paused
-    /// and leaving toasts do not count, and neither do the toasts waiting outside the stack: their countdown starts when
-    /// they reach the stack. The host calls this from one timer, with the time since the last call.
-    pub fn tick(&mut self, elapsed_ms: u32) {
-        let start = self.records.len().saturating_sub(VISIBLE);
-        for record in &mut self.records[start..] {
-            if record.closing || record.paused {
-                continue;
-            }
-            let Some(remaining) = record.remaining_ms.as_mut() else {
-                continue;
-            };
-            *remaining = remaining.saturating_sub(elapsed_ms);
-            if *remaining == 0 {
-                record.closing = true;
-            }
-        }
-    }
-
-    /// Marks a toast as leaving. It stays in the queue until [`ToastQueue::remove`] (after its exit animation). Returns
-    /// false when there is no such toast or it is already leaving.
-    pub fn dismiss(&mut self, id: i32) -> bool {
-        match self.records.iter_mut().find(|r| r.id == id) {
-            Some(record) if !record.closing => {
-                record.closing = true;
-                true
-            }
-            _ => false,
-        }
-    }
-
-    /// Marks every toast as leaving.
-    pub fn dismiss_all(&mut self) {
-        for record in &mut self.records {
-            record.closing = true;
-        }
-    }
-
-    /// Takes the action of a toast and marks it leaving, so the action runs once. The caller runs the returned callback
-    /// after it releases the queue (a callback that reaches the queue would otherwise borrow it twice). `None` when the
-    /// toast is missing, already leaving, or has no action.
-    pub fn take_action(&mut self, id: i32) -> Option<Box<dyn FnMut()>> {
-        let record = self.records.iter_mut().find(|r| r.id == id)?;
-        if record.closing {
-            return None;
-        }
-        let callback = record.action.take()?;
-        record.closing = true;
-        Some(callback)
-    }
-
-    /// Runs the action of a toast once and marks it leaving. Returns false when nothing ran. See [`ToastQueue::take_action`].
-    pub fn action(&mut self, id: i32) -> bool {
+    /// Runs the action of a toast once. Returns false when nothing ran. See [`ToastQueue::take_action`].
+    pub fn action(&mut self, id: &str) -> bool {
         match self.take_action(id) {
             Some(mut callback) => {
                 callback();
@@ -221,13 +166,21 @@ impl ToastQueue {
         }
     }
 
-    /// Removes a toast from the queue. Called when its exit animation is done.
-    pub fn remove(&mut self, id: i32) {
+    /// Removes a toast from the queue. Called when the markup reports it done (its countdown ended, or its close control
+    /// was used, after its exit animation). Returns false when there is no such toast.
+    pub fn remove(&mut self, id: &str) -> bool {
+        let before = self.records.len();
         self.records.retain(|r| r.id != id);
+        self.records.len() != before
+    }
+
+    /// Removes every toast.
+    pub fn clear(&mut self) {
+        self.records.clear();
     }
 
     /// Whether a toast is still in the queue (shown or waiting).
-    pub fn contains(&self, id: i32) -> bool {
+    pub fn contains(&self, id: &str) -> bool {
         self.records.iter().any(|r| r.id == id)
     }
 
@@ -259,7 +212,7 @@ pub fn default_dismiss_ms(tone: Tone) -> u32 {
 pub fn sync_model<T: Clone + PartialEq + 'static>(
     model: &slint::VecModel<T>,
     rows: &[T],
-    id: impl Fn(&T) -> i32,
+    id: impl Fn(&T) -> String,
 ) {
     use slint::Model as _;
     // Remove the rows that are no longer shown, from the end so the indices stay valid.
@@ -307,32 +260,30 @@ mod tests {
     }
 
     #[test]
-    fn leaving_toast_moves_the_oldest_queued_onto_the_stack() {
+    fn removing_a_toast_moves_the_oldest_queued_onto_the_stack() {
         let mut q = ToastQueue::new();
-        let ids: Vec<i32> = (0..6).map(|n| q.show(toast(&format!("t{n}")))).collect();
-        assert!(q.dismiss(ids[5]));
-        q.remove(ids[5]);
+        let ids: Vec<String> = (0..6).map(|n| q.show(toast(&format!("t{n}")))).collect();
+        assert!(q.remove(&ids[5]));
         let visible: Vec<&str> = q.visible().iter().map(|r| r.title.as_str()).collect();
         assert_eq!(visible, ["t4", "t3", "t2", "t1", "t0"]);
         assert!(q.queued().is_empty());
     }
 
     #[test]
-    fn ids_are_unique_and_dismiss_is_idempotent() {
+    fn ids_are_unique_strings_and_remove_is_idempotent() {
         let mut q = ToastQueue::new();
         let a = q.show(toast("a"));
         let b = q.show(toast("b"));
         assert_ne!(a, b);
-        assert!(q.dismiss(a));
-        assert!(!q.dismiss(a));
-        assert!(!q.dismiss(999));
-        assert!(q.contains(a), "dismiss marks, remove deletes");
-        q.remove(a);
-        assert!(!q.contains(a));
+        assert!(q.remove(&a));
+        assert!(!q.remove(&a), "a second remove finds nothing");
+        assert!(!q.remove("missing"));
+        assert!(!q.contains(&a));
+        assert!(q.contains(&b));
     }
 
     #[test]
-    fn action_runs_once_and_closes() {
+    fn action_runs_once_and_the_toast_stays_until_removed() {
         let runs = Rc::new(Cell::new(0));
         let counter = runs.clone();
         let mut q = ToastQueue::new();
@@ -342,20 +293,23 @@ mod tests {
             Box::new(move || counter.set(counter.get() + 1)),
         ));
         let id = q.show(t);
-        assert!(q.action(id));
-        assert!(!q.action(id));
+        assert!(q.action(&id));
+        assert!(!q.action(&id));
         assert_eq!(runs.get(), 1);
-        assert!(q.visible()[0].closing);
+        assert!(q.contains(&id), "the toast stays for its exit fade");
+        assert!(q.remove(&id));
+        assert!(!q.contains(&id));
     }
 
     #[test]
-    fn dismiss_all_marks_everything() {
+    fn clear_removes_everything() {
         let mut q = ToastQueue::new();
         for n in 0..3 {
             q.show(toast(&format!("t{n}")));
         }
-        q.dismiss_all();
-        assert!(q.visible().iter().all(|r| r.closing));
+        q.clear();
+        assert!(q.visible().is_empty());
+        assert!(q.queued().is_empty());
     }
 
     #[test]
@@ -381,102 +335,22 @@ mod tests {
     }
 
     #[test]
-    fn countdown_follows_the_tone_and_the_setting() {
-        assert_eq!(Dismiss::ToneDefault.countdown_ms(Tone::Neutral), Some(5000));
-        assert_eq!(Dismiss::ToneDefault.countdown_ms(Tone::Warning), Some(8000));
-        assert_eq!(Dismiss::ToneDefault.countdown_ms(Tone::Danger), None);
-        assert_eq!(Dismiss::Never.countdown_ms(Tone::Neutral), None);
-        assert_eq!(Dismiss::After(2500).countdown_ms(Tone::Danger), Some(2500));
+    fn duration_follows_the_tone_and_the_setting() {
+        assert_eq!(Dismiss::ToneDefault.duration_ms(Tone::Neutral), 5000);
+        assert_eq!(Dismiss::ToneDefault.duration_ms(Tone::Warning), 8000);
+        assert_eq!(Dismiss::ToneDefault.duration_ms(Tone::Danger), 0);
+        assert_eq!(Dismiss::Never.duration_ms(Tone::Neutral), 0);
+        assert_eq!(Dismiss::After(2500).duration_ms(Tone::Danger), 2500);
         assert_eq!(default_dismiss_ms(Tone::Success), 5000);
         assert_eq!(default_dismiss_ms(Tone::Info), 5000);
     }
 
-    fn timed(tone: Tone, title: &str) -> Toast {
-        Toast::new(tone, title, "Close")
-    }
-
     #[test]
-    fn neutral_toast_leaves_at_five_seconds() {
+    fn a_record_carries_its_duration_into_the_markup() {
         let mut q = ToastQueue::new();
-        let id = q.show(timed(Tone::Neutral, "n"));
-        q.tick(4900);
-        assert!(!q.visible()[0].closing, "still shown at 4.9 s");
-        q.tick(100);
-        assert!(q.visible()[0].closing, "leaves at 5 s");
-        assert!(q.contains(id), "leaving keeps it in the queue until remove");
-    }
-
-    #[test]
-    fn warning_toast_is_not_removed_at_five_seconds() {
-        let mut q = ToastQueue::new();
-        q.show(timed(Tone::Warning, "w"));
-        q.tick(5000);
-        assert!(!q.visible()[0].closing, "still shown at 5 s");
-        q.tick(2999);
-        assert!(!q.visible()[0].closing, "still shown at 7.999 s");
-        q.tick(1);
-        assert!(q.visible()[0].closing, "leaves at 8 s");
-    }
-
-    #[test]
-    fn danger_toast_never_leaves_by_itself() {
-        let mut q = ToastQueue::new();
-        q.show(timed(Tone::Danger, "d"));
-        for _ in 0..600 {
-            q.tick(100);
-        }
-        assert!(!q.visible()[0].closing, "a danger toast stays after 60 s");
-    }
-
-    #[test]
-    fn paused_toast_keeps_its_remaining_time() {
-        let mut q = ToastQueue::new();
-        let id = q.show(timed(Tone::Neutral, "p"));
-        q.tick(3000);
-        q.set_paused(id, true);
-        q.tick(10_000);
-        assert!(!q.visible()[0].closing, "a paused toast does not leave");
-        assert_eq!(q.visible()[0].remaining_ms, Some(2000));
-        q.set_paused(id, false);
-        q.tick(1900);
-        assert!(!q.visible()[0].closing, "resumes from where it stopped");
-        q.tick(100);
-        assert!(q.visible()[0].closing, "leaves after the remaining time");
-    }
-
-    #[test]
-    fn toast_shown_after_a_removal_still_counts_down() {
-        let mut q = ToastQueue::new();
-        let first = q.show(timed(Tone::Neutral, "first"));
-        q.dismiss(first);
-        q.remove(first);
-        q.show(timed(Tone::Warning, "second"));
-        q.tick(5000);
-        assert!(!q.visible()[0].closing);
-        q.tick(3000);
-        assert!(
-            q.visible()[0].closing,
-            "the later toast leaves at its own 8 s"
-        );
-    }
-
-    #[test]
-    fn queued_toasts_do_not_count_until_they_reach_the_stack() {
-        let mut q = ToastQueue::new();
-        for n in 0..(VISIBLE + 1) {
-            q.show(Toast::new(Tone::Info, format!("t{n}"), "Close"));
-        }
-        // The visible toasts are paused, so a tick here can only reach the queued one, and it must not count it.
-        let visible_ids: Vec<i32> = q.visible().iter().map(|r| r.id).collect();
-        for id in visible_ids {
-            q.set_paused(id, true);
-        }
-        q.tick(5000);
-        assert_eq!(
-            q.queued()[0].remaining_ms,
-            Some(5000),
-            "a queued toast is not counted"
-        );
-        assert!(q.visible().iter().all(|r| !r.closing));
+        let id = q.show(Toast::new(Tone::Warning, "w", "Close"));
+        let record = q.visible()[0];
+        assert_eq!(record.id, id);
+        assert_eq!(record.duration_ms, 8000);
     }
 }

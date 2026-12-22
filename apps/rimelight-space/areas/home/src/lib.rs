@@ -74,7 +74,6 @@ macro_rules! wire_home {
                 g.set_assigned_count(count.into());
                 g.set_assigned_columns(table.columns);
                 g.set_assigned_rows(table.rows);
-                g.set_assigned_ids(table.ids);
             }
             fn show_canvases(
                 &self,
@@ -100,7 +99,6 @@ macro_rules! wire_home {
                 g.set_canvases_error(error.into());
                 g.set_canvases_columns(table.columns);
                 g.set_canvases_rows(table.rows);
-                g.set_canvases_ids(table.ids);
             }
             fn on_opened(&self, f: impl Fn() + 'static) {
                 let g =

@@ -1,3 +1,297 @@
-// DropdownMenu (stub; spec packages/design/spec/components/DropdownMenu.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component DropdownMenu { }
+// DropdownMenu (spec packages/design/spec/components/DropdownMenu.json). A menu of actions opened from a trigger. The rows are
+// the shared menu parts of menu.slint (MenuList, MenuNav, MenuRow), so the keyboard, the submenus, the checkbox and radio
+// rows and the separators match Menu and ContextMenu. The panel is painted from the theme "dropdown-menu" slot "body" and
+// the arrow from "arrow" through Ui.box (variant "size=<size>"); the labels from "itemLabel" and "itemTrailing" through
+// Ui.text. The rows themselves paint from the shared row part (theme "context-menu"), as the spec's MenuItemRow says.
+//
+// Props. `items` is the flat list of MenuItem (a submenu's children name it in `parent`). `align` and `side` place the
+// panel against the trigger, `side-offset` is the gap, `has-arrow` draws a small arrow pointing at the trigger. `disabled`
+// blocks the trigger. `open` is the controlled state: `update-open` reports each change made by the trigger, a row or an
+// outside press. `aria-label` names the panel.
+//
+// Events. `select(value)` fires once with the chosen row's id and the menu closes. `update-checked(value, checked)` fires
+// when a checkbox or radio row changes and the menu stays open.
+//
+// Custom rows. The spec has no item-icon slot: a row's leading element is the item's `icon` name. A caller that needs its own
+// rows draws them with the DropdownMenuPanel part (its @children are the rows) and MenuItemRow, placed outside this menu's popup.
+//
+// Placement. The panel opens below the trigger (or above it, or to a side) and flips to the other side when the window
+// (Ui.viewport-width and Ui.viewport-height, set by the app) has no room. It stays inside the window on both axes.
+import { TooltipHub } from "tooltip.slint";
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { DropdownMenuAlign, DropdownMenuSide, CheckState, Size } from "@rimelight_design/generated/enums.slint";
+import { DropdownMenuTriggerContext } from "@rimelight_design/generated/slots.slint";
+import { MenuItem } from "@rimelight_design/generated/structs.slint";
+import { MenuItemRow, MenuList, MenuNav, MenuRow } from "menu.slint";
+
+// The Menu row part, shared with Menu and ContextMenu (spec `parts`: MenuItemRow).
+export { MenuItemRow }
+
+// The panel's paint (spec part DropdownMenuPanel): the theme "body" box, with the rows as its children. It reports its height
+// back through `measured-height`, so the owner can place it above or below the trigger.
+export component DropdownMenuPanel inherits Rectangle {
+    // The panel's box style (the theme "dropdown-menu" slot "body").
+    in property <BoxStyle> paint-style;
+    // Width of the panel.
+    in property <length> panel-width: 128px;
+    // Accessible name of the panel.
+    in property <string> aria-label;
+    // The panel's height, written back by the panel once it has laid out.
+    in-out property <length> measured-height: 0px;
+
+    width: root.panel-width;
+    height: lay.preferred-height;
+    background: root.paint-style.background;
+    border-color: root.paint-style.border-color;
+    border-width: root.paint-style.border-width;
+    border-top-left-radius: root.paint-style.radius-top-left;
+    border-top-right-radius: root.paint-style.radius-top-right;
+    border-bottom-left-radius: root.paint-style.radius-bottom-left;
+    border-bottom-right-radius: root.paint-style.radius-bottom-right;
+    drop-shadow-color: root.paint-style.shadow-color;
+    drop-shadow-offset-y: root.paint-style.shadow-offset-y;
+    drop-shadow-blur: root.paint-style.shadow-blur;
+    clip: true;
+    accessible-role: AccessibleRole.list;
+    accessible-label: root.aria-label;
+
+    changed height => { root.measured-height = self.height; }
+
+    lay := VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        padding-left: root.paint-style.padding-left;
+        padding-top: root.paint-style.padding-top;
+        padding-right: root.paint-style.padding-right;
+        padding-bottom: root.paint-style.padding-bottom;
+        spacing: root.paint-style.spacing;
+
+        @children
+    }
+}
+
+export component DropdownMenu inherits Rectangle {
+    // The rows (spec `items`).
+    in property <[MenuItem]> items;
+    // Horizontal alignment of the panel to the trigger (spec `align`).
+    in property <DropdownMenuAlign> align: DropdownMenuAlign.start;
+    // Side of the trigger the panel opens on (spec `side`).
+    in property <DropdownMenuSide> side: DropdownMenuSide.bottom;
+    // Gap between the trigger and the panel (spec `sideOffset`).
+    in property <length> side-offset: 4px;
+    // Draws an arrow from the panel to the trigger (spec `hasArrow`).
+    in property <bool> has-arrow: false;
+    // Disables the trigger (spec `disabled`).
+    in property <bool> disabled: false;
+    // Controlled open state (spec `open`). `update-open` reports each change.
+    in-out property <bool> open: false;
+    // Accessible name of the panel (spec `ariaLabel`).
+    in property <string> aria-label;
+    // Size of the rows and the panel's padding (the theme size variant).
+    in property <Size> size: Size.md;
+
+    // A row was chosen (spec event `select`). The value is the row's id.
+    callback select(value: string);
+    // A checkbox or radio row changed (spec event `updateChecked`). The menu stays open.
+    callback update-checked(value: string, checked: CheckState);
+    // The panel opened or closed (spec `updateOpen`).
+    callback update-open(open: bool);
+
+    // The element that opens the menu (spec slot `trigger`). Required: `trigger << Button { ... }`.
+    slot <DropdownMenuTriggerContext> trigger;
+
+    // The highlighted row. The state lives here, as in Menu.
+    in-out property <int> highlight: -1;
+    property <string> expanded-id: "";
+    // Moves the keyboard focus into the list when it changes (incremented on each open).
+    property <int> focus-request: 0;
+    property <[MenuRow]> rows: MenuNav.flatten(root.items, root.expanded-id);
+    property <bool> menu-open: pop.is-open;
+    // The panel's height, written back by the panel.
+    property <length> panel-h: 0px;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <string> variant-key: "size=" + (root.size == Size.xs ? "xs"
+        : (root.size == Size.sm ? "sm" : (root.size == Size.lg ? "lg" : (root.size == Size.xl ? "xl" : "md"))));
+    property <BoxStyle> body-style: Ui.box("dropdown-menu", "body", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> arrow-style: Ui.box("dropdown-menu", "arrow", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> label-style: Ui.text("dropdown-menu", "itemLabel", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> trailing-style: Ui.text("dropdown-menu", "itemTrailing", root.variant-key, "", root.rest, root.rest, Ui.env);
+    // Room around the panel inside the popup window, for the overlay shadow (blur plus offset).
+    property <length> room: root.body-style.shadow-blur + root.body-style.shadow-offset-y;
+    property <length> arrow-size: 12px;
+    // The panel's width: the widest row, clamped between a minimum of 128px and 360px.
+    property <length> panel-width: max(128px, min(360px, MenuNav.fit-width(root.items,
+        MenuNav.has-leading(root.items), root.label-style.font-size, root.trailing-style.font-size,
+        Tokens.icon-small + Tokens.space-2, 2 * Tokens.space-2 + 2 * Tokens.space-1 + 2px + Tokens.space-2, Tokens.space-4)));
+
+    // The panel's position relative to the trigger.
+    property <bool> vertical: root.side == DropdownMenuSide.top || root.side == DropdownMenuSide.bottom;
+    property <length> align-x: root.align == DropdownMenuAlign.end
+        ? root.width - root.panel-width
+        : (root.align == DropdownMenuAlign.center ? (root.width - root.panel-width) / 2 : 0px);
+    property <length> at-x: Ui.viewport-width > 0px
+        ? max(-root.absolute-position.x, min(root.align-x, Ui.viewport-width - root.absolute-position.x - root.panel-width))
+        : root.align-x;
+    property <bool> room-below: Ui.viewport-height <= 0px
+        || root.absolute-position.y + root.height + root.side-offset + root.panel-h <= Ui.viewport-height;
+    property <bool> room-above: root.absolute-position.y - root.side-offset - root.panel-h >= 0px;
+    property <bool> place-above: root.side == DropdownMenuSide.top
+        ? (root.room-above || !root.room-below)
+        : (root.side == DropdownMenuSide.bottom && !root.room-below && root.room-above);
+    property <length> pos-x: root.side == DropdownMenuSide.left
+        ? -(root.side-offset + root.panel-width)
+        : (root.side == DropdownMenuSide.right ? root.width + root.side-offset : root.at-x);
+    property <length> pos-y: root.vertical
+        ? (root.place-above ? -(root.side-offset + root.panel-h) : root.height + root.side-offset)
+        : 0px;
+    // The arrow sits where the trigger's centre is, kept on the panel's edge, on the edge facing the trigger.
+    property <length> arrow-x: root.vertical
+        ? max(root.room + Tokens.space-2, min(root.room + root.panel-width - Tokens.space-2 - root.arrow-size,
+            root.room - root.pos-x + root.width / 2 - root.arrow-size / 2))
+        : (root.side == DropdownMenuSide.left ? root.room + root.panel-width - root.arrow-size / 2 : root.room - root.arrow-size / 2);
+    property <length> arrow-y: root.vertical
+        ? (root.place-above ? root.room + root.panel-h - root.arrow-size / 2 : root.room - root.arrow-size / 2)
+        : max(root.room + Tokens.space-2, min(root.room + root.panel-h - Tokens.space-2 - root.arrow-size,
+            root.room - root.pos-y + root.height / 2 - root.arrow-size / 2));
+
+    // The trigger is the size of its content.
+    width: trigger-line.preferred-width;
+    height: trigger-line.preferred-height;
+
+    accessible-role: AccessibleRole.none;
+
+    // Opens the panel with the first selectable row highlighted, and moves the focus into it.
+    function show-menu() {
+        if (!pop.is-open && root.items.length > 0 && !root.disabled) {
+            root.highlight = MenuNav.next-row(root.items, root.rows, -1, 1);
+            trigger.restore-focus();
+            pop.show();
+            root.focus-request += 1;
+        }
+    }
+
+    function toggle-menu() {
+        if (pop.is-open) {
+            pop.close();
+        } else {
+            root.show-menu();
+        }
+    }
+
+    // Opens the menu from code (the spec's controlled `open`). A closed menu opens; an open one stays open.
+    public function show-dropdown() {
+        root.show-menu();
+    }
+
+    public function hide-dropdown() {
+        if (pop.is-open) {
+            pop.close();
+        }
+    }
+
+    // The controlled state: a write to `open` opens or closes the panel.
+    changed open => {
+        if (root.open && !pop.is-open) {
+            root.show-menu();
+        } else if (!root.open && pop.is-open) {
+            pop.close();
+        }
+    }
+
+    changed menu-open => {
+        TooltipHub.popup-event();
+        if (root.open != root.menu-open) {
+            root.open = root.menu-open;
+            root.update-open(root.menu-open);
+        }
+        if (!root.menu-open) {
+            // A menu opens with its submenus collapsed.
+            root.expanded-id = "";
+        }
+    }
+
+    key-scope := FocusScope {
+        x: 0px;
+        y: 0px;
+
+        key-pressed(event) => {
+            if (event.text == Key.DownArrow && !pop.is-open && !root.disabled) {
+                root.show-menu();
+                return accept;
+            }
+            return reject;
+        }
+
+        trigger-line := HorizontalLayout {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+
+            trigger {
+                changed pressed => {
+                    if (self.pressed && !pop.is-open && !root.disabled) {
+                        root.show-menu();
+                    }
+                }
+                activated => {
+                    if (!root.disabled) {
+                        root.toggle-menu();
+                    }
+                }
+            }
+        }
+    }
+
+    pop := PopupWindow {
+        x: root.pos-x - root.room;
+        y: root.pos-y - root.room;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+
+        box := Rectangle {
+            width: root.panel-width + 2 * root.room;
+            height: panel.height + 2 * root.room;
+
+            panel := DropdownMenuPanel {
+                x: root.room;
+                y: root.room;
+                paint-style: root.body-style;
+                panel-width: root.panel-width;
+                aria-label: root.aria-label;
+                measured-height <=> root.panel-h;
+
+                MenuList {
+                    items: root.items;
+                    rows: root.rows;
+                    highlight <=> root.highlight;
+                    focus-request: root.focus-request;
+                    expanded-id <=> root.expanded-id;
+                    size: root.size;
+                    item-height: Tokens.size-menu-row-height;
+                    theme: "dropdown-menu";
+                    activated(id) => {
+                        pop.close();
+                        root.select(id);
+                    }
+                    update-checked(id, checked) => {
+                        root.update-checked(id, checked);
+                    }
+                    close-requested => { pop.close(); }
+                }
+            }
+
+            if root.has-arrow : Rectangle {
+                x: root.arrow-x;
+                y: root.arrow-y;
+                width: root.arrow-size;
+                height: root.arrow-size;
+                transform-rotation: 45deg;
+                background: root.arrow-style.background;
+                border-color: root.arrow-style.border-color;
+                border-width: root.arrow-style.border-width;
+            }
+        }
+    }
+}

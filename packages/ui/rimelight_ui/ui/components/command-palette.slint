@@ -1,93 +1,309 @@
-// Command palette (S9.3; PLAN 6.1). An overlay over its parent: a scrim, and a panel at the top
-// centre with a search field and the list of pages. Drawn from the Tokens global only. The Rust side (src/slint_ui/palette.rs)
-// fills `rows` and answers the callbacks; the markup only shows the highlight and reports keys.
+// CommandPalette (spec packages/design/spec/components/CommandPalette.json). A searchable command list in a modal popup.
+// Paint comes from the spec theme slots through Ui.box and Ui.text: "root" (panel, its width and max-height), "group",
+// "item" (variants highlighted=true and disabled=true), "label", "description", "caption", "kbd", "footer" (the children
+// region) and "empty". The search field is the Input component, which paints itself.
 //
-// Keys. The panel's FocusScope reads Up and Down (`move`, -1 or +1), Return (`picked` with the highlight) and Escape
-// (`closed`). The search field is a child, so keys it does not take bubble up to the scope. Enter also comes from the
-// field's own `submit`. A row click picks that row. A scrim click closes. `focus-me()` gives the scope focus.
+// CommandItemRow is the spec part: one row (group heading, icon, label, description, route, category, shortcut keys).
 //
-// Reuse. The search field is Input (input.slint), the library's text filter. No PopupWindow: the palette is drawn
-// inside its parent, so the gallery story can show it inline. The host window places it over the whole window.
-//
-// Scroll. The list is a ScrollView. When the highlight moves outside the visible rows, the list scrolls to keep it in view.
+// Controlled: `open` and `query` are inputs; `update-open` and `update-query` report the requested change.
+// Keys: Up and Down move the highlight over enabled rows, Return picks it, Escape dismisses when `dismissible`.
+// `select(value)` fires for the chosen row and closes the palette through `update-open(false)`.
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
+import { CommandItem } from "@rimelight_design/generated/structs.slint";
 
-// One row. `icon` is drawn before the title when it has a size (an empty image draws nothing and takes no room).
-// `subtitle` is a second line under the title, and `category` a caption above the route. Each is drawn only when
-// it is not empty, so a row with both empty looks as it did before they existed.
-export struct PaletteRow {
-    title: string,
-    route: string,
-    subtitle: string,
-    category: string,
-    icon: image,
+// One row (the CommandItemRow part). The palette fills it per item. It reports its own click and, when it becomes the
+// highlighted row, its position so the list can scroll it into view.
+export component CommandItemRow inherits Rectangle {
+    in property <CommandItem> item;
+    in property <int> index;
+    // Height of the row body. The group heading, when shown, sits above it.
+    in property <length> row-height: 36px;
+    in property <bool> highlighted: false;
+    // True for the first row of a group: the group heading is drawn above it.
+    in property <bool> heading: false;
+    in property <string> group;
+
+    callback clicked();
+    // Reports the row's top and height in list content space, when it becomes highlighted.
+    callback revealed(top: length, height: length);
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <UiState> row-state: { hovered: false, pressed: false, focus-visible: false, disabled: root.item.disabled, highlighted: root.highlighted };
+    property <BoxStyle> item-style: Ui.box("command-palette", "item", "", "", root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> group-text: Ui.text("command-palette", "group", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> label-text: Ui.text("command-palette", "label", "", "", root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> description-text: Ui.text("command-palette", "description", "", "", root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> caption-text: Ui.text("command-palette", "caption", "", "", root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> kbd-text: Ui.text("command-palette", "kbd", "", "", root.row-state, root.row-state, Ui.env);
+
+    property <length> heading-height: root.heading ? (group-text.line-height > 0px ? group-text.line-height : Tokens.space-6) : 0px;
+
+    height: root.heading-height + root.row-height;
+
+    changed highlighted => {
+        if (root.highlighted) {
+            root.revealed(self.y, self.height);
+        }
+    }
+
+    if root.heading : Text {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: root.heading-height;
+        text: root.group;
+        color: group-text.color;
+        font-family: group-text.font-family;
+        font-size: group-text.font-size;
+        font-weight: group-text.font-weight;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    body := Rectangle {
+        y: root.heading-height;
+        height: root.row-height;
+        width: parent.width;
+        background: item-style.background;
+        border-width: item-style.border-width;
+        border-color: item-style.border-color;
+        border-top-left-radius: item-style.radius-top-left;
+        border-top-right-radius: item-style.radius-top-right;
+        border-bottom-left-radius: item-style.radius-bottom-left;
+        border-bottom-right-radius: item-style.radius-bottom-right;
+        opacity: item-style.opacity;
+
+        HorizontalLayout {
+            padding-left: item-style.padding-left;
+            padding-right: item-style.padding-right;
+            padding-top: item-style.padding-top;
+            padding-bottom: item-style.padding-bottom;
+            spacing: item-style.spacing;
+            alignment: center;
+
+            if root.item.icon != "" : Image {
+                width: Tokens.icon-small * Tokens.text-factor;
+                height: Tokens.icon-small * Tokens.text-factor;
+                source: Icons.icon-for(root.item.icon);
+                colorize: caption-text.color;
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+
+                Text {
+                    text: root.item.label;
+                    color: label-text.color;
+                    font-family: label-text.font-family;
+                    font-size: label-text.font-size;
+                    font-weight: label-text.font-weight;
+                    overflow: elide;
+                }
+
+                if root.item.description != "" : Text {
+                    text: root.item.description;
+                    color: description-text.color;
+                    font-family: description-text.font-family;
+                    font-size: description-text.font-size;
+                    font-weight: description-text.font-weight;
+                    overflow: elide;
+                }
+            }
+
+            // The route at the end of the row, with its category above it when there is one.
+            if root.item.route != "" : VerticalLayout {
+                alignment: center;
+
+                if root.item.category != "" : Text {
+                    text: root.item.category;
+                    horizontal-alignment: right;
+                    color: caption-text.color;
+                    font-family: caption-text.font-family;
+                    font-size: caption-text.font-size;
+                    font-weight: caption-text.font-weight;
+                    overflow: elide;
+                }
+
+                Text {
+                    text: root.item.route;
+                    horizontal-alignment: right;
+                    color: caption-text.color;
+                    font-family: caption-text.font-family;
+                    font-size: caption-text.font-size;
+                    font-weight: caption-text.font-weight;
+                    overflow: elide;
+                }
+            }
+
+            for key in root.item.kbds : Text {
+                text: key;
+                color: kbd-text.color;
+                font-family: kbd-text.font-family;
+                font-size: kbd-text.font-size;
+                font-weight: kbd-text.font-weight;
+                vertical-alignment: center;
+            }
+        }
+
+        TouchArea {
+            enabled: !root.item.disabled;
+            clicked => { root.clicked(); }
+        }
+    }
 }
 
 export component CommandPalette inherits Rectangle {
-    // The rows to show, already filtered by Rust.
-    in property <[PaletteRow]> rows;
-    // Index into `rows` of the highlighted row, or -1 for none.
-    in property <int> highlight: -1;
-    // The search text. Two-way with the field.
-    in-out property <string> query;
-    in property <string> search-label: "Search pages";
-    in property <string> empty-text: "No matching pages";
-    in property <length> panel-width: 480px;
-    // Height of one row. The scroll-into-view arithmetic uses it. A row with a subtitle or a category needs more height
-    // than the default, so the caller passes it.
-    in property <length> row-height: Tokens.size-control-md;
+    // Controlled open state. The palette shows while true.
+    in property <bool> open: false;
+    // Controlled search text.
+    in property <string> query: "";
+    // Rows of the list, already filtered by the caller.
+    in property <[CommandItem]> items;
+    // Placeholder of the search field.
+    in property <string> placeholder: "Type a command or search";
+    // Shown when no item matches.
+    in property <string> empty-text: "No results.";
+    // Escape and scrim press close the palette.
+    in property <bool> dismissible: true;
+    // Accessible name of the dialog.
+    in property <string> aria-label: "Command palette";
+    // Height of one row in logical pixels.
+    in property <length> row-height: 36px;
 
-    // Height of the visible part of the list, for the layout tests.
+    callback select(value: string);
+    callback update-open(open: bool);
+    callback update-query(query: string);
+
+    // The highlighted row index, or -1. Private: keyboard navigation owns it.
+    property <int> highlight: -1;
+
+    // The trigger slot. Its context is not passed in Slint: call `toggle()` from the trigger's own callbacks.
+    slot trigger << trigger-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
+
+    // The footer region: the spec's children slot, placed under the list. It takes room only when the caller fills it.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("command-palette", "root", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> footer-style: Ui.box("command-palette", "footer", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> scrim-style: Ui.box("command-palette", "scrim", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> empty-style: Ui.text("command-palette", "empty", "", "", root.rest, root.rest, Ui.env);
+
+    // Panel size from the root slot. A width or max-height of 0 means not set: the palette falls back to its window fill.
+    property <length> panel-width: root-style.width > 0px ? root-style.width : root.width - Tokens.space-6 * 2;
+    property <length> panel-max-height: root-style.max-height > 0px ? root-style.max-height : root.height - Tokens.space-12 * 2;
+
+    accessible-role: AccessibleRole.none;
+    accessible-label: root.aria-label;
+
+    // Output: the visible part of the list, for the layout tests.
     out property <length> list-visible-height: list.visible-height;
-
-    callback query-changed(string);
-    callback move(int);
-    callback picked(int);
-    callback closed();
 
     public function focus-me() {
         keys.focus();
     }
 
-    // Keeps the highlighted row inside the visible part of the list.
-    changed highlight => {
-        if (root.highlight >= 0) {
-            let top = root.highlight * root.row-height;
-            if (top < -list.content-y) {
-                list.content-y = -top;
-            }
-            if (top + root.row-height > -list.content-y + list.visible-height) {
-                list.content-y = -(top + root.row-height - list.visible-height);
-            }
+    public function toggle() {
+        root.update-open(!root.open);
+    }
+
+    pure function clamp-index(i: int, count: int) -> int {
+        return i < 0 ? 0 : (i >= count ? count - 1 : i);
+    }
+
+    function enabled-at(i: int) -> bool {
+        return i >= 0 && i < root.items.length ? !root.items[i].disabled : false;
+    }
+
+    // Moves the highlight by `delta` rows, skipping disabled rows. Slint has no loops in functions, so this checks a
+    // fixed number of hops. Runs of disabled rows longer than that need the Rust helper (see the report).
+    function step(delta: int) {
+        let c1 = root.clamp-index(root.highlight + delta, root.items.length);
+        let c2 = root.enabled-at(c1) ? c1 : root.clamp-index(c1 + delta, root.items.length);
+        let c3 = root.enabled-at(c2) ? c2 : root.clamp-index(c2 + delta, root.items.length);
+        let c4 = root.enabled-at(c3) ? c3 : root.clamp-index(c3 + delta, root.items.length);
+        let c5 = root.enabled-at(c4) ? c4 : root.clamp-index(c4 + delta, root.items.length);
+        if (root.enabled-at(c5)) {
+            root.highlight = c5;
         }
     }
 
-    background: Tokens.scrim;
+    function pick(index: int) {
+        if (root.enabled-at(index)) {
+            root.select(root.items[index].value);
+            root.update-open(false);
+        }
+    }
 
-    // The scrim takes clicks outside the panel. It is drawn first, so the panel gets its own clicks.
-    scrim-touch := TouchArea {
-        clicked => { root.closed(); }
+    function dismiss() {
+        if (root.dismissible) {
+            root.update-open(false);
+        }
+    }
+
+    // Keeps the highlighted row inside the visible part of the list. `top` and `height` are in list content space.
+    function reveal(top: length, height: length) {
+        if (top < -list.content-y) {
+            list.content-y = -top;
+        }
+        if (top + height > -list.content-y + list.visible-height) {
+            list.content-y = -(top + height - list.visible-height);
+        }
+    }
+
+    // Opening resets the highlight to the first enabled row and takes the keys.
+    changed open => {
+        if (root.open) {
+            root.highlight = root.enabled-at(0) ? 0 : -1;
+            keys.focus();
+        }
+    }
+
+    // A new filter or list resets the highlight to the first enabled row.
+    changed items => {
+        root.highlight = root.enabled-at(0) ? 0 : -1;
+    }
+
+    trigger {}
+
+    // The scrim: drawn only while open. A press outside the panel dismisses it.
+    scrim := Rectangle {
+        visible: root.open;
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        background: scrim-style.background;
+        opacity: scrim-style.opacity;
+
+        scrim-touch := TouchArea {
+            clicked => { root.dismiss(); }
+        }
     }
 
     keys := FocusScope {
+        enabled: root.open;
         key-pressed(event) => {
             if (event.text == Key.UpArrow) {
-                root.move(-1);
+                root.step(-1);
                 return accept;
             }
             if (event.text == Key.DownArrow) {
-                root.move(1);
+                root.step(1);
                 return accept;
             }
             if (event.text == Key.Return) {
-                root.picked(root.highlight);
+                root.pick(root.highlight);
                 return accept;
             }
             if (event.text == Key.Escape) {
-                root.closed();
+                root.dismiss();
                 return accept;
             }
             return reject;
@@ -95,14 +311,18 @@ export component CommandPalette inherits Rectangle {
     }
 
     panel := Rectangle {
+        visible: root.open;
         x: (root.width - self.width) / 2;
         y: Tokens.space-12;
         width: min(root.panel-width, root.width - Tokens.space-6 * 2);
-        height: min(360px, root.height - Tokens.space-12 * 2);
-        background: Tokens.surface-overlay;
-        border-width: 1px;
-        border-color: Tokens.border-subtle;
-        border-radius: Tokens.radius-surface;
+        height: min(root.panel-max-height, root.height - Tokens.space-12 * 2);
+        background: root-style.background;
+        border-width: root-style.border-width;
+        border-color: root-style.border-color;
+        border-top-left-radius: root-style.radius-top-left;
+        border-top-right-radius: root-style.radius-top-right;
+        border-bottom-left-radius: root-style.radius-bottom-left;
+        border-bottom-right-radius: root-style.radius-bottom-right;
         clip: true;
 
         VerticalLayout {
@@ -111,116 +331,51 @@ export component CommandPalette inherits Rectangle {
             alignment: start;
 
             Input {
-                value <=> root.query;
-                placeholder: root.search-label;
-                aria-label: root.search-label;
+                value: root.query;
+                placeholder: root.placeholder;
+                aria-label: root.placeholder;
                 leading-icon: "search";
                 clearable: true;
-                update-value(value) => { root.query-changed(value); }
-                submit(value) => { root.picked(root.highlight); }
+                update-value(value) => { root.update-query(value); }
+                submit(value) => { root.pick(root.highlight); }
             }
 
             list := ScrollView {
-                // The rest of the panel under the search field. A stretch in the layout gave the list a sliver, so the
-                // height is set from the panel.
-                height: panel.height - Tokens.space-3 * 2 - Tokens.size-control-md - Tokens.space-2;
+                vertical-stretch: 1;
                 horizontal-scrollbar-policy: always-off;
-                // Every row is the same height, so the content is its count times the row height. The explicit content
-                // height is what the ScrollView scrolls over (the same fix as the sidebar list).
-                content-height: root.rows.length * root.row-height;
+                content-height: column.preferred-height;
 
-                VerticalLayout {
+                column := VerticalLayout {
                     alignment: start;
                     width: parent.width;
-                    height: root.rows.length * root.row-height;
 
-                    for row[i] in root.rows : Rectangle {
-                        height: root.row-height;
-                        border-radius: Tokens.radius-control;
-                        background: i == root.highlight ? Tokens.accent-fill : transparent;
-
-                        // The row's icon, when it has one, then the title with the subtitle under it when the row has one.
-                        property <length> icon-slot: row.icon.width > 0 ? Tokens.icon-small * Tokens.text-factor + Tokens.space-2 : 0px;
-
-                        if row.icon.width > 0 : Image {
-                            x: Tokens.space-3;
-                            y: (parent.height - self.height) / 2;
-                            width: Tokens.icon-small * Tokens.text-factor;
-                            height: Tokens.icon-small * Tokens.text-factor;
-                            source: row.icon;
-                            colorize: i == root.highlight ? Tokens.text-on-accent : Tokens.text-muted;
-                        }
-
-                        Text {
-                            x: Tokens.space-3 + parent.icon-slot;
-                            width: parent.width * 0.6 - Tokens.space-3 - parent.icon-slot;
-                            y: 0px;
-                            height: row.subtitle == "" ? parent.height : parent.height / 2;
-                            text: row.title;
-                            color: i == root.highlight ? Tokens.text-on-accent : Tokens.text-primary;
-                            font-family: Tokens.type-body-family;
-                            font-size: Tokens.type-body-size;
-                            font-weight: Tokens.type-body-weight;
-                            vertical-alignment: row.subtitle == "" ? center : bottom;
-                            overflow: elide;
-                        }
-
-                        if row.subtitle != "" : Text {
-                            x: Tokens.space-3 + parent.icon-slot;
-                            width: parent.width * 0.6 - Tokens.space-3 - parent.icon-slot;
-                            y: parent.height / 2;
-                            height: parent.height / 2;
-                            text: row.subtitle;
-                            color: i == root.highlight ? Tokens.text-on-accent : Tokens.text-muted;
-                            font-family: Tokens.type-caption-family;
-                            font-size: Tokens.type-caption-size;
-                            font-weight: Tokens.type-caption-weight;
-                            overflow: elide;
-                        }
-
-                        // The route on the right, with the category above it when the row has one.
-                        Text {
-                            x: parent.width * 0.6;
-                            width: parent.width * 0.4 - Tokens.space-3;
-                            y: 0px;
-                            height: row.category == "" ? parent.height : parent.height / 2;
-                            text: row.category == "" ? row.route : row.category;
-                            color: i == root.highlight ? Tokens.text-on-accent : Tokens.text-muted;
-                            font-family: Tokens.type-caption-family;
-                            font-size: Tokens.type-caption-size;
-                            font-weight: Tokens.type-caption-weight;
-                            horizontal-alignment: right;
-                            vertical-alignment: row.category == "" ? center : bottom;
-                            overflow: elide;
-                        }
-
-                        if row.category != "" : Text {
-                            x: parent.width * 0.6;
-                            width: parent.width * 0.4 - Tokens.space-3;
-                            y: parent.height / 2;
-                            height: parent.height / 2;
-                            text: row.route;
-                            color: i == root.highlight ? Tokens.text-on-accent : Tokens.text-muted;
-                            font-family: Tokens.type-caption-family;
-                            font-size: Tokens.type-caption-size;
-                            font-weight: Tokens.type-caption-weight;
-                            horizontal-alignment: right;
-                            overflow: elide;
-                        }
-
-                        TouchArea {
-                            clicked => { root.picked(i); }
-                        }
+                    for item[i] in root.items : CommandItemRow {
+                        item: item;
+                        index: i;
+                        row-height: root.row-height;
+                        highlighted: i == root.highlight;
+                        heading: item.group != "" && (i == 0 ? true : item.group != root.items[i - 1].group);
+                        group: item.group;
+                        clicked => { root.pick(i); }
+                        revealed(top, height) => { root.reveal(top, height); }
                     }
                 }
             }
 
-            if root.rows.length == 0 : Text {
+            if root.items.length == 0 : Text {
                 text: root.empty-text;
-                color: Tokens.text-muted;
-                font-family: Tokens.type-body-family;
-                font-size: Tokens.type-body-size;
-                font-weight: Tokens.type-body-weight;
+                color: empty-style.color;
+                font-family: empty-style.font-family;
+                font-size: empty-style.font-size;
+                font-weight: empty-style.font-weight;
+            }
+
+            Rectangle {
+                visible: footer-style.visible;
+                background: footer-style.background;
+                height: self.visible ? footer-style.min-height : 0px;
+
+                @children
             }
         }
     }

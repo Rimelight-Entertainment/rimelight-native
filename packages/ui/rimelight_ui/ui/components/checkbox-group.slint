@@ -1,3 +1,308 @@
-// CheckboxGroup (stub; spec packages/design/spec/components/CheckboxGroup.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component CheckboxGroup { }
+// CheckboxGroup (spec packages/design/spec/components/CheckboxGroup.json). A set of checkboxes that share one value list,
+// laid out as a list, a card grid or a table. Every item is a Checkbox. The group owns the value, the `max` limit and the
+// legend. The look comes from the theme slots "root", "fieldset", "legend", "item" and "indicator" through Ui.box and
+// Ui.text. The "item" box is the bordered row of the table layout.
+//
+// Controlled: the group never changes `value` itself. A toggle fires `update-value` with the next list, and the caller sets
+// `value`. The next list comes from CheckboxGroupModel (Rust): checking appends the item in the order it was checked, stops at
+// `max` (0 means no limit), and unchecking removes it. Slint has no array push, so that work is in Rust.
+//
+// Keyboard: each Checkbox is a Tab stop and toggles on Space. A disabled group, a disabled item, and an unchecked item while
+// `max` is reached are not toggled.
+//
+// Slot `items`. The built-in rows are the `items` slot's default: one Checkbox per item, in the orientation the spec gives. A
+// caller that fills the slot draws the rows itself, from the readouts of this element: `items`, `value`, `max` and `max-reached`
+// (true when the unchecked items are disabled). A caller row sets its checked state from `CheckboxGroupModel.includes` and
+// reports a toggle through `toggle-item(value, checked)`, the same function the built-in rows call.
+// Limits: the web fieldset wraps its items (flex-wrap). Slint has no wrapping layout, so the items run in one row or one
+// column. `required` draws the asterisk only, as the web does. `name` is carried for the caller's form, and Slint has no
+// form submission.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
+import { Size, UiPalette, CheckState, CheckboxLayout, CheckboxGroupLayout, CheckboxGroupOrientation } from "@rimelight_design/generated/enums.slint";
+import { CheckboxItem } from "@rimelight_design/generated/structs.slint";
+import { Checkbox } from "checkbox.slint";
+import { FormValues } from "form.slint";
+
+// The list work of the group, in Rust (packages/ui/rimelight_ui_kit/src/checkbox_group.rs).
+export global CheckboxGroupModel {
+    // The checked values after `item` is set to `checked`. Checking appends it (unless it is checked already, or `max` is
+    // reached; 0 means no limit). Unchecking removes it.
+    pure callback next-value(value: [string], item: string, checked: bool, max: int) -> [string];
+    // True when `item` is one of the checked values.
+    pure callback includes(value: [string], item: string) -> bool;
+}
+
+// One row, private to this file: its item box (the theme "item" slot) and the Checkbox inside it.
+component CheckboxGroupRow {
+    in property <CheckboxItem> item;
+    in property <[string]> value;
+    in property <CheckboxGroupLayout> layout;
+    in property <Size> size;
+    in property <UiPalette> color;
+    in property <bool> highlight;
+    in property <string> icon;
+    in property <string> variant-key;
+    in property <UiState> group-state;
+    in property <bool> group-disabled;
+    in property <bool> max-reached;
+    // Fired with the next state when the user toggles the row's Checkbox.
+    callback toggled(CheckState);
+
+    property <bool> checked: CheckboxGroupModel.includes(root.value, root.item.value);
+    property <bool> disabled: root.group-disabled || root.item.disabled || (root.max-reached && !root.checked);
+    property <UiState> row-state: { checked: root.checked, unchecked: !root.checked, disabled: root.disabled };
+    property <BoxStyle> item-style: Ui.box("checkbox-group", "item", root.variant-key, "", root.row-state, root.group-state, Ui.env);
+
+    height: content.preferred-height;
+    min-width: content.min-width;
+
+    item-box := Rectangle {
+        background: root.item-style.background;
+        border-width: root.item-style.border-width;
+        border-color: root.item-style.border-color;
+        border-top-left-radius: root.item-style.radius-top-left;
+        border-top-right-radius: root.item-style.radius-top-right;
+        border-bottom-left-radius: root.item-style.radius-bottom-left;
+        border-bottom-right-radius: root.item-style.radius-bottom-right;
+        opacity: root.item-style.opacity;
+    }
+
+    content := HorizontalLayout {
+        width: parent.width;
+        height: parent.height;
+        padding-left: root.item-style.padding-left;
+        padding-top: root.item-style.padding-top;
+        padding-right: root.item-style.padding-right;
+        padding-bottom: root.item-style.padding-bottom;
+
+        Checkbox {
+            checked: root.checked ? CheckState.checked : CheckState.unchecked;
+            value: root.item.value;
+            label: root.item.label;
+            description: root.item.description;
+            icon: root.item.icon != "" ? root.item.icon : (root.icon != "" ? root.icon : "check");
+            size: root.size;
+            color: root.color;
+            layout: root.layout == CheckboxGroupLayout.card ? CheckboxLayout.card : CheckboxLayout.list;
+            highlight: root.highlight;
+            disabled: root.disabled;
+            update-checked(state) => {
+                root.toggled(state);
+            }
+        }
+    }
+}
+
+export component CheckboxGroup inherits VerticalLayout {
+    // Choices. Fields are fixed: value, label, description, icon, disabled.
+    in property <[CheckboxItem]> items;
+    // Values that are checked. Controlled with `update-value`.
+    in property <[string]> value;
+    // Group legend.
+    in property <string> label;
+    // Form field name. Each checked item's value is recorded with the enclosing Form under this name (see `form-register`).
+    in property <string> name;
+    // Row layout: list, card (checkbox cards) or table (bordered rows).
+    in property <CheckboxGroupLayout> layout: CheckboxGroupLayout.list;
+    // Direction of the items.
+    in property <CheckboxGroupOrientation> orientation: CheckboxGroupOrientation.vertical;
+    // Palette for checked items.
+    in property <UiPalette> color: UiPalette.primary;
+    // Box size token.
+    in property <Size> size: Size.md;
+    // Highlights checked rows.
+    in property <bool> highlight: false;
+    // Default icon for items without their own. Empty draws the Checkbox's check.
+    in property <string> icon;
+    // Most items that can be checked. 0 means no limit.
+    in property <int> max: 0;
+    // Draws the required asterisk after the legend. The web does not enforce it either.
+    in property <bool> required: false;
+    // Blocks interaction.
+    in property <bool> disabled: false;
+    // Fired with the next list when the checked values change.
+    callback update-value([string]);
+
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.md) { return "md"; }
+        if (s == Size.lg) { return "lg"; }
+        return "xl";
+    }
+
+    pure function palette-name(p: UiPalette) -> string {
+        if (p == UiPalette.primary) { return "primary"; }
+        if (p == UiPalette.secondary) { return "secondary"; }
+        if (p == UiPalette.success) { return "success"; }
+        if (p == UiPalette.info) { return "info"; }
+        if (p == UiPalette.warning) { return "warning"; }
+        if (p == UiPalette.error) { return "error"; }
+        if (p == UiPalette.neutral) { return "neutral"; }
+        if (p == UiPalette.source) { return "source"; }
+        if (p == UiPalette.ideation) { return "ideation"; }
+        if (p == UiPalette.none) { return "none"; }
+        return "commentary";
+    }
+
+    pure function layout-name(l: CheckboxGroupLayout) -> string {
+        if (l == CheckboxGroupLayout.card) { return "card"; }
+        if (l == CheckboxGroupLayout.table) { return "table"; }
+        return "list";
+    }
+
+    pure function orientation-name(o: CheckboxGroupOrientation) -> string {
+        if (o == CheckboxGroupOrientation.horizontal) { return "horizontal"; }
+        return "vertical";
+    }
+
+    // True when the group has as many checked items as `max` allows: the unchecked items are then disabled.
+    out property <bool> max-reached: root.max > 0 && root.value.length >= root.max;
+
+    // Reports the toggle of the item `item-value` to `checked`: the next value list goes to `update-value`.
+    public function toggle-item(item-value: string, checked: bool) {
+        root.update-value(CheckboxGroupModel.next-value(root.value, item-value, checked, root.max));
+    }
+
+    // Records the checked values with the enclosing Form under `name`, one entry per value. A disabled group submits nothing.
+    function form-register() {
+        if (root.name != "") {
+            if (root.disabled) {
+                FormValues.set-field-list(root.name, []);
+            } else {
+                FormValues.set-field-list(root.name, root.value);
+            }
+        }
+    }
+
+    init => {
+        root.form-register();
+    }
+
+    changed value => {
+        root.form-register();
+    }
+
+    changed disabled => {
+        root.form-register();
+    }
+
+    // The variant key for the theme resolver. It names every variant axis the theme can select on.
+    property <string> variant-key: "size=" + root.size-name(root.size)
+        + " color=" + root.palette-name(root.color)
+        + " layout=" + root.layout-name(root.layout)
+        + " orientation=" + root.orientation-name(root.orientation)
+        + " highlight=" + (root.highlight ? "true" : "false")
+        + " required=" + (root.required ? "true" : "false");
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <UiState> group-state: { disabled: root.disabled };
+
+    property <BoxStyle> root-style: Ui.box("checkbox-group", "root", root.variant-key, "", root.group-state, root.group-state, Ui.env);
+    property <BoxStyle> fieldset-style: Ui.box("checkbox-group", "fieldset", root.variant-key, "", root.group-state, root.group-state, Ui.env);
+    property <UiTextStyle> legend-style: Ui.text("checkbox-group", "legend", root.variant-key, "", root.group-state, root.group-state, Ui.env);
+    property <UiTextStyle> indicator-style: Ui.text("checkbox-group", "indicator", root.variant-key, "", root.group-state, root.group-state, Ui.env);
+
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: root.label;
+
+    height: Math.max(root-style.min-height, content.preferred-height);
+    min-width: content.min-width;
+    opacity: root-style.opacity;
+    visible: root-style.visible;
+
+    // The root's paint, behind the content.
+    box := Rectangle {
+        background: root-style.background;
+        border-width: root-style.border-width;
+        border-color: root-style.border-color;
+        border-top-left-radius: root-style.radius-top-left;
+        border-top-right-radius: root-style.radius-top-right;
+        border-bottom-left-radius: root-style.radius-bottom-left;
+        border-bottom-right-radius: root-style.radius-bottom-right;
+    }
+
+    content := VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        alignment: start;
+
+        // The legend and the required asterisk, on one line.
+        if root.label != "" || root.required : HorizontalLayout {
+            alignment: start;
+            spacing: 2px;
+
+            if root.label != "" : Text {
+                text: root.label;
+                font-family: legend-style.font-family;
+                font-italic: legend-style.font-italic;
+                color: legend-style.color;
+                font-size: legend-style.font-size;
+                line-height-factor: UiText.line-height-factor(legend-style.line-height, legend-style.font-size);
+                font-weight: legend-style.font-weight;
+                letter-spacing: legend-style.letter-spacing;
+                wrap: legend-style.wrap;
+                overflow: legend-style.overflow;
+                horizontal-alignment: left;
+            }
+
+            if root.required : Text {
+                text: "*";
+                font-family: indicator-style.font-family;
+                color: indicator-style.color;
+                font-size: indicator-style.font-size;
+                font-weight: indicator-style.font-weight;
+            }
+        }
+
+        // The items, in the orientation the spec gives. A table's rows overlap by one pixel, as the web's negative space does.
+        slot items << items-default := VerticalLayout {
+            alignment: start;
+            if root.orientation == CheckboxGroupOrientation.vertical : VerticalLayout {
+                alignment: start;
+                spacing: root.layout == CheckboxGroupLayout.table ? -1px : root.fieldset-style.spacing;
+                for entry[i] in root.items : CheckboxGroupRow {
+                    item: entry;
+                    value: root.value;
+                    layout: root.layout;
+                    size: root.size;
+                    color: root.color;
+                    highlight: root.highlight;
+                    icon: root.icon;
+                    variant-key: root.variant-key;
+                    group-state: root.group-state;
+                    group-disabled: root.disabled;
+                    max-reached: root.max-reached;
+                    toggled(state) => {
+                        root.toggle-item(entry.value, state == CheckState.checked);
+                    }
+                }
+            }
+            if root.orientation == CheckboxGroupOrientation.horizontal : HorizontalLayout {
+                alignment: start;
+                spacing: root.layout == CheckboxGroupLayout.table ? -1px : root.fieldset-style.spacing;
+                for entry[i] in root.items : CheckboxGroupRow {
+                    item: entry;
+                    value: root.value;
+                    layout: root.layout;
+                    size: root.size;
+                    color: root.color;
+                    highlight: root.highlight;
+                    icon: root.icon;
+                    variant-key: root.variant-key;
+                    group-state: root.group-state;
+                    group-disabled: root.disabled;
+                    max-reached: root.max-reached;
+                    toggled(state) => {
+                        root.toggle-item(entry.value, state == CheckState.checked);
+                    }
+                }
+            }
+        }
+        items {}
+    }
+}

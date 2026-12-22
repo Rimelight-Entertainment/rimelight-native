@@ -13,7 +13,8 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { Card } from "@rimelight_ui/components/card.slint";
 import { Progress } from "@rimelight_ui/components/progress.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
-import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
+import { PageState } from "@rimelight_ui/components/page-state.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 
 // One line of a count list. `fraction` is the share of the total, 0 to 1, for the bar.
@@ -85,7 +86,6 @@ export component OverviewPage inherits Rectangle {
     // The most recently updated issues.
     in property <[TableColumn]> recent-columns;
     in property <[TableDataRow]> recent-rows;
-    in property <[string]> recent-ids;
     // The current sprint. Without one, the card says so.
     in property <bool> sprint-present;
     in property <string> sprint-name;
@@ -304,7 +304,7 @@ export component OverviewPage inherits Rectangle {
                         title: "Recent issues";
                         VerticalLayout {
                             spacing: Tokens.space-1;
-                            if root.recent-ids.length == 0 : Text {
+                            if root.recent-rows.length == 0 : Text {
                                 text: "No issues yet.";
                                 color: Tokens.text-muted;
                                 font-family: Type.body.family;
@@ -314,11 +314,11 @@ export component OverviewPage inherits Rectangle {
                             // The recent issues, one row each. A press opens the issue.
                             Table {
                                 min-height: 120px;
-                                accessible-name: "Recent issues";
+                                caption: "Recent issues";
                                 columns: root.recent-columns;
-                                rows: root.recent-rows;
-                                picked(row, shift, ctrl) => {
-                                    root.open-issue(root.recent-ids[row]);
+                                data: root.recent-rows;
+                                select(id, shift, ctrl) => {
+                                    root.open-issue(id);
                                 }
                             }
                         }

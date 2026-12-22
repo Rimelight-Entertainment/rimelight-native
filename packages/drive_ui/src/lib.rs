@@ -1411,6 +1411,24 @@ impl DriveController {
         }
     }
 
+    /// Brings the folder tree's open nodes in line with `expanded`, the list the shared Tree reports (the ids of its open
+    /// rows). Each folder whose state changed goes through [`Self::tree_toggle`]. The drive root (`""`) is always open and
+    /// is skipped.
+    pub fn tree_set_expanded(&self, expanded: &[String]) {
+        let wanted: BTreeSet<&str> = expanded
+            .iter()
+            .map(String::as_str)
+            .filter(|id| !id.is_empty())
+            .collect();
+        let current: BTreeSet<String> = self.read(|s| s.tree_expanded.clone());
+        for id in wanted.iter().filter(|id| !current.contains(**id)) {
+            self.tree_toggle(Some((*id).to_owned()), true);
+        }
+        for id in current.iter().filter(|id| !wanted.contains(id.as_str())) {
+            self.tree_toggle(Some(id.clone()), false);
+        }
+    }
+
     /// Lists the folders under each of `parents` (`None` is the drive root) for the tree. Each reply replaces that node's
     /// children.
     fn fetch_tree(&self, parents: Vec<Option<String>>) {

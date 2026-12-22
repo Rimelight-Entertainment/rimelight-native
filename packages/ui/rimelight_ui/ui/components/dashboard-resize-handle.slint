@@ -1,3 +1,41 @@
-// DashboardResizeHandle (stub; spec packages/design/spec/components/DashboardResizeHandle.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component DashboardResizeHandle { }
+// DashboardResizeHandle (spec packages/design/spec/components/DashboardResizeHandle.json). The separator between two dashboard
+// panels, shown on desktop. It takes no room in the row: its grip sits over the edge it marks, 1.5 units either side (as the web
+// `-left-1.5 -right-1.5` does). The look comes from the theme slots "root" and "grip" through Ui.box. The web `class` and `ui`
+// strings append to them. The grip's cursor is the resize cursor.
+//
+// Gap against the web. The web component only draws the grip and the cursor: it has no drag behaviour of its own, so none is
+// built here either. Dragging to resize needs a behaviour the spec does not define.
+import { Ui, UiState, BoxStyle, UiCursor } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { DashboardResizeHandleUi } from "@rimelight_design/generated/structs.slint";
+
+export component DashboardResizeHandle inherits Rectangle {
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <DashboardResizeHandleUi> ui;
+
+    // The grip takes the pointer and keeps the resize cursor, as the web grip does.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("dashboard-resize-handle", "root", "", root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+    property <BoxStyle> grip-style: Ui.box("dashboard-resize-handle", "grip", "", root.ui.grip, root.rest, root.rest, Ui.env);
+
+    // Takes no room in the row: the grip overlaps the neighbouring panels.
+    width: 0px;
+    vertical-stretch: 1;
+    visible: root-style.visible;
+
+    // The grip: 1.5 units (6 px) either side of the edge, the full height.
+    grip := TouchArea {
+        x: -6px * Tokens.zoom-factor;
+        y: 0px;
+        width: 12px * Tokens.zoom-factor;
+        height: parent.height;
+        enabled: grip-style.pointer-events;
+        mouse-cursor: UiCursor.mouse(grip-style.cursor);
+    }
+
+    // The caller's own content, placed in the handle's box.
+    @children
+}

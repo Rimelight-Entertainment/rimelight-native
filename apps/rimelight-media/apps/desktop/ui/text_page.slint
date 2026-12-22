@@ -13,6 +13,8 @@ import { MediaStatusBar, EmptyState } from "widgets.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
+import { FieldGroupItem } from "@rimelight_design/generated/structs.slint";
+import { FieldGroupActiveVariant } from "@rimelight_design/generated/enums.slint";
 import { ToolDivider, ToolbarRow } from "@rimelight_ui/components/toolbar.slint";
 import { ActionRow } from "@rimelight_shell/components/action-row.slint";
 import { Shell, TextDoc, MdBlock, MdCell, JsonRow } from "state.slint";
@@ -289,21 +291,21 @@ export component TextPage inherits Rectangle {
     ];
     property <string> find-text;
     property <string> repl-text;
-    // Segment lists of the view and font switches. Each segment's index is the value TextDoc holds (view 0, 1, 2; font 0, 1, 2).
-    // Each segment: its accessible name, its icon (an icon name) and its tooltip.
-    property <[{ label: string, icon: string, tooltip: string }]> md-views: [
-        { label: "Editor", icon: "rimelight:md-editor", tooltip: "Editor only" },
-        { label: "Split", icon: "columns-2", tooltip: "Split: editor and preview" },
-        { label: "Preview", icon: "eye", tooltip: "Preview only" },
+    // Segment lists of the view and font switches (FieldGroup items, icon only). Each item's value is the index TextDoc
+    // holds as text (view 0, 1, 2; font 0, 1, 2); its icon, tooltip and accessible name come from the segment.
+    property <[FieldGroupItem]> md-views: [
+        { value: "0", label: "", icon: "rimelight:md-editor", tooltip: "Editor only", aria-label: "Editor", disabled: !TextDoc.has-doc },
+        { value: "1", label: "", icon: "columns-2", tooltip: "Split: editor and preview", aria-label: "Split", disabled: !TextDoc.has-doc },
+        { value: "2", label: "", icon: "eye", tooltip: "Preview only", aria-label: "Preview", disabled: !TextDoc.has-doc },
     ];
-    property <[{ label: string, icon: string, tooltip: string }]> json-views: [
-        { label: "Editor", icon: "file-code", tooltip: "Editor: edit the JSON text" },
-        { label: "Tree", icon: "list-tree", tooltip: "Tree: browse the JSON, folding its objects and arrays" },
+    property <[FieldGroupItem]> json-views: [
+        { value: "0", label: "", icon: "file-code", tooltip: "Editor: edit the JSON text", aria-label: "Editor", disabled: !TextDoc.has-doc },
+        { value: "1", label: "", icon: "list-tree", tooltip: "Tree: browse the JSON, folding its objects and arrays", aria-label: "Tree", disabled: !TextDoc.has-doc },
     ];
-    property <[{ label: string, icon: string, tooltip: string }]> text-fonts: [
-        { label: "Mono", icon: "rimelight:type-mono", tooltip: "Monospace font" },
-        { label: "Sans", icon: "rimelight:type-sans", tooltip: "Sans-serif font" },
-        { label: "Serif", icon: "rimelight:type-serif", tooltip: "Serif font" },
+    property <[FieldGroupItem]> text-fonts: [
+        { value: "0", label: "", icon: "rimelight:type-mono", tooltip: "Monospace font", aria-label: "Mono", disabled: !TextDoc.has-doc },
+        { value: "1", label: "", icon: "rimelight:type-sans", tooltip: "Sans-serif font", aria-label: "Sans", disabled: !TextDoc.has-doc },
+        { value: "2", label: "", icon: "rimelight:type-serif", tooltip: "Serif font", aria-label: "Serif", disabled: !TextDoc.has-doc },
     ];
 
     VerticalLayout {
@@ -325,40 +327,25 @@ export component TextPage inherits Rectangle {
             // Markdown views, as JetBrains' editor and preview switch: editor only, split, preview only. The control's
             // selection is TextDoc.view itself (two-way), so Rust's changes (a new file, a kind change) show too.
             if TextDoc.markdown: FieldGroup {
-                for seg[i] in root.md-views : Button {
-                    icon: seg.icon;
-                    tooltip: seg.tooltip;
-                    aria-label: seg.label;
-                    variant: ButtonVariant.ghost;
-                    active: TextDoc.view == i;
-                    active-variant: ButtonActiveVariant.subtle;                     disabled: !TextDoc.has-doc;
-                    click => { TextDoc.view = i; }
-                }
+                items: root.md-views;
+                value: "\{TextDoc.view}";
+                active-variant: FieldGroupActiveVariant.subtle;
+                select(v) => { TextDoc.view = round(v.to-float()); }
             }
             // JSON views, as the Markdown ones: the text editor, or the collapsible tree.
             if TextDoc.json: FieldGroup {
-                for seg[i] in root.json-views : Button {
-                    icon: seg.icon;
-                    tooltip: seg.tooltip;
-                    aria-label: seg.label;
-                    variant: ButtonVariant.ghost;
-                    active: TextDoc.view == i;
-                    active-variant: ButtonActiveVariant.subtle;                     disabled: !TextDoc.has-doc;
-                    click => { TextDoc.view = i; }
-                }
+                items: root.json-views;
+                value: "\{TextDoc.view}";
+                active-variant: FieldGroupActiveVariant.subtle;
+                select(v) => { TextDoc.view = round(v.to-float()); }
             }
             if TextDoc.markdown || TextDoc.json: ToolDivider { }
             // The font of plain text (hidden for a code file, which is always mono). Saved as the font preference by set-text-font.
             if !TextDoc.code-file: FieldGroup {
-                for seg[i] in root.text-fonts : Button {
-                    icon: seg.icon;
-                    tooltip: seg.tooltip;
-                    aria-label: seg.label;
-                    variant: ButtonVariant.ghost;
-                    active: TextDoc.text-font == i;
-                    active-variant: ButtonActiveVariant.subtle;                     disabled: !TextDoc.has-doc;
-                    click => { TextDoc.set-text-font(i); }
-                }
+                items: root.text-fonts;
+                value: "\{TextDoc.text-font}";
+                active-variant: FieldGroupActiveVariant.subtle;
+                select(v) => { TextDoc.set-text-font(round(v.to-float())); }
             }
             if !TextDoc.code-file: ToolDivider { }
             Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "text-wrap"; aria-label: "Word wrap"; tooltip: "Word wrap"; active: TextDoc.word-wrap; disabled: !(TextDoc.has-doc); click => { TextDoc.word-wrap = !TextDoc.word-wrap; } }

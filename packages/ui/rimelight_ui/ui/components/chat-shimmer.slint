@@ -1,3 +1,51 @@
-// ChatShimmer (stub; spec packages/design/spec/components/ChatShimmer.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component ChatShimmer { }
+// ChatShimmer (spec packages/design/spec/components/ChatShimmer.json). Animated text that signals in-progress activity. The look
+// comes from the theme slot "root" through Ui.box; `class` and `ui.root` are appended to it.
+//
+// The web gradient sweep through the text (a background clipped to the glyphs) has no Slint counterpart: Slint text takes a
+// single colour, not a gradient fill. The native shimmer is the web's pulse: the content fades between full and about half
+// opacity and back, and holds still under reduced motion (as the Skeleton does).
+//
+// The content is `@children`: the caller's Text. The text colour comes from Ui.text on this slot; a caller reads it there.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { ChatShimmerUi } from "@rimelight_design/generated/structs.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+
+export component ChatShimmer inherits Rectangle {
+    // Extra utility classes on the root slot (the web `class` prop).
+    in property <string> class;
+    // Per-slot utility strings (the web `ui` prop): `ui.root` is appended to the root slot.
+    in property <ChatShimmerUi> ui;
+
+    // 1.0 when still; it runs between 0.55 and 1.0 while the shimmer is on.
+    property <float> pulse-level: 1.0;
+    init => {
+        if (!Tokens.reduced-motion) {
+            root.pulse-level = 0.55;
+        }
+    }
+    animate pulse-level {
+        duration: Tokens.motion-loop;
+        iteration-count: -1;
+        direction: alternate;
+        easing: ease-in-out;
+    }
+
+    // The shimmer takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("chat-shimmer", "root", "", root.class + " " + root.ui.root, root.rest, root.rest, Ui.env);
+
+    accessible-role: AccessibleRole.none;
+
+    visible: root-style.visible;
+    opacity: root-style.opacity * root.pulse-level;
+    background: transparent;
+    width: content.preferred-width;
+    height: content.preferred-height;
+
+    content := HorizontalLayout {
+        alignment: start;
+
+        @children
+    }
+}

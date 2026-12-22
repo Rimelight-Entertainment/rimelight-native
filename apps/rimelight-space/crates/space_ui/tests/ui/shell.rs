@@ -13,7 +13,7 @@ use slint::platform::Key;
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle as _, LogicalPosition, Model as _, ModelRc, VecModel};
 use space_nav::Area;
-use space_ui::slint_ui::shell::{icon, sidebar_rows};
+use space_ui::slint_ui::shell::sidebar_rows;
 
 pub use space_ui_test_slint::shell_1::*;
 
@@ -41,36 +41,35 @@ fn rail_items() -> ModelRc<RailItem> {
     ModelRc::new(VecModel::from(items))
 }
 
+/// The sidebar row as the markup's own struct. The app crate and the test markup compile their own copies of the generated
+/// types, so each field is copied across (the kind, the only one these tests read, by value).
 fn to_item(row: space_ui::slint_ui::SidebarItem) -> SidebarItem {
+    use space_ui::slint_ui::SidebarItemKind as K;
     SidebarItem {
         label: row.label,
-        header: row.header,
         icon: row.icon,
-        kind: if row.header {
-            SidebarKind::Heading
-        } else {
-            SidebarKind::Page
+        open: row.open,
+        kind: match row.kind {
+            K::Heading => SidebarItemKind::Heading,
+            K::Page => SidebarItemKind::Page,
+            K::Pinned => SidebarItemKind::Pinned,
+            K::Group => SidebarItemKind::Group,
+            K::Conversation => SidebarItemKind::Conversation,
         },
+        depth: row.depth,
+        count: row.count,
+        bold: row.bold,
         ..Default::default()
     }
 }
 
-/// The sidebar rows of `area`, with their icons from the crate's own `Icons` global (`sidebar_rows` takes it). The window
-/// only supplies the global; the rows keep their images after it is dropped.
-fn rows_of(area: Area) -> Vec<space_ui::slint_ui::SidebarItem> {
-    let window = space_ui::slint_ui::AppWindow::new().expect("create the icon source");
-    sidebar_rows(&window.global::<space_ui::slint_ui::Icons>(), area)
-}
-
-/// The house icon, loaded from the same Icons global the sidebar uses in production.
-fn house_icon() -> slint::Image {
-    let window = space_ui::slint_ui::AppWindow::new().expect("create the icon source");
-    icon(&window.global::<space_ui::slint_ui::Icons>(), "house")
+/// The sidebar rows of `area`, as the shell builds them (each page row names its Lucide icon).
+fn rows_of(area: Area) -> Vec<SidebarItem> {
+    sidebar_rows(area).into_iter().map(to_item).collect()
 }
 
 fn items(area: Area) -> ModelRc<SidebarItem> {
-    let rows: Vec<SidebarItem> = rows_of(area).into_iter().map(to_item).collect();
-    ModelRc::new(VecModel::from(rows))
+    ModelRc::new(VecModel::from(rows_of(area)))
 }
 
 fn show(area: Area) -> ShellForm {
@@ -113,7 +112,7 @@ fn sidebar_click_selects_the_page_once_and_a_new_list_clears_it() {
     let rows = rows_of(Area::Projects);
     let index = rows
         .iter()
-        .position(|row| !row.header)
+        .position(|row| !matches!(row.kind, SidebarItemKind::Heading))
         .expect("Projects has a page row");
 
     let picks = Rc::new(RefCell::new(Vec::new()));
@@ -146,13 +145,12 @@ fn sidebar_click_selects_the_page_once_and_a_new_list_clears_it() {
 fn sidebar_scrolls_when_rows_overflow_and_stops_at_the_end() {
     let ui = show(Area::Projects);
     // The manifest gives Projects only six parameter-free rows, which fit the window. Add 30 pages so the list overflows.
-    let mut rows: Vec<SidebarItem> = rows_of(Area::Projects).into_iter().map(to_item).collect();
+    let mut rows: Vec<SidebarItem> = rows_of(Area::Projects);
     for n in 0..30 {
         rows.push(SidebarItem {
             label: format!("Extra page {n}").into(),
-            header: false,
-            icon: house_icon(),
-            kind: SidebarKind::Page,
+            icon: "house".into(),
+            kind: SidebarItemKind::Page,
             ..Default::default()
         });
     }
@@ -191,12 +189,11 @@ fn sidebar_scrolls_when_rows_overflow_and_stops_at_the_end() {
 
 fn long_labels_stay_inside_the_sidebar() {
     let long = "A page title that is far too long to fit in a 240 px sidebar row and must end in an ellipsis";
-    let mut rows: Vec<SidebarItem> = rows_of(Area::Home).into_iter().map(to_item).collect();
+    let mut rows: Vec<SidebarItem> = rows_of(Area::Home);
     rows.push(SidebarItem {
         label: long.into(),
-        header: false,
-        icon: house_icon(),
-        kind: SidebarKind::Page,
+        icon: "house".into(),
+        kind: SidebarItemKind::Page,
         ..Default::default()
     });
     let ui = ShellForm::new().expect("create the form");
@@ -230,16 +227,15 @@ fn long_labels_stay_inside_the_sidebar() {
 mod workspace_ui {
     pub use space_ui_test_slint::shell_2::*;
 }
-use workspace_ui::{TabItem, WorkspaceForm};
+use workspace_ui::{TabStripItem, WorkspaceForm};
 
 fn workspace_form(labels: &[&str]) -> WorkspaceForm {
     let ui = WorkspaceForm::new().expect("create the form");
-    let tabs: Vec<TabItem> = labels
+    let tabs: Vec<TabStripItem> = labels
         .iter()
-        .map(|label| TabItem {
+        .map(|label| TabStripItem {
             label: (*label).into(),
             short_label: label.chars().take(1).collect::<String>().into(),
-            pinned: false,
         })
         .collect();
     ui.set_tabs(ModelRc::new(VecModel::from(tabs)));
@@ -406,17 +402,23 @@ mod palette_forms {
     pub use space_ui_test_slint::shell_3::*;
 }
 
-use palette_forms::{PaletteForm, PaletteRow, StatusForm};
+use palette_forms::{CommandItem, PaletteForm, StatusForm};
 
-fn palette_rows(entries: &[palette::Entry]) -> ModelRc<PaletteRow> {
-    let rows: Vec<PaletteRow> = entries
+/// The palette rows for `entries`. A row's value is its position, which the palette reports back on a pick.
+fn palette_rows(entries: &[palette::Entry]) -> ModelRc<CommandItem> {
+    let rows: Vec<CommandItem> = entries
         .iter()
-        .map(|entry| PaletteRow {
-            title: entry.title.into(),
-            route: entry.route.clone().into(),
-            subtitle: "".into(),
-            category: "".into(),
+        .enumerate()
+        .map(|(row, entry)| CommandItem {
+            value: row.to_string().into(),
+            label: entry.title.into(),
             icon: Default::default(),
+            description: Default::default(),
+            route: entry.route.clone().into(),
+            category: Default::default(),
+            group: Default::default(),
+            kbds: ModelRc::new(VecModel::default()),
+            disabled: false,
         })
         .collect();
     ModelRc::new(VecModel::from(rows))
@@ -535,10 +537,9 @@ fn command_palette_filter_and_keys() {
     palette_highlight_moves_and_stops_at_the_ends();
 
     let all = palette::entries();
-    let count = all.len();
     let ui = PaletteForm::new().expect("create the palette form");
     ui.set_rows(palette_rows(&all));
-    ui.set_highlight(0);
+    ui.set_open(true);
     ui.show().expect("show the palette form");
     slint::platform::update_timers_and_animations();
 
@@ -549,17 +550,11 @@ fn command_palette_filter_and_keys() {
         "the palette list shows at least three rows, got {list_height}px"
     );
 
-    // Up and Down move the highlight through the Rust step rule. Escape and Return report to the callbacks.
-    let weak = ui.as_weak();
-    ui.on_move(move |delta| {
-        if let Some(ui) = weak.upgrade() {
-            ui.set_highlight(palette::step(ui.get_highlight(), count, delta));
-        }
-    });
-    let picks = Rc::new(RefCell::new(Vec::new()));
+    // The palette owns the highlight: Down moves it, Return picks it (the row's value is its position) and closes it.
+    let picks = Rc::new(RefCell::new(Vec::<String>::new()));
     {
         let picks = picks.clone();
-        ui.on_picked(move |index| picks.borrow_mut().push(index));
+        ui.on_picked(move |value| picks.borrow_mut().push(value.to_string()));
     }
     let closes = Rc::new(RefCell::new(0));
     {
@@ -567,7 +562,7 @@ fn command_palette_filter_and_keys() {
         ui.on_closed(move || *closes.borrow_mut() += 1);
     }
 
-    // A typed query refilters in Rust and resets the highlight to the first row.
+    // A typed query refilters in Rust and rebuilds the rows.
     let weak = ui.as_weak();
     let query_entries = all.clone();
     ui.on_query_changed(move |query: SharedString| {
@@ -577,26 +572,25 @@ fn command_palette_filter_and_keys() {
                 .map(|index| query_entries[index].clone())
                 .collect();
             ui.set_rows(palette_rows(&shown));
-            ui.set_highlight(if shown.is_empty() { -1 } else { 0 });
         }
     });
 
     ui.invoke_focus_palette();
     press_key(&ui, Key::DownArrow);
-    assert_eq!(ui.get_highlight(), 1, "Down moves to row 1");
     press_key(&ui, Key::DownArrow);
-    assert_eq!(ui.get_highlight(), 2, "Down again moves to row 2");
     press_key(&ui, Key::UpArrow);
-    assert_eq!(ui.get_highlight(), 1, "Up moves back to row 1");
-    for _ in 0..3 {
-        press_key(&ui, Key::UpArrow);
-    }
-    assert_eq!(ui.get_highlight(), 0, "Up stops at row 0");
-
     press_key(&ui, Key::Return);
-    assert_eq!(*picks.borrow(), vec![0], "Return picks the highlighted row");
+    assert_eq!(
+        *picks.borrow(),
+        vec!["1".to_string()],
+        "Down, Down, Up highlights row 1; Return picks it"
+    );
+    assert_eq!(*closes.borrow(), 1, "a pick closes the palette once");
+
+    ui.set_open(true);
+    ui.invoke_focus_palette();
     press_key(&ui, Key::Escape);
-    assert_eq!(*closes.borrow(), 1, "Escape closes once");
+    assert_eq!(*closes.borrow(), 2, "Escape closes once");
 
     ui.invoke_type_query("ops".into());
     let ops = palette::filter("ops", &all);
@@ -605,12 +599,10 @@ fn command_palette_filter_and_keys() {
         ops.len(),
         "the query refilters the rows"
     );
-    assert_eq!(ui.get_highlight(), 0, "the first match is highlighted");
     assert!(!ops.is_empty(), "the manifest has an ops page");
 
     ui.invoke_type_query("zz-no-such-page".into());
     assert_eq!(ui.get_rows().row_count(), 0, "no match, no rows");
-    assert_eq!(ui.get_highlight(), -1, "no row is highlighted");
 }
 
 fn status_bar_state_and_controls() {

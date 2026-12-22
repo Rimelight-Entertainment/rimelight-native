@@ -7,7 +7,7 @@
 use slint::Model as _;
 use space_nav::Area;
 use space_page_kit::projects;
-use space_ui::slint_ui::shell::sidebar_entries;
+use space_ui::slint_ui::shell::{is_heading, sidebar_entries};
 use space_ui::slint_ui::{app_shell, palette};
 use space_ui::theme::ThemeMode;
 
@@ -19,7 +19,7 @@ const START: &str = "grand-tale";
 fn project_row_routes() -> Vec<String> {
     sidebar_entries(Area::Projects)
         .into_iter()
-        .filter(|entry| !entry.item.header && !entry.live)
+        .filter(|entry| !is_heading(&entry.item) && !entry.live)
         .filter_map(|entry| entry.route)
         .filter(|route| route.starts_with("/p/"))
         .collect()
@@ -34,7 +34,7 @@ pub fn project_tree_lists_each_project_page_for_the_current_key() {
     let entries = sidebar_entries(Area::Projects);
     let headings: Vec<String> = entries
         .iter()
-        .filter(|entry| entry.item.header)
+        .filter(|entry| is_heading(&entry.item))
         .map(|entry| entry.item.label.to_string())
         .collect();
     assert_eq!(

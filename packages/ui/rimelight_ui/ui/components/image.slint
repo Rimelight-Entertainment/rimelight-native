@@ -1,3 +1,561 @@
-// Image (stub; spec packages/design/spec/components/Image.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Image { }
+// Image (spec packages/design/spec/components/Image.json). A picture with an optional caption. The picture can switch between
+// a light and a dark source, and between a mobile and a desktop source below a breakpoint. With `lightbox` on, a click or
+// Enter opens a dialog that shows the picture large with its details (source, format, dimensions, size, alt) and a download
+// control. The look comes from the theme slots through Ui.box / Ui.text, and the picture element is the built-in Slint Image
+// drawn through RawImage (raw-image.slint), because this file exports its own `Image`.
+//
+// Native differences from the web component (Slint has no such engines or hints):
+// - `loading`, `decoding`, `sizes`, `formats`, `widths` and `densities` are accepted for API parity and have no effect. Slint
+//   loads one file per source, with no lazy loading, decode hints or srcset: pick the file in Rust.
+// - `width` and `height` are the element's own size: set them on the Image element.
+// - The size of the picture is read from the loaded image. Until a source has loaded, its size is 0 and it is not chosen.
+// - The web `metadata` is read from `ImageMetadata` (size, format, dimensions, name). Slint cannot read a file's size or
+//   format from its URL, so Rust supplies them. Unknown values are -1 (size) and 0 or "" (the rest).
+// - The download control raises `download()`. Rust does the download through the app's own session.
+// - Hover and press scaling of the trigger is not drawn (no verified transform on this Slint version).
+//
+// Dialog layer and focus follow ImageViewer (ui/components/image-viewer.slint): a PopupWindow the size of the window with a
+// key scope as its first stop. Escape, Back, the close control and a backdrop press close it. Opening resets the zoom to the
+// `modal-zoom` prop; a click on the preview toggles it.
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { ImageFit as ImageFitChoice, ImageColorLayer as ImageColorChoice, ImageModalZoom as ImageModalZoomChoice, ImageLoading, ImageDecoding, ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { TooltipBounds } from "tooltip.slint";
+import { Button } from "button.slint";
+import { RawImage } from "raw-image.slint";
+
+// What the web `metadata` prop carries. Unknown values: size -1; width, height and format 0 or "". `name` is the file name
+// shown as the source.
+export struct ImageMetadata {
+    name: string,
+    size: int,
+    format: string,
+    width: int,
+    height: int,
+}
+
+export component Image inherits Rectangle {
+    // Slot "caption": its default is drawn where `caption {}` sits below.
+    slot caption << caption-default := Rectangle {
+        visible: false;
+        min-height: 0px;
+    }
+    // Slot "trigger": its default is drawn where `trigger {}` sits below.
+    slot trigger << trigger-default := Rectangle {
+        horizontal-stretch: 1;
+        vertical-stretch: 1;
+        min-width: root.fit == ImageFitChoice.none ? root.natural-w : 0px;
+        min-height: root.fit == ImageFitChoice.none ? root.natural-h : 0px;
+        preferred-width: root.natural-w;
+        preferred-height: root.natural-h;
+        border-radius: root-style.radius-top-left;
+        clip: true;
+
+        picture := RawImage {
+            x: 0px;
+            y: 0px;
+            width: root.fit == ImageFitChoice.none ? root.natural-w : parent.width;
+            height: root.fit == ImageFitChoice.none ? root.natural-h : parent.height;
+            source: root.picked;
+            image-fit: root.fit-fill ? ImageFit.fill : (root.fit-contain ? ImageFit.contain : ImageFit.cover);
+            visible: root.layer-visible && self.source.width > 0;
+            accessible-role: AccessibleRole.image;
+            accessible-label: root.alt;
+        }
+
+        // The fallback shown when the picture fails to load.
+        fallback-box := Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            visible: root.picked.width <= 0;
+            background: fallback-style.background;
+            border-radius: fallback-style.radius-top-left;
+
+            fallback-column := VerticalLayout {
+                alignment: center;
+                spacing: Tokens.space-2;
+                padding: Tokens.space-3;
+
+                HorizontalLayout {
+                    alignment: center;
+                    RawImage {
+                        width: Tokens.icon-small * 2;
+                        height: Tokens.icon-small * 2;
+                        source: Icons.icon-for("image");
+                        colorize: fallback-label-style.color;
+                    }
+                }
+
+                Text {
+                    horizontal-alignment: center;
+                    text: UiStrings.image-unavailable;
+                    color: fallback-label-style.color;
+                    font-size: fallback-label-style.font-size;
+                    font-weight: fallback-label-style.font-weight;
+                    font-family: fallback-label-style.font-family;
+                }
+            }
+        }
+
+        // Lightbox: the picture opens the dialog on a press or Enter. Only when the trigger is not replaced.
+        trigger-touch := TouchArea {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            enabled: root.lightbox;
+            mouse-cursor: pointer;
+            clicked => {
+                root.show-lightbox();
+            }
+        }
+
+        trigger-keys := FocusScope {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            enabled: root.lightbox;
+
+            key-pressed(event) => {
+                if (event.text == Key.Return || event.text == " ") {
+                    root.show-lightbox();
+                    return accept;
+                }
+                return reject;
+            }
+
+            changed has-focus => {
+                root.trigger-focused = self.has-focus;
+            }
+        }
+
+        // The focus ring, from the trigger's outline in the theme.
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            visible: root.trigger-focused;
+            border-width: trigger-style.outline-width;
+            border-color: trigger-style.outline-color;
+            border-radius: trigger-style.radius-top-left;
+        }
+    }
+    // Image sources. The light source is `light-src`, else `src`. With `dark-src` set, the dark source shows in dark mode.
+    // With both `mobile-src` and `desktop-src` set, the picture is chosen by the breakpoint, and the colour sources are not used.
+    in property <image> src;
+    in property <image> light-src;
+    in property <image> dark-src;
+    in property <image> mobile-src;
+    in property <image> desktop-src;
+    // The window width in pixels from which the desktop source shows (below it, the mobile source).
+    in property <float> breakpoint: 768;
+    // Accepted for API parity; no effect in Slint (see the header).
+    in property <[string]> formats: [];
+    in property <[float]> widths: [];
+    in property <string> sizes;
+    in property <[float]> densities: [];
+    // Alternative text. Shown in the dialog when set.
+    in property <string> alt;
+    // Accepted for API parity; no effect in Slint (see the header).
+    in property <ImageLoading> loading: ImageLoading.lazy;
+    in property <ImageDecoding> decoding: ImageDecoding.async;
+    // Caption shown below the picture.
+    in property <string> caption;
+    // Wrap the picture and caption as a figure. Slint has no figure element: the flag sets the accessible role only.
+    in property <bool> figure: false;
+    // Open the dialog on click or Enter.
+    in property <bool> lightbox: true;
+    // Details for the dialog. Unknown values are -1 (size) and 0 or "" (the rest).
+    in property <ImageMetadata> metadata: { name: "", size: -1, format: "", width: 0, height: 0 };
+    // Whether the dialog is open. Two-way: set it to open the dialog; `update-open` fires when the user opens or closes it.
+    in-out property <bool> open: false;
+    // Dialog rows to show.
+    in property <bool> meta-source: true;
+    in property <bool> meta-format: true;
+    in property <bool> meta-dimensions: true;
+    in property <bool> meta-size: true;
+    in property <bool> meta-alt: true;
+    in property <bool> meta-download: true;
+    // How the picture fills its box.
+    in property <ImageFitChoice> fit: ImageFitChoice.cover;
+    // Shows the picture only in light (`light`) or dark (`dark`) mode; `none` shows it in both.
+    in property <ImageColorChoice> color-layer: ImageColorChoice.none;
+    // The dialog's starting zoom: `on` shows the picture at its natural size.
+    in property <ImageModalZoomChoice> modal-zoom: ImageModalZoomChoice.off;
+
+    // The dialog opened or closed by the user: the new open state.
+    callback update-open(open: bool);
+    // The download control was pressed. Rust performs the download.
+    callback download();
+
+    // The palette and state for the theme. Rest is the state of the picture; focused is the trigger's keyboard focus.
+    property <string> variant-key: "fit=" + root.fit-name(root.fit) + " color-layer=" + root.layer-name(root.color-layer)
+        + " modal-zoom=" + root.zoom-name(root.modal-zoom);
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <UiState> focused: { hovered: false, pressed: false, focus-visible: root.trigger-focused, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("image", "root", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> trigger-style: Ui.box("image", "trigger", root.variant-key, "", root.focused, root.rest, Ui.env);
+    property <BoxStyle> fallback-style: Ui.box("image", "fallback", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> fallback-label-style: Ui.text("image", "fallback-label", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> caption-style: Ui.text("image", "caption", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> dialog-style: Ui.box("image", "dialog", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> dialog-body-style: Ui.box("image", "dialog-body", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> backdrop-style: Ui.box("image", "backdrop", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> image-style: Ui.box("image", "image", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> info-label-style: Ui.text("image", "info-label", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> info-value-style: Ui.text("image", "info-value", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> info-source-style: Ui.text("image", "info-source", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> info-alt-style: Ui.text("image", "info-alt", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> info-icon-style: Ui.box("image", "info-icon", root.variant-key, "", root.rest, root.rest, Ui.env);
+
+    // Set while the trigger has keyboard focus, so its focus ring draws.
+    property <bool> trigger-focused: false;
+    // Incremented on each open: moves focus to the dialog's key scope once it is shown.
+    property <int> focus-request: 0;
+    // Zoom state of the dialog: starts from `modal-zoom` on each open.
+    property <bool> zoom-on: false;
+
+    pure function fit-name(f: ImageFitChoice) -> string {
+        if (f == ImageFitChoice.cover) { return "cover"; }
+        if (f == ImageFitChoice.contain) { return "contain"; }
+        if (f == ImageFitChoice.fill) { return "fill"; }
+        if (f == ImageFitChoice.none) { return "none"; }
+        if (f == ImageFitChoice.scale-down) { return "scale-down"; }
+        if (f == ImageFitChoice.inside) { return "inside"; }
+        return "outside";
+    }
+
+    pure function layer-name(l: ImageColorChoice) -> string {
+        if (l == ImageColorChoice.light) { return "light"; }
+        if (l == ImageColorChoice.dark) { return "dark"; }
+        return "none";
+    }
+
+    pure function zoom-name(z: ImageModalZoomChoice) -> string {
+        if (z == ImageModalZoomChoice.on) { return "on"; }
+        return "off";
+    }
+
+    // Dark mode from the window's theme.
+    property <bool> dark: Ui.env.dark;
+    // Below the breakpoint (the viewport width in pixels).
+    property <bool> narrow: Ui.env.viewport-width < root.breakpoint * 1px;
+    property <bool> responsive: root.mobile-src.width > 0 && root.desktop-src.width > 0;
+    property <bool> has-color-mode: !root.responsive && root.light-src.width > 0 && root.dark-src.width > 0;
+    // The source the picture shows, chosen by breakpoint, then by colour mode, then the light source or `src`.
+    property <image> picked: root.responsive
+        ? (root.narrow ? root.mobile-src : root.desktop-src)
+        : (root.has-color-mode ? (root.dark ? root.dark-src : root.light-src) : (root.light-src.width > 0 ? root.light-src : root.src));
+    // Whether the picture shows in this colour mode (the `color-layer` variant).
+    property <bool> layer-visible: root.color-layer == ImageColorChoice.none
+        || (root.color-layer == ImageColorChoice.light && !root.dark)
+        || (root.color-layer == ImageColorChoice.dark && root.dark);
+    // Natural size of the picked source (0 until it has loaded).
+    property <length> natural-w: root.picked.width * 1px;
+    property <length> natural-h: root.picked.height * 1px;
+    // The Slint fit for the picture: fill, contain, or cover. `none` draws at the natural size and `contain` for the rest.
+    property <bool> fit-fill: root.fit == ImageFitChoice.fill;
+    property <bool> fit-contain: root.fit == ImageFitChoice.contain || root.fit == ImageFitChoice.inside
+        || root.fit == ImageFitChoice.scale-down || root.fit == ImageFitChoice.none;
+
+    // Opens the dialog from the trigger. Sets the state and tells the caller.
+    public function show-lightbox() {
+        root.open = true;
+        root.update-open(true);
+    }
+
+    public function hide-lightbox() {
+        root.open = false;
+        root.update-open(false);
+    }
+
+    // The dialog's preview scale: the picture fits the window unless zoomed.
+    property <length> max-w: TooltipBounds.width - 2 * Tokens.space-4;
+    property <length> max-h: TooltipBounds.height * 0.65;
+    property <float> fit-scale: root.natural-w > 0px && root.natural-h > 0px
+        ? min(1.0, min(root.max-w / root.natural-w, root.max-h / root.natural-h))
+        : 1.0;
+    property <float> preview-scale: root.zoom-on ? 1.0 : root.fit-scale;
+    // The dialog's file details.
+    property <int> dim-w: root.metadata.width > 0 ? root.metadata.width : root.picked.width;
+    property <int> dim-h: root.metadata.height > 0 ? root.metadata.height : root.picked.height;
+
+    changed open => {
+        if (root.open) {
+            root.zoom-on = root.modal-zoom == ImageModalZoomChoice.on;
+            pop.show();
+            root.focus-request += 1;
+        } else if (pop.is-open) {
+            pop.close();
+        }
+    }
+
+    // The root sizes to its content. A caller's width or height overrides this.
+    width: column.preferred-width;
+    height: column.preferred-height;
+
+    accessible-role: AccessibleRole.image;
+    accessible-label: root.alt;
+
+    column := VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+
+        // The trigger: the picture. A custom trigger replaces it. Its default is a clickable picture when `lightbox` is on.
+        trigger {}
+
+        if root.caption != "" : caption-text := Text {
+            text: root.caption;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            color: caption-style.color;
+            font-size: caption-style.font-size;
+            font-weight: caption-style.font-weight;
+            font-family: caption-style.font-family;
+            font-italic: caption-style.font-italic;
+            horizontal-stretch: 1;
+        }
+
+        // Custom content below the caption. Empty by default.
+        caption {}
+    }
+
+    // The dialog: the picture large, a divider, the details and the download control, with the close control at the top right.
+    pop := PopupWindow {
+        x: 0px;
+        y: 0px;
+        width: TooltipBounds.width;
+        height: TooltipBounds.height;
+        close-policy: PopupClosePolicy.no-auto-close;
+
+        keys := FocusScope {
+            x: 0px;
+            y: 0px;
+            width: TooltipBounds.width;
+            height: TooltipBounds.height;
+
+            key-pressed(event) => {
+                if (event.text == Key.Escape || event.text == Key.Back) {
+                    root.hide-lightbox();
+                    return accept;
+                }
+                return reject;
+            }
+
+            property <int> seen-request: root.focus-request;
+            changed seen-request => {
+                keys.focus();
+            }
+
+            // The dimmed page behind the dialog. A press on it closes the dialog.
+            backdrop := Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                background: backdrop-style.background;
+
+                TouchArea {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => {
+                        root.hide-lightbox();
+                    }
+                }
+            }
+
+            dialog-body := Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: body-column.preferred-width;
+                height: body-column.preferred-height;
+                background: dialog-body-style.background;
+                border-radius: dialog-style.radius-top-left;
+
+                body-column := VerticalLayout {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    spacing: Tokens.space-3;
+                    padding: Tokens.space-4;
+
+                    // The preview. A click toggles the zoom.
+                    preview := Rectangle {
+                        horizontal-stretch: 1;
+                        min-width: root.natural-w * root.preview-scale;
+                        min-height: root.natural-h * root.preview-scale;
+                        preferred-width: root.natural-w * root.preview-scale;
+                        preferred-height: root.natural-h * root.preview-scale;
+
+                        preview-image := RawImage {
+                            x: 0px;
+                            y: 0px;
+                            width: parent.width;
+                            height: parent.height;
+                            source: root.picked;
+                            image-fit: ImageFit.contain;
+                            accessible-role: AccessibleRole.image;
+                            accessible-label: root.alt;
+                        }
+
+                        TouchArea {
+                            x: 0px;
+                            y: 0px;
+                            width: parent.width;
+                            height: parent.height;
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.zoom-on = !root.zoom-on;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 1px;
+                        background: dialog-style.border-color;
+                    }
+
+                    // The details. Each row can be hidden by its meta-* prop.
+                    info-list := VerticalLayout {
+                        spacing: Tokens.space-2;
+
+                        if root.meta-source : HorizontalLayout {
+                            spacing: Tokens.space-2;
+                            RawImage {
+                                width: Tokens.icon-small;
+                                height: Tokens.icon-small;
+                                source: Icons.icon-for("image");
+                                colorize: info-label-style.color;
+                            }
+                            Text {
+                                text: UiStrings.image-source;
+                                color: info-label-style.color;
+                                font-size: info-label-style.font-size;
+                                font-family: info-label-style.font-family;
+                                font-weight: info-label-style.font-weight;
+                            }
+                            Text {
+                                text: root.metadata.name != "" ? root.metadata.name : "image";
+                                color: info-source-style.color;
+                                font-size: info-source-style.font-size;
+                                font-family: info-source-style.font-family;
+                                overflow: elide;
+                            }
+                        }
+
+                        if root.meta-format : HorizontalLayout {
+                            spacing: Tokens.space-2;
+                            Text {
+                                text: UiStrings.image-format;
+                                color: info-label-style.color;
+                                font-size: info-label-style.font-size;
+                                font-family: info-label-style.font-family;
+                                font-weight: info-label-style.font-weight;
+                            }
+                            Text {
+                                text: root.metadata.format != "" ? root.metadata.format.to-uppercase() : "IMG";
+                                color: info-value-style.color;
+                                font-size: info-value-style.font-size;
+                                font-family: info-value-style.font-family;
+                                font-weight: info-value-style.font-weight;
+                            }
+                        }
+
+                        if root.meta-dimensions : HorizontalLayout {
+                            spacing: Tokens.space-2;
+                            Text {
+                                text: UiStrings.image-dimensions;
+                                color: info-label-style.color;
+                                font-size: info-label-style.font-size;
+                                font-family: info-label-style.font-family;
+                                font-weight: info-label-style.font-weight;
+                            }
+                            Text {
+                                text: (root.dim-w > 0 ? "\{root.dim-w}" : "?") + " x " + (root.dim-h > 0 ? "\{root.dim-h}" : "?");
+                                color: info-value-style.color;
+                                font-size: info-value-style.font-size;
+                                font-family: info-value-style.font-family;
+                                font-weight: info-value-style.font-weight;
+                            }
+                        }
+
+                        if root.meta-size : HorizontalLayout {
+                            spacing: Tokens.space-2;
+                            Text {
+                                text: UiStrings.image-size;
+                                color: info-label-style.color;
+                                font-size: info-label-style.font-size;
+                                font-family: info-label-style.font-family;
+                                font-weight: info-label-style.font-weight;
+                            }
+                            Text {
+                                text: root.metadata.size >= 0
+                                    ? "\{Math.round(root.metadata.size * 100.0 / 1024.0) / 100.0} KB"
+                                    : UiStrings.image-size-unavailable;
+                                color: info-value-style.color;
+                                font-size: info-value-style.font-size;
+                                font-family: info-value-style.font-family;
+                                font-weight: info-value-style.font-weight;
+                            }
+                        }
+
+                        if root.meta-alt : HorizontalLayout {
+                            spacing: Tokens.space-2;
+                            Text {
+                                text: UiStrings.image-alt;
+                                color: info-label-style.color;
+                                font-size: info-label-style.font-size;
+                                font-family: info-label-style.font-family;
+                                font-weight: info-label-style.font-weight;
+                            }
+                            Text {
+                                text: root.alt != "" ? root.alt : UiStrings.image-none;
+                                color: info-alt-style.color;
+                                font-size: info-alt-style.font-size;
+                                font-family: info-alt-style.font-family;
+                                font-italic: root.alt == "";
+                                overflow: elide;
+                            }
+                        }
+                    }
+
+                    if root.meta-download : Button {
+                        label: UiStrings.image-download;
+                        icon: "download";
+                        variant: ButtonVariant.ghost;
+                        size: Size.sm;
+                        click => {
+                            root.download();
+                        }
+                    }
+                }
+            }
+
+            // The close control, top right.
+            Button {
+                x: parent.width - self.width - Tokens.space-4;
+                y: Tokens.space-4;
+                icon: "x";
+                aria-label: UiStrings.image-viewer-close;
+                tooltip: UiStrings.image-viewer-close;
+                variant: ButtonVariant.ghost;
+                size: Size.sm;
+                click => {
+                    root.hide-lightbox();
+                }
+            }
+        }
+    }
+}

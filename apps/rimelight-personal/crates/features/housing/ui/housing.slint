@@ -11,11 +11,12 @@ import { Input } from "@rimelight_ui/components/input.slint";
 import { Select } from "@rimelight_ui/components/select.slint";
 import { SelectItem, MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState } from "@rimelight_design/generated/enums.slint";
-import { Table, TableDataRow } from "@rimelight_ui/components/table.slint";
+import { Table, TableDataRow, TableColumn } from "@rimelight_ui/components/table.slint";
+import { TableAggregation } from "@rimelight_design/generated/enums.slint";
 import { ContextMenu } from "@rimelight_ui/components/menu.slint";
 import { PopoverTrigger } from "@rimelight_ui/components/popover.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
-import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
+import { CalendarGridDay } from "@rimelight_ui/components/calendar-grid.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
 import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Spinner } from "@rimelight_ui/components/spinner.slint";
@@ -64,7 +65,7 @@ export struct HousingField {
     required: bool,
     kind: string,
     options: [SelectItem],
-    calendar: [CalendarDay],
+    calendar: [CalendarGridDay],
     calendar-title: string,
     weekday-labels: [string],
 }
@@ -220,20 +221,21 @@ export component HousingPage inherits VerticalLayout {
                     font-size: Type.body.size;
                 }
                 if section.rows.length > 0 : Table {
-                    accessible-name: section.title;
+                    caption: section.title;
                     columns: [
-                        { title: @tr("Item"), width: 260px, sortable: false },
-                        { title: @tr("Details"), width: 320px, sortable: false },
-                        { title: @tr("Value"), width: 120px, sortable: false },
+                        { id: "item", header: @tr("Item"), field: "", width: 260px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+                        { id: "details", header: @tr("Details"), field: "", width: 320px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+                        { id: "value", header: @tr("Value"), field: "", width: 120px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
                     ];
-                    rows: section.table-rows;
+                    data: section.table-rows;
                     row-menu: true;
-                    row-menu-requested(index, x, y) => {
-                        parent.menu-row = index;
+                    // A row's id is its index in `rows` (Rust sets it), so the menu finds the row.
+                    row-menu-requested(id, x, y) => {
+                        parent.menu-row = round(id.to-float());
                         ctx-menu.open-at(x, y);
                     }
-                    context-requested(index, x, y) => {
-                        parent.menu-row = index;
+                    context-menu(id, x, y) => {
+                        parent.menu-row = round(id.to-float());
                         ctx-menu.open-at(x, y);
                     }
                 }
@@ -241,8 +243,6 @@ export component HousingPage inherits VerticalLayout {
                 ctx-menu := ContextMenu {
                     width: 0px;
                     height: 0px;
-                    bounds-width: root.width;
-                    bounds-height: root.height;
                     aria-label: @tr("Row actions");
                     trigger << PopoverTrigger { }
                     items: parent.menu-items;
@@ -310,10 +310,9 @@ export component HousingPage inherits VerticalLayout {
         }
 
         ModalFooter {
-            cancel-label: @tr("Cancel");
-            cancel-clicked => {
+            Button { label: @tr("Cancel"); variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 root.cancel-requested();
-            }
+            }}
             Button {
                 label: root.form-submit;
                 color: UiPalette.primary;

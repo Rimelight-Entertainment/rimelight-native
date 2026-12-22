@@ -1,3 +1,103 @@
-// Logo (stub; spec packages/design/spec/components/Logo.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Logo { }
+// Logo (spec packages/design/spec/components/Logo.json). A brand logo that links to `href`. The image is the `src` prop. Without
+// it, the logo set `variant` (a key of the app's logo sets, the web `logos` map) gives the image: its `mode` asset (color,
+// black or white), or with no mode, the light or dark asset by the colour mode. With no image at all, the children (the
+// logomark) show.
+// Slint cannot read a logo set from a runtime string, so the app answers `LogoModel.asset` with the image of each set asset.
+// The look comes from the theme slots "root", "image", "light-image", "dark-image" and "icon" through Ui.box.
+import { Ui, UiState, BoxStyle, Router } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+
+// The assets of the logo sets (the web `logos` map). `variant` is the set's key and `mode` the asset's key: "color",
+// "black" or "white". The app answers it; an empty image means the set has no such asset.
+export global LogoModel {
+    pure callback asset(variant: string, mode: string) -> image;
+}
+
+export component Logo inherits Rectangle {
+    // The logo image. Overrides the logo set.
+    in property <image> src;
+    // The logo set key (the web `variant`): a key of the app's logo sets.
+    in property <string> variant: "logomark";
+    // The asset key within the set (color, black or white). Empty switches the light and dark assets by colour mode.
+    in property <string> mode;
+    // The image shown in light colour mode, when `mode` is empty. Overrides the set's light asset.
+    in property <image> light-src;
+    // The image shown in dark colour mode, when `mode` is empty. Overrides the set's dark asset.
+    in property <image> dark-src;
+    // Alt text for the logo image. Also the root's accessible name.
+    in property <string> alt;
+    // Link target of the root. Internal links go through Router.navigate.
+    in property <string> href: "/";
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("logo", "root", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> image-style: Ui.box("logo", "image", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> light-image-style: Ui.box("logo", "light-image", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> dark-image-style: Ui.box("logo", "dark-image", "", "", root.rest, root.rest, Ui.env);
+
+    // The set's assets, resolved as the web does: a missing asset falls back to color (black and white fall back to it).
+    property <image> set-color: LogoModel.asset(root.variant, "color");
+    property <image> set-black: LogoModel.asset(root.variant, "black");
+    property <image> set-white: LogoModel.asset(root.variant, "white");
+    // With a mode: its asset, else color.
+    property <image> mode-set: LogoModel.asset(root.variant, root.mode);
+    property <image> mode-src: root.mode-set.width > 0 ? root.mode-set : root.set-color;
+    // Without a mode: the light and dark images, each the explicit override, else the set's asset.
+    property <image> light-set: root.light-src.width > 0 ? root.light-src : (root.set-black.width > 0 ? root.set-black : root.set-color);
+    property <image> dark-set: root.dark-src.width > 0 ? root.dark-src : (root.set-white.width > 0 ? root.set-white : root.set-color);
+
+    // The image to draw: the explicit source, else the mode's asset, else the one for the colour mode.
+    property <image> shown: root.src.width > 0 ? root.src : (root.mode != "" ? root.mode-src : (Tokens.dark ? root.dark-set : root.light-set));
+    property <bool> has-image: root.shown.width > 0;
+
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.alt;
+
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    opacity: root-style.opacity;
+    visible: root-style.visible;
+
+    min-width: content.min-width;
+    min-height: content.min-height;
+
+    // Activating the logo navigates to `href` (internal) or nowhere when empty.
+    link-area := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        enabled: root.href != "";
+        clicked => { Router.navigate(root.href); }
+    }
+
+    content := HorizontalLayout {
+        width: parent.width;
+        height: parent.height;
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        alignment: start;
+
+        logo-image := Image {
+            visible: root.has-image;
+            source: root.shown;
+            width: image-style.width > 0px ? image-style.width : self.source.width * 1px;
+            height: image-style.height > 0px ? image-style.height : self.source.height * 1px;
+            image-fit: contain;
+            accessible-role: AccessibleRole.image;
+            accessible-label: root.alt;
+        }
+
+        // The logomark: shown when there is no logo image.
+        fallback := HorizontalLayout {
+            visible: !root.has-image;
+
+            @children
+        }
+    }
+}

@@ -11,7 +11,7 @@ import { Button } from "@rimelight_ui/components/button.slint";
 import { Switch } from "@rimelight_ui/components/switch.slint";
 import { Banner } from "@rimelight_ui/components/banner.slint";
 import { TableDataRow } from "@rimelight_ui/components/table.slint";
-import { DriveToolbar, DriveFolderTree, DriveGrid, DriveList, DriveInspector, DriveDropOverlay, DriveUsageBar, DriveDialogs, DrivePendingKind, DriveFolderItem, DriveFileItem, DriveCrumb, DriveTagOption, DriveRefItem, DriveUploadItem, DriveTargetOption, TreeRow } from "@drive_ui/drive.slint";
+import { DriveToolbar, DriveFolderTree, DriveGrid, DriveList, DriveInspector, DriveDropOverlay, DriveUsageBar, DriveDialogs, DrivePendingKind, DriveFolderItem, DriveFileItem, DriveCrumb, DriveTagOption, DriveRefItem, DriveUploadItem, DriveTargetOption, TreeItem } from "@drive_ui/drive.slint";
 import { DriveTagsEditor, DriveRolesEditor, DriveAssignmentsEditor, DriveTagItem, DriveRoleItem, DrivePermissionItem, DriveAssignmentItem } from "@drive_ui/admin.slint";
 import { Tabs } from "@rimelight_ui/components/content-tabs.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
@@ -39,17 +39,18 @@ export global AssetsState {
     in-out property <bool> sort-desc: false;
     in-out property <bool> grid-view: true;
     in-out property <bool> trash-view: false;
-    // The folder tree beside the browser: the rows the Rust glue builds from DriveView.tree.
-    in-out property <[TreeRow]> tree-rows;
-    // The index of the open folder's row in tree-rows, or -1.
-    in-out property <int> tree-selected: -1;
+    // The folder tree beside the browser: the nodes in pre-order and the open node ids, built by the Rust glue from
+    // DriveView.tree. The root's id is "" and it is always open.
+    in property <[TreeItem]> tree-items;
+    in property <[string]> tree-expanded;
+    // The id of the open folder's row ("" for the root).
+    in property <string> tree-selected;
     in-out property <[DriveFolderItem]> folders;
     in-out property <[DriveFileItem]> files;
-    // The list view's rows: one per folder, then one per file, built by the Rust glue.
+    // The list view's rows: one per folder, then one per file, built by the Rust glue (each row carries its icon name and
+    // drop-target). `table-selected-rows` holds the selected rows' ids.
     in-out property <[TableDataRow]> table-rows;
-    // The list view's row icons and drop targets, one entry per row, built by the Rust glue with `table-rows`.
-    in-out property <[image]> table-icons;
-    in-out property <[bool]> table-drop-targets;
+    in-out property <[string]> table-selected-rows;
     in-out property <float> usage: 0;
     in-out property <float> limit: 0;
     in-out property <string> usage-text;
@@ -117,8 +118,8 @@ export global AssetsState {
     callback trash-view-clicked();
     // A folder tree row was clicked: the folder id ("" is the drive root).
     callback tree-folder-clicked(string);
-    // A folder tree chevron was clicked: the folder id, and whether it should now be expanded.
-    callback tree-folder-toggled(string, bool);
+    // The folder tree's open nodes changed: the whole expanded list.
+    callback tree-folder-expanded([string]);
     // kind ("folder" or "file"), id, ctrl, shift.
     callback item-clicked(string, string, bool, bool);
     callback item-double-clicked(string, string);
@@ -207,12 +208,13 @@ export component AssetsPage inherits VerticalLayout {
         vertical-stretch: 1;
 
         DriveFolderTree {
-            rows: AssetsState.tree-rows;
-            selected-node <=> AssetsState.tree-selected;
+            items: AssetsState.tree-items;
+            expanded: AssetsState.tree-expanded;
+            selected-folder: AssetsState.tree-selected;
             accept-drops: AssetsState.can-move && !AssetsState.trash-view;
 
             folder-clicked(id) => { AssetsState.tree-folder-clicked(id); }
-            folder-toggled(id, expanded) => { AssetsState.tree-folder-toggled(id, expanded); }
+            folder-expanded(ids) => { AssetsState.tree-folder-expanded(ids); }
         }
 
         // The browser sits in a plain Rectangle so the drop overlay can cover it (a layout would give it a cell).
@@ -254,8 +256,7 @@ export component AssetsPage inherits VerticalLayout {
                 folders: AssetsState.folders;
                 files: AssetsState.files;
                 rows: AssetsState.table-rows;
-                row-icons: AssetsState.table-icons;
-                row-drop-targets: AssetsState.table-drop-targets;
+                selected-rows: AssetsState.table-selected-rows;
                 sort-index: AssetsState.sort-index;
                 sort-desc: AssetsState.sort-desc;
                 loading: AssetsState.loading;

@@ -1,51 +1,76 @@
-// Heatmap. A grid of small day cells, one row per week (or per line of a calendar): a cell is filled when its day is done, and a
-// press on it reports the day's `date` (the caller toggles the day). Each cell's accessible name is its date and whether it is
-// done. The look comes from the Tokens global (a done cell fills with the accent, an open one with the sunken surface), so the
-// grid has no size, colour or font of its own to set.
+// Heatmap (spec packages/design/spec/components/Heatmap.json). A grid of small day cells, one row per week (or per line of a
+// calendar). A cell is filled when its day is done; a press on it reports the day's date, and the caller toggles the day.
+// Each cell's accessible name is its date and whether it is done. The look is the theme: "root", "row", "cell" and
+// "cellDone" through Ui.box.
 //
-// Layout. The rows fill the width they are given and the cells keep their size; the grid's height is its rows.
-//
-// Keyboard: the cells are pointer targets with accessible labels; they are not Tab stops (as the habit grid was before).
+// Keyboard: each cell is a Tab stop (the web cells are buttons). Enter or Space reports the cell's date, as a click does.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
-
-// One day cell. `date` is YYYY-MM-DD and is the cell's accessible name; `label` is the day of the month; `done` fills the cell.
-export struct HeatmapDay {
-    date: string,
-    label: string,
-    done: bool,
-}
-
-// One row of day cells: one line of a calendar, or one week of a grid.
-export struct HeatmapWeek {
-    days: [HeatmapDay],
-}
+import { HeatmapWeek, HeatmapUi } from "@rimelight_design/generated/structs.slint";
 
 export component Heatmap inherits VerticalLayout {
-    // The rows, top to bottom.
+    // The rows, top to bottom. Each row holds its days in order.
     in property <[HeatmapWeek]> weeks;
-    // A press on a cell: the cell's date.
-    callback picked(string);
+    // Extra utilities on the root (the web `class` prop).
+    in property <string> class;
+    // Per-slot utility strings, merged over the theme (the web `ui` prop).
+    in property <HeatmapUi> ui;
 
-    spacing: Tokens.space-1;
+    // A cell was pressed. The caller toggles that day.
+    callback picked(date: string);
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("heatmap", "root", "", root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+    property <BoxStyle> row-style: Ui.box("heatmap", "row", "", root.ui.row, root.rest, root.rest, Ui.env);
+    property <BoxStyle> cell-style: Ui.box("heatmap", "cell", "", root.ui.cell, root.rest, root.rest, Ui.env);
+    property <BoxStyle> cell-done-style: Ui.box("heatmap", "cellDone", "", root.ui.cell-done, root.rest, root.rest, Ui.env);
+
+    spacing: root-style.spacing;
     alignment: start;
 
     for week in root.weeks : HorizontalLayout {
-        spacing: Tokens.space-1;
+        spacing: root-style.spacing;
         alignment: start;
 
         for day in week.days : Rectangle {
-            width: Tokens.size-badge-dot;
-            height: Tokens.size-badge-dot;
-            border-radius: Tokens.radius-r4;
-            background: day.done ? Tokens.accent-default : Tokens.surface-sunken;
-            border-width: 1px;
-            border-color: Tokens.border-subtle;
+            // The cell's size: the theme width and height, else a 12 px square.
+            width: cell-style.width > 0px ? cell-style.width : 12px;
+            height: cell-style.height > 0px ? cell-style.height : 12px;
+            border-radius: cell-style.radius-top-left;
+            background: day.done ? cell-done-style.background : cell-style.background;
+            border-width: cell-style.border-width;
+            border-color: cell-style.border-color;
 
-            TouchArea {
-                accessible-role: button;
+            ta := TouchArea {
+                accessible-role: AccessibleRole.button;
                 accessible-label: day.date + ": " + (day.done ? UiStrings.heatmap-done : UiStrings.heatmap-not-done);
+                accessible-enabled: true;
                 clicked => { root.picked(day.date); }
+            }
+
+            fs := FocusScope {
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == " " || event.text == "\n") {
+                        root.picked(day.date);
+                        return accept;
+                    }
+                    return reject;
+                }
+            }
+
+            // The focus ring, 2 px outside the cell, shown for keyboard focus.
+            Rectangle {
+                visible: fs.has-focus;
+                x: -3px;
+                y: -3px;
+                width: parent.width + 6px;
+                height: parent.height + 6px;
+                border-radius: cell-style.radius-top-left + 3px;
+                border-width: 2px;
+                border-color: Tokens.focus-ring;
+                background: transparent;
             }
         }
     }

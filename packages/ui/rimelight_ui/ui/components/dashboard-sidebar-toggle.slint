@@ -1,3 +1,83 @@
-// DashboardSidebarToggle (stub; spec packages/design/spec/components/DashboardSidebarToggle.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component DashboardSidebarToggle { }
+// DashboardSidebarToggle (spec packages/design/spec/components/DashboardSidebarToggle.json). The icon button that opens the mobile
+// sidebar drawer. It shows on a narrow window only (the theme's `lg:hidden`). Its look comes from the theme slots "root" and "icon"
+// through Ui.box and Ui.text: the icon takes the root's text colour and changes with the hover state.
+//
+// Keyboard. A FocusScope takes Tab focus; Enter and Space press it. It does not take focus on a pointer press, so the focus ring
+// shows for keyboard focus only. The app opens the sidebar from `click`: set the sidebar's `open-mobile`.
+import { Ui, UiState, BoxStyle, UiCursor, UiTextStyle } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+
+export component DashboardSidebarToggle inherits Rectangle {
+    // Icon name shown on the toggle button.
+    in property <string> icon: "menu";
+
+    // The toggle was pressed (a click, Enter or Space).
+    callback click();
+
+    // The interaction state: hover over the pointer target, pressed, and keyboard focus.
+    property <UiState> ui-state: { hovered: ta.has-hover, pressed: ta.pressed, focus-visible: fs.has-focus, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("dashboard-sidebar-toggle", "root", "", "", root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> icon-style: Ui.box("dashboard-sidebar-toggle", "icon", "", "", root.ui-state, root.ui-state, Ui.env);
+    // The root's text colour: the icon's colour (`text-muted`, and `hover:text-default`).
+    property <UiTextStyle> root-text: Ui.text("dashboard-sidebar-toggle", "root", "", "", root.ui-state, root.ui-state, Ui.env);
+
+    // Size: `size-8` (32 px) unless the theme sets one. The icon is `size-5` (20 px) unless its theme sets a width.
+    property <length> toggle-size: root-style.width > 0px ? root-style.width : 32px * Tokens.zoom-factor;
+    property <length> icon-size: icon-style.width > 0px ? icon-style.width : Tokens.icon-medium;
+
+    width: root.toggle-size;
+    height: root-style.height > 0px ? root-style.height : root.toggle-size;
+    visible: root-style.visible;
+    background: root-style.background;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    opacity: root-style.opacity;
+
+    // The focus ring (the theme's outline), drawn outside the button.
+    outline := Rectangle {
+        x: -(root-style.outline-offset + root-style.outline-width);
+        y: -(root-style.outline-offset + root-style.outline-width);
+        width: parent.width + 2 * (root-style.outline-offset + root-style.outline-width);
+        height: parent.height + 2 * (root-style.outline-offset + root-style.outline-width);
+        visible: root-style.outline-width > 0px && fs.has-focus;
+        border-width: root-style.outline-width;
+        border-color: root-style.outline-color;
+        border-radius: root-style.radius-top-left;
+    }
+
+    icon-image := Image {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.icon-size;
+        height: root.icon-size;
+        source: Icons.icon-for(root.icon);
+        colorize: root-text.color;
+    }
+
+    ta := TouchArea {
+        enabled: root-style.pointer-events;
+        mouse-cursor: UiCursor.mouse(root-style.cursor);
+        clicked => { root.click(); }
+    }
+
+    fs := FocusScope {
+        enabled: root-style.pointer-events;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                root.click();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    accessible-role: AccessibleRole.button;
+    accessible-label: UiStrings.sidebar-toggle;
+    accessible-action-default => { root.click(); }
+}

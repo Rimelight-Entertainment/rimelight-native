@@ -1,3 +1,246 @@
-// InputRating (stub; spec packages/design/spec/components/InputRating.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component InputRating { }
+// InputRating (spec packages/design/spec/components/InputRating.json). A row (or column) of icon items that shows and sets a value
+// from 0 to `length`, in `step`s. The look comes from the theme slots "root", "item", "indicator", "icon" and "emptyIcon" through
+// Ui.box and Ui.text. The filled part of an item is its indicator, a rectangle clipped to the fraction of the value the item holds.
+//
+// Controlled: the rating never changes `value` itself. A click or a key fires `update-value` with the next value, and the caller
+// sets `value`. A half step is a `step` of 0.5. A click on the current value clears the rating when `clearable` is set.
+//
+// Keyboard: the rating is one Tab stop. Right and Up add a step, Left and Down take one away, Home goes to 0 and End to `length`.
+// Disabled and readonly ratings take no keys and no pointer.
+//
+// Pointer: with `hoverable`, the items preview the value under the pointer. A click sets the value under the pointer.
+//
+// Limits: the web's hover scale (a grown item under the pointer) is not drawn: Slint has no per-element scale in the shared
+// style. The `children-slot` is shown after the rating control.
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Size, InputRatingOrientation } from "@rimelight_design/generated/enums.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { FormValues } from "form.slint";
+
+export component InputRating inherits Rectangle {
+    // Size of each rating item.
+    in property <Size> size: Size.md;
+    // Layout direction of the rating items.
+    in property <InputRatingOrientation> orientation: InputRatingOrientation.horizontal;
+    // Blocks interaction.
+    in property <bool> disabled: false;
+
+    // Records the rating with the enclosing Form under `name`. A disabled rating submits nothing.
+    function form-register() {
+        if (root.name != "") {
+            if (root.disabled) {
+                FormValues.clear-field(root.name);
+            } else {
+                FormValues.set-field(root.name, "\{root.value}");
+            }
+        }
+    }
+
+    init => {
+        root.form-register();
+    }
+
+    changed value => {
+        root.form-register();
+    }
+
+    changed disabled => {
+        root.form-register();
+    }
+    // Shows the value without allowing changes.
+    in property <bool> readonly: false;
+    // Required for the form. Carried for the caller; Slint has no form.
+    in property <bool> required: false;
+    // Form field name. The rating is recorded with the enclosing Form under this name (see `form-register`).
+    in property <string> name;
+    // Icon name for filled items.
+    in property <string> icon: "star";
+    // Icon name for empty items. Empty falls back to `icon`.
+    in property <string> empty-icon;
+    // Controlled value. Set it from `update-value`.
+    in property <float> value: 0;
+    // Number of rating items.
+    in property <float> length: 5;
+    // Value increment per step. Use 0.5 for half steps.
+    in property <float> step: 1;
+    // Clicking the current value clears the rating to 0.
+    in property <bool> clearable: false;
+    // Previews the value under the pointer on hover.
+    in property <bool> hoverable: false;
+    // Fired with the next value when the user changes the rating.
+    callback update-value(float);
+
+    // Shown after the rating control. Its default is empty.
+    slot children-slot << children-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
+
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.md) { return "md"; }
+        if (s == Size.lg) { return "lg"; }
+        return "xl";
+    }
+
+    // The variant key for the theme resolver. The spec has no color prop, so the theme's default palette applies.
+    property <string> variant-key: "color=primary size=" + root.size-name(root.size)
+        + " orientation=" + (root.orientation == InputRatingOrientation.vertical ? "vertical" : "horizontal")
+        + " readonly=" + (root.readonly ? "true" : "false")
+        + " disabled=" + (root.disabled ? "true" : "false");
+
+    // The control's own state (disabled and focus), read by the root and the items.
+    property <UiState> root-state: { disabled: root.disabled, focus-visible: fs.has-focus };
+    property <BoxStyle> root-style: Ui.box("input-rating", "root", root.variant-key, "", root.root-state, root.root-state, Ui.env);
+    property <BoxStyle> item-box: Ui.box("input-rating", "item", root.variant-key, "", root.root-state, root.root-state, Ui.env);
+    property <UiTextStyle> indicator-text: Ui.text("input-rating", "indicator", root.variant-key, "", root.root-state, root.root-state, Ui.env);
+    property <UiTextStyle> empty-text: Ui.text("input-rating", "emptyIcon", root.variant-key, "", root.root-state, root.root-state, Ui.env);
+
+    // An item's icon is drawn at the theme's item size, or the medium icon size when the theme sets none.
+    property <length> item-size: root.item-box.width > 0px ? root.item-box.width : Tokens.icon-medium;
+    // The value the control shows: the hover preview while the pointer is over it, else `value`. -1 means no preview.
+    property <float> hover-value: -1;
+    property <float> display: root.hover-value >= 0 ? root.hover-value : root.value;
+    // The item count, rounded from `length`.
+    property <int> count: Math.round(root.length);
+
+    // The value of item `i` (0-based) under a pointer at `fraction` of the item's width, stepped.
+    pure function value-at(i: int, fraction: float) -> float {
+        let stepped = Math.ceil(fraction / root.step) * root.step;
+        return Math.max(0.0, Math.min(root.length, i + stepped));
+    }
+
+    // Sets the value the user picked. Not a change while the rating is disabled or readonly.
+    function set-value(next: float) {
+        if (!root.disabled && !root.readonly) {
+            root.update-value(next);
+        }
+    }
+
+    // A click on a value: the clearable rating clears when it is already that value.
+    function commit(next: float) {
+        if (!root.disabled && !root.readonly) {
+            root.update-value((root.clearable && root.value == next) ? 0.0 : next);
+        }
+    }
+
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    opacity: root-style.opacity;
+    visible: root-style.visible;
+    min-width: grid.min-width;
+    min-height: grid.min-height;
+
+    accessible-role: AccessibleRole.slider;
+
+    // Keyboard focus: the control is one Tab stop. It is zero-sized, so it takes no pointer.
+    fs := FocusScope {
+        enabled: !root.disabled && !root.readonly;
+        focus-on-click: false;
+        width: 0px;
+        height: 0px;
+
+        key-pressed(event) => {
+            if (event.text == Key.RightArrow || event.text == Key.UpArrow) {
+                root.set-value(Math.min(root.length, root.value + root.step));
+                return accept;
+            }
+            if (event.text == Key.LeftArrow || event.text == Key.DownArrow) {
+                root.set-value(Math.max(0.0, root.value - root.step));
+                return accept;
+            }
+            if (event.text == Key.Home) {
+                root.set-value(0.0);
+                return accept;
+            }
+            if (event.text == Key.End) {
+                root.set-value(root.length);
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    grid := GridLayout {
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: root-style.spacing;
+
+        for i in root.count : Rectangle {
+            // Items run left to right, or top to bottom for a vertical rating.
+            row: root.orientation == InputRatingOrientation.vertical ? i : 0;
+            col: root.orientation == InputRatingOrientation.vertical ? 0 : i;
+            width: root.item-size;
+            height: root.item-size;
+
+            // The fraction of this item that the display value fills.
+            property <float> fill: Math.max(0.0, Math.min(1.0, root.display - i));
+
+            // The empty icon, always drawn.
+            Image {
+                x: 0px;
+                y: (parent.height - self.height) / 2;
+                width: root.item-size;
+                height: root.item-size;
+                source: Icons.icon-for(root.empty-icon != "" ? root.empty-icon : root.icon);
+                colorize: root.empty-text.color;
+            }
+
+            // The filled part: the icon clipped to the fraction the item holds.
+            indicator := Rectangle {
+                x: 0px;
+                y: 0px;
+                height: parent.height;
+                width: root.item-size * parent.fill;
+                clip: true;
+
+                Image {
+                    x: 0px;
+                    y: (parent.height - self.height) / 2;
+                    width: root.item-size;
+                    height: root.item-size;
+                    source: Icons.icon-for(root.icon);
+                    colorize: root.indicator-text.color;
+                }
+            }
+
+            ta := TouchArea {
+                enabled: !root.disabled && !root.readonly;
+
+                moved => {
+                    if (root.hoverable) {
+                        root.hover-value = root.value-at(i, self.mouse-x / root.item-size);
+                    }
+                }
+
+                changed has-hover => {
+                    if (!self.has-hover) {
+                        root.hover-value = -1;
+                    }
+                }
+
+                clicked => {
+                    fs.focus();
+                    root.commit(root.value-at(i, self.mouse-x / root.item-size));
+                }
+            }
+        }
+
+        // The caller's content, after the last item.
+        Rectangle {
+            row: root.orientation == InputRatingOrientation.vertical ? root.count : 0;
+            col: root.orientation == InputRatingOrientation.vertical ? 0 : root.count;
+
+            children-slot {}
+        }
+    }
+}

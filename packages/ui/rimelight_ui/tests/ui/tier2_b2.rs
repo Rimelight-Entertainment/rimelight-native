@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use slint::platform::{Key, WindowEvent};
-use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, VecModel};
 
 pub use rimelight_ui_test_slint::tier2_b2::*;
 
@@ -45,28 +45,68 @@ fn step_model(labels: &[&str]) -> ModelRc<StepItem> {
     ModelRc::new(VecModel::from(
         labels
             .iter()
-            .map(|s| StepItem {
-                label: SharedString::from(*s),
+            .enumerate()
+            .map(|(i, s)| StepItem {
+                title: SharedString::from(*s),
+                value: SharedString::from(i.to_string()),
+                ..Default::default()
             })
             .collect::<Vec<_>>(),
     ))
 }
 
-fn entry_model(items: &[(&str, &str)]) -> ModelRc<AccordionEntry> {
+/// The accordion items, identified by their index ("0", "1", ...), so the open values are those strings.
+fn entry_model(items: &[(&str, &str)]) -> ModelRc<AccordionItem> {
     ModelRc::new(VecModel::from(
         items
             .iter()
-            .map(|(title, body)| AccordionEntry {
-                title: SharedString::from(*title),
-                body: SharedString::from(*body),
+            .enumerate()
+            .map(|(i, (title, body))| AccordionItem {
+                value: SharedString::from(i.to_string()),
+                label: SharedString::from(*title),
+                content: SharedString::from(*body),
+                ..Default::default()
             })
             .collect::<Vec<_>>(),
     ))
+}
+
+/// The open accordion values as strings.
+fn open_values(ui: &T2Form) -> Vec<String> {
+    ui.get_accordion_value()
+        .iter()
+        .map(|v| v.to_string())
+        .collect()
+}
+
+/// A header click, as the test drives it: single mode replaces the open item, multiple mode adds or removes it. The new
+/// values are stored and reported through `accordion-updated`, as the Accordion's `update-value` leads there.
+fn accordion_request(ui: &T2Form, index: usize, want: bool) {
+    let value = format!("{index}");
+    let mut next = open_values(ui);
+    if !want {
+        next.retain(|v| *v != value);
+    } else if ui.get_multiple() {
+        if !next.contains(&value) {
+            next.push(value);
+        }
+    } else {
+        next = vec![value];
+    }
+    let model: ModelRc<SharedString> = ModelRc::new(VecModel::from(
+        next.iter()
+            .map(|v| SharedString::from(v.as_str()))
+            .collect::<Vec<_>>(),
+    ));
+    ui.set_accordion_value(model.clone());
+    ui.invoke_accordion_updated(model);
 }
 
 pub fn tier2_batch2_components_keys_and_callbacks() {
     crate::support::init();
     let ui = T2Form::new().expect("create the form");
+    style::install_ui(&ui, |_| {});
+    style::install_ui_strings(&ui, false);
     ui.set_tab_list(tab_model(&["Overview", "Activity", "Settings"]));
     ui.set_step_list(step_model(&["Account", "Profile", "Team", "Review"]));
     ui.set_accordion_items(entry_model(&[
@@ -79,7 +119,7 @@ pub fn tier2_batch2_components_keys_and_callbacks() {
     let tab_log = Rc::new(RefCell::new(Vec::<String>::new()));
     let step_log = Rc::new(RefCell::new(Vec::<i32>::new()));
     let page_log = Rc::new(RefCell::new(Vec::<i32>::new()));
-    let toggle_log = Rc::new(RefCell::new(Vec::<(i32, bool)>::new()));
+    let value_log = Rc::new(RefCell::new(Vec::<Vec<String>>::new()));
     {
         let log = tab_log.clone();
         ui.on_tab_picked(move |v: SharedString| log.borrow_mut().push(v.to_string()));
@@ -93,8 +133,11 @@ pub fn tier2_batch2_components_keys_and_callbacks() {
         ui.on_page_picked(move |i: i32| log.borrow_mut().push(i));
     }
     {
-        let log = toggle_log.clone();
-        ui.on_toggled(move |i: i32, open: bool| log.borrow_mut().push((i, open)));
+        let log = value_log.clone();
+        ui.on_accordion_updated(move |values: ModelRc<SharedString>| {
+            log.borrow_mut()
+                .push(values.iter().map(|v| v.to_string()).collect());
+        });
     }
 
     // Every component draws its labels.
@@ -162,6 +205,9 @@ pub fn tier2_batch2_components_keys_and_callbacks() {
     // Stepper, keyboard: the done step is the first Tab stop after the list. Enter and Space activate it.
     press(&ui, Key::Tab);
     press(&ui, Key::Return);
+    // Back to step 1, so the focused step 0 is done again.
+    ui.set_step_value("1".into());
+    slint::platform::update_timers_and_animations();
     press(&ui, Key::Space);
     assert_eq!(
         *step_log.borrow(),
@@ -169,8 +215,8 @@ pub fn tier2_batch2_components_keys_and_callbacks() {
         "Enter and Space on a done step"
     );
 
-    // Pagination, keyboard: from the done step, Previous, 1, 5, 6 and 7 are the Tab stops at page 6. Enter on 7.
-    press_n(&ui, Key::Tab, 5);
+    // Pagination, keyboard: from the done step, the next step, Previous, 1, 5, 6 and 7 are the Tab stops at page 6. Enter on 7.
+    press_n(&ui, Key::Tab, 6);
     press(&ui, Key::Return);
     assert_eq!(ui.get_page_now(), 7, "Enter on the page 7 button");
     assert_eq!(*page_log.borrow(), vec![7]);
@@ -179,23 +225,28 @@ pub fn tier2_batch2_components_keys_and_callbacks() {
     // then the first header. Enter opens it; Tab then Space opens the second, which closes the first; Enter closes it.
     press_n(&ui, Key::Tab, 3);
     press(&ui, Key::Return);
-    assert_eq!(ui.get_open_index(), 0, "Enter opens the first header");
-    assert_eq!(*toggle_log.borrow(), vec![(0, true)]);
+    assert_eq!(open_values(&ui), vec!["0"], "Enter opens the first header");
+    assert_eq!(*value_log.borrow(), vec![vec!["0".to_string()]]);
     press(&ui, Key::Tab);
     press(&ui, Key::Space);
     assert_eq!(
-        ui.get_open_index(),
-        1,
+        open_values(&ui),
+        vec!["1"],
         "single mode: opening one closes the other"
     );
-    assert_eq!(*toggle_log.borrow(), vec![(0, true), (1, true)]);
-    press(&ui, Key::Return);
     assert_eq!(
-        ui.get_open_index(),
-        -1,
+        *value_log.borrow(),
+        vec![vec!["0".to_string()], vec!["1".to_string()]]
+    );
+    press(&ui, Key::Return);
+    assert!(
+        open_values(&ui).is_empty(),
         "Enter on the open header closes it"
     );
-    assert_eq!(*toggle_log.borrow(), vec![(0, true), (1, true), (1, false)]);
+    assert_eq!(
+        value_log.borrow().last().cloned(),
+        Some(Vec::<String>::new())
+    );
 
     // Pointer, tabs: a click activates the tab once.
     ui.invoke_test_tab_click(1);
@@ -207,8 +258,11 @@ pub fn tier2_batch2_components_keys_and_callbacks() {
     assert_eq!(tab_log.borrow().last().map(String::as_str), Some("1"));
 
     // Pointer, stepper: a click on a done step activates it; a click on the current step does nothing.
+    ui.set_step_value("1".into());
+    slint::platform::update_timers_and_animations();
     ui.invoke_test_step_click(0);
-    ui.invoke_test_step_click(1);
+    slint::platform::update_timers_and_animations();
+    ui.invoke_test_step_click(0);
     assert_eq!(
         *step_log.borrow(),
         vec![0, 0, 0],
@@ -238,31 +292,36 @@ pub fn tier2_batch2_components_keys_and_callbacks() {
         "an ellipsis is drawn between the pages"
     );
 
-    // Pointer, accordion, single: a click opens, a second click closes. The header asks for the state it does not have:
-    // a row is open exactly when `open-index` is its index in single mode.
-    ui.invoke_test_accordion_request(0, ui.get_open_index() != 0);
-    assert_eq!(ui.get_open_index(), 0, "a click opens the first item");
-    ui.invoke_test_accordion_request(0, ui.get_open_index() != 0);
-    assert_eq!(ui.get_open_index(), -1, "a second click closes it");
+    // Pointer, accordion, single: a click opens, a second click closes. The header asks for the state it does not have.
+    accordion_request(&ui, 0, !open_values(&ui).contains(&"0".to_string()));
+    assert_eq!(open_values(&ui), vec!["0"], "a click opens the first item");
+    accordion_request(&ui, 0, !open_values(&ui).contains(&"0".to_string()));
+    assert!(open_values(&ui).is_empty(), "a second click closes it");
 
-    // Pointer, accordion, multiple: two items open at once, and open-index is not used. Each item's open state is
-    // its own, so the test asks for the state the item is in: Shipping is closed, Returns is closed.
+    // Pointer, accordion, multiple: two items open at once. Each header asks for the state its item is in.
     ui.set_multiple(true);
-    ui.invoke_test_accordion_request(0, true);
-    ui.invoke_test_accordion_request(1, true);
+    accordion_request(&ui, 0, true);
+    accordion_request(&ui, 1, true);
     assert_eq!(
-        ui.get_open_index(),
-        -1,
-        "multiple mode leaves open-index alone"
+        open_values(&ui),
+        vec!["0", "1"],
+        "multiple mode keeps both items open"
     );
-    let log = toggle_log.borrow();
-    let tail = &log[log.len() - 2..];
-    assert_eq!(tail, &[(0, true), (1, true)], "both items report open");
-    drop(log);
-    ui.invoke_test_accordion_request(0, false);
+    let log = value_log.borrow();
+    let last_two = &log[log.len() - 2..];
     assert_eq!(
-        toggle_log.borrow().last().copied(),
-        Some((0, false)),
-        "Shipping closes on its own"
+        last_two,
+        &[
+            vec!["0".to_string()],
+            vec!["0".to_string(), "1".to_string()]
+        ],
+        "both requests report their values"
+    );
+    drop(log);
+    accordion_request(&ui, 0, false);
+    assert_eq!(open_values(&ui), vec!["1"], "Shipping closes on its own");
+    assert_eq!(
+        value_log.borrow().last().cloned(),
+        Some(vec!["1".to_string()])
     );
 }

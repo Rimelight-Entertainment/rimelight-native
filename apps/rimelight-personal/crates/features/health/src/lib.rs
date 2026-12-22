@@ -547,7 +547,7 @@ pub struct FastingView {
     pub history: Vec<HistoryBar>,
 }
 
-/// One cell of the start calendar, shaped like the shared `CalendarDay`.
+/// One cell of the start calendar, shaped like the shared `CalendarGridDay`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CalendarCell {
     pub day: u32,

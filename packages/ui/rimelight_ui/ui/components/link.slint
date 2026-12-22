@@ -80,7 +80,12 @@ export component Link {
         root.click();
     }
 
-    accessible-role: button;
+    // Test hook: a click on the link, as its pointer area does (the same path as a press).
+    public function test-click() {
+        root.activate();
+    }
+
+    accessible-role: AccessibleRole.button;
     accessible-label: root.aria-label != "" ? root.aria-label : root.label;
     accessible-enabled: root.actionable;
     accessible-checkable: root.current;
@@ -183,7 +188,7 @@ export component Link {
     if root.hint-shown : external-hint := Rectangle {
         // Hidden with opacity, not `visible`: an invisible item is not in the item tree the parity capture reads.
         opacity: external-style.visible ? 1.0 : 0.0;
-        accessible-role: text;
+        accessible-role: AccessibleRole.text;
         accessible-label: UiStrings.link-opens-in-new-tab;
         x: -1px;
         y: (root.height - 1px) / 2;

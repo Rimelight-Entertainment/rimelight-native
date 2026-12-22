@@ -27,13 +27,13 @@ pub const UI_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/ui");
 /// window, and the `company_glue` module of table, load-state and picker helpers they use.
 ///
 /// The arguments are the generated types, in this order: the window, `PageLoadState`, `TableColumn`, `TableDataRow`,
-/// `SelectNav`, `SelectItem`, `EmployeesTable`, `EmployeeRow`, `TeamsTable`, `TreeRow`, `TeamRow`, `TeamView`, `DeptsTable`,
+/// `SelectNav`, `SelectItem`, `EmployeesTable`, `EmployeeRow`, `TeamsTable`, `TreeItem`, `TeamRow`, `TeamView`, `DeptsTable`,
 /// `DeptView`, `LocationsState`, `ProfileView`, `ProfileDraft` and `PersonLink`.
 #[macro_export]
 macro_rules! wire_company {
     (
         $AppWindow:ident, $PageLoadState:ident, $TableColumn:ident, $TableDataRow:ident, $SelectNav:ident,
-        $SelectItem:ident, $EmployeesTable:ident, $EmployeeRow:ident, $TeamsTable:ident, $TreeRow:ident,
+        $SelectItem:ident, $EmployeesTable:ident, $EmployeeRow:ident, $TeamsTable:ident, $TreeItem:ident,
         $TeamRow:ident, $TeamView:ident, $DeptsTable:ident, $DeptView:ident, $LocationsState:ident,
         $ProfileView:ident, $ProfileDraft:ident, $PersonLink:ident $(,)?
     ) => {
@@ -87,44 +87,30 @@ macro_rules! wire_company {
                 ))
             }
 
-            /// The org chart as the shared Tree's rows (in order, with each row's parent row) and the person each row opens
-            /// (empty for a seat with nobody in it). A row's key is its seat id, which the toggle uses.
-            pub fn org_rows(
-                nodes: Vec<$crate::teams::OrgNode>,
-            ) -> (Vec<$TreeRow>, Vec<SharedString>) {
-                let mut stack: Vec<i32> = Vec::new();
-                let mut rows = Vec::with_capacity(nodes.len());
-                let mut persons = Vec::with_capacity(nodes.len());
-                for (index, n) in nodes.into_iter().enumerate() {
-                    stack.truncate(n.depth.max(0) as usize);
-                    let parent_row = stack.last().copied().unwrap_or(-1);
-                    stack.push(index as i32);
-                    rows.push($TreeRow {
+            /// The org chart as the shared Tree's items: every seat in pre-order with its depth. A seat's id is its seat id,
+            /// which the expanded list and a press use. A seat with nobody in it is disabled, so a press does nothing.
+            pub fn org_items(nodes: Vec<$crate::teams::OrgNode>) -> Vec<$TreeItem> {
+                nodes
+                    .into_iter()
+                    .map(|n| $TreeItem {
+                        id: n.id.clone().into(),
                         label: n.name.clone().into(),
                         icon: Default::default(),
-                        depth: n.depth,
-                        expanded: n.expanded,
-                        has_children: n.expandable,
-                        parent_row,
-                        node: index as i32,
-                        key: n.id.clone().into(),
-                        kind: Default::default(),
-                        selected: n.highlighted,
+                        disabled: n.placeholder,
+                        kind: "node".into(),
+                        current: n.highlighted,
                         action: false,
-                        tile_kind: Default::default(),
-                        current: false,
+                        tile: Default::default(),
                         avatar: !n.placeholder,
                         avatar_text: n.initials.clone().into(),
-                        avatar_src: n.avatar.clone(),
+                        // The org chart's photos are in memory, so they travel as images; the Tree draws one when no path is set.
+                        avatar_src: Default::default(),
+                        avatar_image: n.avatar.clone(),
                         detail: org_detail(&n).into(),
-                    });
-                    persons.push(if n.placeholder {
-                        SharedString::new()
-                    } else {
-                        n.person_id.into()
-                    });
-                }
-                (rows, persons)
+                        depth: n.depth,
+                        has_children: n.expandable,
+                    })
+                    .collect()
             }
 
             /// The line at a row's right edge: the title (when it has one) and the direct-report count.
@@ -186,7 +172,6 @@ macro_rules! wire_company {
                 >(self);
                 state.set_columns(table.columns);
                 state.set_rows(table.rows);
-                state.set_ids(table.ids);
             }
             fn on_opened(&self, f: impl Fn() + 'static) {
                 self.on_employees_opened(move || f());
@@ -218,16 +203,12 @@ macro_rules! wire_company {
                     $crate::space_page_kit::__slint::ComponentHandle::global::<$TeamsTable>(self);
                 state.set_columns(table.columns);
                 state.set_rows(table.rows);
-                state.set_ids(table.ids);
             }
-            fn show_org_rows(&self, rows: Vec<$crate::teams::OrgNode>) {
-                let (rows, persons) = company_glue::org_rows(rows);
-                self.set_teams_org_rows($crate::space_page_kit::__slint::ModelRc::new(
-                    $crate::space_page_kit::__slint::VecModel::from(rows),
+            fn show_org_rows(&self, rows: Vec<$crate::teams::OrgNode>, expanded: Vec<String>) {
+                self.set_teams_org_items($crate::space_page_kit::__slint::ModelRc::new(
+                    $crate::space_page_kit::__slint::VecModel::from(company_glue::org_items(rows)),
                 ));
-                self.set_teams_org_persons($crate::space_page_kit::__slint::ModelRc::new(
-                    $crate::space_page_kit::__slint::VecModel::from(persons),
-                ));
+                self.set_teams_org_expanded(company_glue::strings(expanded));
             }
             fn on_opened(&self, f: impl Fn() + 'static) {
                 self.on_teams_opened(move || f());
@@ -235,8 +216,12 @@ macro_rules! wire_company {
             fn on_retry(&self, f: impl Fn() + 'static) {
                 self.on_teams_retry(move || f());
             }
-            fn on_toggle(&self, f: impl Fn(String) + 'static) {
-                self.on_teams_toggle(move |id| f(id.to_string()));
+            fn on_expanded(&self, f: impl Fn(Vec<String>) + 'static) {
+                self.on_teams_expanded(move |ids| {
+                    f($crate::space_page_kit::__slint::Model::iter(&ids)
+                        .map(|id| id.to_string())
+                        .collect())
+                });
             }
             fn on_find(&self, f: impl Fn(String) + 'static) {
                 self.on_teams_find(move |text| f(text.to_string()));
@@ -272,7 +257,6 @@ macro_rules! wire_company {
                 );
                 self.set_team_member_columns(table.columns);
                 self.set_team_member_rows(table.rows);
-                self.set_team_member_ids(table.ids);
             }
             fn on_route_is_team(&self, f: impl Fn(&str) -> bool + 'static) {
                 self.on_is_team_route(move |route| f(route.as_str()));
@@ -298,7 +282,6 @@ macro_rules! wire_company {
                     $crate::space_page_kit::__slint::ComponentHandle::global::<$DeptsTable>(self);
                 state.set_columns(table.columns);
                 state.set_rows(table.rows);
-                state.set_ids(table.ids);
             }
             fn show_detail(&self, d: $crate::departments::DeptDetail) {
                 let teams = company_glue::table(
@@ -318,7 +301,6 @@ macro_rules! wire_company {
                     members: d.members,
                     team_columns: teams.columns,
                     team_rows: teams.rows,
-                    team_ids: teams.ids,
                     expandable: d.expandable,
                     expanded: d.expanded,
                 });
@@ -369,7 +351,6 @@ macro_rules! wire_company {
                 );
                 g.set_table_columns(table.columns);
                 g.set_table_rows(table.rows);
-                g.set_ids(table.ids);
             }
             fn show_kind_options(&self, options: Vec<$crate::space_page_kit::picker::Choice>) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$LocationsState>(

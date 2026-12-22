@@ -10,21 +10,22 @@
 // and Shift+Enter inserts a break. Escape fires `cancel` and is passed on, so an enclosing dialog still closes. The focus
 // ring shows on keyboard and pointer focus: a text field needs the caret.
 //
-// Slint-only members (not in the spec): `key-chord` (a keymap hook asked before the Enter and Escape handling), the
-// selection (`cursor-offset`, `anchor-offset`, `select-range`) and `focus-field`, which the mail composer uses for its
-// toolbar. `visible-rows` is the height in lines the field reserves.
+// Slint-only members: `key-chord` (the spec event `keyChord`, a keymap hook asked before the Enter and Escape handling),
+// the selection (`cursor-offset`, `anchor-offset`, `select-range`) and `focus-field`, which the mail composer uses for its
+// toolbar.
 import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
 import { TextareaUi } from "@rimelight_design/generated/structs.slint";
 import { Type } from "../typography.slint";
 import { InputFocus } from "input-focus.slint";
+import { FormValues } from "form.slint";
 
 export component Textarea inherits Rectangle {
     // The text. Controlled: the caller binds it and sets it from `update-value`.
     in-out property <string> value <=> ti.text;
     in property <string> placeholder;
-    // Form field name. Slint has no form submission, so the name is accepted for the spec and drawn nowhere.
+    // Form field name. The text is recorded with the enclosing Form under this name (see `form-register`).
     in property <string> name;
     // Visible lines; the minimum height with auto-grow.
     in property <int> rows: 4;
@@ -114,7 +115,7 @@ export component Textarea inherits Rectangle {
     // Lines the wrapped text takes, measured by the mirror Text in the scroller (it counts the line breaks too).
     property <int> measured-lines: ceil(measure.height / root.line-height);
 
-    accessible-role: text-input;
+    accessible-role: AccessibleRole.text-input;
     accessible-label: root.aria-label != "" ? root.aria-label : root.placeholder;
     accessible-enabled: !root.disabled;
     accessible-value: root.value;
@@ -123,6 +124,29 @@ export component Textarea inherits Rectangle {
     height: Math.max(root-style.min-height, root.visible-rows * root.line-height + textarea-style.padding-top + textarea-style.padding-bottom);
     min-width: 120px;
     horizontal-stretch: 1;
+
+    // Records the text with the enclosing Form under `name`; a disabled field submits nothing.
+    function form-register() {
+        if (root.name != "") {
+            if (root.disabled) {
+                FormValues.clear-field(root.name);
+            } else {
+                FormValues.set-field(root.name, root.value);
+            }
+        }
+    }
+
+    init => {
+        root.form-register();
+    }
+
+    changed value => {
+        root.form-register();
+    }
+
+    changed disabled => {
+        root.form-register();
+    }
 
     changed field-focused => {
         InputFocus.focused-count += self.field-focused ? 1 : -1;
@@ -174,7 +198,7 @@ export component Textarea inherits Rectangle {
                 font-family: placeholder-style.font-family;
                 font-size: placeholder-style.font-size;
                 font-weight: placeholder-style.font-weight;
-                accessible-role: none;
+                accessible-role: AccessibleRole.none;
             }
 
             // The text scrolls inside the field when it is taller than the visible rows: the wheel and a drag move it. The
@@ -195,7 +219,7 @@ export component Textarea inherits Rectangle {
                     font-family: text-style.font-family;
                     font-size: text-style.font-size;
                     font-weight: text-style.font-weight;
-                    accessible-role: none;
+                    accessible-role: AccessibleRole.none;
                 }
 
                 ti := TextInput {
@@ -211,7 +235,7 @@ export component Textarea inherits Rectangle {
                     selection-foreground-color: Tokens.text-on-accent;
                     read-only: root.readonly;
                     enabled: !root.disabled;
-                    accessible-role: none;
+                    accessible-role: AccessibleRole.none;
 
                     key-pressed(event) => {
                         if (root.key-chord(self.text, event.text, event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta)) {

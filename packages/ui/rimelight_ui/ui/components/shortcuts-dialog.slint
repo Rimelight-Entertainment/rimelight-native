@@ -46,7 +46,7 @@ component ShortcutRow inherits HorizontalLayout {
         font-weight: Type.body.weight;
         wrap: word-wrap;
         vertical-alignment: center;
-        accessible-role: text;
+        accessible-role: AccessibleRole.text;
         accessible-label: root.label;
     }
 
@@ -63,7 +63,7 @@ component ShortcutRow inherits HorizontalLayout {
             font-size: Type.caption.size;
             font-weight: Type.caption.weight;
             vertical-alignment: center;
-            accessible-role: text;
+            accessible-role: AccessibleRole.text;
             accessible-label: "No key";
         }
 
@@ -77,7 +77,7 @@ component ShortcutRow inherits HorizontalLayout {
                 font-size: Type.caption.size;
                 font-weight: Type.caption.weight;
                 vertical-alignment: center;
-                accessible-role: text;
+                accessible-role: AccessibleRole.text;
                 accessible-label: "or";
             }
 
@@ -102,7 +102,7 @@ component ShortcutGroup inherits VerticalLayout {
         font-family: Tokens.type-caption-family;
         font-size: Tokens.type-caption-size;
         font-weight: Tokens.type-caption-weight;
-        accessible-role: text;
+        accessible-role: AccessibleRole.text;
         accessible-label: root.title;
     }
 
@@ -127,13 +127,9 @@ component ShortcutList inherits VerticalLayout {
 }
 
 export component ShortcutsDialog inherits Rectangle {
-    // Size of the window the dialog covers (see Modal).
+    // The window the dialog covers (spec `hostWidth`, `hostHeight`). The default is the window size from TooltipBounds.
     in property <length> host-width: TooltipBounds.width;
     in property <length> host-height: TooltipBounds.height;
-
-    // True while the dialog is shown.
-    out property <bool> is-open: dlg.is-open;
-
     // The width of the list: the dialog's panel (as Modal sizes it, lg) less its padding on both sides.
     property <length> list-width: min(Tokens.size-dialog-lg, root.host-width - 2 * Tokens.space-4) - 2 * Tokens.space-6;
 
@@ -146,10 +142,12 @@ export component ShortcutsDialog inherits Rectangle {
 
     // Told once the dialog closes, by any means (Escape, "?", its close button or a click outside).
     callback closed();
+    // True while the dialog is shown (read by the shell to route "?" and the shortcuts state).
+    out property <bool> open: dlg.open;
 
     // Shows the dialog. Focus the opener first (the caller does, as the Modal contract asks).
-    public function open() {
-        dlg.open();
+    public function show() {
+        dlg.show();
     }
 
     public function close() {
@@ -163,11 +161,11 @@ export component ShortcutsDialog inherits Rectangle {
 
     dlg := Modal {
         size: Size.lg;
+        host-width: root.host-width;
+        host-height: root.host-height;
         aria-label: "Close keyboard shortcuts";
         // "?" opens the list and closes it again (the same text match as the shell's "?" key).
         toggle-key: "?";
-        host-width: root.host-width;
-        host-height: root.host-height;
         closed => { root.closed(); }
 
         ModalHeader {
@@ -188,6 +186,9 @@ export component ShortcutsDialog inherits Rectangle {
                     sections: root.sections;
                 }
             }
+
+            // The caller's extra content, shown below the shortcut groups.
+            @children
         }
     }
 

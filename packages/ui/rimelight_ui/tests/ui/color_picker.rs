@@ -1,5 +1,6 @@
-//! The ColorPicker's Hex field parses its text through the `ColorHex` global. The app wires that callback
-//! with the `wire_color_hex!` macro of `rimelight_ui_kit`, expanded in the app crate; this checks the markup reaches the Rust parser.
+//! The ColorPicker's Hex field parses its text through the `ColorHex` global. This window is not installed with
+//! `style::install_ui`, so the test sets the `parse-hex` callback itself (the same `parse_colour` that `wire_ui!` binds)
+//! and checks the parser behind it.
 
 use rimelight_ui_kit::color;
 use slint::ComponentHandle as _;
@@ -10,6 +11,8 @@ pub fn color_picker_hex_callback_is_wired_to_the_parser() {
     crate::support::init();
 
     let ui = PickerWindow::new().expect("picker window");
+    style::install_ui(&ui, |_| {});
+    style::install_ui_strings(&ui, false);
     ui.global::<ColorHex>()
         .on_parse_hex(|text| color::parse_colour(text.as_str()));
 

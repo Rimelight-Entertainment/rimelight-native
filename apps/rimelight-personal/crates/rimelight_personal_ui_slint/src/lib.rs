@@ -21,7 +21,7 @@ mod generated {
     slint::include_modules!();
 }
 
-pub use generated::{AppWindow, SidebarItem, SidebarKind, ThemeChoice, Tokens};
+pub use generated::{AppWindow, SidebarItem, SidebarItemKind, ThemeChoice, Tokens};
 
 use generated::{
     AvatarItem, CanvasAssetRow, CanvasGuide, CanvasHierarchyRow, CanvasItemView, CanvasListState,

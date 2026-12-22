@@ -34,8 +34,8 @@ export component PresenceMark inherits Rectangle {
 }
 
 // The profile menu, opened from the avatar. The caller fills the `trigger` slot with the avatar button and sets the panel
-// width through `menu-width` (the top bar's profile width) and `bounds-width` (the bar's width, so the panel stays in the
-// window). It is right-aligned under the avatar and sized to it.
+// width through `menu-width` (the top bar's profile width). The panel is clamped inside the window (Ui.viewport-width).
+// It is right-aligned under the avatar and sized to it.
 export component ProfileMenu inherits Rectangle {
     // The signed-in person (a placeholder name until sign-in exists).
     in property <string> user-name: "You";
@@ -47,8 +47,6 @@ export component ProfileMenu inherits Rectangle {
     in-out property <UserPresence> presence: UserPresence.online;
     // The panel width (the top bar's profile width).
     in property <length> menu-width: 264px;
-    // The window's width, so the panel is clamped inside the window (see Menu.bounds-width).
-    in property <length> bounds-width: 0px;
 
     callback profile-clicked();
     callback about-clicked();
@@ -88,7 +86,6 @@ export component ProfileMenu inherits Rectangle {
         menu-width: root.menu-width;
         menu-max-width: root.menu-width;
         align-end: true;
-        bounds-width: root.bounds-width;
         trigger << trigger;
         items: [
             { id: "status", kind: MenuItemKind.group, label: "Status", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },

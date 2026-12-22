@@ -6,7 +6,8 @@
 //! Page header and panes (SF.4; IA section 6): the breadcrumbs are Area, Section, Page. Each navigation opens or activates a
 //! tab ([`Tabs`]); the tabs can be closed (the last one stays), and the split view shows the next open page in a second pane.
 //!
-//! The toast queue is ticked from one `slint::Timer` (every [`TICK_MS`]), and the stack is kept in step with the queue.
+//! The toast queue takes announced toasts from one `slint::Timer` (every [`TICK_MS`]). The Toaster owns each toast's countdown,
+//! and the stack is kept in step with the queue.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -28,7 +29,9 @@ use crate::slint_ui::drive_page;
 use crate::slint_ui::glue::theme as slint_theme;
 use crate::slint_ui::history;
 use crate::slint_ui::palette::{self, Entry};
-use crate::slint_ui::shell::{icon, listed_route, sidebar_entries, sidebar_rows, toggle_heading};
+use crate::slint_ui::shell::{
+    icon, is_heading, listed_route, sidebar_entries, sidebar_rows, toggle_heading,
+};
 use crate::slint_ui::tile_drop::{self, Hit, Plan, Zone};
 use crate::slint_ui::tiles::{
     Edge, GROUP_CAP, GroupId, GroupRect, HandleRect, Orientation, TileLayout,
@@ -36,9 +39,9 @@ use crate::slint_ui::tiles::{
 use crate::slint_ui::webviews::WebHost;
 use crate::slint_ui::workspace::{MemoryStore, Saver, Store, Workspaces, startup};
 use crate::slint_ui::{
-    AppWindow, BreadcrumbItem, CheckState, HomeState, Icons, MenuItem, MenuItemKind, PaletteRow,
-    ProjectChoice, QuickCategory, QuickItem, RailItem, TabItem, TileGroup, TileHandle, ToastItem,
-    ToastTone, TrayAction, UiPalette,
+    AppWindow, BreadcrumbItem, CheckState, CommandItem, HomeState, Icons, MenuItem, MenuItemKind,
+    ProjectChoice, QuickCategory, QuickItem, RailItem, TabStripItem, TileGroup, TileHandle,
+    ToastItem, TrayAction, UiPalette,
 };
 use crate::theme::ThemeMode;
 use canvas_ui::list::{self as canvas_list, CanvasList};
@@ -67,7 +70,7 @@ use space_page_kit::projects;
 /// The page tabs of one tile group in Space (`rimelight_shell::tabs::PageTabs` over Space's routes).
 pub(crate) type PageTabs = rimelight_shell::tabs::PageTabs<crate::slint_ui::routes::SpaceRoutes>;
 
-/// The toast countdown step, in milliseconds. One timer drives every toast.
+/// The step of the timer that moves announced toasts into the queue, in milliseconds. The markup owns each toast's countdown.
 pub const TICK_MS: u64 = 100;
 
 /// The route shown when the start route is not a known page.
@@ -205,12 +208,12 @@ fn tab_menu_items(rows: &[TabMenuRow]) -> ModelRc<MenuItem> {
     ModelRc::new(VecModel::from(items))
 }
 
-/// The strip item of a page tab.
-fn tab_item(tab: &PageTab) -> TabItem {
-    TabItem {
+/// The strip item of a page tab. The pinned tabs are the first ones in the strip (their count is the strip's pinned-count),
+/// so the item carries no pinned flag.
+fn tab_item(tab: &PageTab) -> TabStripItem {
+    TabStripItem {
         label: tab.title.as_str().into(),
         short_label: short_label(&tab.title),
-        pinned: tab.pinned,
     }
 }
 
@@ -311,11 +314,11 @@ struct Tabs {
     /// The top-level workspaces. The page tabs shown are the active workspace's (planned feature B; see [`Tabs::view`]).
     workspaces: RefCell<Workspaces>,
     /// The focused group's page tab strip, mirrored for the window's `open-tabs` (the window tests read it).
-    model: Rc<VecModel<TabItem>>,
+    model: Rc<VecModel<TabStripItem>>,
     /// The tile groups of the active workspace, drawn by the window (`tile-groups`).
     groups: Rc<VecModel<TileGroup>>,
     /// The page tab model of each group, by group id (see `group_tab_model`).
-    group_tabs: RefCell<HashMap<i32, Rc<VecModel<TabItem>>>>,
+    group_tabs: RefCell<HashMap<i32, Rc<VecModel<TabStripItem>>>>,
     /// The breadcrumbs model of each group, by group id (see `group_crumb_model`).
     group_crumbs: RefCell<HashMap<i32, Rc<VecModel<BreadcrumbItem>>>>,
     /// The bars between the groups (`tile-handles`).
@@ -325,7 +328,7 @@ struct Tabs {
     /// The page area's size in pixels, from the window (`tile-area-resized`). Zero until the window reports it.
     area: Cell<(f32, f32)>,
     /// The workspace strip model (planned feature B2, desktop only).
-    workspace_model: Rc<VecModel<TabItem>>,
+    workspace_model: Rc<VecModel<TabStripItem>>,
     location: Rc<dyn Location>,
     /// The route the address bar shows last, so a change is written once.
     last_url: RefCell<String>,
@@ -357,9 +360,9 @@ impl Tabs {
         workspaces: Workspaces,
         saver: Saver,
     ) -> Rc<Self> {
-        let model = Rc::new(VecModel::<TabItem>::default());
+        let model = Rc::new(VecModel::<TabStripItem>::default());
         ui.set_open_tabs(ModelRc::new(model.clone()));
-        let workspace_model = Rc::new(VecModel::<TabItem>::default());
+        let workspace_model = Rc::new(VecModel::<TabStripItem>::default());
         ui.set_workspace_tabs(ModelRc::new(workspace_model.clone()));
         let groups = Rc::new(VecModel::<TileGroup>::default());
         ui.set_tile_groups(ModelRc::new(groups.clone()));
@@ -597,7 +600,7 @@ impl Tabs {
     /// The page tab model of group `id`. It is the same instance for the life of the group, so a sync only replaces its rows:
     /// the window's repeater keeps the tab elements, and with them the pointer grab of a drag in progress. A fresh model on
     /// every sync rebuilt the strip's tabs on the first drag move, and the drag ended there.
-    fn group_tab_model(&self, id: i32) -> Rc<VecModel<TabItem>> {
+    fn group_tab_model(&self, id: i32) -> Rc<VecModel<TabStripItem>> {
         self.group_tabs
             .borrow_mut()
             .entry(id)
@@ -643,7 +646,7 @@ impl Tabs {
         let mut groups = Vec::new();
         let mut bars = Vec::new();
         let mut handles = Vec::new();
-        let mut focused_rows: Vec<TabItem> = Vec::new();
+        let mut focused_rows: Vec<TabStripItem> = Vec::new();
         let (mut open_active, mut open_pinned) = (0, 0);
         let drag = self.drag.borrow();
         FOCUSED_ROUTE.with(|cell| cell.borrow_mut().clear());
@@ -670,7 +673,7 @@ impl Tabs {
                     };
                     let pages = group.tabs();
                     let is_focused = rect.id == focused;
-                    let items: Vec<TabItem> = pages.pages.iter().map(tab_item).collect();
+                    let items: Vec<TabStripItem> = pages.pages.iter().map(tab_item).collect();
                     // The group's own tab model, kept across syncs: a new model would rebuild the strip's tabs, and the
                     // pointer grab of a drag in progress would go with the old tab (see `group_tab_model`).
                     let tabs_model = self.group_tab_model(rect.id.0 as i32);
@@ -923,13 +926,12 @@ impl Tabs {
     fn sync_workspaces(&self, ui: &AppWindow) {
         self.schedule_save();
         let workspaces = self.workspaces.borrow();
-        let rows: Vec<TabItem> = (0..workspaces.len())
+        let rows: Vec<TabStripItem> = (0..workspaces.len())
             .map(|at| {
                 let name = workspaces.display_name(at).unwrap_or_default();
-                TabItem {
+                TabStripItem {
                     label: name.as_str().into(),
                     short_label: short_label(&name),
-                    pinned: workspaces.get(at).is_some_and(|tab| tab.pinned()),
                 }
             })
             .collect();
@@ -1297,11 +1299,13 @@ pub fn build_with_store(
     wire_projects(&ui, data.clone());
     wire_create_project(&ui, data.clone());
     // The page tab menu is a ContextMenu, which reads its rows through the MenuNav callbacks.
-    crate::slint_ui::glue::menu::wire_nav(&ui.global::<crate::slint_ui::MenuNav>());
+    crate::slint_ui::glue::style::menu_rules::wire_nav(&ui.global::<crate::slint_ui::MenuNav>());
     // Every Select (pickers on the admin pages and forms) reads its label and its keyboard search through SelectNav.
-    crate::slint_ui::glue::select::wire_nav(&ui.global::<crate::slint_ui::SelectNav>());
+    crate::slint_ui::glue::style::select_rules::wire_nav(
+        &ui.global::<crate::slint_ui::SelectNav>(),
+    );
     // The ColorPicker's Hex field parses its text through ColorHex (every ColorPicker and ColorField in the shell).
-    crate::slint_ui::glue::color::wire_hex(&ui.global::<crate::slint_ui::ColorHex>());
+    crate::slint_ui::glue::style::color_rules::wire_hex(&ui.global::<crate::slint_ui::ColorHex>());
     ui.set_app_version(env!("CARGO_PKG_VERSION").into());
     slint_theme::set_mode(&ui, mode.into());
     sync_menu_theme(mode);
@@ -1422,10 +1426,13 @@ pub fn build_with_store(
         move || {
             let mut queue = queue.borrow_mut();
             // Toasts that pages announced since the last tick (toast::announce_toast) join the queue first.
-            for toast in take_announced() {
+            let announced = take_announced();
+            if announced.is_empty() {
+                return;
+            }
+            for toast in announced {
                 queue.show(toast);
             }
-            queue.tick(TICK_MS as u32);
             sync_toasts(&queue, &toasts);
         },
     );
@@ -1552,14 +1559,11 @@ pub fn show_route(ui: &AppWindow, route: &str) -> bool {
     let area = Area::ALL[area_index];
     // The Chat area has the Teams-style tree (SF.4 scaffold); the other areas keep the flat manifest rows.
     let (rows, selected) = if area == Area::Chat {
-        let tree = chat_sidebar::rows(&ui.global::<Icons>(), route);
+        let tree = chat_sidebar::rows(route);
         (tree.items, tree.selected)
     } else {
         // `sidebar_rows` fills each page row's icon; `sidebar_entries` alone leaves every icon empty.
-        (
-            sidebar_rows(&ui.global::<Icons>(), area),
-            shell_selected(area, route),
-        )
+        (sidebar_rows(area), shell_selected(area, route))
     };
 
     let crumbs = page_crumbs(page, route);
@@ -1572,7 +1576,7 @@ pub fn show_route(ui: &AppWindow, route: &str) -> bool {
             .map_or(-1, |index| index as i32),
     );
     set_sidebar_header(ui, area);
-    ui.set_sidebar_icon(icon(&ui.global::<Icons>(), area.icon()));
+    ui.set_sidebar_icon(area.icon().into());
     ui.set_sidebar_rows(ModelRc::new(VecModel::from(rows)));
     ui.set_sidebar_selected(selected);
     ui.set_page_crumbs(ModelRc::new(VecModel::from(crumbs)));
@@ -1942,10 +1946,10 @@ fn clear_page(ui: &AppWindow) {
 /// page area clears.
 fn show_chat_area(ui: &AppWindow) {
     let area_index = Area::ALL.iter().position(|a| *a == Area::Chat).unwrap_or(0);
-    let tree = chat_sidebar::rows(&ui.global::<Icons>(), "");
+    let tree = chat_sidebar::rows("");
     ui.set_shell_area(area_index as i32);
     set_sidebar_header(ui, Area::Chat);
-    ui.set_sidebar_icon(icon(&ui.global::<Icons>(), Area::Chat.icon()));
+    ui.set_sidebar_icon(Area::Chat.icon().into());
     ui.set_sidebar_rows(ModelRc::new(VecModel::from(tree.items)));
     clear_page(ui);
     ui.set_sidebar_selected(-1);
@@ -1958,11 +1962,8 @@ fn show_area_tree(ui: &AppWindow, area: Area) {
     ui.set_shell_area(area_index as i32);
     ui.set_tab_selected(-1);
     set_sidebar_header(ui, area);
-    ui.set_sidebar_icon(icon(&ui.global::<Icons>(), area.icon()));
-    ui.set_sidebar_rows(ModelRc::new(VecModel::from(sidebar_rows(
-        &ui.global::<Icons>(),
-        area,
-    ))));
+    ui.set_sidebar_icon(area.icon().into());
+    ui.set_sidebar_rows(ModelRc::new(VecModel::from(sidebar_rows(area))));
     ui.set_sidebar_selected(-1);
 }
 
@@ -2165,10 +2166,7 @@ fn refresh_projects_sidebar(ui: &AppWindow) {
         .and_then(|index| Area::ALL.get(index).copied());
     if active == Some(Area::Projects) {
         set_sidebar_header(ui, Area::Projects);
-        ui.set_sidebar_rows(ModelRc::new(VecModel::from(sidebar_rows(
-            &ui.global::<Icons>(),
-            Area::Projects,
-        ))));
+        ui.set_sidebar_rows(ModelRc::new(VecModel::from(sidebar_rows(Area::Projects))));
     }
 }
 
@@ -2393,9 +2391,10 @@ fn wire_navigation(ui: &AppWindow, tabs: Rc<Tabs>, copier: LinkCopier) {
     });
     let weak = ui.as_weak();
     let open = tabs.clone();
-    ui.on_teams_open_person(move |id| {
-        if let Some(ui) = weak.upgrade() {
-            navigate_to(&ui, &open, &employees::person_route(&id));
+    // The org chart reports the seat it was pressed on; the seat's person opens (a seat with nobody in it is disabled).
+    ui.on_teams_open_person(move |seat| {
+        if let (Some(ui), Some(person)) = (weak.upgrade(), teams::person_of_seat(&seat)) {
+            navigate_to(&ui, &open, &employees::person_route(&person));
         }
     });
     let weak = ui.as_weak();
@@ -2507,20 +2506,17 @@ fn wire_navigation(ui: &AppWindow, tabs: Rc<Tabs>, copier: LinkCopier) {
         if area == Area::Chat {
             if let Some(Action::Toggle(key)) = chat_sidebar::action(index.max(0) as usize) {
                 chat_sidebar::toggle(&key);
-                let tree = chat_sidebar::rows(&ui.global::<Icons>(), ui.get_page_route().as_str());
+                let tree = chat_sidebar::rows(ui.get_page_route().as_str());
                 ui.set_sidebar_rows(ModelRc::new(VecModel::from(tree.items)));
                 ui.set_sidebar_selected(tree.selected);
             }
             return;
         }
         if let Some(entry) = sidebar_entries(area).into_iter().nth(index.max(0) as usize)
-            && entry.item.header
+            && is_heading(&entry.item)
         {
             toggle_heading(area, entry.section);
-            ui.set_sidebar_rows(ModelRc::new(VecModel::from(sidebar_rows(
-                &ui.global::<Icons>(),
-                area,
-            ))));
+            ui.set_sidebar_rows(ModelRc::new(VecModel::from(sidebar_rows(area))));
             ui.set_sidebar_selected(shell_selected(area, ui.get_page_route().as_str()));
         }
     });
@@ -3067,7 +3063,6 @@ fn wire_palette(ui: &AppWindow, tabs: Rc<Tabs>) {
             });
             ui.set_palette_query("".into());
             fill_palette(&ui, "");
-            ui.set_palette_highlight(0);
             ui.set_palette_open(true);
         }
     });
@@ -3083,18 +3078,11 @@ fn wire_palette(ui: &AppWindow, tabs: Rc<Tabs>) {
     });
 
     let weak = ui.as_weak();
-    ui.on_palette_move(move |delta| {
-        if let Some(ui) = weak.upgrade() {
-            let rows = ui.get_palette_rows().row_count();
-            ui.set_palette_highlight(palette::step(ui.get_palette_highlight(), rows, delta));
-        }
-    });
-
-    let weak = ui.as_weak();
-    ui.on_palette_picked(move |index| {
+    ui.on_palette_picked(move |value| {
         let Some(ui) = weak.upgrade() else { return };
-        // A pick on no row (an empty result, or a stale index) keeps the palette open.
-        let pick = usize::try_from(index)
+        // The row's value is its position. A pick on no row (a stale value) keeps the palette open.
+        let pick = value
+            .parse::<usize>()
             .ok()
             .and_then(|i| PALETTE.with(|cell| cell.borrow().picks.get(i).cloned()));
         let Some(pick) = pick else { return };
@@ -3120,7 +3108,6 @@ fn wire_palette(ui: &AppWindow, tabs: Rc<Tabs>) {
 
 /// Fills the palette rows for `query`: the pages that match, then the drive hits of the last search. Records what each row picks.
 fn fill_palette(ui: &AppWindow, query: &str) {
-    let icons = ui.global::<Icons>();
     let (rows, picks) = PALETTE.with(|cell| {
         let state = cell.borrow();
         let mut rows = palette::rows_for(query, &state.entries);
@@ -3133,12 +3120,16 @@ fn fill_palette(ui: &AppWindow, query: &str) {
             let Some(route) = drive_page::assets_route_for_drive(&hit.drive_id) else {
                 continue;
             };
-            rows.push(PaletteRow {
-                title: hit.name.as_str().into(),
+            rows.push(CommandItem {
+                value: picks.len().to_string().into(),
+                label: hit.name.as_str().into(),
+                icon: hit.icon().into(),
+                description: hit.location().into(),
                 route: route.as_str().into(),
-                subtitle: hit.location().into(),
                 category: "".into(),
-                icon: icon(&icons, hit.icon()),
+                group: "".into(),
+                kbds: ModelRc::new(VecModel::default()),
+                disabled: false,
             });
             picks.push(Pick::Drive {
                 route,
@@ -3147,10 +3138,8 @@ fn fill_palette(ui: &AppWindow, query: &str) {
         }
         (rows, picks)
     });
-    let highlight = if rows.is_empty() { -1 } else { 0 };
     PALETTE.with(|cell| cell.borrow_mut().picks = picks);
     ui.set_palette_rows(ModelRc::new(VecModel::from(rows)));
-    ui.set_palette_highlight(highlight);
 }
 
 /// Starts the drive search for `query` once typing pauses. Each keystroke replaces the timer, which cancels the one before.
@@ -3203,59 +3192,55 @@ fn wire_theme(ui: &AppWindow, mode: Rc<Cell<ThemeMode>>) {
     });
 }
 
-/// The toast stack: the close control, the action and the exit animation drive the queue, and hover or focus pauses a
-/// toast's countdown.
+/// The toast stack: the action and the exit (the Toaster's countdown or close control, after its exit animation) drive the
+/// queue. The Toaster owns the countdown and the hover or focus pause.
 fn wire_toasts(ui: &AppWindow, queue: Rc<RefCell<ToastQueue>>, toasts: Rc<VecModel<ToastItem>>) {
     let (q, m) = (queue.clone(), toasts.clone());
     ui.on_toast_action(move |id| {
-        q.borrow_mut().action(id);
+        // Take the action out first: it runs after the queue is released, so it may reach the queue itself.
+        let callback = q.borrow_mut().take_action(id.as_str());
         sync_toasts(&q.borrow(), &m);
+        if let Some(mut callback) = callback {
+            callback();
+            sync_toasts(&q.borrow(), &m);
+        }
     });
 
-    let (q, m) = (queue.clone(), toasts.clone());
-    ui.on_toast_close(move |id| {
-        q.borrow_mut().dismiss(id);
-        sync_toasts(&q.borrow(), &m);
-    });
-
-    let (q, m) = (queue.clone(), toasts.clone());
+    let (q, m) = (queue, toasts);
     ui.on_toast_exit(move |id| {
-        q.borrow_mut().remove(id);
+        q.borrow_mut().remove(id.as_str());
         sync_toasts(&q.borrow(), &m);
-    });
-
-    let q = queue;
-    ui.on_toast_paused(move |id, paused| {
-        q.borrow_mut().set_paused(id, paused);
     });
 }
 
 /// Brings the toast model in line with the queue's visible toasts, newest first.
 fn sync_toasts(queue: &ToastQueue, model: &VecModel<ToastItem>) {
     let rows: Vec<ToastItem> = queue.visible().into_iter().map(toast_entry).collect();
-    sync_model(model, &rows, |row| row.id);
+    sync_model(model, &rows, |row| row.id.to_string());
 }
 
 fn toast_entry(record: &Record) -> ToastItem {
     ToastItem {
-        id: record.id,
-        tone: tone(record.tone),
+        id: record.id.as_str().into(),
         title: record.title.as_str().into(),
         description: record.description.as_str().into(),
-        icon_name: record.icon.as_deref().unwrap_or_default().into(),
-        action_label: record.action_label.as_deref().unwrap_or_default().into(),
+        color: palette(record.tone),
+        duration: record.duration_ms as i32,
+        dismissible: true,
         aria_label: record.close_label.as_str().into(),
-        closing: record.closing,
+        icon: record.icon.as_deref().unwrap_or_default().into(),
+        action_label: record.action_label.as_deref().unwrap_or_default().into(),
     }
 }
 
-fn tone(tone: Tone) -> ToastTone {
+/// The palette colour of a tone. Danger is the error colour.
+fn palette(tone: Tone) -> UiPalette {
     match tone {
-        Tone::Neutral => ToastTone::Neutral,
-        Tone::Success => ToastTone::Success,
-        Tone::Warning => ToastTone::Warning,
-        Tone::Danger => ToastTone::Danger,
-        Tone::Info => ToastTone::Info,
+        Tone::Neutral => UiPalette::Neutral,
+        Tone::Success => UiPalette::Success,
+        Tone::Warning => UiPalette::Warning,
+        Tone::Danger => UiPalette::Error,
+        Tone::Info => UiPalette::Info,
     }
 }
 

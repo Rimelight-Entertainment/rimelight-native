@@ -72,7 +72,7 @@ pub trait AdminCompany {
 /// the generated window, and the `admin_glue` helpers (load state, select options, table rows and columns, models).
 ///
 /// The arguments are the generated types, in this order: the window, `PageLoadState`, `SelectItem`, `TableColumn`,
-/// `TableDataRow`, `CalendarDay`, `AdminRow`, `AdminOrgState`, `AdminUsersState`, `AdminRolesState`,
+/// `TableDataRow`, `CalendarGridDay`, `AdminRow`, `AdminOrgState`, `AdminUsersState`, `AdminRolesState`,
 /// `AdminTypesTagsState`, `TypeRow` and `AreaRow`.
 ///
 /// The Company properties of [`AdminCompany`] (`employees-state`, `profile-state`, `teams-state`, `team-state`, `dept-state`
@@ -80,7 +80,7 @@ pub trait AdminCompany {
 #[macro_export]
 macro_rules! wire_admin {
     (
-        $AppWindow:ident, $PageLoadState:ident, $SelectItem:ident, $TableColumn:ident, $TableDataRow:ident, $CalendarDay:ident,
+        $AppWindow:ident, $PageLoadState:ident, $SelectItem:ident, $TableColumn:ident, $TableDataRow:ident, $CalendarGridDay:ident,
         $AdminRow:ident, $AdminOrgState:ident, $AdminUsersState:ident, $AdminRolesState:ident,
         $AdminTypesTagsState:ident, $TypeRow:ident, $AreaRow:ident,
         $AdminMailTeamPick:ident, $AdminMailState:ident $(,)?
@@ -106,11 +106,11 @@ macro_rules! wire_admin {
             /// The 42 calendar cells of a picker as the window's model.
             pub fn days(
                 cells: Vec<$crate::space_page_kit::dates::CalendarCell>,
-            ) -> $crate::space_page_kit::__slint::ModelRc<$CalendarDay> {
+            ) -> $crate::space_page_kit::__slint::ModelRc<$CalendarGridDay> {
                 model(
                     cells
                         .into_iter()
-                        .map(|cell| $CalendarDay {
+                        .map(|cell| $CalendarGridDay {
                             day: cell.day,
                             in_month: cell.in_month,
                             today: cell.today,
@@ -188,7 +188,6 @@ macro_rules! wire_admin {
                 );
                 g.set_inbox_columns(table.columns);
                 g.set_inbox_rows(table.rows);
-                g.set_inbox_ids(table.ids);
             }
             fn show_aliases(&self, rows: Vec<$crate::mail::AliasRowView>) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
@@ -200,7 +199,6 @@ macro_rules! wire_admin {
                 );
                 g.set_alias_columns(table.columns);
                 g.set_alias_rows(table.rows);
-                g.set_alias_ids(table.ids);
             }
             fn show_targets(&self, targets: Vec<$crate::space_page_kit::picker::Choice>) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
@@ -319,13 +317,11 @@ macro_rules! wire_admin {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminRolesState>(self);
                 let table = admin_glue::table(&[("Name", 240.0), ("Title", 280.0)], admin_glue::role_member_rows(members));
                 g.set_admins(table.rows);
-                g.set_admin_ids(table.ids);
             }
             fn show_hr(&self, members: Vec<$crate::roles::PersonView>) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminRolesState>(self);
                 let table = admin_glue::table(&[("Name", 240.0), ("Title", 280.0)], admin_glue::role_member_rows(members));
                 g.set_hr(table.rows);
-                g.set_hr_ids(table.ids);
             }
             fn show_person_options(&self, options: Vec<$crate::space_page_kit::picker::Choice>) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminRolesState>(self);
@@ -437,7 +433,7 @@ macro_rules! wire_admin {
                 );
                 g.set_table_columns(table.columns);
                 g.set_table_rows(table.rows);
-                g.set_table_ids(table.ids);
+                g.set_table_selected(table.selected);
             }
             fn show_options(&self, options: $crate::users::Options) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminUsersState>(self);
@@ -757,7 +753,7 @@ macro_rules! wire_admin {
         impl $crate::types_tags::TypesTagsWindow for $AppWindow {
             fn show_new_colour(&self, hex: &str) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminTypesTagsState>(self);
-                g.set_new_colour($crate::types_tags::colour_of(hex));
+                g.set_new_colour($crate::types_tags::hex_of($crate::types_tags::colour_of(hex)).into());
             }
             fn new_name(&self) -> String {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminTypesTagsState>(self);
@@ -765,7 +761,7 @@ macro_rules! wire_admin {
             }
             fn new_colour(&self) -> String {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminTypesTagsState>(self);
-                $crate::types_tags::hex_of(g.get_new_colour())
+                $crate::types_tags::hex_of($crate::types_tags::colour_of(&g.get_new_colour()))
             }
             fn show_new_name(&self, name: &str) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminTypesTagsState>(self);

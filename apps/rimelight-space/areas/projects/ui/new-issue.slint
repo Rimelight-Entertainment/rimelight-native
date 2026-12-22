@@ -15,7 +15,7 @@ import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { Select } from "@rimelight_ui/components/select.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
-import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
+import { CalendarGridDay } from "@rimelight_ui/components/calendar-grid.slint";
 import { MultiSelect, MultiOption } from "@rimelight_ui/components/multiselect.slint";
 import { FormField } from "@rimelight_ui/components/field.slint";
 import { SelectItem } from "@rimelight_design/generated/structs.slint";
@@ -42,7 +42,7 @@ export component NewIssueDialog inherits Rectangle {
     in-out property <string> sprint;
     in-out property <string> due-date;
     // The due date picker's grid (its cells, weekday labels and month title), set by Rust.
-    in property <[CalendarDay]> due-days;
+    in property <[CalendarGridDay]> due-days;
     in property <[string]> weekday-labels;
     in property <string> due-title;
     // The areas: the admin-created catalogue with what is chosen (`checked`), the joined summary for the trigger, the
@@ -77,10 +77,10 @@ export component NewIssueDialog inherits Rectangle {
     callback area-toggled(string);
 
     // True while the dialog is shown.
-    out property <bool> is-open: dlg.is-open;
+    out property <bool> is-open: dlg.open;
 
     public function open() {
-        dlg.open();
+        dlg.show();
     }
 
     public function close() {
@@ -306,11 +306,9 @@ export component NewIssueDialog inherits Rectangle {
         }
 
         ModalFooter {
-            cancel-label: "Cancel";
-            cancel-disabled: !(!root.creating);
-            cancel-clicked => {
+            Button { label: "Cancel"; variant: ButtonVariant.outline; color: UiPalette.neutral; disabled: !(!root.creating); click => {
                 dlg.close();
-            }
+            }}
             Button {
                 label: root.edit-mode ? "Save" : "Create";
                 color: UiPalette.primary;

@@ -1,3 +1,366 @@
-// ColorArea (stub; spec packages/design/spec/components/ColorArea.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component ColorArea { }
+// ColorArea (spec packages/design/spec/components/ColorArea.json). A two-axis colour pad. The area shows the hue, with the
+// shading of its colour space when the axes are HSL saturation and lightness, or HSB saturation and brightness. A thumb marks
+// the colour: a pointer drag moves it, and so do the arrow keys (Shift moves ten steps), Home and End.
+//
+// The colour is `value`, a hex text. Empty means uncontrolled: the area keeps its own colour, which starts red. A change calls
+// `update-value(hex)`; the end of a drag or a key press calls `value-change-end(hex)`. A `value` set by the caller is read
+// through ColorHex.parse-hex, the callback the Rust side answers in every window that shows a colour control (wire_color_hex!).
+//
+// Forms. The web hidden inputs (`name`, `x-name`, `y-name`) have no native counterpart: the props are kept, and the app
+// reads `value` (and the channel values it needs) for its own form.
+//
+// Paint. The root, the area and the thumb take their look from the theme slots "root", "area" and "thumb" through Ui.box.
+// The thumb takes its colour from the value. The shading layers are gradients between the two ends of the colour space.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { ColorHex, ColorMath } from "color-picker.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { FormValues } from "form.slint";
+
+// The colour channels of the colour controls, read and written in a colour space. Pure: no state. The channels are
+// "hue", "saturation", "lightness" and "brightness" (hue in degrees, the others in percent) and "red", "green" and "blue"
+// (0 to 255). A channel the colour space does not have reads as 0 and writes nothing.
+export global ColorChannel {
+    // The largest value of a channel. The smallest is always 0.
+    public pure function max-of(ch: string) -> float {
+        if (ch == "hue") {
+            return 360;
+        }
+        if (ch == "red" || ch == "green" || ch == "blue") {
+            return 255;
+        }
+        return 100;
+    }
+
+    // Whether the colour space has the channel.
+    public pure function in-space(space: string, ch: string) -> bool {
+        if (space == "rgb") {
+            return ch == "red" || ch == "green" || ch == "blue";
+        }
+        if (space == "hsb") {
+            return ch == "hue" || ch == "saturation" || ch == "brightness";
+        }
+        return ch == "hue" || ch == "saturation" || ch == "lightness";
+    }
+
+    // The value of one channel of a colour, in its space's units.
+    public pure function value-of(c: color, space: string, ch: string) -> float {
+        if (ch == "red") {
+            return c.red;
+        }
+        if (ch == "green") {
+            return c.green;
+        }
+        if (ch == "blue") {
+            return c.blue;
+        }
+        let h = c.to-hsv();
+        if (ch == "hue") {
+            return h.hue;
+        }
+        if (space == "hsb") {
+            if (ch == "saturation") {
+                return 100 * h.saturation;
+            }
+            if (ch == "brightness") {
+                return 100 * h.value;
+            }
+            return 0;
+        }
+        if (ch == "saturation") {
+            return 100 * ColorMath.hsl-saturation(h.saturation, h.value);
+        }
+        if (ch == "lightness") {
+            return 100 * ColorMath.hsl-lightness(h.saturation, h.value);
+        }
+        return 0;
+    }
+
+    // The colour with one channel set to `v`; the other channels are kept. A channel the space does not have leaves the colour
+    // unchanged. A grey colour has no hue of its own here: a caller that needs a grey's hue keeps it in its state.
+    public pure function set-channel(c: color, space: string, ch: string, v: float) -> color {
+        if (ch == "red") {
+            return rgb(max(0, min(255, v)), c.green * 1.0, c.blue * 1.0);
+        }
+        if (ch == "green") {
+            return rgb(c.red * 1.0, max(0, min(255, v)), c.blue * 1.0);
+        }
+        if (ch == "blue") {
+            return rgb(c.red * 1.0, c.green * 1.0, max(0, min(255, v)));
+        }
+        let h = c.to-hsv();
+        if (space == "hsb") {
+            if (ch == "hue") {
+                return hsv(v, h.saturation, h.value);
+            }
+            if (ch == "saturation") {
+                return hsv(h.hue, max(0, min(1, v / 100)), h.value);
+            }
+            if (ch == "brightness") {
+                return hsv(h.hue, h.saturation, max(0, min(1, v / 100)));
+            }
+            return c;
+        }
+        let sl0 = ColorMath.hsl-saturation(h.saturation, h.value);
+        let ll0 = ColorMath.hsl-lightness(h.saturation, h.value);
+        if (ch == "hue") {
+            return hsv(v, ColorMath.hsv-saturation(sl0, ll0), ColorMath.hsv-value(sl0, ll0));
+        }
+        if (ch != "saturation" && ch != "lightness") {
+            return c;
+        }
+        let sl = ch == "saturation" ? max(0, min(1, v / 100)) : sl0;
+        let ll = ch == "lightness" ? max(0, min(1, v / 100)) : ll0;
+        return hsv(h.hue, ColorMath.hsv-saturation(sl, ll), ColorMath.hsv-value(sl, ll));
+    }
+}
+
+export component ColorArea inherits Rectangle {
+    // The colour as hex. Empty means uncontrolled. Two-way: a caller sets it, and the area writes each change into it.
+    in-out property <string> value;
+    // Colour space both axes are expressed in: "hsl", "hsb" or "rgb".
+    in property <string> color-space: "hsl";
+    // Channel mapped to the horizontal and to the vertical axis.
+    in property <string> x-channel: "saturation";
+    in property <string> y-channel: "lightness";
+    // Disables pointer and keyboard interaction.
+    in property <bool> disabled: false;
+    // Form names of the hidden inputs: the hex, the x channel value and the y channel value (see `form-register`).
+    in property <string> name;
+    in property <string> x-name;
+    in property <string> y-name;
+    // Accessible name of the thumb. Empty uses the localized default.
+    in property <string> aria-label;
+    // Element id of the description of the thumb.
+    in property <string> aria-describedby;
+
+    // Fires with the new hex on every change.
+    callback update-value(string);
+    // Fires with the final hex when a pointer drag or a key press ends.
+    callback value-change-end(string);
+
+    // The working colour in HSV: hue in degrees, saturation and value in 0 to 1. Kept here so the hue survives a grey.
+    property <float> hue: 0;
+    property <float> sat: 1;
+    property <float> val: 1;
+    property <color> current: hsv(root.hue, root.sat, root.val);
+
+    property <bool> pair-hsl: root.color-space == "hsl" && root.x-channel == "saturation" && root.y-channel == "lightness";
+    property <bool> pair-hsb: root.color-space == "hsb" && root.x-channel == "saturation" && root.y-channel == "brightness";
+
+    property <string> variant-key: "color=primary disabled=" + (root.disabled ? "true" : "false");
+    property <UiState> root-state: { hovered: false, pressed: false, focus-visible: false, disabled: root.disabled };
+    property <BoxStyle> root-style: Ui.box("color-area", "root", root.variant-key, "", root.root-state, root.root-state, Ui.env);
+    property <BoxStyle> area-style: Ui.box("color-area", "area", root.variant-key, "", root.root-state, root.root-state, Ui.env);
+    property <UiState> thumb-state: { hovered: false, pressed: false, focus-visible: thumb-focus.has-focus, disabled: root.disabled };
+    property <BoxStyle> thumb-style: Ui.box("color-area", "thumb", root.variant-key, "", root.thumb-state, root.root-state, Ui.env);
+
+    // The value of one axis channel, in the colour space's units.
+    function channel-value(ch: string) -> float {
+        return ColorChannel.value-of(root.current, root.color-space, ch);
+    }
+
+    // Reads a colour into the working state. The hue is kept for a grey colour.
+    function take(c: color) {
+        let h = c.to-hsv();
+        if (c.red != c.green || c.green != c.blue) {
+            root.hue = h.hue;
+        }
+        root.sat = h.saturation;
+        root.val = h.value;
+    }
+
+    // Loads the caller's `value`, unless the working colour already is that colour.
+    function load() {
+        let parsed = ColorHex.parse-hex(root.value);
+        if (parsed.alpha > 0 && ColorMath.color-to-hex(parsed) != ColorMath.color-to-hex(root.current)) {
+            root.take(parsed);
+        }
+    }
+
+    // Writes the two axis channels, then records and emits the colour when it changed.
+    function set-axes(nx: float, ny: float) {
+        let c1 = ColorChannel.set-channel(root.current, root.color-space, root.x-channel, nx);
+        let c2 = ColorChannel.set-channel(c1, root.color-space, root.y-channel, ny);
+        let hex = ColorMath.color-to-hex(c2);
+        if (hex == ColorMath.color-to-hex(root.current)) {
+            return;
+        }
+        let grey = c2.red == c2.green && c2.green == c2.blue;
+        let h = c2.to-hsv();
+        if (root.x-channel == "hue") {
+            root.hue = nx;
+        } else if (root.y-channel == "hue") {
+            root.hue = ny;
+        } else if (!grey) {
+            root.hue = h.hue;
+        }
+        root.sat = h.saturation;
+        root.val = h.value;
+        root.value = hex;
+        root.update-value(hex);
+    }
+
+    // A pointer position on the area, as fractions of its width (left to right) and of its height (bottom to top).
+    function pick(fx: float, fy: float, is-final: bool) {
+        if (root.disabled) {
+            return;
+        }
+        root.set-axes(
+            Math.round(max(0, min(1, fx)) * ColorChannel.max-of(root.x-channel)),
+            Math.round(max(0, min(1, fy)) * ColorChannel.max-of(root.y-channel)));
+        if (is-final) {
+            root.value-change-end(root.value);
+        }
+    }
+
+    // Records the hex and the two channel values with the enclosing Form. A disabled area submits nothing.
+    function form-register() {
+        if (root.disabled) {
+            FormValues.clear-field(root.name);
+            FormValues.clear-field(root.x-name);
+            FormValues.clear-field(root.y-name);
+        } else {
+            if (root.name != "") {
+                FormValues.set-field(root.name, root.value);
+            }
+            if (root.x-name != "") {
+                FormValues.set-field(root.x-name, "\{Math.round(ColorChannel.value-of(root.current, root.color-space, root.x-channel))}");
+            }
+            if (root.y-name != "") {
+                FormValues.set-field(root.y-name, "\{Math.round(ColorChannel.value-of(root.current, root.color-space, root.y-channel))}");
+            }
+        }
+    }
+
+    changed value => {
+        root.load();
+        root.form-register();
+    }
+
+    changed disabled => {
+        root.form-register();
+    }
+
+    init => {
+        root.load();
+        root.form-register();
+    }
+
+    layout := VerticalLayout {
+        // The colour area: the hue layer, the shading of the colour space, the thumb and the pointer.
+        area := Rectangle {
+            height: self.width;
+            visible: area-style.visible;
+            opacity: area-style.opacity;
+            clip: true;
+            background: area-style.background;
+            border-width: area-style.border-width;
+            border-color: area-style.border-color;
+            border-radius: area-style.radius-top-left;
+
+            // The hue of the colour at full saturation and value: the base of every layer.
+            Rectangle {
+                border-radius: area-style.radius-top-left;
+                background: hsv(root.hue, 1, 1);
+            }
+
+            // The HSL shading: a grey fading in from the left, then black and white from the bottom and the top.
+            Rectangle {
+                visible: root.pair-hsl;
+                border-radius: area-style.radius-top-left;
+                background: @linear-gradient(90deg, #808080 0%, transparent 100%);
+            }
+            Rectangle {
+                visible: root.pair-hsl;
+                border-radius: area-style.radius-top-left;
+                background: @linear-gradient(0deg, black 0%, transparent 50%, white 100%);
+            }
+
+            // The HSB shading: white fading in from the left, then black from the bottom.
+            Rectangle {
+                visible: root.pair-hsb;
+                border-radius: area-style.radius-top-left;
+                background: @linear-gradient(90deg, white 0%, transparent 100%);
+            }
+            Rectangle {
+                visible: root.pair-hsb;
+                border-radius: area-style.radius-top-left;
+                background: @linear-gradient(0deg, black 0%, transparent 100%);
+            }
+
+            // The thumb, at the colour's position on the two axes, filled with the colour itself.
+            thumb-focus := FocusScope {
+                width: thumb-style.width;
+                height: thumb-style.height;
+                x: area.width * (root.channel-value(root.x-channel) / ColorChannel.max-of(root.x-channel)) - self.width / 2;
+                y: area.height * (1 - root.channel-value(root.y-channel) / ColorChannel.max-of(root.y-channel)) - self.height / 2;
+                accessible-role: AccessibleRole.slider;
+                accessible-label: root.aria-label != "" ? root.aria-label : UiStrings.color-area-thumb;
+                accessible-description: root.aria-describedby;
+
+                key-pressed(event) => {
+                    if (root.disabled) {
+                        return reject;
+                    }
+                    let step = event.modifiers.shift ? 10 : 1;
+                    let xv = root.channel-value(root.x-channel);
+                    let yv = root.channel-value(root.y-channel);
+                    let xmax = ColorChannel.max-of(root.x-channel);
+                    let ymax = ColorChannel.max-of(root.y-channel);
+                    if (event.text == Key.LeftArrow) {
+                        root.set-axes(max(0, xv - step), yv);
+                    } else if (event.text == Key.RightArrow) {
+                        root.set-axes(min(xmax, xv + step), yv);
+                    } else if (event.text == Key.UpArrow) {
+                        root.set-axes(xv, min(ymax, yv + step));
+                    } else if (event.text == Key.DownArrow) {
+                        root.set-axes(xv, max(0, yv - step));
+                    } else if (event.text == Key.Home) {
+                        root.set-axes(0, yv);
+                    } else if (event.text == Key.End) {
+                        root.set-axes(xmax, yv);
+                    } else {
+                        return reject;
+                    }
+                    root.value-change-end(root.value);
+                    return accept;
+                }
+
+                Rectangle {
+                    width: parent.width;
+                    height: parent.height;
+                    visible: thumb-style.visible;
+                    opacity: thumb-style.opacity;
+                    background: root.current;
+                    border-width: thumb-style.border-width;
+                    border-color: thumb-style.border-color;
+                    border-top-left-radius: thumb-style.radius-top-left;
+                    border-top-right-radius: thumb-style.radius-top-right;
+                    border-bottom-left-radius: thumb-style.radius-bottom-left;
+                    border-bottom-right-radius: thumb-style.radius-bottom-right;
+                }
+            }
+
+            // The pointer sits over the layers and the thumb: a press anywhere on the area picks that colour.
+            TouchArea {
+                enabled: !root.disabled;
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.down) {
+                        root.pick((self.mouse-x / 1px) / (self.width / 1px), 1 - (self.mouse-y / 1px) / (self.height / 1px), false);
+                    } else if (event.kind == PointerEventKind.up) {
+                        root.pick((self.mouse-x / 1px) / (self.width / 1px), 1 - (self.mouse-y / 1px) / (self.height / 1px), true);
+                    }
+                }
+                moved => {
+                    if (self.pressed) {
+                        root.pick((self.mouse-x / 1px) / (self.width / 1px), 1 - (self.mouse-y / 1px) / (self.height / 1px), false);
+                    }
+                }
+            }
+        }
+
+        @children
+    }
+
+    height: layout.preferred-height;
+}

@@ -1,3 +1,175 @@
-// DashboardNavbar (stub; spec packages/design/spec/components/DashboardNavbar.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component DashboardNavbar { }
+// DashboardNavbar (spec packages/design/spec/components/DashboardNavbar.json). The top bar of a dashboard. It holds the mobile
+// sidebar toggle, an icon and a title on the start edge, a centre area and trailing content on the end edge. The look comes
+// from the theme slots "root", "leading", "icon", "title", "center", "trailing" and "toggle" through Ui.box and Ui.text.
+//
+// Regions. The start edge holds the `leading` slot, then the `icon` and the `title`. The toggle is before `leading` when `side`
+// is left, and after `trailing` when `side` is right. `center` fills the middle, on desktop only.
+//
+// Toggle. `has-toggle` shows the mobile sidebar toggle on `side`. Pressing it calls `toggle-sidebar`; the app opens the sidebar
+// by setting its `open-mobile`. The toggle shows on mobile only (the theme's `lg:hidden`).
+//
+// Gaps against the web (Slint cannot tell whether a slot is filled, and a slot default cannot hold another slot).
+// - The web hides the icon and the title while the `leading` slot is filled. Here they still draw beside it. Leave `icon`
+//   empty and `title` empty when you fill `leading`.
+// - The web shows `center` in place of the children. Here `center` and the children both draw in the centre area.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { DashboardNavbarSide } from "@rimelight_design/generated/enums.slint";
+import { Button } from "button.slint";
+
+export component DashboardNavbar inherits Rectangle {
+    // Icon name shown before the title.
+    in property <string> icon;
+    // Title text.
+    in property <string> title;
+    // Edge the mobile sidebar toggle sits on.
+    in property <DashboardNavbarSide> side: DashboardNavbarSide.left;
+    // Shows the mobile sidebar toggle button.
+    in property <bool> has-toggle: true;
+
+    // The mobile sidebar toggle was pressed. The app opens the sidebar by setting its `open-mobile`.
+    callback toggle-sidebar();
+
+    // The rest state of the bar and its parts.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("dashboard-navbar", "root", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> leading-style: Ui.box("dashboard-navbar", "leading", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> icon-style: Ui.box("dashboard-navbar", "icon", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> center-style: Ui.box("dashboard-navbar", "center", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> trailing-style: Ui.box("dashboard-navbar", "trailing", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> toggle-style: Ui.box("dashboard-navbar", "toggle", "", "", root.rest, root.rest, Ui.env);
+    // The title's text: the theme's font, weight and colour.
+    property <UiTextStyle> title-style: Ui.text("dashboard-navbar", "title", "", "", root.rest, root.rest, Ui.env);
+
+    // Icon size: the theme's width, else 20 px (`size-5`).
+    property <length> icon-size: icon-style.width > 0px ? icon-style.width : Tokens.icon-medium;
+    // The toggle shows when asked for and when the theme shows it (mobile only).
+    property <bool> toggle-shown: root.has-toggle && toggle-style.visible;
+
+    // The `leading` slot: the caller's start-edge content. Empty until filled.
+    slot leading;
+    // The icon before the title. Its default is the `icon` prop's image.
+    slot icon << icon-default := Image {
+        visible: root.icon != "" && icon-style.visible;
+        x: 0px;
+        y: (parent.height - self.height) / 2;
+        width: root.icon-size;
+        height: root.icon-size;
+        source: Icons.icon-for(root.icon);
+        colorize: title-style.color;
+    }
+    // The title. Its default is the `title` prop's text.
+    slot title << title-default := Text {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        text: root.title;
+        visible: title-style.visible;
+        font-family: title-style.font-family;
+        font-italic: title-style.font-italic;
+        color: title-style.color;
+        font-size: title-style.font-size;
+        font-weight: title-style.font-weight;
+        letter-spacing: title-style.letter-spacing;
+        line-height-factor: UiText.line-height-factor(title-style.line-height, title-style.font-size);
+        overflow: elide;
+        horizontal-alignment: left;
+        vertical-alignment: center;
+        accessible-role: AccessibleRole.text;
+        accessible-label: root.title;
+    }
+    // The centre content. Shown on desktop only.
+    slot center;
+    // The trailing content, before the toggle when `side` is right.
+    slot trailing;
+
+    // The bar: `h-16` (64 px) unless the theme sets a height, with its padding and bottom border.
+    height: root-style.height > 0px ? root-style.height : Tokens.size-header;
+    horizontal-stretch: 1;
+    visible: root-style.visible;
+    background: root-style.background;
+
+    // The bottom border (`border-b-1`): drawn as a line along the bottom edge.
+    border-line := Rectangle {
+        x: 0px;
+        y: parent.height - root-style.border-width-bottom;
+        width: parent.width;
+        height: root-style.border-width-bottom;
+        background: root-style.border-color;
+    }
+
+    HorizontalLayout {
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: root-style.spacing;
+        alignment: space-between;
+
+        leading-area := HorizontalLayout {
+            spacing: leading-style.spacing;
+            alignment: start;
+            horizontal-stretch: 1;
+
+            toggle-start-area := Rectangle {
+                width: toggle-start.visible ? toggle-start.width + leading-style.spacing : 0px;
+
+                toggle-start := Button {
+                    visible: root.toggle-shown && root.side == DashboardNavbarSide.left;
+                    y: (parent.height - self.height) / 2;
+                    icon: "menu";
+                    aria-label: UiStrings.sidebar-toggle;
+                    click => { root.toggle-sidebar(); }
+                }
+            }
+
+            leading {}
+
+            icon-area := Rectangle {
+                width: (root.icon != "" && icon-style.visible) ? root.icon-size + icon-style.margin-right : 0px;
+
+                icon {}
+            }
+
+            title-area := Rectangle {
+                horizontal-stretch: 1;
+                min-width: 0px;
+
+                title {}
+            }
+        }
+
+        center-area := HorizontalLayout {
+            visible: center-style.visible;
+            alignment: center;
+            horizontal-stretch: 0;
+
+            center {}
+            @children
+        }
+
+        trailing-area := HorizontalLayout {
+            spacing: trailing-style.spacing;
+            alignment: end;
+            horizontal-stretch: 1;
+
+            trailing {}
+
+            toggle-end-area := Rectangle {
+                width: toggle-end.visible ? toggle-end.width + trailing-style.spacing : 0px;
+
+                toggle-end := Button {
+                    visible: root.toggle-shown && root.side == DashboardNavbarSide.right;
+                    y: (parent.height - self.height) / 2;
+                    icon: "menu";
+                    aria-label: UiStrings.sidebar-toggle;
+                    click => { root.toggle-sidebar(); }
+                }
+            }
+        }
+    }
+}

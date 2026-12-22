@@ -165,7 +165,10 @@ pub fn page_tab_menu_right_click_and_actions() {
     ui.invoke_open_tab_menu_picked(1, "pin".into());
     let strip = ui.get_open_tabs();
     let first = strip.row_data(0).expect("the strip has a first tab");
-    assert!(first.pinned, "the tab moved left is pinned");
+    assert!(
+        ui.get_open_pinned_count() > 0,
+        "the tab moved left is pinned"
+    );
     assert_eq!(
         first.label.as_str(),
         labels[2],

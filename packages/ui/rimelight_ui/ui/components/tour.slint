@@ -1,3 +1,39 @@
-// Tour (stub; spec packages/design/spec/components/Tour.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Tour { }
+// Tour (spec packages/design/spec/components/Tour.json). A guided onboarding. The web component is the root of the tour and its
+// steps (the children); the theme has no styles beyond the root, so the Slint one is the root with the caller's steps in it,
+// painted from the theme "tour" slot "root" through Ui.box. The step-by-step behaviour (a step's highlight, its next and back
+// controls) is the caller's, as it is on the web, where the tour itself only lays the steps out.
+//
+// Props. `class` and `ui` are the theme's utility strings: `ui.root` (the TourUi struct, one per theme slot) and `class` are
+// applied to the root. `as` is the web's DOM tag and has no Slint meaning, so it is not on Slint.
+//
+// Children. The spec's `children` slot: the content of the tour, placed in order.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { TourUi } from "@rimelight_design/generated/structs.slint";
+
+export component Tour inherits Rectangle {
+    // The utility strings of the root element (spec `class`).
+    in property <string> class;
+    // Per-slot utility strings (spec `ui`, a TourUi struct).
+    in property <TourUi> ui;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("tour", "root", "", root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+
+    background: root.root-style.background;
+    width: lay.preferred-width;
+    height: lay.preferred-height;
+
+    accessible-role: AccessibleRole.none;
+
+    lay := VerticalLayout {
+        x: 0px;
+        y: 0px;
+        padding-left: root.root-style.padding-left;
+        padding-top: root.root-style.padding-top;
+        padding-right: root.root-style.padding-right;
+        padding-bottom: root.root-style.padding-bottom;
+        spacing: root.root-style.spacing;
+
+        @children
+    }
+}

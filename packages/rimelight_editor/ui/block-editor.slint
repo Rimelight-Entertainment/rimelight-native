@@ -38,7 +38,7 @@ import { CommentPanel } from "comment-panel.slint";
 import { Inspector } from "inspector.slint";
 import { FormatToolbar } from "format-toolbar.slint";
 import {
-    EditorRow, RemoteCaret, InsertItem, MentionItem, InspectorField, KeyOutcome, EmojiItem, LocaleItem,
+    EditorRow, RemoteCaret, InsertItem, MentionItem, InspectorField, KeyOutcome, EmojiItem, EditorLocaleItem,
     CommentItem, PresenceItem
 } from "types.slint";
 
@@ -51,7 +51,7 @@ export global EditorBridge {
     // ----- Set by Rust (wire_block_editor!) -----
     in-out property <[EditorRow]> rows;
     in-out property <[RemoteCaret]> carets;
-    in-out property <[LocaleItem]> locales;
+    in-out property <[EditorLocaleItem]> locales;
     in-out property <[PresenceItem]> presence;
     // The page's title and description in the current locale.
     in-out property <string> title;
@@ -482,17 +482,14 @@ export component BlockEditor inherits Rectangle {
             y: 0px;
             width: 0px;
             height: 0px;
-            bounds-width: root.host-width;
-            bounds-height: root.host-height;
             items: root.block-menu-items;
             aria-label: "Block menu";
             trigger << PopoverTrigger { }
             select(id) => {
                 EditorBridge.block-menu-chosen(id);
             }
-            closed => {
-                EditorBridge.block-menu-dismissed();
-            }
+            update-open(open) => { if (!open) {
+                EditorBridge.block-menu-dismissed(); } }
         }
 
     // The drag ghost: a compact card with the dragged block's first line, under the pointer (its left edge a little right
@@ -621,7 +618,7 @@ export component BlockEditor inherits Rectangle {
     property <bool> add-block-shown: EditorBridge.add-block-open;
     changed add-block-shown => {
         if (root.add-block-shown) {
-            add-dialog.open();
+            add-dialog.show();
         } else {
             add-dialog.close();
         }

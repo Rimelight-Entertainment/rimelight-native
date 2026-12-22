@@ -29,7 +29,7 @@ export component BackendUpdateOverlay inherits Rectangle {
     height: 0px;
 
     init => {
-        dlg.open();
+        dlg.show();
     }
 
     dlg := Modal {
@@ -110,10 +110,9 @@ export component BackendUpdateOverlay inherits Rectangle {
         }
 
         ModalFooter {
-            cancel-label: @tr("Cancel");
-            cancel-clicked => {
+            Button { label: @tr("Cancel"); variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 root.cancel-clicked();
-            }
+            }}
             if (root.stage == 0 || root.stage == 3 || root.stage == 5) && !root.mandatory : Button {
                 label: @tr("Later");
                 variant: ButtonVariant.outline;

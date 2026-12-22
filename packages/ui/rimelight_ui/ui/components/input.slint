@@ -16,6 +16,7 @@ import { Icons } from "@rimelight_design/generated/icons.slint";
 import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { InputUi } from "@rimelight_design/generated/structs.slint";
 import { InputFocus } from "input-focus.slint";
+import { FormValues } from "form.slint";
 
 // A clear or reveal button at the trailing edge of the field. Its own FocusScope makes it a Tab stop.
 export component InputAction inherits Rectangle {
@@ -24,14 +25,17 @@ export component InputAction inherits Rectangle {
     in property <bool> enabled: true;
     in property <color> ink;
     in property <length> icon-size;
+    // The theme's focus ring (the root slot's outline), drawn on the action while it holds keyboard focus.
+    in property <length> ring-width;
+    in property <color> ring-color;
     callback activated();
 
     width: root.height;
     border-radius: Tokens.radius-control;
-    border-width: fs.has-focus ? 2px : 0px;
-    border-color: Tokens.focus-ring;
+    border-width: fs.has-focus ? root.ring-width : 0px;
+    border-color: root.ring-color;
 
-    accessible-role: button;
+    accessible-role: AccessibleRole.button;
     accessible-label: root.label;
     accessible-enabled: root.enabled;
     accessible-action-default => { root.activated(); }
@@ -67,7 +71,7 @@ export component Input inherits Rectangle {
     // The text. Controlled: the caller binds it and sets it from `update-value`.
     in-out property <string> value <=> ti.text;
     in property <string> placeholder;
-    // Form field name. Slint has no form submission, so the name is accepted for the spec and drawn nowhere.
+    // Form field name. The text is recorded with the enclosing Form under this name (see `form-register`).
     in property <string> name;
     in property <Size> size: Size.md;
     in property <InputVariant> variant: InputVariant.solid;
@@ -169,7 +173,7 @@ export component Input inherits Rectangle {
     public function test-clear() { root.clear-text(); }
     public function test-reveal() { root.toggle-reveal(); }
 
-    accessible-role: text-input;
+    accessible-role: AccessibleRole.text-input;
     accessible-label: root.aria-label != "" ? root.aria-label : root.placeholder;
     accessible-enabled: !root.disabled;
     accessible-value: root.masked ? "" : root.value;
@@ -179,6 +183,29 @@ export component Input inherits Rectangle {
     height: input-style.height;
     min-width: 120px;
     horizontal-stretch: 1;
+
+    // Records the text with the enclosing Form under `name`; a disabled field submits nothing.
+    function form-register() {
+        if (root.name != "") {
+            if (root.disabled) {
+                FormValues.clear-field(root.name);
+            } else {
+                FormValues.set-field(root.name, root.value);
+            }
+        }
+    }
+
+    init => {
+        root.form-register();
+    }
+
+    changed value => {
+        root.form-register();
+    }
+
+    changed disabled => {
+        root.form-register();
+    }
 
     changed field-focused => {
         InputFocus.focused-count += self.field-focused ? 1 : -1;
@@ -279,7 +306,7 @@ export component Input inherits Rectangle {
                     font-family: placeholder-style.font-family;
                     font-size: placeholder-style.font-size;
                     font-weight: placeholder-style.font-weight;
-                    accessible-role: none;
+                    accessible-role: AccessibleRole.none;
                 }
 
                 ti := TextInput {
@@ -298,7 +325,7 @@ export component Input inherits Rectangle {
                     read-only: root.readonly;
                     enabled: !root.disabled;
                     // The Input's own accessible role and label cover the field; the TextInput's role would duplicate it.
-                    accessible-role: none;
+                    accessible-role: AccessibleRole.none;
 
                     cursor-position-changed(cursor-position) => {
                         if (cursor-position.x + self.computed-x < 0px) {
@@ -333,6 +360,8 @@ export component Input inherits Rectangle {
                 icon: Icons.x;
                 ink: leading-style.color;
                 icon-size: root.icon-size;
+                ring-width: root-style.outline-width;
+                ring-color: root-style.outline-color;
                 activated => { root.clear-text(); }
             }
 
@@ -342,6 +371,8 @@ export component Input inherits Rectangle {
                 ink: leading-style.color;
                 enabled: !root.disabled;
                 icon-size: root.icon-size;
+                ring-width: root-style.outline-width;
+                ring-color: root-style.outline-color;
                 activated => { root.toggle-reveal(); }
             }
         }

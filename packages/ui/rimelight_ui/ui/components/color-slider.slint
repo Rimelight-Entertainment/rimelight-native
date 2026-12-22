@@ -1,3 +1,246 @@
-// ColorSlider (stub; spec packages/design/spec/components/ColorSlider.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component ColorSlider { }
+// ColorSlider (spec packages/design/spec/components/ColorSlider.json). A channel slider: a track that shows the range of one
+// channel of the colour, and a thumb at the colour's value on it. A pointer drag moves the thumb (the value snaps to `step`),
+// and so do the arrow keys along the track (Shift moves ten steps), Page Up and Page Down (ten steps), Home and End.
+//
+// The colour is `value`, a hex text, read through ColorHex.parse-hex (wire_color_hex! in the app). Empty means uncontrolled:
+// the slider keeps its own colour, which starts black. A change calls `update-value(hex)`; the end of a drag or a key press
+// calls `value-change-end(hex)` as well.
+//
+// The track of the hue channel is the spectrum; any other channel runs from its lowest value to its highest, with the rest of
+// the colour held. A channel the colour space does not have draws black to white and the thumb sits at 0.
+//
+// Forms. The web hidden input (`name`) has no native counterpart: the prop is kept, and the app reads `value` for its form.
+//
+// Paint. The root, the track and the thumb take their look from the theme slots "root", "track" and "thumb" through Ui.box.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { ColorHex, ColorMath } from "color-picker.slint";
+import { ColorChannel } from "color-area.slint";
+import { ColorSliderOrientation } from "@rimelight_design/generated/enums.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { FormValues } from "form.slint";
+
+export component ColorSlider inherits Rectangle {
+    // The channel the slider controls. Required.
+    in property <string> channel;
+    // Colour space the channel is expressed in: "hsl", "hsb" or "rgb".
+    in property <string> color-space: "hsl";
+    // The colour as hex. Empty means uncontrolled. Two-way: a caller sets it, and the slider writes each change into it.
+    in-out property <string> value;
+    // Disables pointer and keyboard interaction.
+    in property <bool> disabled: false;
+
+    // Records the hex with the enclosing Form under `name`. A disabled slider submits nothing.
+    function form-register() {
+        if (root.name != "") {
+            if (root.disabled) {
+                FormValues.clear-field(root.name);
+            } else {
+                FormValues.set-field(root.name, root.value);
+            }
+        }
+    }
+
+    init => {
+        root.form-register();
+    }
+
+    changed value => {
+        root.form-register();
+    }
+
+    changed disabled => {
+        root.form-register();
+    }
+    // Reverses the direction of the channel along the track.
+    in property <bool> inverted: false;
+    // Form name of the hidden input holding the hex (see `form-register`).
+    in property <string> name;
+    // Track orientation.
+    in property <ColorSliderOrientation> orientation: ColorSliderOrientation.horizontal;
+    // Keyboard and pointer step size, in channel units.
+    in property <int> step: 1;
+    // Accessible name of the thumb. Empty uses the localized default.
+    in property <string> aria-label;
+    // Element id of the description of the thumb.
+    in property <string> aria-describedby;
+
+    // Fires with the new hex on every change.
+    callback update-value(string);
+    // Fires with the final hex when a pointer drag or a key press ends.
+    callback value-change-end(string);
+
+    // The colour when uncontrolled. The caller's `value` wins while it is a valid hex colour.
+    property <color> held: black;
+    property <color> current: ColorHex.parse-hex(root.value).alpha > 0 ? ColorHex.parse-hex(root.value) : root.held;
+
+    property <bool> horizontal: root.orientation == ColorSliderOrientation.horizontal;
+    property <bool> hue-track: root.channel == "hue";
+    property <float> channel-max: ColorChannel.max-of(root.channel);
+    // The channel's value, 0 when the colour space does not have it.
+    property <float> channel-value: ColorChannel.in-space(root.color-space, root.channel)
+        ? ColorChannel.value-of(root.current, root.color-space, root.channel)
+        : 0;
+    // The thumb position as a fraction along the track from its start, honouring `inverted`.
+    property <float> frac: root.channel-max <= 0 ? 0 : (root.inverted ? 1 - root.channel-value / root.channel-max : root.channel-value / root.channel-max);
+    // The track's two ends for a channel that is not the hue: the channel's lowest and highest values.
+    property <color> ramp-start: ColorChannel.in-space(root.color-space, root.channel)
+        ? ColorChannel.set-channel(root.current, root.color-space, root.channel, 0)
+        : black;
+    property <color> ramp-end: ColorChannel.in-space(root.color-space, root.channel)
+        ? ColorChannel.set-channel(root.current, root.color-space, root.channel, root.channel-max)
+        : white;
+
+    property <string> variant-key: "color=primary disabled=" + (root.disabled ? "true" : "false");
+    property <UiState> root-state: { hovered: false, pressed: false, focus-visible: false, disabled: root.disabled };
+    property <UiState> thumb-state: { hovered: false, pressed: false, focus-visible: thumb-focus.has-focus, disabled: root.disabled };
+    property <BoxStyle> root-style: Ui.box("color-slider", "root", root.variant-key, "", root.root-state, root.root-state, Ui.env);
+    property <BoxStyle> track-style: Ui.box("color-slider", "track", root.variant-key, "", root.root-state, root.root-state, Ui.env);
+    property <BoxStyle> thumb-style: Ui.box("color-slider", "thumb", root.variant-key, "", root.thumb-state, root.root-state, Ui.env);
+
+    // Writes a channel value (clamped to the channel's range) into the colour. `is-final` also emits the end of the change.
+    function write(v: float, is-final: bool) {
+        if (root.disabled) {
+            return;
+        }
+        let c = ColorChannel.set-channel(root.current, root.color-space, root.channel, Math.max(0, Math.min(root.channel-max, v)));
+        let hex = ColorMath.color-to-hex(c);
+        root.held = c;
+        root.value = hex;
+        root.update-value(hex);
+        if (is-final) {
+            root.value-change-end(hex);
+        }
+    }
+
+    // A pointer position on the track. `mx` and `my` are from its top left, `w` and `h` its size. The value snaps to `step`.
+    function pick(mx: length, my: length, w: length, h: length, is-final: bool) {
+        if (root.disabled || w <= 0px || h <= 0px) {
+            return;
+        }
+        let fraction = root.horizontal
+            ? Math.max(0, Math.min(1, (mx / 1px) / (w / 1px)))
+            : Math.max(0, Math.min(1, 1 - (my / 1px) / (h / 1px)));
+        let flipped = root.inverted ? 1 - fraction : fraction;
+        let raw = root.channel-max * flipped;
+        let snapped = Math.round(raw / root.step) * root.step;
+        root.write(snapped, is-final);
+    }
+
+    // Moves the value to `next` after a key, ending the change.
+    function key-to(next: float) {
+        root.write(next, true);
+    }
+
+    horizontal-stretch: root.horizontal ? 1 : 0;
+    max-width: root.horizontal ? 100000px : track-style.height;
+    height: layout.preferred-height;
+
+    layout := VerticalLayout {
+        spacing: 0px;
+
+        track := Rectangle {
+            width: root.horizontal ? parent.width : track-style.height;
+            height: root.horizontal ? track-style.height : 3 * Tokens.size-control-md;
+            visible: track-style.visible;
+            opacity: track-style.opacity;
+            clip: true;
+            background: track-style.background;
+            border-width: track-style.border-width;
+            border-color: track-style.border-color;
+            border-radius: track-style.radius-top-left;
+
+            // The hue spectrum, along the track's direction.
+            hue-h := Rectangle {
+                visible: root.hue-track && root.horizontal;
+                border-radius: track-style.radius-top-left;
+                background: @linear-gradient(90deg, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
+            }
+            hue-v := Rectangle {
+                visible: root.hue-track && !root.horizontal;
+                border-radius: track-style.radius-top-left;
+                background: @linear-gradient(0deg, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
+            }
+
+            // The range of any other channel, from its lowest to its highest value.
+            ramp-h := Rectangle {
+                visible: !root.hue-track && root.horizontal;
+                border-radius: track-style.radius-top-left;
+                background: @linear-gradient(90deg, root.ramp-start 0%, root.ramp-end 100%);
+            }
+            ramp-v := Rectangle {
+                visible: !root.hue-track && !root.horizontal;
+                border-radius: track-style.radius-top-left;
+                background: @linear-gradient(0deg, root.ramp-start 0%, root.ramp-end 100%);
+            }
+
+            // The thumb, at the channel's position, filled with the colour.
+            thumb-focus := FocusScope {
+                width: thumb-style.width;
+                height: thumb-style.height;
+                x: root.horizontal ? parent.width * root.frac - self.width / 2 : parent.width / 2 - self.width / 2;
+                y: root.horizontal ? parent.height / 2 - self.height / 2 : parent.height * (1 - root.frac) - self.height / 2;
+                accessible-role: AccessibleRole.slider;
+                accessible-label: root.aria-label != "" ? root.aria-label : UiStrings.color-slider-thumb;
+                accessible-description: root.aria-describedby;
+
+                key-pressed(event) => {
+                    if (root.disabled) {
+                        return reject;
+                    }
+                    let st = event.modifiers.shift ? 10 * root.step : root.step;
+                    let cur = root.channel-value;
+                    if ((root.horizontal && event.text == Key.LeftArrow) || (!root.horizontal && event.text == Key.DownArrow)) {
+                        root.key-to(cur - st);
+                    } else if ((root.horizontal && event.text == Key.RightArrow) || (!root.horizontal && event.text == Key.UpArrow)) {
+                        root.key-to(cur + st);
+                    } else if (event.text == Key.PageDown) {
+                        root.key-to(cur - 10 * st);
+                    } else if (event.text == Key.PageUp) {
+                        root.key-to(cur + 10 * st);
+                    } else if (event.text == Key.Home) {
+                        root.key-to(0);
+                    } else if (event.text == Key.End) {
+                        root.key-to(root.channel-max);
+                    } else {
+                        return reject;
+                    }
+                    return accept;
+                }
+
+                Rectangle {
+                    width: parent.width;
+                    height: parent.height;
+                    visible: thumb-style.visible;
+                    opacity: thumb-style.opacity;
+                    background: root.current;
+                    border-width: thumb-style.border-width;
+                    border-color: thumb-style.border-color;
+                    border-top-left-radius: thumb-style.radius-top-left;
+                    border-top-right-radius: thumb-style.radius-top-right;
+                    border-bottom-left-radius: thumb-style.radius-bottom-left;
+                    border-bottom-right-radius: thumb-style.radius-bottom-right;
+                }
+            }
+
+            // The pointer: a press or a drag on the track picks the value at its position.
+            TouchArea {
+                enabled: !root.disabled;
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.down) {
+                        root.pick(self.mouse-x, self.mouse-y, self.width, self.height, false);
+                    } else if (event.kind == PointerEventKind.up) {
+                        root.pick(self.mouse-x, self.mouse-y, self.width, self.height, true);
+                    }
+                }
+                moved => {
+                    if (self.pressed) {
+                        root.pick(self.mouse-x, self.mouse-y, self.width, self.height, false);
+                    }
+                }
+            }
+        }
+
+        @children
+    }
+}

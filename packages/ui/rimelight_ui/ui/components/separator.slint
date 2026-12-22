@@ -3,13 +3,71 @@
 // The rule's thickness is the border width of the theme's border slot on its own side (border-t-N for a horizontal
 // rule, border-s-N for a vertical one), so the size variants set it. Not interactive: no focus and no keys.
 //
+// One container: a GridLayout whose cells are placed along the orientation. Cell 0 is the start rule, 1 and 5 the gaps
+// either side of the middle, 2 the avatar, 3 the icon, 4 the label and 6 the end rule. Horizontal puts them in one row
+// (column = cell), vertical in one column (row = cell). Each slot is placed once, in that container. A cell that is not
+// used has zero size, so it takes no room.
+//
+// The `icon` and `avatar` slots replace the default drawn by the `icon` and `avatar` props. A slot cell takes room when its
+// prop is set: a caller that replaces the slot without the prop must set the prop too, so the cell is shown.
+//
 // Not met in Slint (for the spec owner):
-// - `avatar`: Slint loads images from compiled paths, not from a URL string, so no avatar is drawn.
 // - `decorative: false`: Slint has no separator role to announce, so the rule is never announced.
 import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { SeparatorOrientation, SeparatorType, SeparatorPosition, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { SeparatorUi } from "@rimelight_design/generated/structs.slint";
+
+// One rule: a line of the thickness along the separator, centred across it. Broken rules are drawn as segments. Private.
+component SeparatorRule inherits Rectangle {
+    // True for a vertical separator's rule.
+    in property <bool> vertical;
+    // False hides the rule and frees its room (the rule on the side of the middle item that has none).
+    in property <bool> shown;
+    in property <length> thickness;
+    in property <color> rule-color;
+    // A dashed or dotted rule: drawn as segments of `segment` length with gaps between them.
+    in property <bool> broken;
+    in property <bool> dotted;
+    in property <length> segment;
+
+    // As the web draws a broken rule: a whole number of segments from the start to the end, the gaps spread evenly.
+    pure function count(len: length) -> int {
+        return Math.max(1, Math.floor((len + root.thickness) / (root.segment + root.thickness)));
+    }
+    pure function gap(len: length) -> length {
+        return root.count(len) > 1
+            ? (len - root.count(len) * root.segment) / (root.count(len) - 1)
+            : 0px;
+    }
+
+    min-width: root.vertical && root.shown ? root.thickness : 0px;
+    max-width: root.vertical ? root.thickness : 100000px;
+    min-height: !root.vertical && root.shown ? root.thickness : 0px;
+    max-height: root.vertical ? 100000px : root.thickness;
+    horizontal-stretch: !root.vertical && root.shown ? 1 : 0;
+    vertical-stretch: root.vertical && root.shown ? 1 : 0;
+    visible: root.shown;
+
+    border := Rectangle {
+        x: root.vertical ? (parent.width - self.width) / 2 : 0px;
+        y: root.vertical ? 0px : (parent.height - self.height) / 2;
+        width: root.vertical ? root.thickness : parent.width;
+        height: root.vertical ? parent.height : root.thickness;
+        background: root.broken ? transparent : root.rule-color;
+        clip: root.broken;
+
+        for i in root.broken && root.thickness > 0px ? root.count(root.vertical ? self.height : self.width) : 0 : Rectangle {
+            x: root.vertical ? 0px : i * (root.segment + root.gap(parent.width));
+            y: root.vertical ? i * (root.segment + root.gap(parent.height)) : 0px;
+            width: root.vertical ? parent.width : root.segment;
+            height: root.vertical ? root.segment : parent.height;
+            border-radius: root.dotted ? (root.vertical ? self.width : self.height) / 2 : 0px;
+            background: root.rule-color;
+        }
+    }
+}
 
 // Not a Rectangle: `inherits Rectangle` would reserve the `color` property, and the spec prop is `color`.
 export component Separator {
@@ -21,8 +79,8 @@ export component Separator {
     in property <string> label;
     // Icon name in the middle of the rule (resolved by Icons.icon-for).
     in property <string> icon;
-    // Image URL in the middle of the rule. Not drawn; see the header.
-    in property <string> avatar;
+    // Picture in the middle of the rule, round-cropped. Slint loads images from compiled paths, so the caller passes an image.
+    in property <image> avatar;
     // Palette for the rule colour.
     in property <UiPalette> color: UiPalette.primary;
     // Size token for the label and the rule thickness.
@@ -35,6 +93,45 @@ export component Separator {
     // The web `ui` prop (per-slot utilities) and `class` (appended to the root's utilities).
     in property <SeparatorUi> ui;
     in property <string> class;
+
+    // The middle's icon, the spec `icon` slot. The default draws the `icon` prop; a caller's slot replaces it.
+    slot icon << icon-default := Rectangle {
+        width: parent.width;
+        height: parent.height;
+
+        Image {
+            visible: root.has-icon;
+            source: Icons.icon-for(root.icon);
+            colorize: text-style.color;
+            width: root.icon-w;
+            height: root.icon-h;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+
+    // The middle's picture, the spec `avatar` slot. The default draws the `avatar` prop, round-cropped.
+    slot avatar << avatar-default := Rectangle {
+        width: parent.width;
+        height: parent.height;
+
+        Rectangle {
+            visible: root.has-avatar;
+            width: root.avatar-w;
+            height: root.avatar-h;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: self.width / 2;
+            clip: true;
+
+            Image {
+                width: parent.width;
+                height: parent.height;
+                source: root.avatar;
+                image-fit: cover;
+            }
+        }
+    }
 
     pure function orientation-name(o: SeparatorOrientation) -> string {
         if (o == SeparatorOrientation.vertical) { return "vertical"; }
@@ -76,7 +173,13 @@ export component Separator {
     }
 
     property <bool> is-vertical: root.orientation == SeparatorOrientation.vertical;
-    property <bool> has-middle: root.label != "" || root.icon != "" || root.avatar != "";
+    property <bool> has-icon: root.icon != "";
+    property <bool> has-avatar: root.avatar.width > 0;
+    property <bool> has-label: root.label != "";
+    property <bool> has-middle: root.has-label || root.has-icon || root.has-avatar;
+    // The start rule is shown unless the middle item sits at the start; the end rule when it sits at the end.
+    property <bool> rule-start-shown: !root.has-middle || root.position != SeparatorPosition.start;
+    property <bool> rule-end-shown: root.has-middle && root.position != SeparatorPosition.end;
 
     // The variant key for the theme resolver. It names every enum axis the theme can select on.
     property <string> variant-key: "orientation=" + root.orientation-name(root.orientation)
@@ -96,6 +199,8 @@ export component Separator {
         root.ui.container, root.ui-state, root.ui-state, Ui.env);
     property <BoxStyle> icon-style: Ui.box("separator", "icon", root.variant-key,
         root.ui.icon, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> avatar-style: Ui.box("separator", "avatar", root.variant-key,
+        root.ui.avatar, root.ui-state, root.ui-state, Ui.env);
     // Text inherits from the root and container (CSS inheritance on the web), so their strings come first.
     property <UiTextStyle> text-style: Ui.text("separator", "container", root.variant-key,
         root.ui.root + " " + root.class + " " + root.ui.container, root.ui-state, root.ui-state, Ui.env);
@@ -104,20 +209,20 @@ export component Separator {
 
     property <bool> broken: root.type != SeparatorType.solid;
     property <length> segment: root.type == SeparatorType.dotted ? root.thickness : 2 * root.thickness;
-    // As the web draws a broken rule: a whole number of segments from the start to the end of the rule, the gaps
-    // spread evenly (a gap is one thickness before the spreading).
-    pure function segment-count(length: length) -> int {
-        return Math.max(1, Math.floor((length + root.thickness) / (root.segment + root.thickness)));
-    }
-    pure function segment-gap(length: length) -> length {
-        return root.segment-count(length) > 1
-            ? (length - root.segment-count(length) * root.segment) / (root.segment-count(length) - 1)
-            : 0px;
-    }
 
     // The rule thickness: the border width on the rule's own side, from the size variant.
     property <length> thickness: root.is-vertical ? border-style.border-width-left : border-style.border-width-top;
-    property <length> middle-height: Math.max(Math.max(label-style.line-height, icon-style.height), root.thickness);
+    property <length> middle-height: Math.max(Math.max(label-style.line-height, root.icon-h), root.thickness);
+
+    // Icon and avatar sizes: the theme's `icon` width and height, or the small icon token when not set.
+    property <length> icon-w: icon-style.width > 0px ? icon-style.width : Tokens.icon-small;
+    property <length> icon-h: icon-style.height > 0px ? icon-style.height : Tokens.icon-small;
+    property <length> avatar-w: avatar-style.width > 0px ? avatar-style.width : Tokens.icon-small;
+    property <length> avatar-h: avatar-style.height > 0px ? avatar-style.height : Tokens.icon-small;
+
+    // The room between the rules and the middle item: the container's margins on the item's side, as the web's `mx-3`.
+    property <length> gap-start: root.has-middle ? (root.is-vertical ? container-style.margin-top : container-style.margin-left) : 0px;
+    property <length> gap-end: root.has-middle ? (root.is-vertical ? container-style.margin-bottom : container-style.margin-right) : 0px;
 
     // Sizing: a horizontal rule is one thickness high, or one middle line high when it has a label, icon or avatar.
     // A vertical rule is one thickness wide and stretches to the height of its parent. The min and max constraints do
@@ -129,52 +234,74 @@ export component Separator {
     horizontal-stretch: root.is-vertical ? 0 : 1;
     vertical-stretch: root.is-vertical ? 1 : 0;
 
-    accessible-role: none;
+    accessible-role: AccessibleRole.none;
     visible: root-style.visible;
 
-    // Horizontal. The rule halves sit either side of the middle; `position` decides which side has the middle item.
-    // Without a middle item the left half is the whole rule. Each half is centred vertically in the line.
-    if !root.is-vertical : HorizontalLayout {
+    // The one container. Its cells are placed by the orientation (see the header).
+    container := GridLayout {
+        spacing: 0px;
 
-        if !root.has-middle || root.position != SeparatorPosition.start : Rectangle {
-            horizontal-stretch: 1;
-            border := Rectangle {
-                y: (parent.height - self.height) / 2;
+        // Cell 0: the start rule.
+        SeparatorRule {
+            row: 0;
+            col: 0;
+            vertical: root.is-vertical;
+            shown: root.rule-start-shown;
+            thickness: root.thickness;
+            rule-color: border-style.border-color;
+            broken: root.broken;
+            dotted: root.type == SeparatorType.dotted;
+            segment: root.segment;
+        }
+
+        // Cell 1: the room before the middle item.
+        Rectangle {
+            row: root.is-vertical ? 1 : 0;
+            col: root.is-vertical ? 0 : 1;
+            min-width: root.is-vertical ? 0px : root.gap-start;
+            max-width: root.is-vertical ? 100000px : root.gap-start;
+            min-height: root.is-vertical ? root.gap-start : 0px;
+            max-height: root.is-vertical ? root.gap-start : 100000px;
+        }
+
+        // Cell 2: the avatar.
+        avatar-cell := Rectangle {
+            row: root.is-vertical ? 2 : 0;
+            col: root.is-vertical ? 0 : 2;
+            min-width: root.has-avatar ? root.avatar-w : 0px;
+            max-width: root.has-avatar ? root.avatar-w : 0px;
+            min-height: root.is-vertical && root.has-avatar ? root.avatar-h : 0px;
+            max-height: root.is-vertical ? (root.has-avatar ? root.avatar-h : 0px) : 100000px;
+
+            avatar {}
+        }
+
+        // Cell 3: the icon.
+        icon-cell := Rectangle {
+            row: root.is-vertical ? 3 : 0;
+            col: root.is-vertical ? 0 : 3;
+            min-width: root.has-icon ? root.icon-w : 0px;
+            max-width: root.has-icon ? root.icon-w : 0px;
+            min-height: root.is-vertical && root.has-icon ? root.icon-h : 0px;
+            max-height: root.is-vertical ? (root.has-icon ? root.icon-h : 0px) : 100000px;
+
+            icon {}
+        }
+
+        // Cell 4: the label, sized to its text.
+        label-cell := Rectangle {
+            row: root.is-vertical ? 4 : 0;
+            col: root.is-vertical ? 0 : 4;
+            min-width: root.has-label ? label-text.preferred-width : 0px;
+            max-width: root.has-label ? label-text.preferred-width : 0px;
+            min-height: root.is-vertical && root.has-label ? label-text.preferred-height : 0px;
+            max-height: root.is-vertical ? (root.has-label ? label-text.preferred-height : 0px) : 100000px;
+
+            label-text := Text {
+                x: 0px;
+                y: 0px;
                 width: parent.width;
-                height: root.thickness;
-                background: root.broken ? transparent : border-style.border-color;
-                clip: root.broken;
-
-                for i in root.broken && root.thickness > 0px ? root.segment-count(self.width) : 0 : Rectangle {
-                    x: i * (root.segment + root.segment-gap(parent.width));
-                    width: root.segment;
-                    height: parent.height;
-                    border-radius: root.type == SeparatorType.dotted ? self.height / 2 : 0px;
-                    background: border-style.border-color;
-                }
-            }
-        }
-        // The container's margins sit outside its box, as on the web, so they are fixed-width gaps either side of it.
-        if root.has-middle : Rectangle {
-            min-width: container-style.margin-left;
-            max-width: container-style.margin-left;
-        }
-        if root.has-middle : container := HorizontalLayout {
-
-            // The part `icon` is the slot box; `icon-instance` is the web Icon inside it (its own `root`).
-            if root.icon != "" : icon := Rectangle {
-                width: icon-style.width;
-                height: icon-style.height;
-                y: (parent.height - self.height) / 2;
-
-                icon-instance := Image {
-                    source: Icons.icon-for(root.icon);
-                    colorize: text-style.color;
-                    width: parent.width;
-                    height: parent.height;
-                }
-            }
-            if root.label != "" : label := Text {
+                height: parent.height;
                 text: root.label;
                 color: text-style.color;
                 font-family: label-style.font-family;
@@ -183,103 +310,31 @@ export component Separator {
                 line-height-factor: UiText.line-height-factor(label-style.line-height, label-style.font-size);
                 horizontal-alignment: center;
                 vertical-alignment: center;
+                visible: root.has-label;
             }
         }
-        if root.has-middle : Rectangle {
-            min-width: container-style.margin-right;
-            max-width: container-style.margin-right;
+
+        // Cell 5: the room after the middle item.
+        Rectangle {
+            row: root.is-vertical ? 5 : 0;
+            col: root.is-vertical ? 0 : 5;
+            min-width: root.is-vertical ? 0px : root.gap-end;
+            max-width: root.is-vertical ? 100000px : root.gap-end;
+            min-height: root.is-vertical ? root.gap-end : 0px;
+            max-height: root.is-vertical ? root.gap-end : 100000px;
         }
-        if root.has-middle && root.position != SeparatorPosition.end : Rectangle {
-            horizontal-stretch: 1;
-            border-2 := Rectangle {
-                y: (parent.height - self.height) / 2;
-                width: parent.width;
-                height: root.thickness;
-                background: root.broken ? transparent : border-style.border-color;
-                clip: root.broken;
 
-                for i in root.broken && root.thickness > 0px ? root.segment-count(self.width) : 0 : Rectangle {
-                    x: i * (root.segment + root.segment-gap(parent.width));
-                    width: root.segment;
-                    height: parent.height;
-                    border-radius: root.type == SeparatorType.dotted ? self.height / 2 : 0px;
-                    background: border-style.border-color;
-                }
-            }
-        }
-    }
-
-    // Vertical: the same halves stacked down the rule. Each half is centred horizontally in the line.
-    if root.is-vertical : VerticalLayout {
-
-        if !root.has-middle || root.position != SeparatorPosition.start : Rectangle {
-            vertical-stretch: 1;
-            border-3 := Rectangle {
-                x: (parent.width - self.width) / 2;
-                height: parent.height;
-                width: root.thickness;
-                background: root.broken ? transparent : border-style.border-color;
-                clip: root.broken;
-
-                for i in root.broken && root.thickness > 0px ? root.segment-count(self.height) : 0 : Rectangle {
-                    y: i * (root.segment + root.segment-gap(parent.height));
-                    height: root.segment;
-                    width: parent.width;
-                    border-radius: root.type == SeparatorType.dotted ? self.width / 2 : 0px;
-                    background: border-style.border-color;
-                }
-            }
-        }
-        if root.has-middle : Rectangle {
-            min-height: container-style.margin-top;
-            max-height: container-style.margin-top;
-        }
-        if root.has-middle : container-2 := VerticalLayout {
-
-            if root.icon != "" : icon-2 := Rectangle {
-                width: icon-style.width;
-                height: icon-style.height;
-                x: (parent.width - self.width) / 2;
-
-                icon-instance-2 := Image {
-                    source: Icons.icon-for(root.icon);
-                    colorize: text-style.color;
-                    width: parent.width;
-                    height: parent.height;
-                }
-            }
-            if root.label != "" : label-2 := Text {
-                text: root.label;
-                color: text-style.color;
-                font-family: label-style.font-family;
-                font-size: label-style.font-size;
-                font-weight: text-style.font-weight;
-                line-height-factor: UiText.line-height-factor(label-style.line-height, label-style.font-size);
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-        }
-        if root.has-middle : Rectangle {
-            min-height: container-style.margin-bottom;
-            max-height: container-style.margin-bottom;
-        }
-        if root.has-middle && root.position != SeparatorPosition.end : Rectangle {
-            vertical-stretch: 1;
-            border-4 := Rectangle {
-                x: (parent.width - self.width) / 2;
-                height: parent.height;
-                width: root.thickness;
-                background: root.broken ? transparent : border-style.border-color;
-                clip: root.broken;
-
-                for i in root.broken && root.thickness > 0px ? root.segment-count(self.height) : 0 : Rectangle {
-                    y: i * (root.segment + root.segment-gap(parent.height));
-                    height: root.segment;
-                    width: parent.width;
-                    border-radius: root.type == SeparatorType.dotted ? self.width / 2 : 0px;
-                    background: border-style.border-color;
-                }
-            }
+        // Cell 6: the end rule.
+        SeparatorRule {
+            row: root.is-vertical ? 6 : 0;
+            col: root.is-vertical ? 0 : 6;
+            vertical: root.is-vertical;
+            shown: root.rule-end-shown;
+            thickness: root.thickness;
+            rule-color: border-style.border-color;
+            broken: root.broken;
+            dotted: root.type == SeparatorType.dotted;
+            segment: root.segment;
         }
     }
 }

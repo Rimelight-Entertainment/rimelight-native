@@ -65,6 +65,11 @@ impl Player {
         match self.never {}
     }
 
+    /// Playback speed.
+    pub fn set_speed(&self, _speed: f32) {
+        match self.never {}
+    }
+
     /// Sets the output size for the next frames.
     pub fn set_output_size(&self, _max_width: u32, _max_height: u32) {
         match self.never {}

@@ -11,13 +11,14 @@ import { Input } from "@rimelight_ui/components/input.slint";
 import { FormField } from "@rimelight_ui/components/field.slint";
 import { Select } from "@rimelight_ui/components/select.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
-import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
+import { PageState } from "@rimelight_ui/components/page-state.slint";
 import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Modal, ModalHeader, ModalBody } from "@rimelight_ui/components/modal.slint";
 import { SelectItem } from "@rimelight_design/generated/structs.slint";
 
 // The locations page's state, set by crates/areas/company/src/locations.rs. `can-manage` is true for an admin: only then do New, the
-// row's edit and the form work. `ids` holds the location id of each table row, in the same order as the rows. `selected` is
+// row's edit and the form work. `selected` is
 // the id of the location in the form (empty for a new one). `form-open` shows the form dialog; the page and Rust set it, and
 // the dialog clears it when it closes. `confirming` shows the delete confirmation inside the form.
 export global LocationsState {
@@ -26,7 +27,6 @@ export global LocationsState {
     in-out property <bool> can-manage: false;
     in-out property <[TableColumn]> table-columns;
     in-out property <[TableDataRow]> table-rows;
-    in-out property <[string]> ids;
     in-out property <string> selected;
     in-out property <string> form-title;
     in-out property <bool> form-open: false;
@@ -64,7 +64,7 @@ export component LocationsPage inherits Rectangle {
     changed form-shown => {
         LocationsState.confirming = false;
         if (root.form-shown) {
-            dlg.open();
+            dlg.show();
         } else {
             dlg.close();
         }
@@ -135,12 +135,12 @@ export component LocationsPage inherits Rectangle {
                     y: 0px;
                     width: parent.width;
                     height: parent.height;
-                    accessible-name: "Locations";
+                    caption: "Locations";
                     columns: LocationsState.table-columns;
-                    rows: LocationsState.table-rows;
-                    picked(index, shift, ctrl) => {
+                    data: LocationsState.table-rows;
+                    select(id, shift, ctrl) => {
                         if LocationsState.can-manage {
-                            LocationsState.pick(LocationsState.ids[index]);
+                            LocationsState.pick(id);
                         }
                     }
                 }

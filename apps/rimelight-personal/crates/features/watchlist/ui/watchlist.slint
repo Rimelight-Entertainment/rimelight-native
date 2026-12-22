@@ -16,10 +16,11 @@ import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
 import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
+import { TableAggregation } from "@rimelight_design/generated/enums.slint";
 import { ContextMenu } from "@rimelight_ui/components/menu.slint";
 import { PopoverTrigger } from "@rimelight_ui/components/popover.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
-import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
 // The shared list template (ST5.4): header, search, filter row, bulk bar, table and its states.
 import { ListPage } from "@rimelight_shell/templates/list-page.slint";
 
@@ -53,8 +54,9 @@ export component WatchlistPage inherits Rectangle {
     in property <[TableColumn]> columns;
     in property <PageLoadState> load-state: PageLoadState.loaded;
     in property <int> selected-count: 0;
+    in property <[string]> selected;
     // The sort the table shows: the visible column's index (-1 for none) and its direction.
-    in property <int> sort-column: -1;
+    in property <string> sort-column: "";
     in property <bool> sort-descending: false;
     // The section key: movies, series or books.
     in property <string> section;
@@ -70,11 +72,10 @@ export component WatchlistPage inherits Rectangle {
     in property <bool> category-open;
     in property <string> category-title;
     in property <string> categories-count-label;
-    // The categories of the Manage Categories dialog: one table row each (name, item count), with the id of each row in
-    // the same order in `category-ids`. The row's ⋯ menu holds Delete category.
+    // The categories of the Manage Categories dialog: one table row each (name, item count). The row id is the category id.
+    // The row's ⋯ menu holds Delete category.
     in property <[TableDataRow]> category-rows;
-    in property <[string]> category-ids;
-    property <int> category-menu-row: -1;
+    property <string> category-menu-id;
     property <[MenuItem]> category-menu-items: [
         { id: "delete", kind: MenuItemKind.action, label: @tr("Delete category"), icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
     ];
@@ -119,9 +120,9 @@ export component WatchlistPage inherits Rectangle {
     callback search-changed(string);
     callback export-requested();
     callback dismiss-error-requested();
-    callback sort-requested(int);
+    callback sort-requested(string);
     callback column-toggle-requested(int);
-    callback pick-requested(int, bool, bool);
+    callback pick-requested(string, bool, bool);
     callback bulk-complete-requested();
     callback edit-selected-requested();
     callback delete-selected-requested();
@@ -168,13 +169,14 @@ export component WatchlistPage inherits Rectangle {
         action-label: @tr("Add Entry");
         bulk-label: @tr("Mark completed");
         selected-count: root.selected-count;
+        selected: root.selected;
         columns: root.columns;
         rows: root.rows;
         sort-column: root.sort-column;
         sort-descending: root.sort-descending;
         search(text) => { root.search-changed(text); }
-        sort(column) => { root.sort-requested(column); }
-        picked(index, shift, ctrl) => { root.pick-requested(index, shift, ctrl); }
+        sort(column, descending) => { root.sort-requested(column); }
+        picked(id, shift, ctrl) => { root.pick-requested(id, shift, ctrl); }
         action() => { root.new-requested(); }
         bulk-action() => { root.bulk-complete-requested(); }
 
@@ -256,19 +258,19 @@ export component WatchlistPage inherits Rectangle {
                 Table {
                     vertical-stretch: 1;
                     min-height: 120px;
-                    accessible-name: root.categories-count-label;
+                    caption: root.categories-count-label;
                     columns: [
-                        { title: @tr("Category"), width: 260px, sortable: false },
-                        { title: @tr("Items"), width: 120px, sortable: false },
+                        { id: "category", header: @tr("Category"), field: "", width: 260px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+                        { id: "items", header: @tr("Items"), field: "", width: 120px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
                     ];
-                    rows: root.category-rows;
+                    data: root.category-rows;
                     row-menu: true;
-                    row-menu-requested(index, x, y) => {
-                        root.category-menu-row = index;
+                    row-menu-requested(id, x, y) => {
+                        root.category-menu-id = id;
                         category-menu.open-at(x, y);
                     }
-                    context-requested(index, x, y) => {
-                        root.category-menu-row = index;
+                    context-menu(id, x, y) => {
+                        root.category-menu-id = id;
                         category-menu.open-at(x, y);
                     }
                 }
@@ -276,14 +278,12 @@ export component WatchlistPage inherits Rectangle {
                 category-menu := ContextMenu {
                     width: 0px;
                     height: 0px;
-                    bounds-width: root.width;
-                    bounds-height: root.height;
                     aria-label: @tr("Category actions");
                     trigger << PopoverTrigger { }
                     items: root.category-menu-items;
                     select(id) => {
-                        if (id == "delete" && root.category-menu-row >= 0 && root.category-menu-row < root.category-ids.length) {
-                            root.category-delete-requested(root.category-ids[root.category-menu-row]);
+                        if (id == "delete" && root.category-menu-id != "") {
+                            root.category-delete-requested(root.category-menu-id);
                         }
                     }
                 }
@@ -530,10 +530,9 @@ export component WatchlistPage inherits Rectangle {
         }
 
         ModalFooter {
-            cancel-label: @tr("Cancel");
-            cancel-clicked => {
+            Button { label: @tr("Cancel"); variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 form-dlg.close();
-            }
+            }}
             Button {
                 label: root.form-save-label;
                 color: UiPalette.primary;
@@ -546,21 +545,21 @@ export component WatchlistPage inherits Rectangle {
     // The dialogs are opened and closed by the flags Rust sets. Closing one by the user reports back through its callback.
     changed category-open => {
         if root.category-open {
-            category-dlg.open();
+            category-dlg.show();
         } else {
             category-dlg.close();
         }
     }
     changed confirm-open => {
         if root.confirm-open {
-            confirm-dlg.open();
+            confirm-dlg.show();
         } else {
             confirm-dlg.close();
         }
     }
     changed form-open => {
         if root.form-open {
-            form-dlg.open();
+            form-dlg.show();
         } else {
             form-dlg.close();
         }

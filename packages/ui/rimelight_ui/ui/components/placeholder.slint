@@ -1,3 +1,61 @@
-// Placeholder (stub; spec packages/design/spec/components/Placeholder.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Placeholder { }
+// Placeholder (spec packages/design/spec/components/Placeholder.json). A block that marks missing content: a bordered box
+// with a faint diagonal hatch behind its children.
+//
+// The look comes from the theme slots "root" (the box) and "svg" (the hatch's stroke) through Ui.box. The utility string
+// `class` and `ui.root` add to the root slot; `ui.svg` adds to the hatch.
+//
+// Not drawn: the web border is dashed. Slint has no dashed border, so the border is solid.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { PlaceholderUi } from "@rimelight_design/generated/structs.slint";
+
+export component Placeholder inherits Rectangle {
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <PlaceholderUi> ui;
+
+    // The placeholder takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("placeholder", "root", "", root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+    property <BoxStyle> svg-style: Ui.box("placeholder", "svg", "", root.ui.svg, root.rest, root.rest, Ui.env);
+
+    accessible-role: AccessibleRole.none;
+    visible: root-style.visible;
+    opacity: root-style.opacity;
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    clip: true;
+
+    min-width: content.min-width;
+    min-height: content.min-height;
+
+    // The hatch: 45-degree lines, one every 10 px (the web pattern's tile), each one a rotated bar across the box. The lines
+    // are drawn in the svg slot's stroke, as thick as its stroke width (1 px when not set).
+    for line-index in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119] : Rectangle {
+        property <length> bar-length: (root.width + root.height) * 2;
+        property <length> centre-x: line-index * 10px - 600px + root.height / 2;
+        width: bar-length;
+        height: svg-style.stroke-width > 0px ? svg-style.stroke-width : 1px;
+        x: centre-x - self.width / 2;
+        y: root.height / 2 - self.height / 2;
+        transform-rotation: 45deg;
+        background: svg-style.stroke;
+    }
+
+    content := VerticalLayout {
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: root-style.spacing;
+        alignment: center;
+
+        @children
+    }
+}

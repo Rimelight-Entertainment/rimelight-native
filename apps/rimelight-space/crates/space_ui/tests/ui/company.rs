@@ -13,7 +13,7 @@ fn wait(ms: u64) {
 
 fn titles<G: Model<Data = space_ui::slint_ui::TableColumn>>(columns: &G) -> Vec<String> {
     (0..columns.row_count())
-        .map(|i| columns.row_data(i).expect("column").title.to_string())
+        .map(|i| columns.row_data(i).expect("column").header.to_string())
         .collect()
 }
 
@@ -38,7 +38,7 @@ pub fn company_lists_are_tables_with_columns_and_ids() {
     );
     let table = app.ui.global::<EmployeesTable>();
     assert_eq!(titles(&table.get_columns()), vec!["Name", "Title", "Team"]);
-    assert_eq!(table.get_ids().row_data(0).expect("id").as_str(), "p1");
+    assert_eq!(table.get_rows().row_data(0).expect("row").id.as_str(), "p1");
     assert_eq!(table.get_rows().row_count(), 1);
     drop(app);
 
@@ -71,7 +71,7 @@ pub fn company_lists_are_tables_with_columns_and_ids() {
         titles(&table.get_columns()),
         vec!["Team", "Department", "Lead", "Members"]
     );
-    assert_eq!(table.get_ids().row_data(0).expect("id").as_str(), "t1");
+    assert_eq!(table.get_rows().row_data(0).expect("row").id.as_str(), "t1");
     drop(app);
 
     // Departments: name, head and people.
@@ -96,5 +96,5 @@ pub fn company_lists_are_tables_with_columns_and_ids() {
         titles(&table.get_columns()),
         vec!["Department", "Head", "People"]
     );
-    assert_eq!(table.get_ids().row_data(0).expect("id").as_str(), "d1");
+    assert_eq!(table.get_rows().row_data(0).expect("row").id.as_str(), "d1");
 }

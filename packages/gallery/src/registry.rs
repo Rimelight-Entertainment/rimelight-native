@@ -1424,7 +1424,9 @@ mod tests {
             std::path::Path::new(crate::harness::UI_DIR).join("gallery.slint"),
         )
         .expect("read ui/gallery.slint");
-        let branches = markup.matches("if root.story == ").count();
+        // The coverage page (`root.coverage-story`) is not a story.
+        let branches = markup.matches("if root.story == ").count()
+            - markup.matches("if root.story == root.").count();
         assert_eq!(
             branches,
             markup_count(),

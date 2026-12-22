@@ -50,7 +50,7 @@ use crate::slint_ui::{
     AuditRetentionItem, AuditRowItem, AuditRuleItem, AuditScheduleItem, DriveAssignmentItem,
     DriveCrumb, DriveFileItem, DriveFolderItem, DrivePendingKind, DrivePermissionItem,
     DriveRefItem, DriveRoleItem, DriveTagItem, DriveTagOption, DriveTargetOption, DriveUploadItem,
-    Icons, SelectItem, TableDataRow, TransfersState, TreeRow,
+    Icons, SelectItem, TableDataRow, TransfersState, TreeItem,
 };
 
 /// How many decoded thumbnails are kept. When there are more, the ones the window no longer shows are dropped.
@@ -262,9 +262,9 @@ pub fn wire(ui: &AppWindow, data: DataCell) {
         let folder = (!id.is_empty()).then(|| id.to_string());
         act(|ctl| ctl.open_folder(folder))
     });
-    state.on_tree_folder_toggled(|id, expanded| {
-        let folder = (!id.is_empty()).then(|| id.to_string());
-        act(|ctl| ctl.tree_toggle(folder, expanded))
+    state.on_tree_folder_expanded(|ids| {
+        let expanded: Vec<String> = slint::Model::iter(&ids).map(|id| id.to_string()).collect();
+        act(|ctl| ctl.tree_set_expanded(&expanded))
     });
     state.on_item_clicked(|kind, id, ctrl, shift| {
         item_clicked(kind.as_str(), id.as_str(), ctrl, shift)
@@ -854,10 +854,10 @@ fn push(ui: &AppWindow) {
             .collect(),
     ));
     state.set_table_rows(model(table_rows(&view)));
-    state.set_tree_rows(model(tree_rows(&view, &icons)));
+    state.set_table_selected_rows(model(table_selected_rows(&view)));
+    state.set_tree_items(model(tree_items(&view)));
+    state.set_tree_expanded(model(tree_expanded(&view)));
     state.set_tree_selected(tree_selected(&view));
-    state.set_table_icons(model(table_icons(&view, &icons)));
-    state.set_table_drop_targets(model(table_drop_targets(&view)));
     push_dock(ui);
 
     apply_dialog(ui, &view, reset_dialog);
@@ -1239,50 +1239,53 @@ fn folder_item(folder: &drive_ui::DriveFolder, selected: bool) -> DriveFolderIte
     }
 }
 
-/// The folder tree's rows. The drive root has the empty id.
-fn tree_rows(view: &DriveView, icons: &Icons<'_>) -> Vec<TreeRow> {
-    let folder_icon = icons.get_folder();
-    let mut stack: Vec<i32> = Vec::new();
+/// The folder tree's nodes, pre-order, each with its depth. The drive root has the empty id; the folders have their ids.
+/// Every node carries the folder icon, and the open folder is the current one.
+fn tree_items(view: &DriveView) -> Vec<TreeItem> {
     drive_ui::flatten_folder_tree(&view.tree)
         .iter()
-        .enumerate()
-        .map(|(index, row)| {
-            stack.truncate(row.depth);
-            let parent_row = stack.last().copied().unwrap_or(-1);
-            stack.push(index as i32);
-            TreeRow {
-                label: row.name.clone().into(),
-                icon: folder_icon.clone(),
-                depth: row.depth as i32,
-                expanded: row.expanded,
-                has_children: row.has_children,
-                parent_row,
-                node: index as i32,
-                key: row.folder.clone().unwrap_or_default().into(),
-                kind: Default::default(),
-                selected: false,
-                action: false,
-                tile_kind: Default::default(),
-                current: false,
-                avatar: false,
-                avatar_text: Default::default(),
-                avatar_src: Default::default(),
-                detail: Default::default(),
-            }
+        .map(|row| TreeItem {
+            id: row.folder.clone().unwrap_or_default().into(),
+            label: row.name.clone().into(),
+            icon: "folder".into(),
+            disabled: false,
+            kind: "node".into(),
+            current: row.selected,
+            action: false,
+            tile: Default::default(),
+            avatar: false,
+            avatar_text: Default::default(),
+            avatar_src: Default::default(),
+            avatar_image: Default::default(),
+            detail: Default::default(),
+            depth: row.depth as i32,
+            has_children: row.has_children,
         })
         .collect()
 }
 
-/// The index of the open folder's row in [`tree_rows`], or -1 when no row is open.
-fn tree_selected(view: &DriveView) -> i32 {
+/// The ids of the open nodes of the folder tree, the drive root's "" included: the root is always open, and a node is
+/// open when its row is.
+fn tree_expanded(view: &DriveView) -> Vec<SharedString> {
     drive_ui::flatten_folder_tree(&view.tree)
         .iter()
-        .position(|row| row.selected)
-        .map_or(-1, |index| index as i32)
+        .filter(|row| row.expanded)
+        .map(|row| row.folder.clone().unwrap_or_default().into())
+        .collect()
 }
 
-/// The list view's rows: a row per folder, then a row per file, in the order the grid's cards use. The cells are name,
-/// size, modified and type.
+/// The id of the open folder's row in [`tree_items`] (`""` for the root), or `""` when no row is open. The root's id is
+/// `""` too, so a view with no open row shows the root as chosen.
+fn tree_selected(view: &DriveView) -> SharedString {
+    drive_ui::flatten_folder_tree(&view.tree)
+        .iter()
+        .find(|row| row.selected)
+        .map(|row| row.folder.clone().unwrap_or_default().into())
+        .unwrap_or_default()
+}
+
+/// The list view's rows, one per folder then file. A row's id is its index (the drive list reads it back), its icon is the
+/// kind icon's name, and its drop-target is true on the folder rows.
 fn table_rows(view: &DriveView) -> Vec<TableDataRow> {
     let folders = view.folders.iter().map(|row| {
         let cells: Vec<SharedString> = vec![
@@ -1291,13 +1294,7 @@ fn table_rows(view: &DriveView) -> Vec<TableDataRow> {
             date_text(row.folder.created_at).into(),
             "Folder".into(),
         ];
-        TableDataRow {
-            cells: model(cells),
-            selected: row.selected,
-            indent: 0,
-            expandable: false,
-            expanded: false,
-        }
+        (cells, "folder", true)
     });
     let files = view.files.iter().map(|row| {
         let cells: Vec<SharedString> = vec![
@@ -1306,37 +1303,48 @@ fn table_rows(view: &DriveView) -> Vec<TableDataRow> {
             date_text(row.file.updated_at).into(),
             drive_ui::file_type_label(&row.file.name).into(),
         ];
-        TableDataRow {
+        (cells, kind_icon_name(&row.file.mime), false)
+    });
+    folders
+        .chain(files)
+        .enumerate()
+        .map(|(index, (cells, icon, drop_target))| TableDataRow {
+            id: index.to_string().into(),
             cells: model(cells),
-            selected: row.selected,
-            indent: 0,
+            disabled: false,
+            icon: icon.into(),
+            depth: 0,
             expandable: false,
             expanded: false,
-        }
-    });
-    folders.chain(files).collect()
-}
-
-/// The list view's leading icon per row, in the order of [`table_rows`]: the folder glyph, or the kind glyph of a file.
-fn table_icons(view: &DriveView, icons: &Icons<'_>) -> Vec<Image> {
-    view.folders
-        .iter()
-        .map(|_| icons.get_folder())
-        .chain(
-            view.files
-                .iter()
-                .map(|row| kind_icon(icons, &row.file.mime)),
-        )
+            drop_target,
+            class: SharedString::new(),
+            actions: Default::default(),
+            spans: Default::default(),
+        })
         .collect()
 }
 
-/// Which list rows accept a drop, in the order of [`table_rows`]: the folder rows.
-fn table_drop_targets(view: &DriveView) -> Vec<bool> {
-    view.folders
-        .iter()
-        .map(|_| true)
-        .chain(view.files.iter().map(|_| false))
+/// The indices of the selected list rows, as strings (the row ids of [`table_rows`]).
+fn table_selected_rows(view: &DriveView) -> Vec<SharedString> {
+    let folders = view.folders.iter().map(|row| row.selected);
+    let files = view.files.iter().map(|row| row.selected);
+    folders
+        .chain(files)
+        .enumerate()
+        .filter(|(_, selected)| *selected)
+        .map(|(index, _)| index.to_string().into())
         .collect()
+}
+
+/// The Icons name of a file's kind glyph, by its mime group (the name of [`kind_icon`]'s glyph).
+fn kind_icon_name(mime: &str) -> &'static str {
+    match TypeFilter::of_mime(mime) {
+        TypeFilter::Images => "image",
+        TypeFilter::Videos => "film",
+        TypeFilter::Audio => "music",
+        TypeFilter::Archives => "archive",
+        _ => "file-text",
+    }
 }
 
 fn file_item(row: &FileRow, thumbs: &Thumbs, icons: &Icons<'_>) -> DriveFileItem {

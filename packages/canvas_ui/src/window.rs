@@ -589,11 +589,12 @@ pub struct ListColumn {
     pub sortable: bool,
 }
 
-/// One row of a table: its cells and whether it is selected.
+/// One row of a table: its id (the row's place on screen) and its cells. The selection is the Table's `selected` list, drawn
+/// from `selected-index`, so a row carries no selected flag.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ListRow {
+    pub id: String,
     pub cells: Vec<String>,
-    pub selected: bool,
 }
 
 /// What the list shows besides its rows: the load state, the error and the sort.
@@ -628,11 +629,8 @@ pub trait CanvasListWindow: ComponentHandle + 'static {
     fn canvas_open_route(&self, route: &str);
 
     fn show_header(&self, header: ListHeader);
-    /// Replaces the table's rows in place.
+    /// Replaces the table's rows.
     fn set_table_rows(&self, rows: Vec<ListRow>);
-    /// The `selected` flag of table row `index`, when the table has it.
-    fn table_row_selected(&self, index: usize) -> Option<bool>;
-    fn set_table_row_selected(&self, index: usize, selected: bool);
     fn show_selection(&self, selection: ListSelection);
     /// The quota line: its text and bar fraction, or `None` to hide it.
     fn show_quota(&self, quota: Option<(String, f32)>);

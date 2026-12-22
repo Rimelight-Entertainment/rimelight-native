@@ -1,3 +1,259 @@
-// InputTags (stub; spec packages/design/spec/components/InputTags.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component InputTags { }
+// InputTags (spec packages/design/spec/components/InputTags.json). A field that turns typed entries into removable tags. Each tag
+// is a Chip. The field's own theme slots draw the overflow counter ("more"), the entry ("input") and its placeholder. The look
+// comes through Ui.box and Ui.text.
+//
+// Controlled: `items` is the list shown, and the field never changes it. Enter in the entry fires `add` with the trimmed text,
+// and `update-items` with the list plus the new tag (value = label). A tag's remove button fires `update-items` without that
+// tag. The caller sets `items`. Blank entries are ignored. Duplicates are kept, as on the web.
+//
+// Keyboard: the entry is a Tab stop; the tags' remove buttons are Tab stops too (each is a Chip). Enter adds the tag. `display-limit`
+// tags are shown and the rest are counted in the overflow label.
+//
+// Slots: `children-slot` is shown in place of the tags while there are none.
+//
+// Limits: the web field wraps its tags onto several lines (flex-wrap). Slint has no wrapping layout, so the tags run in one line
+// and the tags past the first line are not visible at all; the overflow label is the count past `display-limit`.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { UiPalette, Size } from "@rimelight_design/generated/enums.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { TagItem } from "@rimelight_design/generated/structs.slint";
+import { Chip } from "chip.slint";
+import { FormValues } from "form.slint";
+
+// The list and text work, in Rust (packages/ui/rimelight_ui_kit/src/input_tags.rs).
+export global InputTagsModel {
+    // The tags with `label` added at the end, its value the label.
+    pure callback append(items: [TagItem], label: string) -> [TagItem];
+    // The value of every tag, in order (what the form submits for the tags).
+    pure callback values(items: [TagItem]) -> [string];
+    // The tags without the one at `index`.
+    pure callback remove-at(items: [TagItem], index: int) -> [TagItem];
+    // The text with its surrounding blanks removed.
+    pure callback trimmed(text: string) -> string;
+    // The overflow label: `template` with {count} replaced by `count`.
+    pure callback more-label(template: string, count: int) -> string;
+}
+
+export component InputTags {
+    // Tags shown. Controlled with `update-items`.
+    in property <[TagItem]> items;
+    // Tags shown before the overflow count.
+    in property <int> display-limit: 4;
+    // Shows the text entry field after the tags.
+    in property <bool> has-input: false;
+    // Form field name. Each tag's value is recorded with the enclosing Form under this name, one entry per tag.
+    in property <string> name;
+    // Hint in the entry field. Empty uses the locale string.
+    in property <string> placeholder;
+    // Palette for tags.
+    in property <UiPalette> color: UiPalette.primary;
+    // Field height and text size.
+    in property <Size> size: Size.md;
+    // Not editable: the entry is read-only and the tags' remove buttons are off.
+    in property <bool> disabled: false;
+
+    // Records the tag values with the enclosing Form under `name`, one entry per tag. A disabled field submits nothing.
+    function form-register() {
+        if (root.name != "") {
+            if (root.disabled) {
+                FormValues.set-field-list(root.name, []);
+            } else {
+                FormValues.set-field-list(root.name, InputTagsModel.values(root.items));
+            }
+        }
+    }
+
+    init => {
+        root.form-register();
+    }
+
+    changed items => {
+        root.form-register();
+    }
+
+    changed disabled => {
+        root.form-register();
+    }
+    // Accessible name of the entry field.
+    in property <string> aria-label;
+    // Fired with the trimmed text when the user adds a tag.
+    callback add(string);
+    // Fired when tags are added or removed, with the next list.
+    callback update-items([TagItem]);
+
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.md) { return "md"; }
+        if (s == Size.lg) { return "lg"; }
+        return "xl";
+    }
+
+    pure function palette-name(p: UiPalette) -> string {
+        if (p == UiPalette.primary) { return "primary"; }
+        if (p == UiPalette.secondary) { return "secondary"; }
+        if (p == UiPalette.success) { return "success"; }
+        if (p == UiPalette.info) { return "info"; }
+        if (p == UiPalette.warning) { return "warning"; }
+        if (p == UiPalette.error) { return "error"; }
+        if (p == UiPalette.neutral) { return "neutral"; }
+        if (p == UiPalette.source) { return "source"; }
+        if (p == UiPalette.ideation) { return "ideation"; }
+        if (p == UiPalette.none) { return "none"; }
+        return "commentary";
+    }
+
+    // The variant key for the theme resolver.
+    property <string> variant-key: "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.color);
+
+    property <UiState> own-state: { disabled: root.disabled };
+
+    property <BoxStyle> root-style: Ui.box("input-tags", "root", root.variant-key, "", root.own-state, root.own-state, Ui.env);
+    property <BoxStyle> more-style: Ui.box("input-tags", "more", root.variant-key, "", root.own-state, root.own-state, Ui.env);
+    property <BoxStyle> input-style: Ui.box("input-tags", "input", root.variant-key, "", root.own-state, root.own-state, Ui.env);
+    property <UiTextStyle> more-text: Ui.text("input-tags", "more", root.variant-key, "", root.own-state, root.own-state, Ui.env);
+    property <UiTextStyle> input-text: Ui.text("input-tags", "input", root.variant-key, "", root.own-state, root.own-state, Ui.env);
+    property <UiTextStyle> placeholder-text: Ui.text("input-tags", "placeholder", root.variant-key, "", root.own-state, root.own-state, Ui.env);
+
+    property <bool> has-tags: root.items.length > 0;
+    // The tags past `display-limit` are counted, not drawn.
+    property <int> overflow: root.items.length > root.display-limit ? root.items.length - root.display-limit : 0;
+    // The gap between items (the theme's CSS gap).
+    property <length> gap: root-style.spacing;
+
+    height: Math.max(root-style.min-height, row.preferred-height);
+    min-width: row.min-width;
+    visible: root-style.visible;
+    opacity: root-style.opacity;
+
+    box := Rectangle {
+        background: root-style.background;
+        border-width: root-style.border-width;
+        border-color: root-style.border-color;
+        border-top-left-radius: root-style.radius-top-left;
+        border-top-right-radius: root-style.radius-top-right;
+        border-bottom-left-radius: root-style.radius-bottom-left;
+        border-bottom-right-radius: root-style.radius-bottom-right;
+    }
+
+    // Shown while there are no tags. Its default is empty.
+    slot children-slot << children-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
+
+    row := HorizontalLayout {
+        width: parent.width;
+        height: parent.height;
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        alignment: start;
+
+        // The caller's content, shown while there are no tags. It takes no room otherwise.
+        holder := Rectangle {
+            visible: !root.has-tags;
+            width: root.has-tags ? 0px : self.preferred-width;
+            clip: true;
+
+            children-slot {}
+        }
+
+        // Each tag is a Chip. A tag past `display-limit` takes no room (its wrapper is 0 wide and clipped), and each shown tag
+        // carries the gap after it.
+        for entry[i] in root.items : Rectangle {
+            property <bool> shown: i < root.display-limit;
+            width: self.shown ? tag.width + root.gap : 0px;
+            height: tag.height;
+            clip: true;
+
+            tag := Chip {
+                label: entry.label;
+                color: root.color;
+                size: root.size;
+                removable: true;
+                disabled: root.disabled;
+                remove => {
+                    root.update-items(InputTagsModel.remove-at(root.items, i));
+                }
+            }
+        }
+
+        // The overflow count: the tags past `display-limit`.
+        if root.overflow > 0 : Rectangle {
+            width: more-label-el.preferred-width + more-style.padding-left + more-style.padding-right + root.gap;
+            height: more-label-el.preferred-height + more-style.padding-top + more-style.padding-bottom;
+            background: more-style.background;
+            border-width: more-style.border-width;
+            border-color: more-style.border-color;
+            border-top-left-radius: more-style.radius-top-left;
+            border-top-right-radius: more-style.radius-top-right;
+            border-bottom-left-radius: more-style.radius-bottom-left;
+            border-bottom-right-radius: more-style.radius-bottom-right;
+
+            more-label-el := Text {
+                x: more-style.padding-left;
+                y: more-style.padding-top;
+                width: self.preferred-width;
+                height: self.preferred-height;
+                text: InputTagsModel.more-label(UiStrings.input-tags-more, root.overflow);
+                font-family: more-text.font-family;
+                font-italic: more-text.font-italic;
+                color: more-text.color;
+                font-size: more-text.font-size;
+                line-height-factor: UiText.line-height-factor(more-text.line-height, more-text.font-size);
+                font-weight: more-text.font-weight;
+                letter-spacing: more-text.letter-spacing;
+                accessible-role: AccessibleRole.none;
+            }
+        }
+
+        // The entry field. Enter adds the trimmed text as a tag, then clears the field.
+        if root.has-input : Rectangle {
+            horizontal-stretch: 1;
+            min-width: 96px;
+            min-height: input-style.height > 0px ? input-style.height : Tokens.size-control-md;
+
+            entry-field := TextInput {
+                x: 0px;
+                width: parent.width;
+                height: parent.height;
+                vertical-alignment: center;
+                color: input-text.color;
+                font-family: input-text.font-family;
+                font-size: input-text.font-size;
+                font-weight: input-text.font-weight;
+                selection-background-color: Tokens.accent-fill;
+                selection-foreground-color: Tokens.text-on-accent;
+                enabled: !root.disabled;
+                read-only: root.disabled;
+                accessible-label: root.aria-label != "" ? root.aria-label : (root.placeholder != "" ? root.placeholder : UiStrings.input-tags-placeholder);
+
+                accepted => {
+                    let t = InputTagsModel.trimmed(self.text);
+                    if (t != "") {
+                        root.add(t);
+                        root.update-items(InputTagsModel.append(root.items, t));
+                        self.text = "";
+                    }
+                }
+            }
+
+            Text {
+                x: 0px;
+                width: parent.width;
+                height: parent.height;
+                visible: entry-field.text == "";
+                text: root.placeholder != "" ? root.placeholder : UiStrings.input-tags-placeholder;
+                font-family: placeholder-text.font-family;
+                font-size: placeholder-text.font-size;
+                font-weight: placeholder-text.font-weight;
+                color: placeholder-text.color;
+                vertical-alignment: center;
+                accessible-role: AccessibleRole.none;
+            }
+        }
+    }
+}

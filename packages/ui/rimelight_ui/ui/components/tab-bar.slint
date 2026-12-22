@@ -1,32 +1,65 @@
-// Phone tab bar (P0.29; PLAN 6.2). The bottom row of tabs on a phone-width window: the main areas, then More, which opens
-// the drawer. Drawn from the Tokens global only. The Rust side (src/slint_ui/app_shell.rs) fills `items` and answers
-// `activated`; `selected` is the index of the active area's tab, or -1 when the active area has no tab.
+// Phone tab bar (P0.29; PLAN 6.2; spec packages/design/spec/components/TabBar.json). The bottom row of tabs on a phone-width
+// window: the main areas, then More, which opens the drawer. The Rust side (src/slint_ui/app_shell.rs) fills `items` and
+// answers `activated`; `selected` is the index of the active area's tab, or -1 when the active area has no tab.
+//
+// Children. The caller's own bar content (for example a spacer and a button) goes in the children slot, after the tabs.
+//
+// Look. Every paint comes from the theme slots through Ui.box and Ui.text: "root" (the bar), "item" (one tab and its hover
+// fill), "icon" (the tab icon's colour), "label" (the tab's text) and "indicator" (the active mark). The variant `selected`
+// (true or false) is set per tab. `class` is appended to the root slot.
 //
 // Accessibility. Each tab is a button labelled with its name, so the headless tests find it by label.
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "@rimelight_ui/typography.slint";
-import { Icons } from "@rimelight_design/generated/icons.slint";
-import { RailItem } from "rail.slint";
+import { RailItem } from "@rimelight_design/generated/structs.slint";
 
 export component TabBar inherits Rectangle {
     in property <[RailItem]> items;
     in property <int> selected: -1;
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
     callback activated(int);
 
-    height: Tokens.size-tab-bar-height;
-    background: Tokens.rail-bg;
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("tab-bar", "root", "", root.class, root.rest, root.rest, Ui.env);
+
+    height: root-style.height > 0px ? root-style.height : Tokens.size-tab-bar-height;
+    background: root.root-style.background;
 
     HorizontalLayout {
         for item[index] in root.items : Rectangle {
             horizontal-stretch: 1;
+            // The tab's states: it is the active tab, or the pointer is over it.
+            property <UiState> tab-state: {
+                hovered: tab-ta.has-hover,
+                pressed: tab-ta.pressed,
+                focus-visible: false,
+                disabled: false,
+                selected: index == root.selected,
+            };
+            property <BoxStyle> item-style: Ui.box("tab-bar", "item", "selected=" + (index == root.selected ? "true" : "false"), "", tab-state, tab-state, Ui.env);
+            property <BoxStyle> icon-style: Ui.box("tab-bar", "icon", "selected=" + (index == root.selected ? "true" : "false"), "", tab-state, tab-state, Ui.env);
+            property <UiTextStyle> icon-text: Ui.text("tab-bar", "icon", "selected=" + (index == root.selected ? "true" : "false"), "", tab-state, tab-state, Ui.env);
+            property <UiTextStyle> label-text: Ui.text("tab-bar", "label", "selected=" + (index == root.selected ? "true" : "false"), "", tab-state, tab-state, Ui.env);
+            property <BoxStyle> indicator-style: Ui.box("tab-bar", "indicator", "", "", tab-state, tab-state, Ui.env);
+
+            background: item-style.background;
+
+            if index == root.selected : Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: indicator-style.height;
+                background: indicator-style.background;
+            }
 
             Image {
-                width: Tokens.icon-medium * Tokens.text-factor;
-                height: Tokens.icon-medium * Tokens.text-factor;
+                width: icon-style.width > 0px ? icon-style.width : Tokens.icon-medium * Tokens.text-factor;
+                height: icon-style.height > 0px ? icon-style.height : Tokens.icon-medium * Tokens.text-factor;
                 x: (parent.width - self.width) / 2;
-                y: Tokens.space-1;
+                y: icon-style.padding-top;
                 source: item.icon;
-                colorize: index == root.selected ? Tokens.rail-icon-active : Tokens.rail-icon-inactive;
+                colorize: icon-text.color;
             }
 
             Text {
@@ -36,14 +69,14 @@ export component TabBar inherits Rectangle {
                 text: item.label;
                 horizontal-alignment: center;
                 overflow: elide;
-                color: index == root.selected ? Tokens.rail-icon-active : Tokens.rail-icon-inactive;
-                font-family: Type.caption.family;
-                font-size: Type.caption.size;
-                font-weight: Type.caption.weight;
+                color: label-text.color;
+                font-family: label-text.font-family;
+                font-size: label-text.font-size;
+                font-weight: label-text.font-weight;
             }
 
-            TouchArea {
-                accessible-role: button;
+            tab-ta := TouchArea {
+                accessible-role: AccessibleRole.button;
                 accessible-label: item.label;
                 accessible-checkable: true;
                 accessible-checked: index == root.selected;
@@ -52,5 +85,7 @@ export component TabBar inherits Rectangle {
                 }
             }
         }
+
+        @children
     }
 }

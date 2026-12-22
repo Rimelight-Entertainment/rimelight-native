@@ -1,34 +1,46 @@
-// Section (P0.17 batch 1). A titled group of content on the page: a heading, an optional description in muted
-// text, then the children. It draws no surface; use Card for a boxed group.
+// Section (spec packages/design/spec/components/Section.json). A titled group of content: a heading, an optional
+// description in muted text, then the children. It draws no surface of its own; use Card for a boxed group. The look
+// comes from the theme slot "root" (spacing and padding) through Ui.box, and the text styles through Ui.text.
 //
 // Keyboard: no focus of its own. The heading is text, not a Tab stop. Children keep their own keys.
-import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "../typography.slint";
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 
 export component Section inherits VerticalLayout {
+    // Heading. Empty hides it.
     in property <string> title;
+    // Text under the heading, in muted text. Empty hides it.
     in property <string> description;
 
-    spacing: Tokens.space-3;
+    // A section takes no pointer or keyboard input: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("section", "root", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> title-style: Ui.text("section", "root", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> description-style: Ui.text("section", "root", "", "text-muted", root.rest, root.rest, Ui.env);
+
+    spacing: root-style.spacing;
+    padding-left: root-style.padding-left;
+    padding-right: root-style.padding-right;
+    padding-top: root-style.padding-top;
+    padding-bottom: root-style.padding-bottom;
     alignment: start;
 
     if root.title != "" : Text {
         text: root.title;
-        color: Tokens.text-primary;
-        font-family: Type.heading.family;
-        font-size: Type.heading.size;
-        font-weight: Type.heading.weight;
+        color: title-style.color;
+        font-family: title-style.font-family;
+        font-size: title-style.font-size;
+        font-weight: title-style.font-weight;
         wrap: word-wrap;
-        accessible-role: text;
+        accessible-role: AccessibleRole.text;
         accessible-label: root.title;
     }
 
     if root.description != "" : Text {
         text: root.description;
-        color: Tokens.text-muted;
-        font-family: Type.body.family;
-        font-size: Type.body.size;
-        font-weight: Type.body.weight;
+        color: description-style.color;
+        font-family: description-style.font-family;
+        font-size: description-style.font-size;
+        font-weight: description-style.font-weight;
         wrap: word-wrap;
     }
 

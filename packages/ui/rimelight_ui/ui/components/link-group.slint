@@ -1,3 +1,129 @@
-// LinkGroup (stub; spec packages/design/spec/components/LinkGroup.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component LinkGroup { }
+// LinkGroup (spec packages/design/spec/components/LinkGroup.json). A titled group of links: an optional heading (the group's
+// label with an icon on each side, and a link when it has an href), and the links as a list. Each link is a Link (link.slint),
+// so it navigates and paints as the Link does.
+//
+// Props. `label`, `leading-icon`, `trailing-icon` and `href` are the heading. `links` is the list, one LinkGroupLink each (the
+// spec's RLLinkProps). The `children` slot is placed after the list, so a caller can add its own rows; on the web it replaces
+// the list, which Slint does not do (the list and the children are both drawn).
+//
+// Paint. The heading and the list take the theme "link-group" slots root, title, heading, titleLink, list and item through
+// Ui.box and Ui.text. The links paint from the Link component's own theme (the spec's `link` slot is a Link).
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { Link } from "link.slint";
+
+// One link of the group: the props of a Link.
+export struct LinkGroupLink {
+    label: string,
+    href: string,
+    target: string,
+    external: bool,
+    rel: string,
+    leading-icon: string,
+    trailing-icon: string,
+    current: bool,
+    active: bool,
+    disabled: bool,
+    aria-label: string,
+}
+
+export component LinkGroup inherits Rectangle {
+    // The heading's text. Empty means no heading (spec `label`).
+    in property <string> label;
+    // Icon names of the heading (spec `leadingIcon`, `trailingIcon`). Looked up by Icons.icon-for.
+    in property <string> leading-icon;
+    in property <string> trailing-icon;
+    // Link target of the heading. Set, the heading is a link (spec `href`).
+    in property <string> href;
+    // The links of the group (spec `links`).
+    in property <[LinkGroupLink]> links: [];
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("link-group", "root", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> heading-style: Ui.box("link-group", "heading", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> list-style: Ui.box("link-group", "list", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> item-style: Ui.box("link-group", "item", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> title-style: Ui.text("link-group", "title", "", "", root.rest, root.rest, Ui.env);
+    property <length> icon-size: Tokens.icon-small;
+
+    width: column.preferred-width;
+    height: column.preferred-height;
+
+    accessible-role: AccessibleRole.none;
+
+    column := VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        padding-left: root.root-style.padding-left;
+        padding-top: root.root-style.padding-top;
+        padding-right: root.root-style.padding-right;
+        padding-bottom: root.root-style.padding-bottom;
+        spacing: root.root-style.spacing;
+
+        // The heading: the label between its icons. A link when the group has an href.
+        if root.label != "" && root.href == "" : HorizontalLayout {
+            spacing: root.heading-style.spacing;
+            alignment: start;
+
+            if root.leading-icon != "" : Image {
+                source: Icons.icon-for(root.leading-icon);
+                colorize: root.title-style.color;
+                width: root.icon-size;
+                height: root.icon-size;
+            }
+
+            Text {
+                text: root.label;
+                color: root.title-style.color;
+                font-size: root.title-style.font-size;
+                font-weight: root.title-style.font-weight;
+                font-family: root.title-style.font-family;
+                letter-spacing: root.title-style.letter-spacing;
+                accessible-role: AccessibleRole.text;
+                accessible-label: root.label;
+            }
+
+            if root.trailing-icon != "" : Image {
+                source: Icons.icon-for(root.trailing-icon);
+                colorize: root.title-style.color;
+                width: root.icon-size;
+                height: root.icon-size;
+            }
+        }
+
+        if root.label != "" && root.href != "" : Link {
+            label: root.label;
+            href: root.href;
+            leading-icon: root.leading-icon;
+            trailing-icon: root.trailing-icon;
+        }
+
+        // The links, one row each. A link takes no room when the group has none.
+        if root.links.length > 0 : VerticalLayout {
+            spacing: root.list-style.spacing;
+            padding-left: root.list-style.padding-left;
+            padding-top: root.list-style.padding-top;
+            padding-right: root.list-style.padding-right;
+            padding-bottom: root.list-style.padding-bottom;
+
+            for link in root.links : Link {
+                label: link.label;
+                href: link.href;
+                target: link.target;
+                external: link.external;
+                rel: link.rel;
+                leading-icon: link.leading-icon;
+                trailing-icon: link.trailing-icon;
+                current: link.current;
+                active: link.active;
+                disabled: link.disabled;
+                aria-label: link.aria-label;
+            }
+        }
+
+        // The caller's own rows, after the list.
+        @children
+    }
+}

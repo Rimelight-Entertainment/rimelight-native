@@ -13,12 +13,13 @@ import { Select } from "@rimelight_ui/components/select.slint";
 import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { InputMenu } from "@rimelight_ui/components/input-menu.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
-import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
+import { PageState } from "@rimelight_ui/components/page-state.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Banner } from "@rimelight_ui/components/banner.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
 import { Modal, ModalHeader, ModalBody } from "@rimelight_ui/components/modal.slint";
-import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
+import { CalendarGridDay } from "@rimelight_ui/components/calendar-grid.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 
 // The users page's state, set by src/users.rs. The `d-*` drafts are the detail panel's selects and input; the
@@ -32,7 +33,7 @@ export global AdminUsersState {
     // The people as table rows (name, email, title, department, team, status, roles), and the person id of each row.
     in-out property <[TableColumn]> table-columns;
     in-out property <[TableDataRow]> table-rows;
-    in-out property <[string]> table-ids;
+    in-out property <[string]> table-selected;
     in-out property <bool> has-more;
     in-out property <bool> loading-more;
     // The search text (two-way with the search field).
@@ -67,9 +68,9 @@ export global AdminUsersState {
     in-out property <string> add-manager;
     in-out property <string> add-start;
     // The start date pickers: the cells and the month title of each, and the weekday labels (set by the page).
-    in-out property <[CalendarDay]> add-days;
+    in-out property <[CalendarGridDay]> add-days;
     in-out property <string> add-month-title;
-    in-out property <[CalendarDay]> d-days;
+    in-out property <[CalendarGridDay]> d-days;
     in-out property <string> d-month-title;
     in-out property <[string]> weekday-labels;
     in-out property <bool> created-open;
@@ -122,14 +123,14 @@ export component AdminUsersPage inherits Rectangle {
     property <bool> detail-shown: !AdminUsersState.denied && AdminUsersState.detail-open;
     changed add-shown => {
         if (root.add-shown) {
-            add-dlg.open();
+            add-dlg.show();
         } else {
             add-dlg.close();
         }
     }
     changed detail-shown => {
         if (root.detail-shown) {
-            detail-dlg.open();
+            detail-dlg.show();
         } else {
             detail-dlg.close();
         }
@@ -137,7 +138,7 @@ export component AdminUsersPage inherits Rectangle {
     property <bool> created-shown: !AdminUsersState.denied && AdminUsersState.created-open;
     changed created-shown => {
         if (root.created-shown) {
-            created-dlg.open();
+            created-dlg.show();
         } else {
             created-dlg.close();
         }
@@ -145,7 +146,7 @@ export component AdminUsersPage inherits Rectangle {
     property <bool> delete-shown: !AdminUsersState.denied && AdminUsersState.delete-open;
     changed delete-shown => {
         if (root.delete-shown) {
-            delete-dlg.open();
+            delete-dlg.show();
         } else {
             delete-dlg.close();
         }
@@ -154,10 +155,10 @@ export component AdminUsersPage inherits Rectangle {
     init => {
         // `changed` does not run for a flag that is already set when the page appears.
         if (root.add-shown) {
-            add-dlg.open();
+            add-dlg.show();
         }
         if (root.detail-shown) {
-            detail-dlg.open();
+            detail-dlg.show();
         }
         AdminUsersState.opened();
     }
@@ -228,11 +229,12 @@ export component AdminUsersPage inherits Rectangle {
                         spacing: Tokens.space-1;
 
                         Table {
-                            accessible-name: "People";
+                            caption: "People";
                             columns: AdminUsersState.table-columns;
-                            rows: AdminUsersState.table-rows;
-                            picked(index, shift, ctrl) => {
-                                AdminUsersState.select(AdminUsersState.table-ids[index]);
+                            data: AdminUsersState.table-rows;
+                            selected: AdminUsersState.table-selected;
+                            select(id, shift, ctrl) => {
+                                AdminUsersState.select(id);
                             }
                         }
                     }

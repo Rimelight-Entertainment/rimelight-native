@@ -1,0 +1,96 @@
+// ColorLoupe (a part of ColorPicker, spec packages/design/spec/components/ColorPicker.json): the magnifier readout of the
+// colour under the pointer, the Media colour loupe. The pixels round the pointer are drawn 9x larger, with the centre pixel
+// marked, and below them the swatch and the hex. It sits beside the pointer, flipped to the other side near the edges of
+// limit-w x limit-h.
+//
+// `source` is the picture the pixels come from; pixel-x and pixel-y are the pixel under the pointer, in that picture's
+// pixels; pointer-x and pointer-y are the pointer in the window. `color` is the hex colour under the pointer.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Type } from "../typography.slint";
+import { ColorHex } from "color-picker.slint";
+
+export component ColorLoupe {
+    // The colour under the pointer, as hex (spec `color`).
+    in property <string> color;
+    in property <image> source;
+    in property <int> pixel-x;
+    in property <int> pixel-y;
+    in property <length> pointer-x;
+    in property <length> pointer-y;
+    in property <length> limit-w;
+    in property <length> limit-h;
+
+    property <color> swatch: ColorHex.parse-hex(root.color);
+    property <length> offset: Tokens.space-6;
+    property <length> loupe-w: Tokens.size-control-md * 4;
+    property <length> loupe-h: root.loupe-w + Tokens.size-control-sm;
+
+    width: root.loupe-w;
+    height: root.loupe-h;
+    x: root.pointer-x + root.offset + self.width > root.limit-w
+        ? root.pointer-x - root.offset - self.width : root.pointer-x + root.offset;
+    y: root.pointer-y + root.offset + self.height > root.limit-h
+        ? root.pointer-y - root.offset - self.height : root.pointer-y + root.offset;
+    accessible-role: AccessibleRole.none;
+
+    // The surface, and everything drawn on it.
+    Rectangle {
+    border-radius: Tokens.radius-surface;
+    background: Tokens.surface-overlay;
+    border-width: 1px;
+    border-color: Tokens.border-subtle;
+    clip: true;
+
+    // The magnified pixels: the 15 by 15 pixels round the pointer, shown in the loupe's square.
+    Image {
+        x: 0px;
+        y: 0px;
+        width: root.loupe-w;
+        height: root.loupe-w;
+        source: root.source;
+        source-clip-x: root.pixel-x - 7;
+        source-clip-y: root.pixel-y - 7;
+        source-clip-width: 15;
+        source-clip-height: 15;
+        image-fit: fill;
+        image-rendering: pixelated;
+    }
+
+    // The centre pixel marker.
+    Rectangle {
+        x: root.loupe-w / 2 - self.width / 2;
+        y: root.loupe-w / 2 - self.height / 2;
+        width: root.loupe-w / 15;
+        height: root.loupe-w / 15;
+        border-width: 1px;
+        border-color: Tokens.ramp-neutral-0;
+    }
+
+    // The swatch and the hex under the magnifier.
+    HorizontalLayout {
+        y: root.loupe-w;
+        height: Tokens.size-control-sm;
+        padding-left: Tokens.space-2;
+        spacing: Tokens.space-2;
+
+        Rectangle {
+            width: Tokens.icon-medium;
+            height: self.width;
+            y: (parent.height - self.height) / 2;
+            border-radius: Tokens.radius-control;
+            background: root.swatch;
+            border-width: 1px;
+            border-color: Tokens.border-subtle;
+        }
+
+        Text {
+            text: root.color;
+            color: Tokens.text-primary;
+            font-family: Type.label.family;
+            font-size: Type.label.size;
+            font-weight: Type.label.weight;
+            vertical-alignment: center;
+        }
+    }
+    }
+}

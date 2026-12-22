@@ -277,7 +277,10 @@ pub fn workspace_strip_shortcuts_menu_and_empty_state() {
         "Sales",
         "the rename shows on the strip"
     );
-    assert!(first.pinned, "the renamed workspace stays pinned");
+    assert!(
+        ui.get_workspace_pinned_count() > 0,
+        "the renamed workspace stays pinned"
+    );
     ui.invoke_workspace_renamed(0, "   ".into());
     let first = ui.get_workspace_tabs().row_data(0).expect("first tab");
     assert_ne!(

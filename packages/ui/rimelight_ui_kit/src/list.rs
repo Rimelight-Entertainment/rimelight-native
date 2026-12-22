@@ -69,8 +69,8 @@ impl ListModel {
         match self.sort.column {
             Some(column) => sort_rows(
                 &visible,
-                |&index| rows[index].get(column).cloned().unwrap_or_default(),
-                self.sort.descending,
+                |&index, cell| rows[index].get(cell).cloned().unwrap_or_default(),
+                &[(column, self.sort.descending)],
             ),
             None => visible,
         }

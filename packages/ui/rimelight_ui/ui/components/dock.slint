@@ -1,3 +1,31 @@
-// Dock (stub; spec packages/design/spec/components/Dock.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Dock { }
+// Dock (spec packages/design/spec/components/Dock.json). A container for pinned actions. The web component is a root element
+// with no styles of its own (its theme "root" is empty), so this draws the same: the theme's "root" slot through Ui.box, which
+// is empty unless an app's theme adds utilities. The web `class` and `ui` strings append to it. The children stack in order,
+// as block content does on the web.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { DockUi } from "@rimelight_design/generated/structs.slint";
+
+export component Dock inherits Rectangle {
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <DockUi> ui;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("dock", "root", "", root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+
+    visible: root-style.visible;
+    background: root-style.background;
+
+    VerticalLayout {
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: root-style.spacing;
+        alignment: start;
+
+        @children
+    }
+}

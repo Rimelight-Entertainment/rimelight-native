@@ -1,51 +1,58 @@
-// StatusDot (P0.17 batch 1). A small coloured dot that shows a status, with an optional text label after it.
-// The colour comes from the tone (the Badge tones): success, warning, danger and info use the status tokens,
-// accent uses the accent fill, and neutral uses the strong border colour. The dot is the same size as a presence dot.
+// StatusDot (spec packages/design/spec/components/StatusDot.json). A small coloured dot that shows a status, with an
+// optional text label after it. The colour is the palette `tone`; the dot is the same size as a presence dot.
 //
 // The dot is never the only signal: pass `label` (for example "Synced") so the status is also text. With no label the
-// accessible name is `accessible-name`, which the caller should set.
+// accessible name is `accessible-name`, which the caller should set. `children` is placed after the label.
 //
 // Keyboard: no focus stop and no keys. It is a read-only indicator.
-import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "../typography.slint";
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
 
 export component StatusDot inherits HorizontalLayout {
+    // Palette of the dot.
     in property <UiPalette> tone: UiPalette.neutral;
+    // Text after the dot. Empty hides it.
     in property <string> label;
+    // Accessible name when there is no label.
     in property <string> accessible-name;
 
-    // The fill of the dot for the tone.
-    out property <color> dot-colour: root.tone == UiPalette.neutral ? Tokens.border-strong
-        : root.tone == UiPalette.primary ? Tokens.accent-fill
-        : root.tone == UiPalette.success ? Tokens.status-success
-        : root.tone == UiPalette.warning ? Tokens.status-warning
-        : root.tone == UiPalette.error ? Tokens.status-danger
-        : Tokens.status-info;
+    // A status dot takes no pointer or keyboard input: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <string> tone-key: "tone=" + (root.tone == UiPalette.primary ? "primary"
+        : root.tone == UiPalette.success ? "success"
+        : root.tone == UiPalette.warning ? "warning"
+        : root.tone == UiPalette.error ? "error"
+        : root.tone == UiPalette.info ? "info"
+        : root.tone == UiPalette.secondary ? "secondary"
+        : "neutral");
+    property <BoxStyle> root-style: Ui.box("status-dot", "root", root.tone-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> root-text: Ui.text("status-dot", "root", root.tone-key, "", root.rest, root.rest, Ui.env);
 
-    spacing: Tokens.space-2;
+    spacing: root-style.spacing;
     alignment: start;
-    accessible-role: text;
+    accessible-role: AccessibleRole.text;
     accessible-label: root.accessible-name != "" ? root.accessible-name : root.label;
 
     // The dot is centred on the label's line: the layout gives this slot the full height, and the dot sits in its middle.
     Rectangle {
-        width: Tokens.size-presence-dot;
+        width: root-style.width > 0px ? root-style.width : 8px;
         Rectangle {
             y: (parent.height - self.height) / 2;
-            width: Tokens.size-presence-dot;
-            height: Tokens.size-presence-dot;
-            border-radius: Tokens.radius-pill;
-            background: root.dot-colour;
+            width: parent.width;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: root-style.background;
         }
     }
 
     if root.label != "" : Text {
         text: root.label;
-        color: Tokens.text-primary;
-        font-family: Type.body.family;
-        font-size: Type.body.size;
-        font-weight: Type.body.weight;
+        color: root-text.color;
+        font-family: root-text.font-family;
+        font-size: root-text.font-size;
+        font-weight: root-text.font-weight;
         vertical-alignment: center;
     }
+
+    @children
 }

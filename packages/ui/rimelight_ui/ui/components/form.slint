@@ -1,3 +1,64 @@
-// Form (stub; spec packages/design/spec/components/Form.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Form { }
+// Form (spec packages/design/spec/components/Form.json). A form that collects its controls' values and fires `submit`.
+//
+// The `submit` callback carries every named control's value. Slint has no way for a container to walk the controls under
+// it, so the values come from the Rust global `FormValues` (rimelight_ui_kit), where controls register their name and
+// current value. `request-submit()` is what a submit button calls; the Enter key inside a field does not reach it.
+// The look comes from the theme slot "root" through Ui.box (vertical spacing between the children). The utility string
+// `class` and `ui.root` add to the root slot.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { FormUi, FormValue } from "@rimelight_design/generated/structs.slint";
+
+// Implemented in Rust. Returns the name and value of every named control in the form that is submitting.
+export global FormValues {
+    pure callback collect() -> [FormValue];
+    // A named control records its current value, and clears its entry when it goes away (see form.rs in rimelight_ui_kit).
+    callback set-field(name: string, value: string);
+    // A control with several values under one name (a checkbox group, input tags): the whole list replaces the entries of
+    // `name`, one entry per value, as the web form submits them. An empty list removes them.
+    callback set-field-list(name: string, values: [string]);
+    callback clear-field(name: string);
+}
+
+export component Form inherits Rectangle {
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <FormUi> ui;
+
+    // Fires on submit with each named control's value.
+    callback submit(values: [FormValue]);
+
+    // Submits the form: fires `submit` with the values of the named controls.
+    public function request-submit() {
+        root.submit(FormValues.collect());
+    }
+
+    // The form takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("form", "root", "", root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+
+    accessible-role: AccessibleRole.none;
+    visible: root-style.visible;
+    opacity: root-style.opacity;
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+
+    min-width: content.min-width;
+    min-height: content.min-height;
+
+    content := VerticalLayout {
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: root-style.spacing;
+
+        @children
+    }
+}

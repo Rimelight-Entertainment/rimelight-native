@@ -12,7 +12,8 @@ import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
-import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
+import { PageState } from "@rimelight_ui/components/page-state.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
 import { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Spinner } from "@rimelight_ui/components/spinner.slint";
@@ -532,10 +533,9 @@ export component NotebooksPage inherits Rectangle {
         }
 
         ModalFooter {
-            cancel-label: @tr("Cancel");
-            cancel-clicked => {
+            Button { label: @tr("Cancel"); variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 root.create-cancel-requested();
-            }
+            }}
             Button {
                 label: root.creating ? @tr("Creating...") : @tr("Create Topic");
                 color: UiPalette.primary;
@@ -556,21 +556,21 @@ export component NotebooksPage inherits Rectangle {
 
     changed thread-open => {
         if (root.thread-open) {
-            thread-dialog.open();
+            thread-dialog.show();
         } else {
             thread-dialog.close();
         }
     }
     changed create-open => {
         if (root.create-open) {
-            create-dialog.open();
+            create-dialog.show();
         } else {
             create-dialog.close();
         }
     }
     changed confirm-title => {
         if (root.confirm-title != "") {
-            confirm-dialog.open();
+            confirm-dialog.show();
         } else {
             confirm-dialog.close();
         }

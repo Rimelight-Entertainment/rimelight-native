@@ -1,3 +1,124 @@
-// Handle (stub; spec packages/design/spec/components/Handle.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Handle { }
+// Handle (layout; spec packages/design/spec/components/Handle.json). A drag grip between two resizable regions. Splitter uses
+// it as its handle part, and the Media resize handles fold into it.
+//
+// Orientation. `vertical` is a column divider: the grip is drawn tall and moves sideways, so a drag reports its horizontal
+// movement and the arrow keys Left and Right move it. `horizontal` is a row divider: it moves up and down, and Up and Down
+// move it.
+//
+// Look. The grip takes its size from the theme slot "root" for the `size` prop, through Ui.box (rounded, bg-muted and the
+// size-N utilities). The `class` prop is appended to that slot.
+//
+// Events. A press on the grip fires `drag-start`, each pointer movement fires `drag(delta)` with the movement since the last
+// event in px along the grip's axis, and a release fires `drag-end`. A key press is one whole gesture: `drag-start`, one
+// `drag(key-step)` (negative for Left and Up), then `drag-end`.
+//
+// Keyboard. The grip is one Tab stop. It takes focus on click too. `disabled` removes the grip from both the pointer and
+// the keys.
+import { Ui, UiState, BoxStyle, Size } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { HandleOrientation } from "@rimelight_design/generated/enums.slint";
+
+export component Handle inherits Rectangle {
+    in property <HandleOrientation> orientation: HandleOrientation.vertical;
+    in property <Size> size: Size.md;
+    in property <bool> disabled: false;
+    // Accessible name, for example "Resize panels".
+    in property <string> aria-label;
+    // Step of one key press, in px.
+    in property <length> key-step: Tokens.space-4;
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
+    callback drag-start();
+    callback drag(length);
+    callback drag-end();
+
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.lg) { return "lg"; }
+        if (s == Size.xl) { return "xl"; }
+        return "md";
+    }
+
+    // True while a pointer drag holds the grip.
+    property <bool> dragging: false;
+    property <length> last-pos;
+
+    property <UiState> st: {
+        hovered: ta.has-hover,
+        pressed: ta.pressed,
+        focus-visible: fs.has-focus,
+        disabled: root.disabled,
+        dragging: root.dragging,
+    };
+    property <BoxStyle> root-style: Ui.box("handle", "root", "size=" + root.size-name(root.size), root.class, root.st, root.st, Ui.env);
+
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.aria-label;
+    accessible-enabled: !root.disabled;
+
+    width: root.root-style.width;
+    height: root.root-style.height;
+    background: root.root-style.background;
+    border-radius: root.root-style.radius-top-left;
+    opacity: root.disabled ? 0.5 : root.root-style.opacity;
+
+    // Whether the grip moves along x (vertical orientation) or y.
+    property <bool> across-x: root.orientation == HandleOrientation.vertical;
+
+    // The focus ring, drawn outside the grip.
+    Rectangle {
+        x: -root.root-style.outline-offset;
+        y: -root.root-style.outline-offset;
+        width: root.width + 2 * root.root-style.outline-offset;
+        height: root.height + 2 * root.root-style.outline-offset;
+        border-radius: root.root-style.radius-top-left + root.root-style.outline-offset;
+        border-width: fs.has-focus ? root.root-style.outline-width : 0px;
+        border-color: root.root-style.outline-color;
+    }
+
+    // The one Tab stop. It takes focus and keys.
+    fs := FocusScope {
+        enabled: !root.disabled;
+        key-pressed(event) => {
+            if ((root.across-x && event.text == Key.LeftArrow) || (!root.across-x && event.text == Key.UpArrow)) {
+                root.drag-start();
+                root.drag(-root.key-step);
+                root.drag-end();
+                return accept;
+            }
+            if ((root.across-x && event.text == Key.RightArrow) || (!root.across-x && event.text == Key.DownArrow)) {
+                root.drag-start();
+                root.drag(root.key-step);
+                root.drag-end();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: !root.disabled;
+        mouse-cursor: root.across-x ? MouseCursor.ew-resize : MouseCursor.ns-resize;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                root.dragging = true;
+                root.last-pos = root.across-x ? ta.absolute-position.x + ta.mouse-x : ta.absolute-position.y + ta.mouse-y;
+                root.drag-start();
+            }
+            if (event.kind == PointerEventKind.up && root.dragging) {
+                root.dragging = false;
+                root.drag-end();
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                let p = root.across-x ? ta.absolute-position.x + ta.mouse-x : ta.absolute-position.y + ta.mouse-y;
+                root.drag(p - root.last-pos);
+                root.last-pos = p;
+            }
+        }
+    }
+
+    @children
+}

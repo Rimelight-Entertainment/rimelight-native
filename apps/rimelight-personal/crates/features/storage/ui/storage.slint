@@ -7,14 +7,14 @@ import { UiPalette } from "@rimelight_design/generated/enums.slint";
 import {
     DriveToolbar, DriveFolderTree, DriveGrid, DriveList, DriveInspector, DriveDropOverlay, DriveUsageBar,
     DriveDialogs, DriveFolderItem, DriveFileItem, DriveCrumb, DriveTagOption, DriveRefItem, DriveUploadItem,
-    DriveTargetOption, TreeRow, DrivePendingKind,
+    DriveTargetOption, TreeItem, DrivePendingKind,
 } from "@drive_ui/drive.slint";
 import { TableDataRow } from "@rimelight_ui/components/table.slint";
 export { TableDataRow }
 
 export {
     DriveFolderItem, DriveFileItem, DriveCrumb, DriveTagOption, DriveRefItem, DriveUploadItem, DriveTargetOption,
-    TreeRow, DrivePendingKind,
+    TreeItem, DrivePendingKind,
 } from "@drive_ui/drive.slint";
 
 // The page's data and actions. Names follow the drive parts: `inspector-*`, `upload-*`, `dialog-*` group the parts' inputs.
@@ -34,19 +34,21 @@ export global AssetsState {
     in property <bool> can-upload: false;
     in property <bool> can-new-folder: false;
 
-    // The folder tree beside the browser: the rows the Rust glue builds from DriveView.tree.
-    in property <[TreeRow]> tree-rows;
-    // The index of the open folder's row in tree-rows, or -1.
-    in-out property <int> tree-selected: -1;
+    // The folder tree beside the browser: the items the Rust glue builds from DriveView.tree (pre-order, each with its depth).
+    in property <[TreeItem]> tree-items;
+    // The ids of the expanded folders ("" is the drive root).
+    in property <[string]> tree-expanded;
+    // The id of the open folder's row, or "" for the drive root.
+    in property <string> tree-selected-folder;
 
     // Listing (the grid or the list, whichever `grid-view` picks).
     in property <[DriveFolderItem]> folders;
     in property <[DriveFileItem]> files;
     // The list view's rows: one per folder, then one per file, built by the Rust glue.
+    // The list view's rows (one per folder, then file): each carries its icon name and drop-target, built by the Rust glue.
     in property <[TableDataRow]> table-rows;
-    // The list view's row icons and drop targets, one entry per row, built by the Rust glue with `table-rows`.
-    in property <[image]> table-icons;
-    in property <[bool]> table-drop-targets;
+    // The ids of the selected list rows (their row indices, as strings).
+    in property <[string]> table-selected;
     in property <bool> loading: false;
     in property <bool> can-move: false;
     in property <bool> can-download: false;
@@ -109,8 +111,8 @@ export global AssetsState {
     callback trash-view-requested();
     // A folder tree row was clicked: the folder id ("" is the drive root).
     callback tree-folder-clicked(string);
-    // A folder tree chevron was clicked: the folder id, and whether it should now be expanded.
-    callback tree-folder-toggled(string, bool);
+    // A folder tree chevron was pressed: the whole list of expanded folder ids after the press.
+    callback tree-folder-expanded([string]);
 
     // Kind ("folder" or "file"), id, ctrl, shift.
     callback item-clicked(string, string, bool, bool);
@@ -200,12 +202,13 @@ export component AssetsPage inherits VerticalLayout {
         vertical-stretch: 1;
 
         DriveFolderTree {
-            rows: AssetsState.tree-rows;
-            selected-node <=> AssetsState.tree-selected;
+            items: AssetsState.tree-items;
+            expanded: AssetsState.tree-expanded;
+            selected-folder: AssetsState.tree-selected-folder;
             accept-drops: AssetsState.can-move && !AssetsState.trash-view;
 
             folder-clicked(id) => { AssetsState.tree-folder-clicked(id); }
-            folder-toggled(id, expanded) => { AssetsState.tree-folder-toggled(id, expanded); }
+            folder-expanded(ids) => { AssetsState.tree-folder-expanded(ids); }
         }
 
         // The browser sits in a plain Rectangle so the drop overlay can cover it (a layout would give it a cell).
@@ -248,8 +251,7 @@ export component AssetsPage inherits VerticalLayout {
                 folders: AssetsState.folders;
                 files: AssetsState.files;
                 rows: AssetsState.table-rows;
-                row-icons: AssetsState.table-icons;
-                row-drop-targets: AssetsState.table-drop-targets;
+                selected-rows: AssetsState.table-selected;
                 sort-index: AssetsState.sort-index;
                 sort-desc: AssetsState.sort-desc;
                 loading: AssetsState.loading;

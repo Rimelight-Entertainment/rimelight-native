@@ -14,7 +14,8 @@ import { Select } from "@rimelight_ui/components/select.slint";
 import { InputMenu } from "@rimelight_ui/components/input-menu.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { Tabs, TabItem } from "@rimelight_ui/components/content-tabs.slint";
-import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
+import { PageState } from "@rimelight_ui/components/page-state.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Modal, ModalHeader, ModalBody } from "@rimelight_ui/components/modal.slint";
@@ -99,7 +100,7 @@ export component AdminOrganisationPage inherits Rectangle {
     property <bool> form-shown: AdminOrgState.form-open;
     changed form-shown => {
         if (root.form-shown) {
-            dlg.open();
+            dlg.show();
         } else {
             dlg.close();
         }
@@ -177,11 +178,11 @@ export component AdminOrganisationPage inherits Rectangle {
                     y: 0px;
                     width: parent.width;
                     height: parent.height;
-                    accessible-name: "Organisation list";
+                    caption: "Organisation list";
                     columns: AdminOrgState.table-columns;
-                    rows: AdminOrgState.table-rows;
-                    picked(index, shift, ctrl) => {
-                        AdminOrgState.pick(AdminOrgState.rows[index].id);
+                    data: AdminOrgState.table-rows;
+                    select(id, shift, ctrl) => {
+                        AdminOrgState.pick(id);
                         AdminOrgState.form-open = true;
                     }
                 }

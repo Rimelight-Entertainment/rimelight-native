@@ -17,7 +17,8 @@ import { Button } from "@rimelight_ui/components/button.slint";
 import { CalendarGrid } from "@rimelight_ui/components/calendar-grid.slint";
 import { Card } from "@rimelight_ui/components/card.slint";
 import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
-import { BarChart, ChartPalette, DonutChart, LineChart, ProgressRing } from "@rimelight_ui/components/chart.slint";
+import { Chart, ProgressRing } from "@rimelight_ui/components/chart.slint";
+import { ChartType } from "@rimelight_design/generated/enums.slint";
 import { ClipboardWriter } from "@rimelight_ui/components/clipboard-writer.slint";
 import { ColorPicker, ColorField } from "@rimelight_ui/components/color-picker.slint";
 import { InputMenu } from "@rimelight_ui/components/input-menu.slint";
@@ -66,7 +67,7 @@ import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { Tile, FileKindTile } from "@rimelight_ui/components/tile.slint";
 import { TimePicker } from "@rimelight_ui/components/time-picker.slint";
 import { Timeline } from "@rimelight_ui/components/timeline.slint";
-import { ToastStack } from "@rimelight_ui/components/toast.slint";
+import { Toaster } from "@rimelight_ui/components/toaster.slint";
 import { Toolbar, ToolbarRow, ToolDivider } from "@rimelight_ui/components/toolbar.slint";
 import { Tooltip, TooltipOverlay, TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { Tree } from "@rimelight_ui/components/tree.slint";
@@ -176,7 +177,6 @@ import { StickySurface } from "@rimelight_ui/components/sticky-surface.slint";
 import { Surround } from "@rimelight_ui/components/surround.slint";
 import { TableOfContents } from "@rimelight_ui/components/table-of-contents.slint";
 import { ThemeSelector } from "@rimelight_ui/components/theme-selector.slint";
-import { Toaster } from "@rimelight_ui/components/toaster.slint";
 import { Tour } from "@rimelight_ui/components/tour.slint";
 import { User } from "@rimelight_ui/components/user.slint";
 import { Video } from "@rimelight_ui/components/video.slint";
@@ -256,7 +256,7 @@ export component CheckWindow inherits Window {
             List { }
             MenuList { }
             Rectangle { height: 40px; Menu { trigger << Button { aria-label: "Menu"; } } }
-            ContextMenu { bounds-width: root.width; bounds-height: root.height; trigger << PopoverTrigger { } }
+            ContextMenu { trigger << PopoverTrigger { } }
             MultiSelect { }
             InputNumber { }
             PageState { }
@@ -275,19 +275,21 @@ export component CheckWindow inherits Window {
             Skeleton { }
             Slider { }
             Spinner { }
-            LineChart {
+            Chart {
                 width: 320px;
                 height: 200px;
-                points: [{ label: "Jan", value: 75.4 }, { label: "Feb", value: 74.8 }, { label: "Mar", value: 73.9 }];
+                type: ChartType.line;
+                data: [{ label: "Jan", value: 75.4 }, { label: "Feb", value: 74.8 }, { label: "Mar", value: 73.9 }];
                 y-min: 70;
                 y-max: 80;
                 unit: "kg";
                 accessible-name: "Weight by month";
             }
-            BarChart {
+            Chart {
                 width: 320px;
                 height: 200px;
-                points: [{ label: "Mon", value: 3 }, { label: "Tue", value: 5 }, { label: "Wed", value: 2 }];
+                type: ChartType.bar;
+                data: [{ label: "Mon", value: 3 }, { label: "Tue", value: 5 }, { label: "Wed", value: 2 }];
                 y-min: 0;
                 y-max: 6;
                 accessible-name: "Fasting hours by day";
@@ -299,13 +301,13 @@ export component CheckWindow inherits Window {
                 centre-text: "72 %";
                 accessible-name: "Goal progress";
             }
-            DonutChart {
+            Chart {
                 width: 160px;
                 height: 160px;
-                centre-text: "100";
-                slices: [
-                    { label: "Rent", value: 60, start: 0, span: 0.6, colour: ChartPalette.series[0] },
-                    { label: "Food", value: 40, start: 0.6, span: 0.4, colour: ChartPalette.series[1] },
+                type: ChartType.donut;
+                data: [
+                    { label: "Rent", value: 60, color: "" },
+                    { label: "Food", value: 40, color: "" },
                 ];
                 accessible-name: "Budget split";
             }
@@ -319,7 +321,7 @@ export component CheckWindow inherits Window {
             Textarea { }
             TimePicker { }
             Timeline { }
-            ToastStack { }
+            Toaster { }
             Toolbar { }
             ToolbarRow { }
             ToolDivider { }
@@ -367,7 +369,7 @@ export component CheckWindow inherits Window {
             DashboardToolbar { }
             Date { }
             Dock { }
-            DropdownMenu { }
+            DropdownMenu { trigger << PopoverTrigger { } }
             Editor { }
             Fieldset { }
             FileTile { }
@@ -379,7 +381,7 @@ export component CheckWindow inherits Window {
             Gamepad { }
             Grid { }
             Handle { }
-            HoverCard { }
+            HoverCard { trigger << PopoverTrigger { } }
             Image { }
             InputDate { }
             InputPin { }

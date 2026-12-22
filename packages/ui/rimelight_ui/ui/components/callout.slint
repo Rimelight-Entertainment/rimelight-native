@@ -1,3 +1,220 @@
-// Callout (stub; spec packages/design/spec/components/Callout.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Callout { }
+// Callout (spec packages/design/spec/components/Callout.json). An inline notice in the flow of content: an icon, a title,
+// the description (the children), optional actions and a close control. It is not a page strip (that is Banner), and it
+// is built from the same parts as Banner. The look comes from the theme slots "root", "wrapper", "title", "description",
+// "header", "icon", "avatar", "actions" and "close" through Ui.box and Ui.text, for the `variant`, `color` and `orientation`.
+//
+// Layout. The icon (or avatar) sits at the start. The content column holds the header (the title) and the children. The
+// tail holds the action buttons and the close control: beside the content for the horizontal orientation, under it for the
+// vertical one.
+//
+// Open. `open` controls the visibility. The close control fires `update-open(false)` and `dismiss()`; the caller decides
+// whether the callout stays closed.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { UiPalette, ButtonVariant, ButtonShape, ActionButtonVariant, CalloutVariant, CalloutOrientation, Size } from "@rimelight_design/generated/enums.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { ActionButton } from "@rimelight_design/generated/structs.slint";
+import { Button } from "button.slint";
+
+export component Callout {
+    // Title. Omitted when empty.
+    in property <string> title;
+    // Icon at the start, looked up by Icons.icon-for. Empty means none.
+    in property <string> icon;
+    // Image shown at the start instead of the icon (the web `avatar` URL). Slint cannot load an image from a runtime string.
+    in property <image> avatar;
+    // Intent colour.
+    in property <UiPalette> color: UiPalette.primary;
+    // Surface style.
+    in property <CalloutVariant> variant: CalloutVariant.soft;
+    // Vertical puts the actions under the content; horizontal puts them beside the close control.
+    in property <CalloutOrientation> orientation: CalloutOrientation.vertical;
+    // Shows the close control.
+    in property <bool> dismissible: true;
+    // Icon of the close control, looked up by Icons.icon-for.
+    in property <string> close-icon: "x";
+    // Controlled open state. The close control sets it to false through `update-open`.
+    in property <bool> open: true;
+    // Accessible name when no title is rendered.
+    in property <string> aria-label;
+    // Action buttons in the tail. Each is pressed through `action`, with its `value`.
+    in property <[ActionButton]> actions;
+
+    // The close control was pressed; the open state should become false.
+    callback update-open(bool);
+    // The user dismissed the callout.
+    callback dismiss();
+    // An action button was pressed, with its value.
+    callback action(string);
+
+    pure function variant-name(v: CalloutVariant) -> string {
+        if (v == CalloutVariant.solid) { return "solid"; }
+        if (v == CalloutVariant.outline) { return "outline"; }
+        if (v == CalloutVariant.subtle) { return "subtle"; }
+        return "soft";
+    }
+
+    pure function palette-name(p: UiPalette) -> string {
+        if (p == UiPalette.primary) { return "primary"; }
+        if (p == UiPalette.secondary) { return "secondary"; }
+        if (p == UiPalette.success) { return "success"; }
+        if (p == UiPalette.info) { return "info"; }
+        if (p == UiPalette.warning) { return "warning"; }
+        if (p == UiPalette.error) { return "error"; }
+        if (p == UiPalette.neutral) { return "neutral"; }
+        if (p == UiPalette.source) { return "source"; }
+        if (p == UiPalette.ideation) { return "ideation"; }
+        if (p == UiPalette.none) { return "none"; }
+        return "commentary";
+    }
+
+    // An action's variant, as the button draws it.
+    pure function button-variant(v: ActionButtonVariant) -> ButtonVariant {
+        if (v == ActionButtonVariant.solid) { return ButtonVariant.solid; }
+        if (v == ActionButtonVariant.outline) { return ButtonVariant.outline; }
+        if (v == ActionButtonVariant.soft) { return ButtonVariant.soft; }
+        if (v == ActionButtonVariant.subtle) { return ButtonVariant.subtle; }
+        if (v == ActionButtonVariant.ghost) { return ButtonVariant.ghost; }
+        return ButtonVariant.link;
+    }
+
+    // The variant key for the theme resolver. It names every enum axis the theme can select on.
+    property <string> variant-key: "variant=" + root.variant-name(root.variant)
+        + " color=" + root.palette-name(root.color)
+        + " orientation=" + (root.orientation == CalloutOrientation.horizontal ? "horizontal" : "vertical")
+        + (root.title != "" ? " has-title=true" : "");
+
+    // A callout takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("callout", "root", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> wrapper-style: Ui.box("callout", "wrapper", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> header-style: Ui.box("callout", "header", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> actions-style: Ui.box("callout", "actions", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> close-style: Ui.box("callout", "close", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> title-style: Ui.text("callout", "title", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> description-style: Ui.text("callout", "description", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> icon-style: Ui.text("callout", "icon", root.variant-key, "", root.rest, root.rest, Ui.env);
+
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.aria-label != "" ? root.aria-label : root.title;
+
+    horizontal-stretch: 1;
+    visible: root.open && root-style.visible;
+    height: root.open ? box-row.preferred-height : 0px;
+
+    // The leading slot: the icon or avatar, drawn when either is set.
+    slot icon << icon-default := Rectangle {
+        visible: root.avatar.width > 0 || root.icon != "";
+        width: self.visible ? Tokens.icon-small : 0px;
+        height: self.visible ? Tokens.icon-small : 0px;
+
+        if root.avatar.width > 0 : avatar-image := Image {
+            source: root.avatar;
+            width: Tokens.icon-small;
+            height: Tokens.icon-small;
+            image-fit: cover;
+        }
+        if root.avatar.width <= 0 && root.icon != "" : icon-image := Image {
+            source: Icons.icon-for(root.icon);
+            colorize: icon-style.color;
+            width: Tokens.icon-small;
+            height: Tokens.icon-small;
+        }
+    }
+
+    // The header: the title, unless the caller fills the slot.
+    slot header << header-default := VerticalLayout {
+        visible: root.title != "";
+
+        Text {
+            text: root.title;
+            visible: title-style.visible;
+            font-family: title-style.font-family;
+            font-italic: title-style.font-italic;
+            color: title-style.color;
+            font-size: title-style.font-size;
+            line-height-factor: UiText.line-height-factor(title-style.line-height, title-style.font-size);
+            font-weight: title-style.font-weight;
+            letter-spacing: title-style.letter-spacing;
+            wrap: word-wrap;
+            horizontal-alignment: left;
+            accessible-role: AccessibleRole.text;
+            accessible-label: root.title;
+        }
+    }
+
+    // The action buttons, one per entry of `actions`. Empty when there are none.
+    slot actions << actions-default := HorizontalLayout {
+        spacing: actions-style.spacing;
+
+        for action in root.actions : Button {
+            label: action.label;
+            icon: action.icon;
+            color: action.color;
+            variant: root.button-variant(action.variant);
+            size: Size.xs;
+            href: action.href;
+            click => { root.action(action.value); }
+        }
+    }
+
+    // The close control. It is only drawn when `dismissible`, and takes no room otherwise.
+    slot close << close-default := Rectangle {
+        visible: root.dismissible;
+        width: self.visible ? close-button.preferred-width : 0px;
+        height: self.visible ? close-button.preferred-height : 0px;
+
+        close-button := Button {
+            icon: root.close-icon;
+            variant: ButtonVariant.ghost;
+            shape: ButtonShape.square;
+            aria-label: UiStrings.callout-close;
+            click => {
+                root.update-open(false);
+                root.dismiss();
+            }
+        }
+    }
+
+    box-row := GridLayout {
+        width: parent.width;
+        height: parent.height;
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: wrapper-style.spacing;
+
+        // The icon spans the content and the tail rows.
+        icon-cell := HorizontalLayout {
+            row: 0;
+            col: 0;
+            rowspan: 2;
+            icon {}
+        }
+
+        content-cell := VerticalLayout {
+            row: 0;
+            col: 1;
+            horizontal-stretch: 1;
+            spacing: header-style.spacing;
+            alignment: start;
+
+            header {}
+            @children
+        }
+
+        // The tail sits under the content in the vertical orientation, and beside it in the horizontal one.
+        tail-cell := HorizontalLayout {
+            row: root.orientation == CalloutOrientation.vertical ? 1 : 0;
+            col: root.orientation == CalloutOrientation.vertical ? 1 : 2;
+            alignment: start;
+            spacing: close-style.spacing;
+
+            actions {}
+            close {}
+        }
+    }
+}

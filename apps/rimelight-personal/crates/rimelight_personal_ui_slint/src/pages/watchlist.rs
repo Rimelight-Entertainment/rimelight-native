@@ -83,14 +83,18 @@ fn options(choices: &[Choice]) -> ModelRc<SelectItem> {
 fn show_view(ui: &AppWindow, view: &WatchlistView) {
     let state = ui.global::<WatchlistState>();
 
+    // A column's id is its position among the visible columns: the list reports that position on a sort.
     let columns: Vec<TableColumn> = view
         .columns
         .iter()
         .filter(|column| column.visible)
-        .map(|column| TableColumn {
-            title: column.label.as_str().into(),
+        .enumerate()
+        .map(|(position, column)| TableColumn {
+            id: position.to_string().into(),
+            header: column.label.as_str().into(),
             width: COLUMN_WIDTHS[column_index(column.column)],
             sortable: true,
+            ..Default::default()
         })
         .collect();
     state.set_columns(ModelRc::new(VecModel::from(columns)));
@@ -108,25 +112,38 @@ fn show_view(ui: &AppWindow, view: &WatchlistView) {
         })
         .collect();
     state.set_column_chips(ModelRc::new(VecModel::from(chips)));
-    state.set_sort_column(view.sort_column.map(|c| c as i32).unwrap_or(-1));
+    state.set_sort_column(
+        view.sort_column
+            .map(|c| SharedString::from(c.to_string()))
+            .unwrap_or_default(),
+    );
     state.set_sort_descending(view.sort_descending);
 
+    // A row's id is its position on screen: the list reports that position on a pick.
     let rows: Vec<TableDataRow> = view
         .rows
         .iter()
-        .map(|row| TableDataRow {
+        .enumerate()
+        .map(|(position, row)| TableDataRow {
+            id: position.to_string().into(),
             cells: ModelRc::new(VecModel::from(
                 row.cells
                     .iter()
                     .map(|cell| SharedString::from(cell.as_str()))
                     .collect::<Vec<_>>(),
             )),
-            selected: row.selected,
-            indent: 0,
-            expandable: false,
-            expanded: false,
+            ..Default::default()
         })
         .collect();
+    // The table's selection is by row id, and a row's id is its position: the selected rows' positions.
+    let selected: Vec<SharedString> = view
+        .rows
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| row.selected)
+        .map(|(position, _)| SharedString::from(position.to_string()))
+        .collect();
+    state.set_selected(ModelRc::new(VecModel::from(selected)));
     state.set_rows(ModelRc::new(VecModel::from(rows)));
     state.set_selected_count(view.selected_count as i32);
     state.set_load_state(if view.error.is_some() {
@@ -150,26 +167,20 @@ fn show_view(ui: &AppWindow, view: &WatchlistView) {
     state.set_category_open(view.category_open);
     state.set_category_title(view.category_title.as_str().into());
     state.set_categories_count_label(view.categories.len().to_string().into());
-    // The categories as the Manage Categories table: a name and an item count per row, and the id of each row.
-    let (categories, category_ids): (Vec<TableDataRow>, Vec<SharedString>) = view
+    // The categories as the Manage Categories table: a name and an item count per row. The row id is the category id.
+    let categories: Vec<TableDataRow> = view
         .categories
         .iter()
-        .map(|category| {
-            let row = TableDataRow {
-                cells: ModelRc::new(VecModel::from(vec![
-                    SharedString::from(category.label.as_str()),
-                    SharedString::from(category.items.to_string()),
-                ])),
-                selected: false,
-                indent: 0,
-                expandable: false,
-                expanded: false,
-            };
-            (row, SharedString::from(category.id.as_str()))
+        .map(|category| TableDataRow {
+            id: SharedString::from(category.id.as_str()),
+            cells: ModelRc::new(VecModel::from(vec![
+                SharedString::from(category.label.as_str()),
+                SharedString::from(category.items.to_string()),
+            ])),
+            ..Default::default()
         })
-        .unzip();
+        .collect();
     state.set_category_rows(ModelRc::new(VecModel::from(categories)));
-    state.set_category_ids(ModelRc::new(VecModel::from(category_ids)));
     state.set_confirm_open(view.confirm_category);
 
     match &view.form {
@@ -281,7 +292,11 @@ fn wire(ui: &AppWindow, controller: &WatchlistController) {
     state.on_dismiss_error_requested(move || c.dismiss_error());
 
     let c = controller.clone();
-    state.on_sort_requested(move |column| c.sort_requested(column.max(0) as usize));
+    state.on_sort_requested(move |column| {
+        if let Ok(position) = column.parse::<usize>() {
+            c.sort_requested(position);
+        }
+    });
 
     let c = controller.clone();
     state.on_column_toggle_requested(move |index| {
@@ -291,7 +306,11 @@ fn wire(ui: &AppWindow, controller: &WatchlistController) {
     });
 
     let c = controller.clone();
-    state.on_pick_requested(move |index, shift, ctrl| c.pick(index.max(0) as usize, shift, ctrl));
+    state.on_pick_requested(move |id, shift, ctrl| {
+        if let Ok(position) = id.parse::<usize>() {
+            c.pick(position, shift, ctrl);
+        }
+    });
 
     let c = controller.clone();
     state.on_bulk_complete_requested(move || c.complete_selected());

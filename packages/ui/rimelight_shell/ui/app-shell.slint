@@ -2,28 +2,28 @@
 // opens the profile menu (presence picker, Profile, About, Report Issue, Settings, Sign out). The host places and sizes it; the
 // presence is held by the host. Every control is centred vertically in the bar.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, Size, UiPalette, PopoverAlign } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
-import { BreadcrumbItem } from "@rimelight_design/generated/structs.slint";
+import { BreadcrumbItem, TabStripItem, RailItem, RailBadge, CommandItem, QuickCategory, ToastItem } from "@rimelight_design/generated/structs.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Card } from "@rimelight_ui/components/card.slint";
 import { Avatar } from "@rimelight_ui/components/avatar.slint";
-import { Popover, PopoverAlign } from "@rimelight_ui/components/popover.slint";
+import { Popover } from "@rimelight_ui/components/popover.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
-import { TabStrip, TabItem } from "@rimelight_ui/components/tabs.slint";
+import { TabStrip } from "@rimelight_ui/components/tabs.slint";
 import { SidebarSize } from "@rimelight_ui/components/sidebar.slint";
 import { ProfileMenu, PresenceMark, UserPresence } from "@rimelight_shell/components/account-menu.slint";
-import { Rail, RailItem, RailBadge } from "@rimelight_ui/components/rail.slint";
+import { Rail } from "@rimelight_ui/components/rail.slint";
 import { Sidebar, SidebarItem, ProjectChoice } from "@rimelight_ui/components/sidebar.slint";
-import { CommandPalette, PaletteRow } from "@rimelight_ui/components/command-palette.slint";
+import { CommandPalette } from "@rimelight_ui/components/command-palette.slint";
 import { JobItem } from "@rimelight_shell/components/status-bar.slint";
 import { TabBar } from "@rimelight_ui/components/tab-bar.slint";
 import { MoreDrawer } from "@rimelight_shell/components/more-drawer.slint";
-import { ToastStack, ToastItem } from "@rimelight_ui/components/toast.slint";
-import { QuickAction, QuickCategory } from "@rimelight_ui/components/quick-action.slint";
+import { Toaster } from "@rimelight_ui/components/toaster.slint";
+import { QuickAction } from "@rimelight_ui/components/quick-action.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Modal, ModalHeader, ModalBody } from "@rimelight_ui/components/modal.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
@@ -173,7 +173,7 @@ export component ShellNotifications inherits VerticalLayout {
 export component ShellTopBar inherits Rectangle {
     in property <bool> show-switcher;
     in property <bool> phone;
-    in property <[TabItem]> workspace-tabs;
+    in property <[TabStripItem]> workspace-tabs;
     in property <string> user-name;
     in property <string> user-initials;
     in property <string> user-email;
@@ -292,7 +292,6 @@ export component ShellTopBar inherits Rectangle {
                 height: parent.height;
                 aria-label: @tr("Notifications");
                 align: PopoverAlign.end;
-                bounds-width: root.width;
                 panel-width: 360px;
 
                 trigger << Button {
@@ -347,7 +346,6 @@ export component ShellTopBar inherits Rectangle {
             // and opens below the bar.
             profile := ProfileMenu {
                 menu-width: root.profile-width;
-                bounds-width: root.width;
                 user-name: root.user-name;
                 user-email: root.user-email;
                 user-initials: root.user-initials;
@@ -397,7 +395,7 @@ export component ShellTabRow inherits Rectangle {
     in property <bool> mac-keys;
     in property <bool> show-workspace-strip;
     in property <bool> workspace-can-add;
-    in property <[TabItem]> workspace-tabs;
+    in property <[TabStripItem]> workspace-tabs;
     in property <int> workspace-active;
     in property <int> workspace-pinned-count;
     in property <int> workspace-drop-mark;
@@ -549,7 +547,7 @@ export struct TileGroup {
     focused: bool,
     // The icon name of the active page, looked up by Icons.icon-for.
     icon: string,
-    tabs: [TabItem],
+    tabs: [TabStripItem],
     active: int,
     pinned-count: int,
     // The group's own page header (its active page): the title, the crumbs, and the header's controls.
@@ -853,7 +851,7 @@ export component AppShell inherits Rectangle {
     in-out property <int> shell-area;
     in property <[SidebarItem]> sidebar-rows;
     in property <string> sidebar-title;
-    in property <image> sidebar-icon;
+    in property <string> sidebar-icon;
     in property <bool> sidebar-switcher;
     in property <[ProjectChoice]> project-choices;
     in property <string> project-key;
@@ -875,7 +873,7 @@ export component AppShell inherits Rectangle {
     in property <bool> mac-keys;
     in property <bool> show-workspace-strip;
     in property <bool> workspace-can-add;
-    in property <[TabItem]> workspace-tabs;
+    in property <[TabStripItem]> workspace-tabs;
     in property <int> workspace-active;
     in property <int> workspace-pinned-count;
     in property <int> workspace-drop-mark;
@@ -904,8 +902,7 @@ export component AppShell inherits Rectangle {
     in property <length> bottom-bar-height: 0px;
     // Command palette and toasts.
     in property <bool> palette-open;
-    in property <[PaletteRow]> palette-rows;
-    in property <int> palette-highlight;
+    in property <[CommandItem]> palette-rows;
     // The height of one palette row (a host with two-line rows sets it taller). Defaults to the control height.
     in property <length> palette-row-height: Tokens.size-control-md;
     in-out property <string> palette-query;
@@ -952,13 +949,10 @@ export component AppShell inherits Rectangle {
     callback theme-clicked();
     callback quick-item-picked(string);
     callback palette-query-changed(string);
-    callback palette-move(int);
-    callback palette-picked(int);
+    callback palette-picked(string);
     callback palette-closed();
-    callback toast-action(int);
-    callback toast-close(int);
-    callback toast-exit(int);
-    callback toast-paused(int, bool);
+    callback toast-action(string);
+    callback toast-exit(string);
 
         VerticalLayout {
             width: 100%;
@@ -1209,29 +1203,26 @@ export component AppShell inherits Rectangle {
         }
 
         palette := CommandPalette {
-            visible: root.palette-open;
             row-height: root.palette-row-height;
             width: 100%;
             height: 100%;
-            rows: root.palette-rows;
-            highlight: root.palette-highlight;
-            query <=> root.palette-query;
-            query-changed(value) => { root.palette-query-changed(value); }
-            move(delta) => { root.palette-move(delta); }
-            picked(index) => { root.palette-picked(index); }
-            closed => { root.palette-closed(); }
+            open: root.palette-open;
+            items: root.palette-rows;
+            query: root.palette-query;
+            update-query(value) => { root.palette-query-changed(value); }
+            update-open(open) => {
+                if (!open) { root.palette-closed(); }
+            }
+            select(value) => { root.palette-picked(value); }
         }
     // Toasts sit bottom-right of the whole window, over every area, and above the status bar (the app's bottom bar, if it has
     // one: `bottom-bar-height`).
-    ToastStack {
+    Toaster {
         x: root.width - self.width - Tokens.space-4;
         y: root.height - root.bottom-bar-height - self.height - Tokens.space-4;
-                                host-width: root.width;
-                                toasts: root.toasts;
-                                action-clicked(id) => { root.toast-action(id); }
-                                close-requested(id) => { root.toast-close(id); }
-                                exit-done(id) => { root.toast-exit(id); }
-                                paused-changed(id, paused) => { root.toast-paused(id, paused); }
+        toasts: root.toasts;
+        action(id) => { root.toast-action(id); }
+        dismiss(id) => { root.toast-exit(id); }
     }
 
     // Test geometry and state for the host test hooks: the host forwards each one under its own test name.
@@ -1390,28 +1381,49 @@ export component WorkspaceSwitchRow inherits Rectangle {
 // SettingsContent-style layout). Shared by the apps; the apps pick the sections, not the dialog chrome.
 export component SettingsModal inherits Rectangle {
     in property <string> title: @tr("Settings");
-    in property <string> aria-label: @tr("Close Settings");
+    // Accessible name of the dialog (the spec `ariaLabel`).
+    in property <string> aria-label: @tr("Settings");
+    // Width preset (the spec `size`): sm, md, lg or xl.
+    in property <Size> size: Size.lg;
+    // false blocks Escape and a scrim press, and hides the close control.
+    in property <bool> dismissible: true;
+    // Controlled open state (the spec `open`). Set it, or call show() and close().
+    in-out property <bool> open: false;
 
-    // Zero-sized in the page. The dialog it opens covers the window.
-    x: 0px;
-    y: 0px;
-    width: 0px;
-    height: 0px;
-    out property <bool> is-open: dlg.is-open;
-    callback closed();
+    // Fires whenever `open` changes (the spec `updateOpen`).
+    callback update-open(bool);
 
-    public function open() {
-        dlg.open();
+    // The trigger element (spec slot `trigger`). The caller fills it: `trigger << Button { ... }`. Empty, it takes no room.
+    slot trigger << trigger-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
+
+    // The trigger hugs its content. The dialog is a popup, so the root takes the trigger's size.
+    width: trigger-line.preferred-width;
+    height: trigger-line.preferred-height;
+
+    trigger-line := HorizontalLayout {
+        x: 0px;
+        y: 0px;
+
+        trigger { }
+    }
+
+    public function show() {
+        root.open = true;
     }
 
     public function close() {
-        dlg.close();
+        root.open = false;
     }
 
     dlg := Modal {
-        size: Size.lg;
+        open <=> root.open;
+        size: root.size;
+        dismissible: root.dismissible;
         aria-label: root.aria-label;
-        closed => { root.closed(); }
+        update-open(now-open) => { root.update-open(now-open); }
 
         ModalHeader {
             title: root.title;

@@ -11,8 +11,10 @@ pub mod theme {
     rimelight_ui_kit::wire_theme!(super::AppWindow, super::Tokens, super::ThemeChoice);
 }
 
-/// The utility-language resolver on the generated `Ui` and `Router` globals: `install_ui`, called once per window. Media has
-/// no routes yet, so its `Router.navigate` is a no-op that logs once (see `app::build`).
+/// The utility-language resolver on the generated `Ui`, `Router` and collection globals: `install_ui`, called once per
+/// window. It also wires the rules of Menu and ContextMenu (`MenuNav`), Select (`SelectNav`) and ColorHex, so the app
+/// does not call `wire_nav` itself. Media has no routes yet, so its `Router.navigate` is a no-op that logs once (see
+/// `app::build`).
 pub mod style {
     use super::*;
     rimelight_ui_kit::wire_ui!(
@@ -22,30 +24,65 @@ pub mod style {
         BoxStyle,
         UiTextStyle,
         Router,
-        CursorKind
-    );
-    rimelight_ui_kit::wire_ui_strings!(UiStrings);
-}
-
-/// The menu rules on the generated `MenuNav`: `wire_nav` answers the row and height callbacks every menu (the help menu, context
-/// menus, dropdown menus) reads, so call it once per window. Without it a menu opens as a thin empty strip.
-pub mod menu {
-    use super::{CheckState, MenuItem, MenuItemKind, MenuNav, MenuRow, UiPalette};
-    rimelight_ui_kit::wire_menu!(
+        CursorKind,
+        TreeModel,
+        TreeItem,
+        TreeRowInfo,
+        TableModel,
+        TableDataRow,
+        TableColumn,
+        TableSort,
+        TableColumnFilter,
+        TableCellSpan,
+        TableAggregation,
+        RadioNav,
+        RadioItem,
+        InputDateModel,
+        CalendarGridDay,
+        InputTimeModel,
+        LocaleSelectorModel,
+        SelectItem,
+        LocaleItem,
+        CheckboxGroupModel,
+        ListboxModel,
+        ListItem,
+        InputTagsModel,
+        TagItem,
+        InputPinModel,
+        FileUploadModel,
+        SidebarModel,
+        SidebarItem,
+        SidebarRowInfo,
+        SidebarItemKind,
+        InputMenuNav,
+        VideoModel,
+        SplitterModel,
+        SplitterPanel,
+        DateModel,
+        PackageManagersModel,
+        CalendarModel,
+        CalendarDay,
+        ChartModel,
+        ChartDataPoint,
         MenuItem,
         MenuRow,
         MenuNav,
         MenuItemKind,
         CheckState,
-        UiPalette
+        UiPalette,
+        AccordionModel,
+        SelectNav,
+        ColorHex,
+        FormValues,
+        FormValue,
+        ChatPromptModel
     );
+    rimelight_ui_kit::wire_ui_strings!(UiStrings);
 }
 
-/// The Select rules on the generated `SelectItem` and `SelectNav`: `wire_nav` answers the label, key and filter callbacks of
-/// every Select in the window (call it once per window).
+/// The Select helpers of the app. The Select rules (`SelectNav`) are wired by `style::install_ui`.
 pub mod select {
-    use super::{SelectItem, SelectNav};
-    rimelight_ui_kit::wire_select!(SelectItem, SelectNav);
+    use super::SelectItem;
 
     /// A model of Select items from plain names: each item's value is its index, so the page keeps an index.
     pub fn from_names<I, S>(names: I) -> slint::ModelRc<SelectItem>

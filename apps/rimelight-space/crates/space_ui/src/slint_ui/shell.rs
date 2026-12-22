@@ -12,7 +12,12 @@ use std::collections::HashSet;
 use slint::Image;
 use space_nav::{Area, Page, Status, format_route, pages_in, parse, sections_in};
 
-use crate::slint_ui::{Icons, RailBadge, SidebarItem, SidebarKind, SidebarStatus};
+use crate::slint_ui::{Icons, RailBadge, SidebarItem, SidebarItemKind, SidebarItemStatus};
+
+/// Whether a sidebar row is a section heading (the row kind the Sidebar draws as a collapsible title).
+pub fn is_heading(item: &SidebarItem) -> bool {
+    matches!(item.kind, SidebarItemKind::Heading)
+}
 use space_page_kit::projects;
 
 /// One sidebar row of an area: the row, the route it opens (`None` for a heading) and the section it belongs to (its
@@ -71,10 +76,8 @@ pub fn sidebar_entries(area: Area) -> Vec<Entry> {
             item: SidebarItem {
                 // The one heading style of the rail: uppercase, muted, collapsible.
                 label: section.title.to_uppercase().into(),
-                header: true,
-                icon: Image::default(),
-                kind: SidebarKind::Heading,
-                expanded: open,
+                kind: SidebarItemKind::Heading,
+                open,
                 count: rolled_up as i32,
                 ..Default::default()
             },
@@ -90,10 +93,8 @@ pub fn sidebar_entries(area: Area) -> Vec<Entry> {
             rows.push(Entry {
                 item: SidebarItem {
                     label: page.title.into(),
-                    header: false,
-                    // The icon is set by `sidebar_rows` from the page's Lucide name.
-                    icon: Image::default(),
-                    kind: SidebarKind::Page,
+                    // The icon name is set by `sidebar_rows` from the page's Lucide name.
+                    kind: SidebarItemKind::Page,
                     count: mock_count(page.route) as i32,
                     ..Default::default()
                 },
@@ -128,25 +129,19 @@ pub fn mock_count(route: &str) -> u32 {
 
 /// The sidebar dot of a live record's status (OQ12): the same four states as `space_nav::Status`, with the word
 /// drawn beside the dot.
-pub fn sidebar_status(status: Option<Status>) -> SidebarStatus {
+pub fn sidebar_status(status: Option<Status>) -> SidebarItemStatus {
     match status {
-        None => SidebarStatus::None,
-        Some(Status::Ok) => SidebarStatus::Ok,
-        Some(Status::Attention) => SidebarStatus::Attention,
-        Some(Status::Failed) => SidebarStatus::Failed,
-        Some(Status::Idle) => SidebarStatus::Idle,
+        None => SidebarItemStatus::None,
+        Some(Status::Ok) => SidebarItemStatus::Ok,
+        Some(Status::Attention) => SidebarItemStatus::Attention,
+        Some(Status::Failed) => SidebarItemStatus::Failed,
+        Some(Status::Idle) => SidebarItemStatus::Idle,
     }
 }
 
-/// The sidebar rows of `area`, collapse-aware (see [`sidebar_entries`]). Each page row carries its Lucide icon as an
-/// image (from `icon`); a heading has none.
-pub fn sidebar_rows(icons: &Icons<'_>, area: Area) -> Vec<SidebarItem> {
-    sidebar_rows_with(|name| icon(icons, name), area)
-}
-
-/// [`sidebar_rows`] with the icons from `icon_of` (a manifest icon name to its image). The interpreter gallery passes its
-/// own `Icons` global this way.
-pub fn sidebar_rows_with(icon_of: impl Fn(&str) -> Image, area: Area) -> Vec<SidebarItem> {
+/// The sidebar rows of `area`, collapse-aware (see [`sidebar_entries`]). Each page row carries its Lucide icon name (the
+/// Sidebar draws it from the `Icons` global); a heading has none.
+pub fn sidebar_rows(area: Area) -> Vec<SidebarItem> {
     sidebar_entries(area)
         .into_iter()
         .map(|entry| {
@@ -159,7 +154,7 @@ pub fn sidebar_rows_with(icon_of: impl Fn(&str) -> Image, area: Area) -> Vec<Sid
                     .and_then(parse)
                     .map(|matched| matched.page)
             {
-                row.icon = icon_of(page.icon());
+                row.icon = page.icon().into();
             }
             row
         })
@@ -391,10 +386,13 @@ mod tests {
         space_page_kit::projects::set_current(crate::slint_ui::palette::DEFAULT_PROJECT_KEY);
         let entries = sidebar_entries(Area::Projects);
         assert!(
-            entries.first().is_some_and(|e| e.item.header),
+            entries.first().is_some_and(|e| is_heading(&e.item)),
             "starts with a heading"
         );
-        let pages = entries.iter().filter(|e| !e.item.header && !e.live).count();
+        let pages = entries
+            .iter()
+            .filter(|e| !is_heading(&e.item) && !e.live)
+            .count();
         let expected = pages_in(Area::Projects).filter(|p| listed(p)).count();
         assert_eq!(
             pages, expected,
@@ -407,7 +405,7 @@ mod tests {
         for area in Area::ALL {
             for entry in sidebar_entries(area) {
                 assert_eq!(
-                    entry.item.header,
+                    is_heading(&entry.item),
                     entry.route.is_none(),
                     "{:?}",
                     entry.item.label
@@ -421,14 +419,17 @@ mod tests {
 
     #[test]
     fn status_dots_follow_the_four_nav_states() {
-        assert_eq!(sidebar_status(None), SidebarStatus::None);
-        assert_eq!(sidebar_status(Some(Status::Ok)), SidebarStatus::Ok);
+        assert_eq!(sidebar_status(None), SidebarItemStatus::None);
+        assert_eq!(sidebar_status(Some(Status::Ok)), SidebarItemStatus::Ok);
         assert_eq!(
             sidebar_status(Some(Status::Attention)),
-            SidebarStatus::Attention
+            SidebarItemStatus::Attention
         );
-        assert_eq!(sidebar_status(Some(Status::Failed)), SidebarStatus::Failed);
-        assert_eq!(sidebar_status(Some(Status::Idle)), SidebarStatus::Idle);
+        assert_eq!(
+            sidebar_status(Some(Status::Failed)),
+            SidebarItemStatus::Failed
+        );
+        assert_eq!(sidebar_status(Some(Status::Idle)), SidebarItemStatus::Idle);
     }
 
     #[test]
@@ -466,10 +467,10 @@ mod tests {
                 }
             };
             for entry in sidebar_entries(area) {
-                if entry.item.header {
+                if is_heading(&entry.item) {
                     check(open_heading.take());
                     // A collapsed heading has no rows under it, so only an expanded one is summed here.
-                    open_heading = entry.item.expanded.then_some((0, entry.item.count));
+                    open_heading = entry.item.open.then_some((0, entry.item.count));
                 } else if let Some((sum, _)) = open_heading.as_mut() {
                     *sum += entry.item.count;
                 }

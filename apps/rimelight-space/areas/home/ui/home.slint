@@ -15,7 +15,8 @@ import { Card } from "@rimelight_ui/components/card.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
-import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
+import { PageState } from "@rimelight_ui/components/page-state.slint";
 
 // The dashboard's state, set by areas/home/src/dashboard.rs. `assigned-count` is the number in the Assigned card's header
 // (`12`, or `50+` when the server has more than one request returns). Its events come back as the callbacks.
@@ -23,15 +24,13 @@ export global HomeState {
     in-out property <PageLoadState> assigned-state: PageLoadState.loading;
     in-out property <string> assigned-error;
     in-out property <string> assigned-count;
-    // The Assigned card and the Recent canvases card as table rows (the row ids are the routes the rows open).
+    // The Assigned card and the Recent canvases card as table rows (each row's id is the route the row opens).
     in-out property <[TableColumn]> assigned-columns;
     in-out property <[TableDataRow]> assigned-rows;
-    in-out property <[string]> assigned-ids;
     in-out property <PageLoadState> canvases-state: PageLoadState.loading;
     in-out property <string> canvases-error;
     in-out property <[TableColumn]> canvases-columns;
     in-out property <[TableDataRow]> canvases-rows;
-    in-out property <[string]> canvases-ids;
     callback opened();
     callback retry-assigned();
     callback retry-canvases();
@@ -114,11 +113,11 @@ export component HomePage inherits Rectangle {
                             Table {
                                 min-height: 120px;
                                 vertical-stretch: 1;
-                                accessible-name: "Assigned to me";
+                                caption: "Assigned to me";
                                 columns: HomeState.assigned-columns;
-                                rows: HomeState.assigned-rows;
-                                picked(index, shift, ctrl) => {
-                                    HomeState.open(HomeState.assigned-ids[index]);
+                                data: HomeState.assigned-rows;
+                                select(id, shift, ctrl) => {
+                                    HomeState.open(id);
                                 }
                             }
                         }
@@ -178,11 +177,11 @@ export component HomePage inherits Rectangle {
                             Table {
                                 min-height: 120px;
                                 vertical-stretch: 1;
-                                accessible-name: "Recent canvases";
+                                caption: "Recent canvases";
                                 columns: HomeState.canvases-columns;
-                                rows: HomeState.canvases-rows;
-                                picked(index, shift, ctrl) => {
-                                    HomeState.open(HomeState.canvases-ids[index]);
+                                data: HomeState.canvases-rows;
+                                select(id, shift, ctrl) => {
+                                    HomeState.open(id);
                                 }
                             }
                         }

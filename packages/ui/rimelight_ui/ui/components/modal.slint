@@ -1,4 +1,4 @@
-// Modal and Confirm (S8, parity plan). The Slint side of the web Modal (packages/design/spec/components/Modal.json) and of
+// Modal and Confirm (parity plan). The Slint side of the web Modal (packages/design/spec/components/Modal.json) and of
 // Confirm (Confirm.json). The caller composes the dialog from the exported parts: ModalHeader (title, description, and
 // the trailing actions as children), ModalBody (children) and ModalFooter (children, right-aligned). Modal draws the
 // close control and the scrim; Confirm is a preset with a fixed title, description and two buttons.
@@ -9,7 +9,7 @@
 // whole window that takes every pointer press, and the only focus chain that stops at its own edge (core's
 // `focus_next_item` starts from the active popup, so Tab cannot leave it for the page behind). Core also gives the focus
 // back to the opener when the popup closes (`close_popup_impl`, focus_item_in_parent). Caller contract: focus the opener
-// (`focus-me()` on a Button) before `open()`, as the Popover trigger does.
+// (`focus-me()` on a Button) before `show()`, as the Popover trigger does.
 //
 // Focus trap. `keys` is the popup's first focus stop (the focus-request moves focus to it on open). `end` is the last
 // stop, after the footer. Tab on `end` moves to `keys`; Shift+Tab on `keys` moves to `end`. Every other Tab falls through
@@ -19,8 +19,8 @@
 // Dismissal. `dismissible: false` blocks Escape and a scrim press, and hides the close control (as the web does). Escape
 // and Android Back close a dismissible modal; `toggle-key` (Slint only) closes it too.
 //
-// Open state. `open()`, `close()` and `is-open` are the controlled value on Slint (the web's `open` prop and `updateOpen`
-// event). Focus `opener` before `open()`.
+// Open state. `open` is the controlled value on Slint (the web's `open` prop); `show()` and `close()` set it. `update-open`
+// fires whenever `open` changes (the web's `updateOpen`). Focus the opener before `show()`.
 //
 // Styling. Every painted element reads its style from the theme through `Ui.box` and `Ui.text` (the "modal" and
 // "confirm" slots in the spec). The variant string carries `size`, `fullscreen` and `backdrop`.
@@ -32,6 +32,7 @@ import { Ui, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
 import { TooltipHub, TooltipBounds } from "tooltip.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Button } from "button.slint";
+import { ScrollView } from "scroll-area.slint";
 
 // The part that holds the title, the description and the trailing actions (children). The close control of the modal
 // sits over its right end, so the row reserves room for it.
@@ -117,14 +118,9 @@ export component ModalBody inherits VerticalLayout {
     @children
 }
 
-// The footer, under a top border. Cancel is the standard first action: it sits at the bottom-left edge, in the error colour,
-// when `cancel-label` is set (empty draws none). The caller's buttons (children) are right-aligned in order, after it.
-// Every modal gets this one pattern from here, so a caller never places Cancel itself.
+// The footer, under a top border. The caller's children are right-aligned in order.
 export component ModalFooter inherits Rectangle {
     property <BoxStyle> footer-style: Ui.box("modal", "footer", "", "", { }, { }, Ui.env);
-    in property <string> cancel-label;
-    in property <bool> cancel-disabled: false;
-    callback cancel-clicked();
 
     height: row.preferred-height;
     background: root.footer-style.background;
@@ -138,17 +134,7 @@ export component ModalFooter inherits Rectangle {
         padding-top: root.footer-style.padding-top;
         padding-bottom: root.footer-style.padding-bottom;
         spacing: root.footer-style.spacing;
-        alignment: start;
-
-        if root.cancel-label != "" : Button {
-            label: root.cancel-label;
-            variant: ButtonVariant.outline;
-            color: UiPalette.error;
-            disabled: root.cancel-disabled;
-            click => { root.cancel-clicked(); }}
-        Rectangle {
-            horizontal-stretch: 1;
-        }
+        alignment: end;
 
         @children
     }
@@ -171,11 +157,14 @@ export component Modal inherits Rectangle {
     in property <bool> backdrop: true;
     // The panel fills the window.
     in property <bool> fullscreen: false;
+    // Scrolls the panel when it is taller than the window, so tall dialogs stay reachable (the web `scrollable`).
+    in property <bool> scrollable: false;
     // A key text that closes a dismissible modal as well as Escape (for example "?" for the shortcuts list, which the same
     // key opens). Empty means none. Slint only.
     in property <string> toggle-key: "";
-    // Accessible name of the close control. The control shows an icon, not text.
-    in property <string> aria-label: UiStrings.modal-close;
+    // Accessible name of the close control (the web `ariaLabel`). Empty falls back to the `modal.close` string. The
+    // control shows an icon, not text.
+    in property <string> aria-label: "";
     // Size of the window the modal covers. The popup is clipped to the window, so a size at least as large as the window
     // covers all of it. The default is the window size from TooltipBounds, which the window root MUST set (tooltips and all
     // overlays use it). Pass host-width and host-height to override it. Slint only.
@@ -184,23 +173,19 @@ export component Modal inherits Rectangle {
 
     callback opened();
     callback closed();
+    // Fires whenever `open` changes (the web's `updateOpen`).
+    callback update-open(bool);
 
-    // True while the modal is shown. The modal keeps this itself and does not read `pop.is-open`: Slint 1.18.1 inlines
-    // open() into the caller, and the is-open setter it hands core then holds a weak reference to the CALLER's component.
-    // When that caller is a popup (a help-menu row inside a Popover), the Popover closes first, so on the modal's close
-    // the setter finds the caller gone and `pop.is-open` stays true for good: open() then never shows the modal again.
-    // The close policy is no-auto-close, so every close goes through close() and this stays exact.
-    out property <bool> is-open: root.shown;
+    // Controlled open state (the web `open`). Set it, or call show() and close(); the popup follows it.
+    in-out property <bool> open: false;
+    // True while the popup is shown. Kept here and not read from the popup, so it stays exact: Slint 1.18.1 inlines
+    // the popup's state into the caller, and a popup caller (a help-menu row inside a Popover) can close first.
+    // The close policy is no-auto-close, so every close goes through `open` and this stays exact.
     property <bool> shown: false;
-    // Where focus is at the two ends of the trap: `keys-focused` is the first stop, `end-focused` the last (tests read them).
-    out property <bool> keys-focused: false;
-    out property <bool> end-focused: false;
-    // True while the panel lies inside the window (tests read it). Compared with the window size from TooltipBounds, not
-    // host-width, so a 10000px default still fails it.
-    out property <bool> panel-in-host: false;
     // Incremented on each open: moves focus to `keys` once the popup is shown.
     property <int> focus-request: 0;
 
+    property <string> close-label: root.aria-label != "" ? root.aria-label : UiStrings.modal-close;
     property <string> variants: "size=" + root.size-name(root.size)
         + " fullscreen=" + (root.fullscreen ? "true" : "false")
         + " backdrop=" + (root.backdrop ? "true" : "false");
@@ -215,24 +200,34 @@ export component Modal inherits Rectangle {
         return "md";
     }
 
-    public function open() {
-        if (!root.shown) {
-            root.shown = true;
-            pop.show();
-            root.focus-request += 1;
-        }
+    public function show() {
+        root.open = true;
     }
 
     public function close() {
-        if (root.shown) {
-            root.shown = false;
-            pop.close();
-        }
+        root.open = false;
     }
 
-    changed is-open => {
+    // Opens or closes the popup to match `open`, and reports the change.
+    changed open => {
+        if (root.open) {
+            if (!root.shown) {
+                root.shown = true;
+                pop.show();
+                root.focus-request += 1;
+            }
+        } else {
+            if (root.shown) {
+                root.shown = false;
+                pop.close();
+            }
+        }
+        root.update-open(root.open);
+    }
+
+    changed shown => {
         TooltipHub.popup-event();
-        if (root.is-open) {
+        if (root.shown) {
             root.opened();
         } else {
             root.closed();
@@ -243,7 +238,7 @@ export component Modal inherits Rectangle {
     width: 0px;
     height: 0px;
 
-    accessible-role: none;
+    accessible-role: AccessibleRole.none;
 
     pop := PopupWindow {
         x: 0px;
@@ -257,10 +252,6 @@ export component Modal inherits Rectangle {
             y: 0px;
             width: root.host-width;
             height: root.host-height;
-
-            changed has-focus => {
-                root.keys-focused = self.has-focus;
-            }
 
             key-pressed(event) => {
                 if (event.text == Key.Escape) {
@@ -324,7 +315,9 @@ export component Modal inherits Rectangle {
                 width: root.fullscreen
                     ? root.host-width
                     : min(max(root.content-style.max-width, 1px), root.host-width - 2 * Tokens.space-4);
-                height: root.fullscreen ? root.host-height : content.preferred-height;
+                height: root.fullscreen
+                    ? root.host-height
+                    : (root.scrollable ? min(content.preferred-height, max(root.host-height - 2 * Tokens.space-4, 1px)) : content.preferred-height);
                 x: max(0px, (root.host-width - self.width) / 2);
                 y: max(0px, (root.host-height - self.height) / 2);
                 background: root.content-style.background;
@@ -334,29 +327,6 @@ export component Modal inherits Rectangle {
                 drop-shadow-color: root.content-style.shadow-color;
                 drop-shadow-offset-y: root.content-style.shadow-offset-y;
                 drop-shadow-blur: root.content-style.shadow-blur;
-
-                // Keeps panel-in-host current: set as the panel is created (`changed` does not fire for first values), then on
-                // every move or resize.
-                init => {
-                    root.panel-in-host = self.x >= 0px && self.y >= 0px
-                        && self.x + self.width <= TooltipBounds.width && self.y + self.height <= TooltipBounds.height;
-                }
-                changed x => {
-                    root.panel-in-host = self.x >= 0px && self.y >= 0px
-                        && self.x + self.width <= TooltipBounds.width && self.y + self.height <= TooltipBounds.height;
-                }
-                changed y => {
-                    root.panel-in-host = self.x >= 0px && self.y >= 0px
-                        && self.x + self.width <= TooltipBounds.width && self.y + self.height <= TooltipBounds.height;
-                }
-                changed width => {
-                    root.panel-in-host = self.x >= 0px && self.y >= 0px
-                        && self.x + self.width <= TooltipBounds.width && self.y + self.height <= TooltipBounds.height;
-                }
-                changed height => {
-                    root.panel-in-host = self.x >= 0px && self.y >= 0px
-                        && self.x + self.width <= TooltipBounds.width && self.y + self.height <= TooltipBounds.height;
-                }
 
                 // Absorbs presses on the panel, so they do not reach the scrim.
                 TouchArea {
@@ -378,8 +348,8 @@ export component Modal inherits Rectangle {
                         width: parent.width;
                         height: parent.height;
                         icon: "x";
-                        aria-label: root.aria-label;
-                        tooltip: root.aria-label;
+                        aria-label: root.close-label;
+                        tooltip: root.close-label;
                         variant: ButtonVariant.ghost;
                         size: Size.sm;
                         click => {
@@ -387,13 +357,22 @@ export component Modal inherits Rectangle {
                         }}
                 }
 
-                content := VerticalLayout {
+                // The content scrolls inside the panel: a tall panel (scrollable, or fullscreen) is clipped to the window and
+                // its content moves, with the shared bars. A panel that fits has no overflow, so it shows no bars.
+                scroll := ScrollView {
                     x: 0px;
                     y: 0px;
                     width: parent.width;
                     height: parent.height;
+                    bars-visible: root.scrollable || root.fullscreen;
 
-                    @children
+                    content := VerticalLayout {
+                        width: parent.width;
+                        // A fullscreen panel fills the window, so its body stretches to the bottom like the panel does.
+                        min-height: root.fullscreen ? scroll.height : 0px;
+
+                        @children
+                    }
                 }
             }
 
@@ -403,16 +382,12 @@ export component Modal inherits Rectangle {
                 y: 0px;
                 width: 0px;
                 height: 0px;
-
-                changed has-focus => {
-                    root.end-focused = self.has-focus;
-                }
             }
         }
     }
 }
 
-// Confirm: a Modal with a title, a description and its buttons: Cancel, an optional secondary action, and Confirm. Confirm fires `confirm` once and
+// Confirm: a Modal with a title, a description, and two buttons: Cancel and Confirm. Confirm fires `confirm` once and
 // closes. Cancel, the close control, Escape and a scrim press fire `cancel` once and close. The text is fixed anatomy, so
 // Confirm has no children: a custom body is a Modal composed from the parts.
 export component Confirm {
@@ -420,9 +395,6 @@ export component Confirm {
     in property <string> description;
     in property <string> action-label: "Confirm";
     in property <string> cancel-label: "Cancel";
-    // An optional middle action (for example "Don't save"). Empty hides it. Its colour is `secondary-color`.
-    in property <string> secondary-label: "";
-    in property <UiPalette> secondary-color: UiPalette.primary;
     // The colour of the confirm button. Use UiPalette.error for a destructive action.
     in property <UiPalette> color: UiPalette.primary;
     in property <Size> size: Size.md;
@@ -432,40 +404,41 @@ export component Confirm {
     in property <length> host-height: TooltipBounds.height;
 
     callback confirm();
-    callback secondary();
     callback cancel();
+    // Fires whenever `open` changes (the web's `updateOpen`).
+    callback update-open(bool);
 
-    // True while the dialog is shown.
-    out property <bool> is-open: dlg.is-open;
+    // Controlled open state (the web `open`). The dialog follows it; the dialog's own close writes it back.
+    in-out property <bool> open: false;
 
     // True once the user has chosen (so the close that follows does not also cancel).
     property <bool> decided: false;
 
-    public function open() {
+    // The web `actions` slot: Cancel at the left, Confirm at the right, the space between them flexible.
+    property <BoxStyle> actions-style: Ui.box("confirm", "actions", "", "", { }, { }, Ui.env);
+
+    public function show() {
         root.decided = false;
-        dlg.open();
+        root.open = true;
     }
 
     public function close() {
-        dlg.close();
+        root.open = false;
     }
 
-    // Decides the dialog: 0 is Cancel, 1 is Confirm, 2 is the secondary action. Closes it and fires the event once.
-    function decide(index: int) {
+    // Decides the dialog: `confirmed` true is Confirm, false is Cancel. Closes it and fires the event once.
+    function decide(confirmed: bool) {
         root.decided = true;
-        dlg.close();
-        if (index == 2) {
-            root.secondary();
-        } else if (index == 0) {
-            root.cancel();
-        } else {
+        root.close();
+        if (confirmed) {
             root.confirm();
+        } else {
+            root.cancel();
         }
     }
 
-    // Test hook: a choice of footer action `index` (0 Cancel, 1 Confirm, 2 secondary), as its Button decides it.
-    public function test-choose(index: int) {
-        root.decide(index);
+    changed open => {
+        root.update-open(root.open);
     }
 
     x: 0px;
@@ -474,6 +447,7 @@ export component Confirm {
     height: 0px;
 
     dlg := Modal {
+        open <=> root.open;
         size: root.size;
         dismissible: root.dismissible;
         host-width: root.host-width;
@@ -485,24 +459,30 @@ export component Confirm {
         }
 
         ModalFooter {
-            cancel-label: root.cancel-label;
-            cancel-clicked => {
-                root.decide(0);
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                spacing: root.actions-style.spacing;
+
+                Button {
+                    label: root.cancel-label;
+                    variant: ButtonVariant.outline;
+                    color: UiPalette.neutral;
+                    click => {
+                        root.decide(false);
+                    }}
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+
+                Button {
+                    label: root.action-label;
+                    variant: ButtonVariant.solid;
+                    color: root.color;
+                    click => {
+                        root.decide(true);
+                    }}
             }
-
-            if root.secondary-label != "": Button {
-                label: root.secondary-label;
-                color: root.secondary-color;
-                click => {
-                    root.decide(2);
-                }}
-
-            Button {
-                label: root.action-label;
-                color: root.color;
-                click => {
-                    root.decide(1);
-                }}
         }
 
         closed => {

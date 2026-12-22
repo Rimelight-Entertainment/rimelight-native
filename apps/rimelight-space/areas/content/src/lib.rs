@@ -170,11 +170,12 @@ macro_rules! wire_content {
                     g.set_table_rows(content_glue::model(
                         rows.into_iter()
                             .map(|r| $TableDataRow {
+                                id: r.id.clone().into(),
                                 cells: content_glue::strings(r.cells),
-                                selected: false,
-                                indent: r.indent,
+                                depth: r.indent,
                                 expandable: r.expandable,
                                 expanded: r.expanded,
+                                ..Default::default()
                             })
                             .collect(),
                     ));
@@ -256,6 +257,15 @@ macro_rules! wire_content {
                 fn ask_reload(&self) {
                     ComponentHandle::global::<$HomeState>(self).invoke_reload();
                 }
+                fn wire_row_index(&self) {
+                    ComponentHandle::global::<$HomeState>(self).on_row_index(|rows, id| {
+                        use ::slint::Model as _;
+                        rows.iter()
+                            .position(|row| row.id == id)
+                            .map_or(-1, |index| index as i32)
+                    });
+                }
+
                 fn on_reload(&self, f: impl Fn() + 'static) {
                     ComponentHandle::global::<$HomeState>(self).on_reload(move || f());
                 }
@@ -331,13 +341,7 @@ macro_rules! wire_content {
                     ComponentHandle::global::<$CollectionsState>(self).set_error(text.into());
                 }
                 fn show_rows(&self, rows: Vec<$crate::collections::CollectionRow>) {
-                    let icons = ComponentHandle::global::<$Icons>(self);
                     let g = ComponentHandle::global::<$CollectionsState>(self);
-                    // The Table's leading icon per row: the page type's icon from the Icons set.
-                    let row_icons: Vec<_> = rows
-                        .iter()
-                        .map(|r| icons.invoke_icon_for(r.icon.as_str().into()))
-                        .collect();
                     g.set_rows(content_glue::model(
                         rows.iter()
                             .map(|r| $CollectionRowItem {
@@ -346,10 +350,12 @@ macro_rules! wire_content {
                             })
                             .collect(),
                     ));
-                    g.set_row_icons(content_glue::model(row_icons));
                     g.set_table_rows(content_glue::model(
                         rows.into_iter()
                             .map(|r| $TableDataRow {
+                                id: r.slug.clone().into(),
+                                // The page type's icon name: the Table draws it before the first cell.
+                                icon: r.icon.clone().into(),
                                 cells: content_glue::strings(vec![
                                     r.label,
                                     r.slug,
@@ -357,10 +363,7 @@ macro_rules! wire_content {
                                     r.path,
                                     String::new(),
                                 ]),
-                                selected: false,
-                                indent: 0,
-                                expandable: false,
-                                expanded: false,
+                                ..Default::default()
                             })
                             .collect(),
                     ));

@@ -76,7 +76,7 @@ pub fn employees_page_states_rows_and_retry() {
     assert_eq!(ui.get_employees_state(), PageLoadState::Loaded);
     let table = ui.global::<EmployeesTable>();
     assert_eq!(table.get_rows().row_count(), 2);
-    assert_eq!(table.get_ids().row_data(0).expect("id").as_str(), ANN);
+    assert_eq!(table.get_rows().row_data(0).expect("row").id.as_str(), ANN);
     assert_eq!(
         cells(&table.get_rows(), 0),
         vec!["Ann Adams", "Developer", "Gameplay"]

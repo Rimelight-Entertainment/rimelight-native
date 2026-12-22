@@ -113,43 +113,41 @@ pub fn dialog_focus_dismiss_and_confirm_with_real_events() {
     assert!(ui.get_open(), "the trigger opens the dialog");
     assert_eq!(ui.get_opens(), 1, "opened fires once");
     assert!(!ui.get_trigger_focused(), "focus moved inside on open");
+
+    // Tab order inside the dialog: the first stop (invisible), the close control, First, Second, Cancel, Save, and the last
+    // stop (invisible). Shift+Tab from the first stop wraps to the last stop, so one more Shift+Tab lands on Save. That
+    // shows focus opened on the first stop and the wrap works, through the Buttons' own focus.
+    press_special(&ui, Key::Backtab);
     assert!(
-        ui.get_keys_focused(),
-        "focus is on the first stop after open"
+        !ui.get_behind_focused(),
+        "Shift+Tab never reaches the page behind"
+    );
+    press_special(&ui, Key::Backtab);
+    assert!(
+        ui.get_save_focused(),
+        "Shift+Tab on the first stop wraps to the last, then Shift+Tab reaches Save"
     );
 
-    // Seven stops: the first stop, close, First, Second, Cancel, Save and the last stop. Two laps of Tab.
-    let mut saw_end = false;
+    // Two laps of Tab from Save: Save is reached once per lap, and the dialog stays open.
+    let mut save_hits = 0;
     for _ in 0..14 {
         press_special(&ui, Key::Tab);
         assert!(
             !ui.get_behind_focused(),
             "Tab never reaches the page behind"
         );
-        saw_end |= ui.get_end_focused();
+        if ui.get_save_focused() {
+            save_hits += 1;
+        }
     }
-    assert!(saw_end, "Tab reaches the last stop, then wraps");
-    assert!(
-        ui.get_keys_focused(),
-        "after two laps focus is back on the first stop"
-    );
+    assert_eq!(save_hits, 2, "Tab reaches Save once per lap, then wraps");
     assert!(ui.get_open(), "Tab keeps the dialog open");
 
-    // Shift+Tab on the first stop wraps to the last stop, and then walks backwards.
-    press_special(&ui, Key::Backtab);
-    assert!(
-        ui.get_end_focused(),
-        "Shift+Tab on the first stop wraps to the last"
-    );
-    assert!(
-        !ui.get_behind_focused(),
-        "Shift+Tab never reaches the page behind"
-    );
-
-    // Focus into First with a real Tab from the first stop, then Enter on it works.
-    press_special(&ui, Key::Tab);
-    press_special(&ui, Key::Tab);
-    press_special(&ui, Key::Tab);
+    // From Save, four Tabs (last stop, first stop, close control, First) reach First. Enter on it works.
+    for _ in 0..4 {
+        press_special(&ui, Key::Tab);
+    }
+    assert!(ui.get_first_focused(), "Tab from Save walks round to First");
     press_special(&ui, Key::Return);
     assert_eq!(
         ui.get_first_clicks(),
@@ -289,13 +287,15 @@ fn click_labelled<C: slint::ComponentHandle + 'static>(ui: &C, label: &str) {
     click_labelled_in(ui, label, (0.0, 0.0));
 }
 
-// A click on a row of the AppMenuDialogForm help menu. The Popover sits at x 936 (window width 1200 - 8 - 36 - 220) and
-// its popup opens at the top bar's height (48). The panel's x inside the popup is the popup's shadow room.
+// A click on a row of the AppMenuDialogForm help menu. The panel is right-aligned under the 36px trigger, so its left
+// edge is at x 972 (window width 1200 - 8 - 220) and its top at y 46 (trigger bottom 42 plus the 4px gap). Element
+// positions are relative to the popup, so the panel's own position gives the popup's origin.
 fn click_menu_row(ui: &AppMenuDialogForm, label: &str) {
     let panel = i_slint_backend_testing::ElementHandle::find_by_accessible_label(ui, "Menu")
         .find(|e| e.size().width == 220.0)
         .expect("the open menu panel");
-    click_labelled_in(ui, label, (936.0 - panel.absolute_position().x, 48.0));
+    let at = panel.absolute_position();
+    click_labelled_in(ui, label, (972.0 - at.x, 46.0 - at.y));
 }
 
 // The Media help-menu shape (AppMenuDialogForm): the menu dialogs must open again after a scrim click or the close
@@ -303,6 +303,9 @@ fn click_menu_row(ui: &AppMenuDialogForm, label: &str) {
 fn app_menu_dialogs_reopen_after_closing() {
     let ui = AppMenuDialogForm::new().expect("create the app menu form");
     style::install_ui(&ui, |_| {});
+    // `install_ui` reports the size from before the window is shown; the markup places the menu from this one.
+    ui.global::<Ui>().set_viewport_width(1200.0);
+    ui.global::<Ui>().set_viewport_height(780.0);
     style::install_ui_strings(&ui, false);
     wire_nav(&ui.global::<MenuNav>());
     ui.show().expect("show the app menu form");
@@ -346,9 +349,14 @@ fn default_host_size_keeps_the_panel_in_the_window() {
     ui.invoke_open_dlg();
     settle();
     assert!(ui.get_open(), "the dialog opens");
+    // The panel is inside the window when its footer button (inside the panel) lies within the window's 800 x 600.
+    let cancel = i_slint_backend_testing::ElementHandle::find_by_accessible_label(&ui, "Cancel")
+        .find(|e| e.size().width > 0.0)
+        .expect("the footer Cancel button");
+    let (p, s) = (cancel.absolute_position(), cancel.size());
     assert!(
-        ui.get_panel_inside(),
-        "the panel lies inside the window when host-width is not passed"
+        p.x >= 0.0 && p.y >= 0.0 && p.x + s.width <= 800.0 && p.y + s.height <= 600.0,
+        "the panel lies inside the window when host-width is not passed (Cancel at {p:?}, size {s:?})"
     );
 }
 
@@ -358,17 +366,19 @@ fn confirm_dialog_fires_once_and_cancel_does_not_confirm() {
     style::install_ui_strings(&ui, false);
     ui.show().expect("show the confirm form");
 
-    // Confirm fires once and closes.
+    // Confirm fires once and closes. The footer buttons are clicked by their labels ("Delete" confirms, "Keep" cancels).
     ui.invoke_click_open();
+    settle();
     assert!(ui.get_open());
-    ui.invoke_click_confirm();
+    click_labelled(&ui, "Delete");
     assert_eq!(ui.get_confirms(), 1, "confirm fires once");
     assert_eq!(ui.get_cancels(), 0, "confirm does not cancel");
     assert!(!ui.get_open(), "confirm closes the dialog");
 
     // Cancel fires cancelled once, never confirmed.
     ui.invoke_click_open();
-    ui.invoke_click_cancel();
+    settle();
+    click_labelled(&ui, "Keep");
     assert_eq!(ui.get_cancels(), 1, "cancel fires once");
     assert_eq!(ui.get_confirms(), 1, "cancel does not confirm");
     assert!(!ui.get_open());

@@ -1,3 +1,41 @@
-// Main (stub; spec packages/design/spec/components/Main.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Main { }
+// Main (spec packages/design/spec/components/Main.json). The page's main region: a box around its children. The web element
+// is the `<main>` landmark, which has no Slint counterpart (accessible-role stays none). The look comes from the theme slot
+// "root" through Ui.box. The utility string `class` and `ui.root` add to the root slot.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { MainUi } from "@rimelight_design/generated/structs.slint";
+
+export component Main inherits Rectangle {
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <MainUi> ui;
+
+    // The main region takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("main", "root", "", root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+
+    accessible-role: AccessibleRole.none;
+    visible: root-style.visible;
+    opacity: root-style.opacity;
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+
+    min-width: content.min-width;
+    min-height: content.min-height;
+
+    content := VerticalLayout {
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: root-style.spacing;
+
+        @children
+    }
+}

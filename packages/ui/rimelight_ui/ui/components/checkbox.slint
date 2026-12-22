@@ -14,13 +14,13 @@
 // is reported as accessible-value "mixed" (a convention, not a Slint tri-state).
 //
 // `name`, `value` and `required` are carried for the caller's form; Slint has no form submission, so they do nothing here.
-// `label` and `description` are the default content of the `label-slot` and `description-slot` slots: the slot names
-// cannot be `label` and `description`, which the properties already use.
+// The `label` and `description` properties are the default content of the slots of the same names.
 import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Size, UiPalette, CheckboxLayout, CheckboxSide, CheckState } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { CheckboxUi } from "@rimelight_design/generated/structs.slint";
+import { FormValues } from "form.slint";
 
 // One box: its container cell (the theme height), the box with its tick or dash, and the focus ring. Private to this file.
 component CheckboxMark inherits Rectangle {
@@ -83,15 +83,18 @@ component CheckboxMark inherits Rectangle {
 }
 
 export component Checkbox {
+    // True while the component holds keyboard focus. Read by tests.
+    out property <bool> has-focus: fs.has-focus;
     // The check state. Controlled: the caller sets it from `update-checked`.
     in property <CheckState> checked: CheckState.unchecked;
-    // Value submitted with the form when checked. Carried for the caller; Slint has no form.
+    // Value submitted with the form when checked.
     in property <string> value: "on";
-    // Form field name. Carried for the caller; Slint has no form.
+    // Form field name. Recorded with the enclosing Form while checked (see `form-register`); a checkbox that is not
+    // checked submits nothing, as on the web.
     in property <string> name: "";
-    // Visible label (the default content of `label-slot`).
+    // Visible label (the default content of `label`).
     in property <string> label: "";
-    // Text under the label (the default content of `description-slot`).
+    // Text under the label (the default content of `description`).
     in property <string> description: "";
     // Palette for the checked state.
     in property <UiPalette> color: UiPalette.primary;
@@ -120,8 +123,6 @@ export component Checkbox {
     in property <string> class;
     // Per-slot utility strings (web `ui` prop).
     in property <CheckboxUi> ui;
-    // Slint-only, not in the spec: true while the FocusScope holds keyboard focus.
-    out property <bool> has-focus: fs.has-focus;
     // Fired with the next check state when the user toggles the box (click, Space, or a click on the label).
     callback update-checked(CheckState);
 
@@ -199,10 +200,38 @@ export component Checkbox {
         }
     }
 
-    accessible-role: checkbox;
+    accessible-role: AccessibleRole.checkbox;
     accessible-label: root.aria-label != "" ? root.aria-label : root.label;
     accessible-enabled: !root.disabled;
     accessible-checkable: true;
+    // Records the value with the enclosing Form while checked, and clears the entry otherwise (a disabled checkbox
+    // submits nothing either).
+    function form-register() {
+        if (root.name != "") {
+            if (root.disabled || root.checked != CheckState.checked) {
+                FormValues.clear-field(root.name);
+            } else {
+                FormValues.set-field(root.name, root.value);
+            }
+        }
+    }
+
+    init => {
+        root.form-register();
+    }
+
+    changed checked => {
+        root.form-register();
+    }
+
+    changed disabled => {
+        root.form-register();
+    }
+
+    changed value => {
+        root.form-register();
+    }
+
     accessible-checked: root.checked == CheckState.checked;
     accessible-value: root.checked == CheckState.indeterminate ? "mixed" : "";
     accessible-action-default => { root.toggle(); }
@@ -256,8 +285,8 @@ export component Checkbox {
             alignment: start;
 
             // The label, then the description. Custom content replaces the default text.
-            label-slot {}
-            description-slot {}
+            label {}
+            description {}
         }
 
         if root.has-indicator && root.side == CheckboxSide.end : CheckboxMark {
@@ -273,8 +302,8 @@ export component Checkbox {
         }
     }
 
-    // The label: the default content of `label-slot`.
-    slot label-slot << label-default := Text {
+    // The label: the default content of `label`.
+    slot label << label-default := Text {
         visible: label-style.visible && root.label != "";
         text: root.label;
         font-family: label-style.font-family;
@@ -287,11 +316,11 @@ export component Checkbox {
         wrap: label-style.wrap;
         overflow: label-style.overflow;
         horizontal-alignment: label-style.horizontal-alignment;
-        accessible-role: none;
+        accessible-role: AccessibleRole.none;
     }
 
-    // The description: the default content of `description-slot`.
-    slot description-slot << description-default := Text {
+    // The description: the default content of `description`.
+    slot description << description-default := Text {
         visible: description-style.visible && root.description != "";
         text: root.description;
         font-family: description-style.font-family;
@@ -304,7 +333,7 @@ export component Checkbox {
         wrap: description-style.wrap;
         overflow: description-style.overflow;
         horizontal-alignment: description-style.horizontal-alignment;
-        accessible-role: none;
+        accessible-role: AccessibleRole.none;
     }
 
     // A click on the row toggles it, the label included. Declared after the content so it is on top.

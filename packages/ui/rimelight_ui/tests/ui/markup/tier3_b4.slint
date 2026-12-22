@@ -1,13 +1,17 @@
+export { TreeModel, TreeRowInfo } from "@rimelight_ui/components/tree.slint";
+export { TreeItem } from "@rimelight_design/generated/structs.slint";
 // Test markup for tests/ui/tier3_b4.rs, compiled once by crates/rimelight_ui_test_slint (decision 0037, BT.4).
 import { DescriptionList, DescriptionItem } from "@rimelight_ui/components/description-list.slint";
-import { Stat, DeltaTrend } from "@rimelight_ui/components/stat.slint";
-import { Timeline, TimelineEvent } from "@rimelight_ui/components/timeline.slint";
-import { ActivityFeed, ActivityItem } from "@rimelight_ui/components/activity-feed.slint";
+import { Stat } from "@rimelight_ui/components/stat.slint";
+import { DeltaTrend } from "@rimelight_design/generated/enums.slint";
+import { Timeline } from "@rimelight_ui/components/timeline.slint";
+import { ActivityFeed } from "@rimelight_ui/components/activity-feed.slint";
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { TimelineItem, ActivityItem } from "@rimelight_design/generated/structs.slint";
 export { Ui, Router, UiState, UiEnv, BoxStyle, UiTextStyle, CursorKind } from "@rimelight_ui/ui.slint";
 export { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
-export { TimelineEvent, ActivityItem, UiPalette }
+export { TimelineItem, ActivityItem, UiPalette }
 
 export component B4Form inherits Window {
     width: 480px;
@@ -15,7 +19,7 @@ export component B4Form inherits Window {
 
     in property <[string]> terms;
     in property <[string]> values;
-    in property <[TimelineEvent]> events;
+    in property <[TimelineItem]> events;
     in property <[ActivityItem]> feed;
     in-out property <bool> more: true;
     in-out property <int> loads: 0;
@@ -41,7 +45,7 @@ export component B4Form inherits Window {
         }
         Timeline {
             width: 400px;
-            events: root.events;
+            items: root.events;
         }
         activity := ActivityFeed {
             width: 400px;
@@ -55,3 +59,30 @@ export component B4Form inherits Window {
     public function button-shown() -> bool { return activity.has-more; }
     public function click-load-more() { activity.load-more(); }
 }
+export { TableModel, TableDataRow, TableColumn, TableSort, TableColumnFilter, TableCellSpan, TableAggregation } from "@rimelight_ui/components/table.slint";
+export { RadioNav } from "@rimelight_ui/components/radio-group.slint";
+export { RadioItem, SelectItem, LocaleItem, ListItem, TagItem, SidebarItem, SplitterPanel, CalendarDay, ChartDataPoint, MenuItem, FormValue } from "@rimelight_design/generated/structs.slint";
+export { InputDateModel } from "@rimelight_ui/components/input-date.slint";
+export { CalendarGridDay } from "@rimelight_ui/components/calendar-grid.slint";
+export { InputTimeModel } from "@rimelight_ui/components/input-time.slint";
+export { LocaleSelectorModel } from "@rimelight_ui/components/locale-selector.slint";
+export { CheckboxGroupModel } from "@rimelight_ui/components/checkbox-group.slint";
+export { ListboxModel } from "@rimelight_ui/components/listbox.slint";
+export { InputTagsModel } from "@rimelight_ui/components/input-tags.slint";
+export { InputPinModel } from "@rimelight_ui/components/input-pin.slint";
+export { FileUploadModel } from "@rimelight_ui/components/file-upload.slint";
+export { SidebarModel, SidebarRowInfo } from "@rimelight_ui/components/sidebar.slint";
+export { SidebarItemKind, MenuItemKind, CheckState } from "@rimelight_design/generated/enums.slint";
+export { InputMenuNav } from "@rimelight_ui/components/input-menu.slint";
+export { VideoModel } from "@rimelight_ui/components/video.slint";
+export { SplitterModel } from "@rimelight_ui/components/splitter.slint";
+export { DateModel } from "@rimelight_ui/components/date.slint";
+export { PackageManagersModel } from "@rimelight_ui/components/package-managers.slint";
+export { CalendarModel } from "@rimelight_ui/components/calendar.slint";
+export { ChartModel } from "@rimelight_ui/components/chart.slint";
+export { MenuRow, MenuNav } from "@rimelight_ui/components/menu.slint";
+export { AccordionModel } from "@rimelight_ui/components/accordion.slint";
+export { SelectNav } from "@rimelight_ui/components/select.slint";
+export { ColorHex } from "@rimelight_ui/components/color-picker.slint";
+export { FormValues } from "@rimelight_ui/components/form.slint";
+export { ChatPromptModel } from "@rimelight_ui/components/chat-prompt.slint";

@@ -1,3 +1,196 @@
-// Surround (stub; spec packages/design/spec/components/Surround.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Surround { }
+// Surround (spec packages/design/spec/components/Surround.json). The previous and next links at the foot of a page or article:
+// each a link with a small "Previous" or "Next" label, an arrow and the item's title. A missing item leaves its side empty, so
+// the other side keeps its place. With neither item the component draws nothing.
+//
+// The look comes from the theme slots "root" (the top margin, the top rule and the padding), "link", "label", "icon" and
+// "title" through Ui.box and Ui.text. The link's `side` variant (prev or next) sets its alignment, as on the web.
+//
+// The top rule is the root's top border only: Slint draws the border on all sides, so the rule is drawn as its own line.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText, Router } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { SurroundSide } from "@rimelight_design/generated/enums.slint";
+import { SurroundItem } from "@rimelight_design/generated/structs.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+
+export component Surround inherits Rectangle {
+    // The previous item. An item with no label and no href hides the previous link.
+    in property <SurroundItem> prev;
+    // The next item. An item with no label and no href hides the next link.
+    in property <SurroundItem> next;
+    // The variant side of the component. Declared for the spec: the web component takes its sides from the link position and
+    // does not render this prop.
+    in property <SurroundSide> side;
+
+    property <bool> prev-shown: prev.href != "" || prev.label != "";
+    property <bool> next-shown: next.href != "" || next.label != "";
+
+    // The component takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("surround", "root", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> icon-style: Ui.box("surround", "icon", "", "", root.rest, root.rest, Ui.env);
+    property <length> icon-size: icon-style.width > 0px ? icon-style.width : Tokens.icon-small;
+
+    // Each side's link: the variant key picks its alignment; the hover of the link drives its label and title (group-hover).
+    property <string> prev-key: "side=prev";
+    property <string> next-key: "side=next";
+    property <BoxStyle> prev-link-style: Ui.box("surround", "link", prev-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> next-link-style: Ui.box("surround", "link", next-key, "", root.rest, root.rest, Ui.env);
+    property <UiState> prev-state: { hovered: prev-touch.has-hover, pressed: false, focus-visible: false, disabled: false };
+    property <UiState> next-state: { hovered: next-touch.has-hover, pressed: false, focus-visible: false, disabled: false };
+
+    accessible-role: AccessibleRole.none;
+    visible: root.prev-shown || root.next-shown;
+    horizontal-stretch: 1;
+    height: root-style.margin-top + root.rule-height + root-style.padding-top + root.row-height;
+
+    property <length> rule-height: root-style.border-width-top;
+    property <length> row-height: max(prev-link.preferred-height, next-link.preferred-height);
+
+    // The top rule.
+    rule := Rectangle {
+        x: 0px;
+        y: root-style.margin-top;
+        width: parent.width;
+        height: root.rule-height;
+        background: root-style.border-color;
+    }
+
+    row := HorizontalLayout {
+        x: root-style.padding-left;
+        y: root-style.margin-top + root.rule-height + root-style.padding-top;
+        width: parent.width - root-style.padding-left - root-style.padding-right;
+        height: root.row-height;
+        spacing: root-style.spacing;
+
+        prev-holder := Rectangle {
+            horizontal-stretch: 0;
+            width: root.prev-shown ? prev-link-width : 0px;
+            height: parent.height;
+            visible: root.prev-shown;
+
+            prev-touch := TouchArea {
+                width: parent.width;
+                height: parent.height;
+                enabled: root.prev-shown;
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { Router.navigate(root.prev.href); }
+
+                prev-link := VerticalLayout {
+                    width: parent.width;
+                    height: parent.height;
+                    alignment: start;
+                    spacing: Tokens.space-1;
+
+                    prev-label := HorizontalLayout {
+                        alignment: start;
+                        spacing: Tokens.space-1;
+
+                        Image {
+                            source: Icons.icon-for("arrow-left");
+                            colorize: prev-label-style.color;
+                            width: root.icon-size;
+                            height: root.icon-size;
+                        }
+                        Text {
+                            text: UiStrings.surround-previous;
+                            font-family: prev-label-style.font-family;
+                            color: prev-label-style.color;
+                            font-size: prev-label-style.font-size;
+                            font-weight: prev-label-style.font-weight;
+                            line-height-factor: UiText.line-height-factor(prev-label-style.line-height, prev-label-style.font-size);
+                            horizontal-alignment: left;
+                            accessible-role: AccessibleRole.none;
+                        }
+                    }
+
+                    Text {
+                        text: root.prev.label;
+                        font-family: prev-title-style.font-family;
+                        color: prev-title-style.color;
+                        font-size: prev-title-style.font-size;
+                        font-weight: prev-title-style.font-weight;
+                        line-height-factor: UiText.line-height-factor(prev-title-style.line-height, prev-title-style.font-size);
+                        horizontal-alignment: left;
+                        overflow: elide;
+                        wrap: no-wrap;
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: root.prev.label;
+                    }
+                }
+            }
+        }
+
+        spacer := Rectangle {
+            horizontal-stretch: 1;
+        }
+
+        next-holder := Rectangle {
+            horizontal-stretch: 0;
+            width: root.next-shown ? next-link-width : 0px;
+            height: parent.height;
+            visible: root.next-shown;
+
+            next-touch := TouchArea {
+                width: parent.width;
+                height: parent.height;
+                enabled: root.next-shown;
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { Router.navigate(root.next.href); }
+
+                next-link := VerticalLayout {
+                    width: parent.width;
+                    height: parent.height;
+                    alignment: start;
+                    spacing: Tokens.space-1;
+
+                    next-label := HorizontalLayout {
+                        alignment: end;
+                        spacing: Tokens.space-1;
+
+                        Text {
+                            text: UiStrings.surround-next;
+                            font-family: next-label-style.font-family;
+                            color: next-label-style.color;
+                            font-size: next-label-style.font-size;
+                            font-weight: next-label-style.font-weight;
+                            line-height-factor: UiText.line-height-factor(next-label-style.line-height, next-label-style.font-size);
+                            horizontal-alignment: right;
+                            accessible-role: AccessibleRole.none;
+                        }
+                        Image {
+                            source: Icons.icon-for("arrow-right");
+                            colorize: next-label-style.color;
+                            width: root.icon-size;
+                            height: root.icon-size;
+                        }
+                    }
+
+                    Text {
+                        text: root.next.label;
+                        font-family: next-title-style.font-family;
+                        color: next-title-style.color;
+                        font-size: next-title-style.font-size;
+                        font-weight: next-title-style.font-weight;
+                        line-height-factor: UiText.line-height-factor(next-title-style.line-height, next-title-style.font-size);
+                        horizontal-alignment: right;
+                        overflow: elide;
+                        wrap: no-wrap;
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: root.next.label;
+                    }
+                }
+            }
+        }
+    }
+
+    // The label and title styles of each side, with the link's hover as the group state.
+    property <UiTextStyle> prev-label-style: Ui.text("surround", "label", prev-key, "", root.rest, root.prev-state, Ui.env);
+    property <UiTextStyle> prev-title-style: Ui.text("surround", "title", prev-key, "", root.rest, root.prev-state, Ui.env);
+    property <UiTextStyle> next-label-style: Ui.text("surround", "label", next-key, "", root.rest, root.next-state, Ui.env);
+    property <UiTextStyle> next-title-style: Ui.text("surround", "title", next-key, "", root.rest, root.next-state, Ui.env);
+
+    // A link takes half of the row at most, and its own width from its title.
+    property <length> prev-link-width: prev-link.preferred-width;
+    property <length> next-link-width: next-link.preferred-width;
+}

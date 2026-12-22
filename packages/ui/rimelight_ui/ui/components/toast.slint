@@ -1,91 +1,104 @@
-// Toast (S8). A transient message in a stack at a window corner. Own components, drawn from the
-// Tokens global (status tones, the overlay shadow, the motion tokens).
+// Toast (spec packages/design/spec/components/Toast.json). One notification: a title, a description, an icon for the intent
+// colour, an optional action button and a close control. The look comes from the theme slots "root", "icon", "body", "title",
+// "description", "actions" and "close" through Ui.box and Ui.text, for the `color` prop (the palette).
 //
-// Layer. The stack is drawn INLINE: it is an ordinary child of the window's page, placed by the caller at a corner. It is not
-// a PopupWindow, because a popup takes focus when it is shown and a toast must never steal focus from the control the user is
-// on (the same reason as the Tooltip). Caller contract: place the stack with x and y, and give it the window's size as
-// `host-width` (the stack is capped to the window with a 16 px gutter on each side).
+// Timing. The toast owns its countdown, as the web component does: `duration` ms on screen (0 keeps it until dismissed).
+// Hovering the toast or focusing one of its buttons pauses the countdown; leaving resumes it from the time left. A toast that
+// is not dismissible never times out. When the countdown ends, the close control is clicked or the action is chosen (the
+// action fires first), the toast fades out over
+// Tokens.motion-base (at once under reduced motion) and then fires `dismissed`; the Toaster removes it from its model.
 //
-// Stack. Newest first (the caller orders `toasts`). The caller passes at most five entries; older ones wait in the Rust queue.
-// Entries are laid out in a column, one after another. Nothing overlaps or collapses.
+// Keyboard. Focus order follows the DOM of the web component: the action button comes before the close control. `focus-first`
+// (Toaster's focus-newest) moves focus to the action button, or to the close control when there is no action.
 //
-// Auto-dismiss is NOT here. The Rust queue (src/slint_ui/toast.rs) owns each toast's countdown and calls `closing` when
-// the time runs out. This component only reports, per id, whether the toast is paused (the pointer is over it, or keyboard
-// focus is on one of its buttons) through `paused-changed`.
-//
-// Close. Closing (the timer, the close control, or the Rust `dismiss`) sets the entry's `closing` flag: the toast fades and
-// slides out over `motion-base`, then reports `exit-done` and the caller removes it. Reduced motion makes both instant.
-//
-// Keyboard. `focus-newest()` (the caller calls it from its shortcut, F6 in the gallery) moves focus to the newest toast's
-// action button, or to its close control when it has no action. Focus order follows the markup: the close control (title
-// row) comes before the action (bottom row), so Shift+Tab from the action reaches the close control, and Tab from the close
-// control reaches the action. Tab after the action leaves the toast as for any control.
-import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
-import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
+// Wiring. `newest` and `focus-tick` are set by the Toaster; they are Slint-only props in the spec (see their reasons).
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { TooltipBounds } from "tooltip.slint";
-import { Type } from "../typography.slint";
+import { UiPalette, Size, ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { ToastItem } from "@rimelight_design/generated/structs.slint";
 import { Button } from "button.slint";
 
-export enum ToastTone { neutral, success, warning, danger, info }
+export { ToastItem }
 
-// One toast. `action-label` "" means no action. `aria-label` is the accessible name of the close control (caller strings; "" uses UiStrings.toast-close).
-// `icon` replaces the tone's icon when it is set; an empty image (width 0) keeps the tone icon.
-export struct ToastItem {
-    id: int,
-    tone: ToastTone,
-    title: string,
-    description: string,
-    // The name of an icon (Icons.icon-for) drawn instead of the tone's; "" draws the tone's.
-    icon-name: string,
-    action-label: string,
-    aria-label: string,
-    closing: bool,
-}
-
-export component Toast inherits Rectangle {
-    in property <ToastItem> entry;
-    // True for the newest toast (the first in the stack).
+export component Toast {
+    in property <string> title;
+    in property <string> description;
+    // Intent colour. Drives the icon and the colours of the theme.
+    in property <UiPalette> color: UiPalette.primary;
+    // Time on screen in ms. 0 keeps it until dismissed.
+    in property <int> duration: 6000;
+    // Shows the close control and lets the timeout dismiss the toast.
+    in property <bool> dismissible: true;
+    // Accessible name of the close control. Empty uses the built-in string.
+    in property <string> aria-label;
+    // Icon drawn instead of the colour's icon. Empty keeps the colour's icon.
+    in property <string> icon;
+    // Label of the action button. Empty shows no action.
+    in property <string> action-label;
+    // Wiring from the Toaster: the newest toast takes focus when the Toaster's focus-newest is called.
     in property <bool> newest: false;
-    // Incremented by the stack on focus-newest; the newest toast moves focus to its first button.
     in property <int> focus-tick: 0;
-    // Set on each show so the enter animation runs from the hidden state.
-    property <bool> entered: false;
 
-    callback action-clicked(int);
-    callback close-requested(int);
-    callback exit-done(int);
-    // Reports the paused state of this toast (see the header): true while hovered or focused.
-    callback paused-changed(int, bool);
+    callback dismissed();
+    callback action();
 
-    property <ToastTone> tone: root.entry.tone;
-    property <color> tone-border: root.tone == ToastTone.success ? Tokens.status-success-border
-        : root.tone == ToastTone.warning ? Tokens.status-warning-border
-        : root.tone == ToastTone.danger ? Tokens.status-danger-border
-        : root.tone == ToastTone.info ? Tokens.status-info-border
-        : Tokens.status-neutral-border;
-    property <color> tone-text: root.tone == ToastTone.success ? Tokens.status-success-text-on-surface
-        : root.tone == ToastTone.warning ? Tokens.status-warning-text-on-surface
-        : root.tone == ToastTone.danger ? Tokens.status-danger-text-on-surface
-        : root.tone == ToastTone.info ? Tokens.status-info-text-on-surface
-        : Tokens.status-neutral-text-on-surface;
-    property <image> tone-icon: root.tone == ToastTone.success ? Icons.circle-check
-        : root.tone == ToastTone.warning ? Icons.triangle-alert
-        : root.tone == ToastTone.danger ? Icons.circle-x
-        : root.tone == ToastTone.info ? Icons.info
+    pure function palette-name(p: UiPalette) -> string {
+        if (p == UiPalette.primary) { return "primary"; }
+        if (p == UiPalette.secondary) { return "secondary"; }
+        if (p == UiPalette.success) { return "success"; }
+        if (p == UiPalette.info) { return "info"; }
+        if (p == UiPalette.warning) { return "warning"; }
+        if (p == UiPalette.error) { return "error"; }
+        if (p == UiPalette.neutral) { return "neutral"; }
+        if (p == UiPalette.source) { return "source"; }
+        if (p == UiPalette.ideation) { return "ideation"; }
+        if (p == UiPalette.none) { return "none"; }
+        return "commentary";
+    }
+
+    // The variant key for the theme resolver.
+    property <string> variant-key: "color=" + root.palette-name(root.color);
+
+    // A toast takes no pointer or keyboard state of its own in the theme: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("toast", "root", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> icon-style: Ui.box("toast", "icon", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> body-style: Ui.box("toast", "body", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> actions-style: Ui.box("toast", "actions", root.variant-key, "", root.rest, root.rest, Ui.env);
+    // Text inherits from the root slot, so the root's strings come first.
+    property <UiTextStyle> title-style: Ui.text("toast", "title", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> description-style: Ui.text("toast", "description", root.variant-key, "", root.rest, root.rest, Ui.env);
+
+    // The icon for the colour, as the web component maps it. The `icon` prop replaces it.
+    property <image> tone-icon: root.color == UiPalette.success ? Icons.circle-check
+        : root.color == UiPalette.error ? Icons.circle-check
+        : root.color == UiPalette.warning ? Icons.triangle-alert
+        : root.color == UiPalette.info ? Icons.info
         : Icons.bell;
+    property <image> shown-icon: root.icon != "" ? Icons.icon-for(root.icon) : root.tone-icon;
+    // Icon size: a theme width of 0 means not set, so the small icon token applies.
+    property <length> icon-size: icon-style.width > 0px ? icon-style.width : Tokens.icon-small;
 
-    // Focus inside the toast, or the pointer over it: the countdown stops.
+    // Countdown state. `remaining` is in ms and counts down while the toast is not paused.
+    property <bool> entered: false;
+    property <bool> closing: false;
+    property <int> remaining: root.duration;
     // The action button is created only when there is an action, so its hover and focus are copied here.
     property <bool> action-busy: false;
-    out property <bool> paused: !root.entry.closing && (ta.has-hover || root.action-busy || cls.hovered || cls.focused);
-
-    // Counted up to move focus to the action button, which exists only when there is an action.
+    // Counted up to move focus to the action button.
     property <int> action-focus-tick: 0;
+    // Pointer over the toast, or keyboard focus on one of its buttons: the countdown stops.
+    property <bool> paused: ta.has-hover || root.action-busy || cls.hovered || cls.focused;
+
+    public function dismiss-now() {
+        root.closing = true;
+    }
 
     public function focus-first() {
-        if (root.entry.action-label != "") {
+        if (root.action-label != "") {
             root.action-focus-tick += 1;
         } else {
             cls.focus-me();
@@ -102,170 +115,161 @@ export component Toast inherits Rectangle {
         root.entered = true;
     }
 
-    changed paused => {
-        root.paused-changed(root.entry.id, root.paused);
+    // Counts the countdown down in steps. Non-dismissible toasts and toasts with duration 0 never time out.
+    countdown := Timer {
+        interval: 50ms;
+        running: root.dismissible && root.duration > 0 && !root.paused && !root.closing;
+        triggered => {
+            root.remaining = root.remaining - 50;
+            if (root.remaining <= 0) {
+                root.dismiss-now();
+            }
+        }
     }
 
     // Runs the exit animation, then reports it done. Reduced motion has a zero duration, so it fires at once.
     exit := Timer {
         interval: max(1ms, Tokens.motion-base);
-        running: root.entry.closing;
+        running: root.closing;
         triggered => {
-            root.exit-done(root.entry.id);
+            root.dismissed();
         }
     }
 
-    horizontal-stretch: 1;
     height: content.preferred-height;
-    background: Tokens.surface-raised;
-    border-width: 0px;
-    border-radius: Tokens.radius-surface;
-    clip: true;
-    drop-shadow-color: Tokens.shadow-overlay;
-    drop-shadow-offset-y: Tokens.shadow-overlay-offset-y;
-    drop-shadow-blur: Tokens.shadow-overlay-blur;
-    opacity: (root.entered && !root.entry.closing) ? 1 : 0;
-    animate opacity { duration: Tokens.motion-base; }
-    accessible-role: none;
+    accessible-role: AccessibleRole.none;
 
-    // Hover over the body pauses the countdown. The buttons' own hover is read by the paused expression.
+    // Slot for extra content below the text (the web `children`), named `extra` because Slint reserves `children`. Empty by default.
+    slot extra << extra-default := Rectangle {
+        visible: false;
+    }
+
+    surface := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        visible: root-style.visible;
+        background: root-style.background;
+        border-width: root-style.border-width;
+        border-color: root-style.border-color;
+        border-top-left-radius: root-style.radius-top-left;
+        border-top-right-radius: root-style.radius-top-right;
+        border-bottom-left-radius: root-style.radius-bottom-left;
+        border-bottom-right-radius: root-style.radius-bottom-right;
+        drop-shadow-color: root-style.shadow-color;
+        drop-shadow-blur: root-style.shadow-blur;
+        drop-shadow-offset-y: root-style.shadow-offset-y;
+        clip: true;
+        opacity: (root.entered && !root.closing) ? root-style.opacity : 0;
+        animate opacity { duration: Tokens.motion-base; }
+    }
+
+    // Behind the content, so the buttons keep their own clicks. Its hover pauses the countdown.
     ta := TouchArea {
         x: 0px;
         y: 0px;
-    }
-
-    // The tone: a 4px bar on the leading edge, in the status border colour.
-    Rectangle {
-        x: 0px;
-        y: 0px;
-        width: 4px;
-        height: parent.height;
-        background: root.tone-border;
+        width: root.width;
+        height: root.height;
     }
 
     content := VerticalLayout {
         x: 0px;
         y: 0px;
-        width: parent.width;
-        padding: Tokens.space-4;
-        spacing: Tokens.space-1;
+        width: root.width;
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
 
         HorizontalLayout {
-            spacing: Tokens.space-3;
+            spacing: root-style.spacing;
 
             Image {
-                width: 16px;
-                height: 16px;
+                visible: icon-style.visible;
+                width: root.icon-size;
+                height: root.icon-size;
                 y: 2px;
-                source: root.entry.icon-name != "" ? Icons.icon-for(root.entry.icon-name) : root.tone-icon;
-                colorize: root.tone-text;
-                accessible-role: none;
+                source: root.shown-icon;
+                colorize: title-style.color;
+                accessible-role: AccessibleRole.none;
             }
 
-            Text {
+            VerticalLayout {
                 horizontal-stretch: 1;
-                text: root.entry.title;
-                color: Tokens.text-primary;
-                font-family: Type.body-strong.family;
-                font-size: Type.body-strong.size;
-                font-weight: Type.body-strong.weight;
-                wrap: word-wrap;
-                accessible-role: text;
-                accessible-label: root.entry.title;
+                spacing: body-style.spacing;
+
+                if root.title != "" : Text {
+                    text: root.title;
+                    visible: title-style.visible;
+                    font-family: title-style.font-family;
+                    font-italic: title-style.font-italic;
+                    color: title-style.color;
+                    font-size: title-style.font-size;
+                    line-height-factor: UiText.line-height-factor(title-style.line-height, title-style.font-size);
+                    font-weight: title-style.font-weight;
+                    letter-spacing: title-style.letter-spacing;
+                    wrap: word-wrap;
+                    overflow: title-style.overflow;
+                    horizontal-alignment: left;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: root.title;
+                }
+                if root.description != "" : Text {
+                    text: root.description;
+                    visible: description-style.visible;
+                    font-family: description-style.font-family;
+                    font-italic: description-style.font-italic;
+                    color: description-style.color;
+                    font-size: description-style.font-size;
+                    line-height-factor: UiText.line-height-factor(description-style.line-height, description-style.font-size);
+                    font-weight: description-style.font-weight;
+                    letter-spacing: description-style.letter-spacing;
+                    wrap: word-wrap;
+                    overflow: description-style.overflow;
+                    horizontal-alignment: left;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: root.description;
+                }
+
+                extra {}
+
+                if root.action-label != "" : HorizontalLayout {
+                    alignment: end;
+                    padding-top: actions-style.margin-top;
+
+                    act := Button {
+                        label: root.action-label;
+                        size: Size.sm;
+                        property <int> seen-focus-tick: root.action-focus-tick;
+                        changed seen-focus-tick => {
+                            act.focus-me();
+                        }
+                        changed focused => {
+                            root.action-busy = act.focused || act.hovered;
+                        }
+                        changed hovered => {
+                            root.action-busy = act.focused || act.hovered;
+                        }
+                        click => {
+                            root.action();
+                            root.dismiss-now();
+                        }
+                    }
+                }
             }
 
             cls := Button {
                 icon: "x";
-                aria-label: (root.entry.aria-label != "" ? root.entry.aria-label : UiStrings.toast-close);
-                tooltip: (root.entry.aria-label != "" ? root.entry.aria-label : UiStrings.toast-close);
+                aria-label: (root.aria-label != "" ? root.aria-label : UiStrings.toast-close);
+                tooltip: (root.aria-label != "" ? root.aria-label : UiStrings.toast-close);
                 variant: ButtonVariant.ghost;
-                size: Size.sm;
+                size: Size.xs;
+                visible: root.dismissible;
                 click => {
-                    root.close-requested(root.entry.id);
-                }}
-        }
-
-        if root.entry.description != "" : Text {
-            text: root.entry.description;
-            color: Tokens.text-primary;
-            font-family: Type.body.family;
-            font-size: Type.body.size;
-            font-weight: Type.body.weight;
-            wrap: word-wrap;
-        }
-
-        if root.entry.action-label != "" : HorizontalLayout {
-            alignment: LayoutAlignment.end;
-
-            act := Button {
-                label: root.entry.action-label;
-                size: Size.sm;
-                property <int> seen-focus-tick: root.action-focus-tick;
-                changed seen-focus-tick => {
-                    act.focus-me();
+                    root.dismiss-now();
                 }
-                changed focused => {
-                    root.action-busy = act.focused || act.hovered;
-                }
-                changed hovered => {
-                    root.action-busy = act.focused || act.hovered;
-                }
-                click => {
-                    root.action-clicked(root.entry.id);
-                }}
-        }
-    }
-}
-
-export component ToastStack inherits Rectangle {
-    // The entries to show, newest first. The caller passes at most five.
-    in property <[ToastItem]> toasts;
-    // The window's width. The stack is capped to it with a 16 px gutter on each side. Defaults to TooltipBounds.width, which
-    // the window root MUST set (tooltips and all overlays use it). Pass host-width to override it.
-    in property <length> host-width: TooltipBounds.width;
-    // Accessible name of the stack's region.
-    in property <string> label: "Notifications";
-
-    callback action-clicked(int);
-    callback close-requested(int);
-    callback exit-done(int);
-    callback paused-changed(int, bool);
-
-    // Incremented by focus-newest(); see the header.
-    property <int> focus-tick: 0;
-
-    public function focus-newest() {
-        root.focus-tick += 1;
-    }
-
-    // Test hooks: the action button of toast `id` and its close control, each calling the same callback its button calls.
-    public function test-action(id: int) {
-        root.action-clicked(id);
-    }
-
-    public function test-close(id: int) {
-        root.close-requested(id);
-    }
-
-    // Zero-size anchor for the caller's placement: the stack is a column of toasts at its top left.
-    width: min(360px, root.host-width - 2 * Tokens.space-4);
-    height: column.preferred-height;
-    accessible-role: none;
-
-    column := VerticalLayout {
-        x: 0px;
-        y: 0px;
-        width: parent.width;
-        spacing: Tokens.space-2;
-
-        for entry[index] in root.toasts : Toast {
-            entry: entry;
-            newest: index == 0;
-            focus-tick: root.focus-tick;
-            action-clicked(id) => { root.action-clicked(id); }
-            close-requested(id) => { root.close-requested(id); }
-            exit-done(id) => { root.exit-done(id); }
-            paused-changed(id, paused) => { root.paused-changed(id, paused); }
+            }
         }
     }
 }

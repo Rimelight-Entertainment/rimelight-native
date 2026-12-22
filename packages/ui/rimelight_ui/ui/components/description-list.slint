@@ -1,33 +1,46 @@
-// DescriptionList and DescriptionItem (composed parts). DescriptionList is a vertical container. Each DescriptionItem
-// shows its `term` as a caption above its children, which are the value: any content (text, a Button, chips, a link).
-// The value's colour and type are set by the child that holds it, so a plain text value sets its own colour.
+// DescriptionList and DescriptionItem (spec packages/design/spec/components/DescriptionList.json). DescriptionList is a
+// vertical container. Each DescriptionItem shows its `term` as a caption above its children, which are the value: any
+// content (text, a Button, chips, a link). The value's colour and type are set by the child that holds it, so a plain
+// text value sets its own colour.
 //
 // Keyboard: none from the list. The items are not focus stops; a Button or link value takes focus as usual.
 // A screen reader reads each term, then its value, in item order.
 //
-// Limits: one column. The children of an item are one element, so the list cannot split an item across two columns;
-// a consumer that needs two columns places two DescriptionList parts side by side.
-import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "../typography.slint";
+// Limits: one column. A consumer that needs two columns places two DescriptionList parts side by side.
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { DescriptionListUi } from "@rimelight_design/generated/structs.slint";
 
 export component DescriptionList inherits VerticalLayout {
-    spacing: Tokens.space-4;
+    // Extra utilities on the root (the web `class` prop).
+    in property <string> class;
+    // Per-slot utility strings, merged over the theme (the web `ui` prop).
+    in property <DescriptionListUi> ui;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("description-list", "root", "", root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+
+    spacing: root-style.spacing;
     alignment: start;
 
     @children
 }
 
 export component DescriptionItem inherits VerticalLayout {
+    // The caption above the value.
     in property <string> term;
-    spacing: Tokens.space-1;
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> item-style: Ui.box("description-list", "item", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> term-style: Ui.text("description-list", "term", "", "", root.rest, root.rest, Ui.env);
+
+    spacing: item-style.spacing;
     alignment: start;
 
     Text {
         text: root.term;
-        color: Tokens.text-muted;
-        font-family: Type.caption.family;
-        font-size: Type.caption.size;
-        font-weight: Type.caption.weight;
+        color: term-style.color;
+        font-family: term-style.font-family;
+        font-size: term-style.font-size;
+        font-weight: term-style.font-weight;
         wrap: word-wrap;
     }
     @children

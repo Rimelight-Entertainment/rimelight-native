@@ -8,7 +8,7 @@ import { ButtonVariant, ButtonActiveVariant, Size } from "@rimelight_design/gene
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
-import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
 import { IconOption } from "@rimelight_design/generated/icons.slint";
@@ -24,7 +24,7 @@ import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { ContextMenu } from "@rimelight_ui/components/menu.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
-import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { MenuItemKind, CheckState, UiPalette, TableAggregation } from "@rimelight_design/generated/enums.slint";
 import { CollectionRowItem, FieldRowItem } from "types.slint";
 import { SelectItem } from "@rimelight_design/generated/structs.slint";
 
@@ -33,9 +33,8 @@ export global ContentCollectionsState {
     in-out property <string> error;
     // The page types, one per row (Rust fills it with `table-rows`, the same order). `slug` names the row for Edit and Delete.
     in-out property <[CollectionRowItem]> rows;
-    // The Table's cells (name, slug, fields, path, and an empty actions cell) and the leading icon per row.
+    // The Table's cells (name, slug, fields, path, and an empty actions cell), its leading icon per row, and each row's id (the slug).
     in-out property <[TableDataRow]> table-rows;
-    in-out property <[image]> row-icons;
     in-out property <string> notice;
     // The collection the list and the form act on: wiki, blog, docs or legal. The selector sets it through `select-collection`.
     in-out property <string> collection: "wiki";
@@ -89,37 +88,37 @@ export component ContentCollectionsPage inherits Rectangle {
     // The Table's columns. The Name column takes the width the others leave: the table is the page less its padding on each
     // side, and the other four columns sum to 562px. The last column holds the row menu; its cell is empty.
     property <[TableColumn]> columns: [
-        { title: "Name", width: max(200px, root.width - 2 * Tokens.space-4 - 562px), sortable: false },
-        { title: "Slug", width: 160px, sortable: false },
-        { title: "Fields", width: 90px, sortable: false },
-        { title: "Path", width: 240px, sortable: false },
-        { title: "Actions", width: 72px, sortable: false },
+        { id: "0", header: "Name", field: "", width: max(200px, root.width - 2 * Tokens.space-4 - 562px), sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "1", header: "Slug", field: "", width: 160px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "2", header: "Fields", field: "", width: 90px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "3", header: "Path", field: "", width: 240px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "4", header: "Actions", field: "", width: 72px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
     ];
 
-    // The ⋮ menu of the row it was opened on (an index into the rows), and its items.
-    property <int> menu-row: -1;
+    // The ⋮ menu of the row it was opened on (the row's id, the slug), and its items.
+    property <string> menu-id: "";
     property <[MenuItem]> menu-items: [
         { id: "edit", kind: MenuItemKind.action, label: "Edit", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
         { id: "delete", kind: MenuItemKind.action, label: "Delete", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
     ];
 
-    // Opens the ⋮ menu of row `index` at (x, y), in the table's coordinates.
-    function open-menu(index: int, x: length, y: length) {
-        root.menu-row = index;
+    // Opens the ⋮ menu of the row `id` at (x, y), in the table's coordinates.
+    function open-menu(id: string, x: length, y: length) {
+        root.menu-id = id;
         ctx-menu.open-at(x, y);
     }
 
     // Runs the item the menu names on the row it was opened for. Edit opens the form dialog; Delete shows the 409 "pages
     // still use it" sentence through the notice when the page type is still in use.
     function menu-action(id: string) {
-        if root.menu-row < 0 || root.menu-row >= ContentCollectionsState.rows.length {
+        if root.menu-id == "" {
             return;
         }
-        let slug = ContentCollectionsState.rows[root.menu-row].slug;
+        let slug = root.menu-id;
         if id == "edit" {
             ContentCollectionsState.edit(slug);
             if ContentCollectionsState.form-open {
-                form-dlg.open();
+                form-dlg.show();
             }
         } else if id == "delete" {
             ContentCollectionsState.delete(slug);
@@ -144,7 +143,7 @@ export component ContentCollectionsPage inherits Rectangle {
                 click => {
                     new-btn.focus-me();
                     ContentCollectionsState.new-item();
-                    if (ContentCollectionsState.form-open) { form-dlg.open(); }
+                    if (ContentCollectionsState.form-open) { form-dlg.show(); }
                 }}
         }
         HorizontalLayout {
@@ -203,8 +202,6 @@ export component ContentCollectionsPage inherits Rectangle {
                 height: 0px;
                 aria-label: "Page type actions";
                 trigger << PopoverTrigger { }
-                bounds-width: root.host-width;
-                bounds-height: root.host-height;
                 items: root.menu-items;
                 select(id) => { root.menu-action(id); }
             }
@@ -214,13 +211,12 @@ export component ContentCollectionsPage inherits Rectangle {
                 y: 0px;
                 width: parent.width;
                 height: parent.height;
-                accessible-name: "Page types";
+                caption: "Page types";
                 columns: root.columns;
-                rows: ContentCollectionsState.table-rows;
-                row-icons: ContentCollectionsState.row-icons;
+                data: ContentCollectionsState.table-rows;
                 row-menu: true;
-                row-menu-requested(index, x, y) => { root.open-menu(index, x, y); }
-                context-requested(index, x, y) => { root.open-menu(index, x, y); }
+                row-menu-requested(id, x, y) => { root.open-menu(id, x, y); }
+                context-menu(id, x, y) => { root.open-menu(id, x, y); }
             }
 
             if ContentCollectionsState.rows.length == 0 && ContentCollectionsState.state == PageLoadState.loading : Text {
@@ -310,9 +306,9 @@ export component ContentCollectionsPage inherits Rectangle {
                             variant: ButtonVariant.ghost;
                             click => { ContentCollectionsState.form-field(-1, "color", ColorMath.color-to-hex(Tokens.accent-fill)); }}
                         if ContentCollectionsState.color != "": ColorField {
-                            color: ColorHex.parse-hex(ContentCollectionsState.color);
+                            value: ContentCollectionsState.color;
                             aria-label: "Colour";
-                            update-value(c) => { ContentCollectionsState.form-field(-1, "color", ColorMath.color-to-hex(c)); }
+                            update-value(c) => { ContentCollectionsState.form-field(-1, "color", ColorMath.color-to-hex(ColorHex.parse-hex(c))); }
                         }
                         if ContentCollectionsState.color != "": Button {
                             icon: "x";
@@ -423,10 +419,9 @@ export component ContentCollectionsPage inherits Rectangle {
         }
 
         ModalFooter {
-            cancel-label: "Cancel";
-            cancel-clicked => {
+            Button { label: "Cancel"; variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 ContentCollectionsState.cancel();
-            }
+            }}
 
             Button {
                 label: "Save";

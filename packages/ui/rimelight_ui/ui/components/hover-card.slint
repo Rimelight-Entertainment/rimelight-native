@@ -1,3 +1,209 @@
-// HoverCard (stub; spec packages/design/spec/components/HoverCard.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component HoverCard { }
+// HoverCard (spec packages/design/spec/components/HoverCard.json). A card that opens while its trigger is hovered or focused,
+// and stays open while the pointer is over the card. The card is a PopupWindow placed against the trigger, painted from the
+// theme "hover-card" slot "body" through Ui.box (variant "side=<side> align=<align>"), with the caller's children in it.
+//
+// Open state. `open` is the controlled state: a write opens or closes the card, and each change made by the pointer or the
+// keyboard is reported through `update-open`. The pointer opens the card on the trigger and keeps it open over the card. It
+// closes 150 ms after the pointer leaves both (a timer, so the gap between trigger and card is crossed). Focus on the trigger
+// opens it too (the keyboard path of the web component), and Escape on the trigger closes it.
+//
+// Focus. A hover-open does not move the focus into the card (the web card is not focusable by itself either). A card with
+// controls in it takes the focus only when the caller focuses them.
+//
+// Placement. The card sits `side` of the trigger, `align` across it, and stays inside the window (Ui.viewport-width and
+// Ui.viewport-height, set by the app) on both axes. It does not flip to the other side.
+import { TooltipHub } from "tooltip.slint";
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { HoverCardSide, HoverCardAlign } from "@rimelight_design/generated/enums.slint";
+import { HoverCardTriggerContext } from "@rimelight_design/generated/slots.slint";
+
+export component HoverCard inherits Rectangle {
+    // Edge of the trigger the card attaches to (spec `side`).
+    in property <HoverCardSide> side: HoverCardSide.bottom;
+    // Alignment of the card across the trigger (spec `align`).
+    in property <HoverCardAlign> align: HoverCardAlign.center;
+    // Controlled open state (spec `open`). `update-open` reports each change made by the pointer or the keyboard.
+    in-out property <bool> open: false;
+
+    // Fires whenever `open` changes (spec `updateOpen`).
+    callback update-open(open: bool);
+
+    // The element the card attaches to (spec slot `trigger`). The caller fills it: `trigger << Button { ... }`.
+    slot <HoverCardTriggerContext> trigger;
+
+    // The pointer is over the trigger, the trigger has keyboard focus, and the pointer is over the card.
+    property <bool> trigger-hovered: false;
+    property <bool> trigger-focused: false;
+    property <bool> card-hovered: false;
+    // The card's size, written back by the card once it has laid out.
+    property <length> panel-w: 0px;
+    property <length> panel-h: 0px;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <string> side-name: root.side == HoverCardSide.top ? "top"
+        : (root.side == HoverCardSide.bottom ? "bottom" : (root.side == HoverCardSide.left ? "left" : "right"));
+    property <string> align-name: root.align == HoverCardAlign.start ? "start"
+        : (root.align == HoverCardAlign.end ? "end" : "center");
+    property <string> variant-key: "side=" + root.side-name + " align=" + root.align-name;
+    property <BoxStyle> body-style: Ui.box("hover-card", "body", root.variant-key, "", root.rest, root.rest, Ui.env);
+    // Room around the card inside the popup window, for the overlay shadow (blur plus offset).
+    property <length> room: root.body-style.shadow-blur + root.body-style.shadow-offset-y;
+    // The card's width: the theme's width, or 320px (w-80) when the theme sets none.
+    property <length> card-width: root.body-style.width > 0px ? root.body-style.width : 320px;
+    // The gap between the trigger and the card (mt-2).
+    property <length> gap: Tokens.space-2;
+
+    // Left edge of the card relative to the trigger, for top and bottom, by `align`, kept inside the window.
+    property <length> align-x: root.align == HoverCardAlign.end
+        ? root.width - root.panel-w
+        : (root.align == HoverCardAlign.center ? (root.width - root.panel-w) / 2 : 0px);
+    property <length> card-x: Ui.viewport-width > 0px
+        ? max(-root.absolute-position.x, min(root.align-x, Ui.viewport-width - root.absolute-position.x - root.panel-w))
+        : root.align-x;
+    // Top edge of a left or right card: the trigger's top, moved up or down to stay inside the window.
+    property <length> card-y: Ui.viewport-height > 0px
+        ? max(-root.absolute-position.y, min(0px, Ui.viewport-height - root.absolute-position.y - root.panel-h))
+        : 0px;
+    property <length> pos-x: (root.side == HoverCardSide.left)
+        ? -(root.gap + root.panel-w)
+        : ((root.side == HoverCardSide.right) ? root.width + root.gap : root.card-x);
+    property <length> pos-y: (root.side == HoverCardSide.left || root.side == HoverCardSide.right)
+        ? root.card-y
+        : ((root.side == HoverCardSide.top) ? -(root.gap + root.panel-h) : root.height + root.gap);
+
+    // Opens or closes the card, and reports the change once.
+    function set-shown(shown: bool) {
+        if (root.open != shown) {
+            root.open = shown;
+            root.update-open(shown);
+        }
+    }
+
+    // Decides from the three pointer and focus flags whether the card is open. Leaving closes after the delay.
+    function evaluate() {
+        if (root.trigger-hovered || root.trigger-focused || root.card-hovered) {
+            close-timer.running = false;
+            root.set-shown(true);
+        } else {
+            close-timer.running = true;
+        }
+    }
+
+    // A write to `open` shows or hides the popup.
+    changed open => {
+        TooltipHub.popup-event();
+        if (root.open && !pop.is-open) {
+            pop.show();
+        } else if (!root.open && pop.is-open) {
+            pop.close();
+        }
+    }
+
+    // The close delay: long enough to cross the gap between the trigger and the card.
+    close-timer := Timer {
+        interval: 150ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            if (!(root.trigger-hovered || root.trigger-focused || root.card-hovered)) {
+                root.set-shown(false);
+            }
+        }
+    }
+
+    // The trigger is the size of its content.
+    width: trigger-line.preferred-width;
+    height: trigger-line.preferred-height;
+
+    accessible-role: AccessibleRole.none;
+
+    key-scope := FocusScope {
+        x: 0px;
+        y: 0px;
+
+        key-pressed(event) => {
+            if (event.text == Key.Escape && root.open) {
+                close-timer.running = false;
+                root.trigger-focused = false;
+                root.trigger-hovered = false;
+                root.card-hovered = false;
+                root.set-shown(false);
+                return accept;
+            }
+            return reject;
+        }
+
+        trigger-line := HorizontalLayout {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+
+            trigger {
+                changed hovered => {
+                    root.trigger-hovered = self.hovered;
+                    root.evaluate();
+                }
+                changed focused => {
+                    root.trigger-focused = self.focused;
+                    root.evaluate();
+                }
+            }
+        }
+    }
+
+    // The card. A PopupWindow child of this element, so its position is relative to the trigger.
+    pop := PopupWindow {
+        x: root.pos-x - root.room;
+        y: root.pos-y - root.room;
+        close-policy: PopupClosePolicy.no-auto-close;
+
+        VerticalLayout {
+            padding: root.room;
+
+            card := Rectangle {
+                width: root.card-width;
+                height: content.preferred-height;
+                background: root.body-style.background;
+                border-color: root.body-style.border-color;
+                border-width: root.body-style.border-width;
+                border-top-left-radius: root.body-style.radius-top-left;
+                border-top-right-radius: root.body-style.radius-top-right;
+                border-bottom-left-radius: root.body-style.radius-bottom-left;
+                border-bottom-right-radius: root.body-style.radius-bottom-right;
+                drop-shadow-color: root.body-style.shadow-color;
+                drop-shadow-offset-y: root.body-style.shadow-offset-y;
+                drop-shadow-blur: root.body-style.shadow-blur;
+                clip: true;
+                accessible-role: AccessibleRole.region;
+
+                changed width => { root.panel-w = self.width; }
+                changed height => { root.panel-h = self.height; }
+
+                // Reports the pointer over the card, so a card the pointer moves onto stays open.
+                card-touch := TouchArea {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    changed has-hover => {
+                        root.card-hovered = self.has-hover;
+                        root.evaluate();
+                    }
+                }
+
+                content := VerticalLayout {
+                    width: parent.width;
+                    padding-left: root.body-style.padding-left;
+                    padding-top: root.body-style.padding-top;
+                    padding-right: root.body-style.padding-right;
+                    padding-bottom: root.body-style.padding-bottom;
+                    spacing: root.body-style.spacing;
+
+                    @children
+                }
+            }
+        }
+    }
+}

@@ -100,6 +100,29 @@ impl Tree {
         out
     }
 
+    /// Every node in pre-order (a node, then its descendants), expanded or not, with its depth and whether it is open. The
+    /// shared Tree takes this whole list and hides the descendants of a closed node itself, from `expanded`.
+    pub fn all_rows(&self, expanded: &HashSet<String>) -> Vec<Row> {
+        let mut out = Vec::new();
+        let mut stack: Vec<(String, usize)> =
+            self.roots.iter().rev().map(|id| (id.clone(), 0)).collect();
+        while let Some((id, depth)) = stack.pop() {
+            let kids = self.children.get(&id);
+            if let Some(kids) = kids {
+                for kid in kids.iter().rev() {
+                    stack.push((kid.clone(), depth + 1));
+                }
+            }
+            out.push(Row {
+                children: kids.map_or(0, Vec::len),
+                expanded: expanded.contains(&id),
+                id,
+                depth,
+            });
+        }
+        out
+    }
+
     /// Expands every ancestor of `id`, so the node is listed.
     pub fn reveal(&self, expanded: &mut HashSet<String>, id: &str) {
         expanded.extend(self.ancestors(id));

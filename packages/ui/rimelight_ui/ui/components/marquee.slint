@@ -1,3 +1,86 @@
-// Marquee (stub; spec packages/design/spec/components/Marquee.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Marquee { }
+// Marquee (spec packages/design/spec/components/Marquee.json). A scrolling ticker. The Marquee places no content: it computes
+// the scroll offset, and the caller places each item (and a copy of the run of items) at its position plus that offset:
+//
+//     marquee := Marquee {
+//         orientation: MarqueeOrientation.horizontal;
+//         cycle: root.run-width;              // the items plus their spacing: one repeat
+//         width: 600px;
+//         height: 40px;
+//         Rectangle { x: marquee.offset + 0px; width: 120px; height: parent.height; }
+//         Rectangle { x: marquee.offset + 120px + 16px; width: 80px; height: parent.height; }
+//         Rectangle { x: marquee.offset + root.run-width; width: 120px; height: parent.height; }   // the copy
+//     }
+//
+// `offset` moves along x for `horizontal` and along y for `vertical`, by one cycle per `speed` seconds, and wraps every
+// `cycle`. It holds still while the pointer is over the ticker (`pause-on-hover`), and under reduced motion. `reverse` moves it
+// the other way. Clipping is on: the items outside the ticker are hidden.
+//
+// The look comes from the theme slot "root" through Ui.box.
+//
+// Not drawn yet, see the report: the web's edge fade (the mask) is not drawn.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { MarqueeOrientation } from "@rimelight_design/generated/enums.slint";
+
+export component Marquee inherits Rectangle {
+    // Axis of the motion.
+    in property <MarqueeOrientation> orientation: MarqueeOrientation.horizontal;
+    // Reverses the motion: right to left for horizontal, bottom to top for vertical.
+    in property <bool> reverse: false;
+    // Seconds for one full cycle of the scroll.
+    in property <float> speed: 40;
+    // Whether the motion pauses while the pointer is over the ticker.
+    in property <bool> pause-on-hover: true;
+    // Length of one repeat of the run of items: their total size plus the spacing between them. 0 holds the scroll still.
+    in property <length> cycle: 0px;
+
+    pure function orientation-name(o: MarqueeOrientation) -> string {
+        if (o == MarqueeOrientation.vertical) { return "vertical"; }
+        return "horizontal";
+    }
+
+    property <bool> vertical: root.orientation == MarqueeOrientation.vertical;
+    property <string> variant-key: "orientation=" + root.orientation-name(root.orientation);
+
+    // The ticker takes no pointer or keyboard input of its own, apart from the hover that pauses it: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("marquee", "root", root.variant-key, "", root.rest, root.rest, Ui.env);
+
+    // The scroll offset of the items: x for horizontal, y for vertical. The caller places its items with it.
+    out property <length> offset: 0px;
+    property <bool> hovering: hover.has-hover;
+
+    accessible-role: AccessibleRole.none;
+    visible: root-style.visible;
+    opacity: root-style.opacity;
+    background: root-style.background;
+    clip: true;
+    horizontal-stretch: 1;
+
+    // The pointer's area: behind the items, so the items keep their own clicks.
+    hover := TouchArea {
+        width: parent.width;
+        height: parent.height;
+    }
+
+    @children
+
+    // Moves the offset one frame's step. Under reduced motion, or with no cycle or speed to move by, it stands still.
+    Timer {
+        interval: 16ms;
+        running: !Ui.env.reduced-motion && root.speed > 0 && root.cycle > 0px && !(root.pause-on-hover && root.hovering);
+        triggered => {
+            let step = (root.cycle / 1px) * 16 / (root.speed * 1000);
+            if (root.reverse) {
+                root.offset = root.offset + step * 1px;
+                if (root.offset >= 0px) {
+                    root.offset = root.offset - root.cycle;
+                }
+            } else {
+                root.offset = root.offset - step * 1px;
+                if (root.offset <= -root.cycle) {
+                    root.offset = root.offset + root.cycle;
+                }
+            }
+        }
+    }
+}

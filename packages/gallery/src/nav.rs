@@ -5,7 +5,7 @@
 
 use rimelight_design::ui_data::STATES;
 use rimelight_shell::{badge, palette};
-use rimelight_ui_kit::{color, menu, select, ui as kit};
+use rimelight_ui_kit::{color, menu, select, splitter, ui as kit};
 use slint::{ComponentHandle as _, Image};
 use slint_interpreter::{ComponentInstance, Value};
 
@@ -123,6 +123,1241 @@ pub fn wire_colour(ui: &ComponentInstance) {
         let colour = color::parse_colour(text(arg(args, 0)).as_str());
         Value::Brush(slint::Brush::SolidColor(colour))
     });
+}
+
+// The `*Model` globals of rimelight_ui: the pure callbacks the components call (rows, searches, date and cell keys, the
+// table's items and exports). `wire_ui!` installs them in the apps; the gallery installs the same rules from
+// `rimelight_ui_kit`, converting the interpreter's values to the rules' plain types and back. `FileUploadModel.pick` is
+// left out: with no handler it returns no files, so the gallery never opens a native dialog.
+
+fn strings(value: &Value) -> Vec<String> {
+    rows(value)
+        .into_iter()
+        .map(|v| text(v).to_string())
+        .collect()
+}
+
+fn string_list(values: Vec<String>) -> Value {
+    list(
+        values
+            .into_iter()
+            .map(|s| Value::String(s.into()))
+            .collect(),
+    )
+}
+
+fn ints(value: &Value) -> Vec<i32> {
+    rows(value).into_iter().map(int).collect()
+}
+
+fn int_list(values: Vec<i32>) -> Value {
+    list(
+        values
+            .into_iter()
+            .map(|n| Value::Number(n.into()))
+            .collect(),
+    )
+}
+
+fn floats(value: &Value) -> Vec<f32> {
+    rows(value).into_iter().map(length).collect()
+}
+
+fn float_list(values: Vec<f32>) -> Value {
+    list(
+        values
+            .into_iter()
+            .map(|n| Value::Number(n.into()))
+            .collect(),
+    )
+}
+
+fn bool_list(values: Vec<bool>) -> Value {
+    list(values.into_iter().map(Value::Bool).collect())
+}
+
+fn number_of(n: impl Into<f64>) -> Value {
+    Value::Number(n.into())
+}
+
+/// Plain `(value, disabled)` pairs of a `RadioItem` or `ListItem` model.
+fn value_disabled(value: &Value) -> Vec<(String, bool)> {
+    rows(value)
+        .iter()
+        .map(|item| {
+            (
+                text(field(item, "value")).to_string(),
+                flag(field(item, "disabled")),
+            )
+        })
+        .collect()
+}
+
+/// Plain `(value, label)` pairs of a `SelectItem` model.
+fn value_label(value: &Value) -> Vec<(String, String)> {
+    rows(value)
+        .iter()
+        .map(|item| {
+            (
+                text(field(item, "value")).to_string(),
+                text(field(item, "label")).to_string(),
+            )
+        })
+        .collect()
+}
+
+fn colour_of(value: Value) -> Option<slint::Color> {
+    match value {
+        Value::Brush(slint::Brush::SolidColor(colour)) => Some(colour),
+        _ => None,
+    }
+}
+
+/// A `TagItem` list as `(label, value)` pairs.
+fn tag_pairs(value: &Value) -> Vec<(String, String)> {
+    rows(value)
+        .iter()
+        .map(|tag| {
+            (
+                text(field(tag, "label")).to_string(),
+                text(field(tag, "value")).to_string(),
+            )
+        })
+        .collect()
+}
+
+fn tag_values(tags: Vec<(String, String)>) -> Value {
+    list(
+        tags.into_iter()
+            .map(|(label, value)| {
+                record([
+                    ("label", Value::String(label.into())),
+                    ("value", Value::String(value.into())),
+                ])
+            })
+            .collect(),
+    )
+}
+
+/// A `SplitterPanel` list, padded to `count` panels as the splitter's own rules do.
+fn splitter_rules(value: &Value, count: i32) -> Vec<splitter::Panel> {
+    let given: Vec<splitter::Panel> = rows(value)
+        .iter()
+        .map(|p| splitter::Panel {
+            min: text(field(p, "min")).to_string(),
+            max: text(field(p, "max")).to_string(),
+            resizable: flag(field(p, "resizable")),
+            collapsible: flag(field(p, "collapsible")),
+            collapsible_min: text(field(p, "collapsible-min")).to_string(),
+            collapsed: flag(field(p, "collapsed")),
+        })
+        .collect();
+    splitter::pad(given, count.max(0) as usize)
+}
+
+/// A table row's plain fields (the rules read the cells, the id, the disabled flag and the icon).
+#[derive(Clone)]
+struct TableRow {
+    id: String,
+    cells: Vec<String>,
+    disabled: bool,
+    icon: String,
+}
+
+fn table_rows(value: &Value) -> Vec<TableRow> {
+    rows(value)
+        .iter()
+        .map(|r| TableRow {
+            id: text(field(r, "id")).to_string(),
+            cells: strings(&field(r, "cells")),
+            disabled: flag(field(r, "disabled")),
+            icon: text(field(r, "icon")).to_string(),
+        })
+        .collect()
+}
+
+/// The column ids of a `TableColumn` list, in order.
+fn column_ids(value: &Value) -> Vec<String> {
+    rows(value)
+        .iter()
+        .map(|c| text(field(c, "id")).to_string())
+        .collect()
+}
+
+/// The `headers` of a `TableColumn` list, in order.
+fn column_headers(value: &Value) -> Vec<String> {
+    rows(value)
+        .iter()
+        .map(|c| text(field(c, "header")).to_string())
+        .collect()
+}
+
+fn cell_texts(row: &TableRow) -> Vec<String> {
+    row.cells.clone()
+}
+
+/// The sort keys of a `TableSort` list, as (column id, descending) pairs.
+fn sort_keys(value: &Value) -> Vec<(String, bool)> {
+    rows(value)
+        .iter()
+        .map(|s| {
+            (
+                text(field(s, "column")).to_string(),
+                flag(field(s, "descending")),
+            )
+        })
+        .collect()
+}
+
+/// The numbers of a list of lengths, in order.
+fn lengths(value: &Value) -> Vec<f32> {
+    rows(value).iter().map(|v| length(v.clone())).collect()
+}
+
+/// A list of lengths (px) as the interpreter values.
+fn lengths_list(values: Vec<f32>) -> Value {
+    list(
+        values
+            .into_iter()
+            .map(|v| number_of(f64::from(v)))
+            .collect(),
+    )
+}
+
+/// Installs the pure callbacks of every `*Model` global the components call (see the note above).
+pub fn wire_models(ui: &ComponentInstance) {
+    use rimelight_ui_kit::{
+        accordion, calendar, chart, chat, checkbox_group, date_format, date_input, form,
+        input_menu, input_pin, input_tags, listbox, locale_select, package_managers, radio_nav,
+        sidebar, table, tree, video,
+    };
+
+    // TreeModel: the visible rows of the flat list, its toggled `expanded`, and the avatar picture.
+    on_global(ui, "TreeModel", "rows", |args| {
+        let items = rows(&arg(args, 0));
+        let open = strings(&arg(args, 1));
+        let flat: Vec<tree::FlatNode> = items
+            .iter()
+            .map(|item| tree::FlatNode {
+                depth: int(field(item, "depth")).max(0) as usize,
+                expanded: open.contains(&text(field(item, "id")).to_string()),
+                has_children: flag(field(item, "has-children")),
+            })
+            .collect();
+        list(
+            tree::visible_rows(&flat)
+                .into_iter()
+                .map(|r| {
+                    record([
+                        ("node", number_of(r.node as f64)),
+                        ("depth", number_of(r.depth as f64)),
+                        ("has-children", Value::Bool(r.has_children)),
+                        ("expanded", Value::Bool(r.expanded)),
+                        (
+                            "parent-row",
+                            number_of(r.parent_row.map_or(-1.0, |p| p as f64)),
+                        ),
+                    ])
+                })
+                .collect(),
+        )
+    });
+    on_global(ui, "TreeModel", "toggled", |args| {
+        let open: Vec<slint::SharedString> =
+            strings(&arg(args, 0)).into_iter().map(Into::into).collect();
+        let next = tree::toggled(&open, text(arg(args, 1)).as_str());
+        string_list(next.into_iter().map(|s| s.to_string()).collect())
+    });
+    on_global(ui, "TreeModel", "avatar-image", |args| {
+        Value::Image(tree::avatar_image(text(arg(args, 0)).as_str()))
+    });
+
+    on_global(ui, "AccordionModel", "toggled", |args| {
+        string_list(accordion::toggled(
+            &strings(&arg(args, 0)),
+            text(arg(args, 1)).as_str(),
+        ))
+    });
+
+    // ChartModel: the value ceiling, the donut arcs and the colour of a point.
+    on_global(ui, "ChartModel", "value-max", |args| {
+        let values: Vec<f32> = rows(&arg(args, 0))
+            .iter()
+            .map(|p| length(field(p, "value")))
+            .collect();
+        Value::Number(f64::from(chart::value_max(&values)))
+    });
+    on_global(ui, "ChartModel", "donut-start", |args| {
+        let values: Vec<f32> = rows(&arg(args, 0))
+            .iter()
+            .map(|p| length(field(p, "value")))
+            .collect();
+        let index = int(arg(args, 1)).max(0) as usize;
+        Value::Number(f64::from(chart::donut_arc(&values, index).0))
+    });
+    on_global(ui, "ChartModel", "donut-span", |args| {
+        let values: Vec<f32> = rows(&arg(args, 0))
+            .iter()
+            .map(|p| length(field(p, "value")))
+            .collect();
+        let index = int(arg(args, 1)).max(0) as usize;
+        Value::Number(f64::from(chart::donut_arc(&values, index).1))
+    });
+    on_global(ui, "ChartModel", "colour-at", |args| {
+        let data = rows(&arg(args, 0));
+        let fallback: Vec<slint::Color> = rows(&arg(args, 1))
+            .into_iter()
+            .filter_map(colour_of)
+            .collect();
+        let index = int(arg(args, 2)).max(0) as usize;
+        let parsed = data
+            .get(index)
+            .and_then(|p| chart::parse_hex(text(field(p, "color")).as_str()));
+        let colour = match parsed {
+            Some([r, g, b, a]) => slint::Color::from_argb_u8(a, r, g, b),
+            None if fallback.is_empty() => slint::Color::from_argb_u8(0, 0, 0, 0),
+            None => fallback[index % fallback.len()],
+        };
+        Value::Brush(slint::Brush::SolidColor(colour))
+    });
+
+    on_global(ui, "DateModel", "format", |args| {
+        let options = date_format::DateOptions {
+            weekday: text(arg(args, 2)).to_string(),
+            year: text(arg(args, 3)).to_string(),
+            month: text(arg(args, 4)).to_string(),
+            day: text(arg(args, 5)).to_string(),
+            hour: text(arg(args, 6)).to_string(),
+            minute: text(arg(args, 7)).to_string(),
+        };
+        Value::String(date_format::format_text(text(arg(args, 0)).as_str(), &options).into())
+    });
+
+    on_global(ui, "VideoModel", "embed-url", |args| {
+        Value::String(
+            video::embed_url(text(arg(args, 0)).as_str())
+                .unwrap_or_default()
+                .into(),
+        )
+    });
+    on_global(ui, "VideoModel", "thumbnail-url", |args| {
+        Value::String(
+            video::thumbnail_url(text(arg(args, 0)).as_str())
+                .unwrap_or_default()
+                .into(),
+        )
+    });
+
+    on_global(ui, "PackageManagersModel", "command", |args| {
+        let manager = text(arg(args, 0)).to_string();
+        let cmd_type = text(arg(args, 1)).to_string();
+        let pkg = text(arg(args, 2)).to_string();
+        let args_text = text(arg(args, 4)).to_string();
+        let comment = text(arg(args, 5)).to_string();
+        let prefix = text(arg(args, 6)).to_string();
+        let options = package_managers::CommandOptions {
+            pkg: &pkg,
+            dev: flag(arg(args, 3)),
+            args: &args_text,
+            comment: &comment,
+            prefix: &prefix,
+        };
+        Value::String(package_managers::command(&manager, &cmd_type, &options).into())
+    });
+
+    on_global(ui, "InputMenuNav", "toggle", |args| {
+        Value::String(
+            input_menu::toggle(text(arg(args, 0)).as_str(), text(arg(args, 1)).as_str()).into(),
+        )
+    });
+    on_global(ui, "InputMenuNav", "has", |args| {
+        Value::Bool(input_menu::has(
+            text(arg(args, 0)).as_str(),
+            text(arg(args, 1)).as_str(),
+        ))
+    });
+    on_global(ui, "InputMenuNav", "labels", |args| {
+        let options = value_label(&arg(args, 0));
+        Value::String(input_menu::labels(&options, text(arg(args, 1)).as_str()).into())
+    });
+
+    on_global(ui, "SidebarModel", "rows", |args| {
+        let items = rows(&arg(args, 0));
+        let nodes: Vec<sidebar::SidebarNode> = items
+            .iter()
+            .map(|item| {
+                let kind = variant_name(field(item, "kind"));
+                sidebar::SidebarNode {
+                    depth: int(field(item, "depth")).max(0) as usize,
+                    collapsible: matches!(kind.as_str(), "heading" | "pinned" | "group"),
+                    sub_row: matches!(kind.as_str(), "pinned" | "group"),
+                    open: flag(field(item, "open")),
+                }
+            })
+            .collect();
+        list(
+            sidebar::visible_rows(&nodes)
+                .into_iter()
+                .map(|r| {
+                    record([
+                        ("node", number_of(r.node as f64)),
+                        ("depth", number_of(r.depth as f64)),
+                        ("has-children", Value::Bool(r.has_children)),
+                        ("expanded", Value::Bool(r.expanded)),
+                        ("indented", Value::Bool(r.indented)),
+                    ])
+                })
+                .collect(),
+        )
+    });
+
+    // TableModel: the table rules of rimelight_ui_kit::table, one handler per callback of the global. The cells are read
+    // from the rows, the columns from the TableColumn list, and the sort keys, filters and spans from their records.
+    on_global(ui, "TableModel", "matches", |args| {
+        let rows_ = table_rows(&arg(args, 0));
+        let ids = column_ids(&arg(args, 1));
+        let filters: Vec<(usize, String)> = rows(&arg(args, 3))
+            .iter()
+            .filter_map(|f| {
+                let index = table::column_index(&ids, text(field(f, "column")).as_str());
+                usize::try_from(index)
+                    .ok()
+                    .map(|index| (index, text(field(f, "value")).to_string()))
+            })
+            .collect();
+        int_list(table::matches(
+            &rows_,
+            |r: &TableRow| cell_texts(r),
+            text(arg(args, 2)).as_str(),
+            &filters,
+        ))
+    });
+    on_global(ui, "TableModel", "items", |args| {
+        let rows_ = table_rows(&arg(args, 0));
+        let items = table::list_items(
+            &rows_,
+            |r: &TableRow| cell_texts(r),
+            |r: &TableRow| r.id.clone(),
+            &ints(&arg(args, 1)),
+            flag(arg(args, 2)),
+            int(arg(args, 3)),
+            &strings(&arg(args, 4)),
+            &strings(&arg(args, 5)),
+            (int(arg(args, 6)), int(arg(args, 7))),
+            &strings(&arg(args, 8)),
+        );
+        int_list(items)
+    });
+    on_global(ui, "TableModel", "pinned-top", |args| {
+        let rows_ = table_rows(&arg(args, 0));
+        let (top, _) = table::pinned_split(
+            &rows_,
+            |r: &TableRow| cell_texts(r),
+            |r: &TableRow| r.id.clone(),
+            &ints(&arg(args, 1)),
+            &strings(&arg(args, 2)),
+            &strings(&arg(args, 3)),
+        );
+        int_list(top)
+    });
+    on_global(ui, "TableModel", "pinned-bottom", |args| {
+        let rows_ = table_rows(&arg(args, 0));
+        let (_, bottom) = table::pinned_split(
+            &rows_,
+            |r: &TableRow| cell_texts(r),
+            |r: &TableRow| r.id.clone(),
+            &ints(&arg(args, 1)),
+            &strings(&arg(args, 2)),
+            &strings(&arg(args, 3)),
+        );
+        int_list(bottom)
+    });
+    on_global(ui, "TableModel", "pinned-rows", |args| {
+        int_list(table::pinned_rows(
+            flag(arg(args, 0)),
+            &ints(&arg(args, 1)),
+            &ints(&arg(args, 2)),
+        ))
+    });
+    on_global(ui, "TableModel", "concat-items", |args| {
+        int_list(table::concat_items(
+            &ints(&arg(args, 0)),
+            &ints(&arg(args, 1)),
+            &ints(&arg(args, 2)),
+        ))
+    });
+    on_global(ui, "TableModel", "group-values", |args| {
+        let rows_ = table_rows(&arg(args, 0));
+        let values = table::group_values(
+            &rows_,
+            |r: &TableRow| cell_texts(r),
+            |r: &TableRow| r.id.clone(),
+            &ints(&arg(args, 1)),
+            int(arg(args, 2)),
+            &strings(&arg(args, 3)),
+            &strings(&arg(args, 4)),
+            (int(arg(args, 5)), int(arg(args, 6))),
+        );
+        string_list(values)
+    });
+    on_global(ui, "TableModel", "group-counts", |args| {
+        let rows_ = table_rows(&arg(args, 0));
+        let counts = table::group_counts(
+            &rows_,
+            |r: &TableRow| cell_texts(r),
+            |r: &TableRow| r.id.clone(),
+            &ints(&arg(args, 1)),
+            int(arg(args, 2)),
+            &strings(&arg(args, 3)),
+            &strings(&arg(args, 4)),
+            (int(arg(args, 5)), int(arg(args, 6))),
+        );
+        int_list(counts)
+    });
+    on_global(ui, "TableModel", "page-count", |args| {
+        let rows_ = table_rows(&arg(args, 0));
+        number_of(f64::from(table::page_count(
+            &rows_,
+            |r: &TableRow| cell_texts(r),
+            |r: &TableRow| r.id.clone(),
+            &ints(&arg(args, 1)),
+            &strings(&arg(args, 2)),
+            &strings(&arg(args, 3)),
+            int(arg(args, 4)),
+        )))
+    });
+    on_global(ui, "TableModel", "column-order", |args| {
+        let columns = rows(&arg(args, 0));
+        let ids = column_ids(&arg(args, 0));
+        let pinnable: Vec<bool> = columns.iter().map(|c| flag(field(c, "pinnable"))).collect();
+        let hideable: Vec<bool> = columns.iter().map(|c| flag(field(c, "hideable"))).collect();
+        let flags = table::ColumnFlags {
+            pinnable: &pinnable,
+            hideable: &hideable,
+        };
+        int_list(table::column_order(
+            &ids,
+            &strings(&arg(args, 1)),
+            &strings(&arg(args, 2)),
+            &strings(&arg(args, 3)),
+            &strings(&arg(args, 4)),
+            &flags,
+        ))
+    });
+    on_global(ui, "TableModel", "is-hidden", |args| {
+        Value::Bool(table::is_hidden(
+            &strings(&arg(args, 0)),
+            text(arg(args, 1)).as_str(),
+        ))
+    });
+    on_global(ui, "TableModel", "toggle-hidden", |args| {
+        string_list(table::toggle_hidden(
+            &strings(&arg(args, 0)),
+            text(arg(args, 1)).as_str(),
+        ))
+    });
+    on_global(ui, "TableModel", "move-column", |args| {
+        string_list(table::move_column(
+            &column_ids(&arg(args, 0)),
+            &strings(&arg(args, 1)),
+            text(arg(args, 2)).as_str(),
+            text(arg(args, 3)).as_str(),
+        ))
+    });
+    on_global(ui, "TableModel", "export-csv", |args| {
+        let headers = column_headers(&arg(args, 0));
+        let cells: Vec<Vec<String>> = table_rows(&arg(args, 1))
+            .iter()
+            .map(|r| r.cells.clone())
+            .collect();
+        Value::String(table::export_csv(&headers, &cells).into())
+    });
+    on_global(ui, "TableModel", "export-json", |args| {
+        let headers = column_headers(&arg(args, 0));
+        let cells: Vec<Vec<String>> = table_rows(&arg(args, 1))
+            .iter()
+            .map(|r| r.cells.clone())
+            .collect();
+        Value::String(table::export_json(&headers, &cells).into())
+    });
+    on_global(ui, "TableModel", "column-index", |args| {
+        number_of(f64::from(table::column_index(
+            &column_ids(&arg(args, 0)),
+            text(arg(args, 1)).as_str(),
+        )))
+    });
+    on_global(ui, "TableModel", "row-index", |args| {
+        let ids: Vec<String> = table_rows(&arg(args, 0))
+            .iter()
+            .map(|row| row.id.clone())
+            .collect();
+        number_of(f64::from(table::row_index(
+            &ids,
+            text(arg(args, 1)).as_str(),
+        )))
+    });
+    on_global(ui, "TableModel", "selection", |args| {
+        let rows_ = table_rows(&arg(args, 0));
+        let ids = table::selection_ids(
+            &rows_,
+            |r: &TableRow| r.id.clone(),
+            |r: &TableRow| r.disabled,
+            &ints(&arg(args, 1)),
+            &strings(&arg(args, 2)),
+            int(arg(args, 3)),
+            int(arg(args, 4)),
+            flag(arg(args, 5)),
+            flag(arg(args, 6)),
+        );
+        string_list(ids)
+    });
+    on_global(ui, "TableModel", "any-icon", |args| {
+        let rows_ = table_rows(&arg(args, 0));
+        Value::Bool(table::any_icon(&rows_, |r: &TableRow| r.icon.clone()))
+    });
+    on_global(ui, "TableModel", "has-footer", |args| {
+        Value::Bool(rows(&arg(args, 0)).iter().any(|c| {
+            !text(field(c, "footer")).is_empty() || variant_name(field(c, "aggregation")) != "none"
+        }))
+    });
+    on_global(ui, "TableModel", "sort-next", |args| {
+        let current = sort_keys(&arg(args, 0));
+        let next = table::sort_next(&current, text(arg(args, 1)).as_str(), flag(arg(args, 2)));
+        list(
+            next.into_iter()
+                .map(|(column, descending)| {
+                    record([
+                        ("column", Value::String(column.into())),
+                        ("descending", Value::Bool(descending)),
+                    ])
+                })
+                .collect(),
+        )
+    });
+    on_global(ui, "TableModel", "sort-direction", |args| {
+        let current = sort_keys(&arg(args, 0));
+        number_of(f64::from(table::sort_direction(
+            &current,
+            text(arg(args, 1)).as_str(),
+        )))
+    });
+    on_global(ui, "TableModel", "column-widths", |args| {
+        let columns = rows(&arg(args, 0));
+        let picked: Vec<Option<&Value>> = ints(&arg(args, 1))
+            .iter()
+            .map(|&index| {
+                usize::try_from(index)
+                    .ok()
+                    .and_then(|index| columns.get(index))
+            })
+            .collect();
+        let declared: Vec<f32> = picked
+            .iter()
+            .map(|c| c.map_or(0.0, |c| length(field(c, "width"))))
+            .collect();
+        let min: Vec<f32> = picked
+            .iter()
+            .map(|c| c.map_or(0.0, |c| length(field(c, "min-width"))))
+            .collect();
+        let max: Vec<f32> = picked
+            .iter()
+            .map(|c| c.map_or(0.0, |c| length(field(c, "max-width"))))
+            .collect();
+        let widths = table::column_widths(&declared, &min, &max, length(arg(args, 2)));
+        lengths_list(widths)
+    });
+    on_global(ui, "TableModel", "column-pin-counts", |args| {
+        let columns = rows(&arg(args, 0));
+        let ids = column_ids(&arg(args, 0));
+        let pinnable: Vec<bool> = columns.iter().map(|c| flag(field(c, "pinnable"))).collect();
+        let hideable: Vec<bool> = columns.iter().map(|c| flag(field(c, "hideable"))).collect();
+        let flags = table::ColumnFlags {
+            pinnable: &pinnable,
+            hideable: &hideable,
+        };
+        int_list(table::column_pin_counts(
+            &ids,
+            &strings(&arg(args, 1)),
+            &strings(&arg(args, 2)),
+            &strings(&arg(args, 3)),
+            &flags,
+        ))
+    });
+    on_global(ui, "TableModel", "column-cell-x", |args| {
+        let xs = table::column_cell_x(
+            &lengths(&arg(args, 0)),
+            int(arg(args, 1)).max(0) as usize,
+            int(arg(args, 2)).max(0) as usize,
+            length(arg(args, 3)),
+            length(arg(args, 4)),
+        );
+        lengths_list(xs)
+    });
+    on_global(ui, "TableModel", "column-draw-order", |args| {
+        int_list(table::column_draw_order(
+            int(arg(args, 0)).max(0) as usize,
+            int(arg(args, 1)).max(0) as usize,
+            int(arg(args, 2)).max(0) as usize,
+        ))
+    });
+    on_global(ui, "TableModel", "column-at", |args| {
+        number_of(f64::from(table::column_at(
+            &lengths(&arg(args, 0)),
+            &lengths(&arg(args, 1)),
+            length(arg(args, 2)),
+        )))
+    });
+    on_global(ui, "TableModel", "sum-width", |args| {
+        number_of(f64::from(table::total_width(&lengths(&arg(args, 0)))))
+    });
+    on_global(ui, "TableModel", "span-plan", |args| {
+        let columns = rows(&arg(args, 0));
+        let display_ids: Vec<String> = ints(&arg(args, 1))
+            .iter()
+            .filter_map(|&index| {
+                usize::try_from(index)
+                    .ok()
+                    .and_then(|index| columns.get(index))
+            })
+            .map(|c| text(field(c, "id")).to_string())
+            .collect();
+        let spans: Vec<(String, i32)> = rows(&arg(args, 2))
+            .iter()
+            .map(|s| {
+                (
+                    text(field(s, "column-id")).to_string(),
+                    int(field(s, "colspan")),
+                )
+            })
+            .collect();
+        int_list(table::span_plan(&display_ids, &spans))
+    });
+    on_global(ui, "TableModel", "span-widths", |args| {
+        lengths_list(table::span_widths(
+            &lengths(&arg(args, 0)),
+            &ints(&arg(args, 1)),
+        ))
+    });
+    on_global(ui, "TableModel", "column-aggregate", |args| {
+        let rows_ = table_rows(&arg(args, 0));
+        let column = int(arg(args, 2));
+        let values: Vec<String> = ints(&arg(args, 1))
+            .iter()
+            .filter_map(|&index| {
+                usize::try_from(index)
+                    .ok()
+                    .and_then(|index| rows_.get(index))
+            })
+            .map(|row| {
+                usize::try_from(column)
+                    .ok()
+                    .and_then(|column| row.cells.get(column).cloned())
+                    .unwrap_or_default()
+            })
+            .collect();
+        Value::String(table::aggregate(&values, int(arg(args, 3))).into())
+    });
+
+    on_global(ui, "CheckboxGroupModel", "next-value", |args| {
+        string_list(checkbox_group::next_value(
+            &strings(&arg(args, 0)),
+            text(arg(args, 1)).as_str(),
+            flag(arg(args, 2)),
+            int(arg(args, 3)),
+        ))
+    });
+    on_global(ui, "CheckboxGroupModel", "includes", |args| {
+        Value::Bool(checkbox_group::includes(
+            &strings(&arg(args, 0)),
+            text(arg(args, 1)).as_str(),
+        ))
+    });
+
+    on_global(ui, "ListboxModel", "select", |args| {
+        let items = value_disabled(&arg(args, 0));
+        string_list(listbox::select(
+            &items,
+            &strings(&arg(args, 1)),
+            int(arg(args, 2)),
+            int(arg(args, 3)),
+            flag(arg(args, 4)),
+            flag(arg(args, 5)),
+            flag(arg(args, 6)),
+        ))
+    });
+    on_global(ui, "ListboxModel", "includes", |args| {
+        Value::Bool(listbox::includes(
+            &strings(&arg(args, 0)),
+            text(arg(args, 1)).as_str(),
+        ))
+    });
+
+    on_global(ui, "InputTagsModel", "append", |args| {
+        let tags: Vec<(String, String)> = tag_pairs(&arg(args, 0));
+        let label = text(arg(args, 1)).to_string();
+        tag_values(input_tags::append(&tags, (label.clone(), label)))
+    });
+    on_global(ui, "InputTagsModel", "remove-at", |args| {
+        let tags: Vec<(String, String)> = tag_pairs(&arg(args, 0));
+        tag_values(input_tags::remove_at(&tags, int(arg(args, 1))))
+    });
+    on_global(ui, "InputTagsModel", "values", |args| {
+        string_list(
+            tag_pairs(&arg(args, 0))
+                .into_iter()
+                .map(|(_, v)| v)
+                .collect(),
+        )
+    });
+    on_global(ui, "InputTagsModel", "trimmed", |args| {
+        Value::String(input_tags::trimmed(text(arg(args, 0)).as_str()).into())
+    });
+    on_global(ui, "InputTagsModel", "more-label", |args| {
+        Value::String(input_tags::more_label(text(arg(args, 0)).as_str(), int(arg(args, 1))).into())
+    });
+
+    on_global(ui, "InputPinModel", "char-at", |args| {
+        Value::String(input_pin::char_at(text(arg(args, 0)).as_str(), int(arg(args, 1))).into())
+    });
+    on_global(ui, "InputPinModel", "put", |args| {
+        Value::String(
+            input_pin::put(
+                text(arg(args, 0)).as_str(),
+                int(arg(args, 1)),
+                int(arg(args, 2)),
+                text(arg(args, 3)).as_str(),
+                int(arg(args, 4)),
+            )
+            .into(),
+        )
+    });
+    on_global(ui, "InputPinModel", "accepts", |args| {
+        Value::Bool(input_pin::accepts(
+            text(arg(args, 0)).as_str(),
+            int(arg(args, 1)),
+        ))
+    });
+    on_global(ui, "InputPinModel", "is-full", |args| {
+        Value::Bool(input_pin::is_full(
+            text(arg(args, 0)).as_str(),
+            int(arg(args, 1)),
+        ))
+    });
+
+    on_global(ui, "FileUploadModel", "label", |args| {
+        Value::String(
+            rimelight_ui_kit::file_upload::label(
+                &strings(&arg(args, 0)),
+                text(arg(args, 1)).as_str(),
+            )
+            .into(),
+        )
+    });
+    on_global(ui, "FileUploadModel", "selection", |args| {
+        string_list(rimelight_ui_kit::file_upload::selection(
+            &strings(&arg(args, 0)),
+            flag(arg(args, 1)),
+        ))
+    });
+
+    // SplitterModel: the sizes, offsets and drag rules of the panels.
+    on_global(ui, "SplitterModel", "sizes", |args| {
+        let rules = splitter_rules(&arg(args, 1), int(arg(args, 2)));
+        float_list(splitter::sizes(
+            &strings(&arg(args, 0)),
+            &rules,
+            length(arg(args, 3)),
+        ))
+    });
+    on_global(ui, "SplitterModel", "offsets", |args| {
+        float_list(splitter::offsets(&floats(&arg(args, 0))))
+    });
+    on_global(ui, "SplitterModel", "percentages", |args| {
+        float_list(splitter::percentages(
+            &floats(&arg(args, 0)),
+            length(arg(args, 1)),
+        ))
+    });
+    on_global(ui, "SplitterModel", "percent-values", |args| {
+        string_list(splitter::percent_values(
+            &floats(&arg(args, 0)),
+            length(arg(args, 1)),
+        ))
+    });
+    on_global(ui, "SplitterModel", "rounded", |args| {
+        float_list(splitter::rounded(&floats(&arg(args, 0))))
+    });
+    on_global(ui, "SplitterModel", "collapsed", |args| {
+        bool_list(splitter::collapsed(&splitter_rules(
+            &arg(args, 0),
+            int(arg(args, 1)),
+        )))
+    });
+    on_global(ui, "SplitterModel", "boundaries", |args| {
+        int_list(splitter::boundaries(int(arg(args, 0))))
+    });
+    on_global(ui, "SplitterModel", "enabled", |args| {
+        let rules = splitter_rules(&arg(args, 0), int(arg(args, 1)));
+        Value::Bool(splitter::enabled(&rules, int(arg(args, 2))))
+    });
+    on_global(ui, "SplitterModel", "pair-sizes", |args| {
+        let rules = splitter_rules(&arg(args, 1), int(arg(args, 2)));
+        float_list(splitter::pair_sizes(
+            &floats(&arg(args, 0)),
+            &rules,
+            length(arg(args, 3)),
+            int(arg(args, 4)),
+            length(arg(args, 5)),
+            flag(arg(args, 6)),
+        ))
+    });
+    on_global(ui, "SplitterModel", "pair-collapsed", |args| {
+        let rules = splitter_rules(&arg(args, 1), int(arg(args, 2)));
+        bool_list(splitter::pair_collapsed(
+            &floats(&arg(args, 0)),
+            &rules,
+            length(arg(args, 3)),
+            int(arg(args, 4)),
+            length(arg(args, 5)),
+        ))
+    });
+    on_global(ui, "SplitterModel", "pair-extent", |args| {
+        let rules = splitter_rules(&arg(args, 1), int(arg(args, 2)));
+        Value::Number(f64::from(splitter::pair_extent(
+            &floats(&arg(args, 0)),
+            &rules,
+            length(arg(args, 3)),
+            int(arg(args, 4)),
+            flag(arg(args, 5)),
+        )))
+    });
+    on_global(ui, "SplitterModel", "key-step", |args| {
+        Value::Number(f64::from(splitter::key_step(
+            text(arg(args, 0)).as_str(),
+            length(arg(args, 1)),
+        )))
+    });
+    on_global(ui, "SplitterModel", "toggle-target", |args| {
+        let rules = splitter_rules(&arg(args, 0), int(arg(args, 1)));
+        number_of(f64::from(splitter::toggle_target(
+            &rules,
+            int(arg(args, 2)),
+        )))
+    });
+    on_global(ui, "SplitterModel", "toggle-ratio", |args| {
+        let rules = splitter_rules(&arg(args, 1), int(arg(args, 2)));
+        Value::Number(f64::from(splitter::toggle_ratio(
+            &floats(&arg(args, 0)),
+            &rules,
+            length(arg(args, 3)),
+            int(arg(args, 4)),
+        )))
+    });
+    on_global(ui, "SplitterModel", "toggle-sizes", |args| {
+        let rules = splitter_rules(&arg(args, 1), int(arg(args, 2)));
+        float_list(splitter::toggle_sizes(
+            &floats(&arg(args, 0)),
+            &rules,
+            length(arg(args, 3)),
+            int(arg(args, 4)),
+            length(arg(args, 5)),
+        ))
+    });
+    on_global(ui, "SplitterModel", "remember", |args| {
+        float_list(splitter::remember(
+            &floats(&arg(args, 0)),
+            int(arg(args, 1)),
+            length(arg(args, 2)),
+        ))
+    });
+
+    // RadioNav: the enabled option steps and the index of a value.
+    on_global(ui, "RadioNav", "index-of", |args| {
+        number_of(f64::from(radio_nav::index_of(
+            &value_disabled(&arg(args, 0)),
+            text(arg(args, 1)).as_str(),
+        )))
+    });
+    on_global(ui, "RadioNav", "first-enabled", |args| {
+        number_of(f64::from(radio_nav::first_enabled(
+            &value_disabled(&arg(args, 0)),
+            flag(arg(args, 1)),
+        )))
+    });
+    on_global(ui, "RadioNav", "next-enabled", |args| {
+        number_of(f64::from(radio_nav::next_enabled(
+            &value_disabled(&arg(args, 0)),
+            int(arg(args, 1)),
+            int(arg(args, 2)),
+            flag(arg(args, 3)),
+        )))
+    });
+
+    // InputDateModel: date keys, the month grid's cells and the steps.
+    on_global(ui, "InputDateModel", "key-of", |args| {
+        number_of(f64::from(date_input::parse_date_key(
+            text(arg(args, 0)).as_str(),
+        )))
+    });
+    on_global(ui, "InputDateModel", "text-of", |args| {
+        Value::String(date_input::date_text(int(arg(args, 0))).into())
+    });
+    on_global(ui, "InputDateModel", "today-key", |_| {
+        number_of(f64::from(date_input::today_key()))
+    });
+    on_global(ui, "InputDateModel", "year-of", |args| {
+        number_of(f64::from(date_input::year_of(int(arg(args, 0)))))
+    });
+    on_global(ui, "InputDateModel", "month-of", |args| {
+        number_of(f64::from(date_input::month_of(int(arg(args, 0)))))
+    });
+    on_global(ui, "InputDateModel", "day-of", |args| {
+        number_of(f64::from(date_input::day_of(int(arg(args, 0)))))
+    });
+    on_global(ui, "InputDateModel", "first-of-month", |args| {
+        number_of(f64::from(date_input::first_of_month(int(arg(args, 0)))))
+    });
+    on_global(ui, "InputDateModel", "step-month", |args| {
+        number_of(f64::from(date_input::step_month(
+            int(arg(args, 0)),
+            int(arg(args, 1)),
+        )))
+    });
+    on_global(ui, "InputDateModel", "weekday", |args| {
+        number_of(f64::from(date_input::weekday(int(arg(args, 0)))))
+    });
+    on_global(ui, "InputDateModel", "cell-key", |args| {
+        number_of(f64::from(date_input::cell_key(
+            int(arg(args, 0)),
+            int(arg(args, 1)),
+            int(arg(args, 2)),
+        )))
+    });
+    on_global(ui, "InputDateModel", "index-of", |args| {
+        number_of(f64::from(date_input::index_of(
+            int(arg(args, 0)),
+            int(arg(args, 1)),
+            int(arg(args, 2)),
+        )))
+    });
+    on_global(ui, "InputDateModel", "cells", |args| {
+        list(
+            date_input::cells(
+                int(arg(args, 0)),
+                int(arg(args, 1)),
+                int(arg(args, 2)),
+                int(arg(args, 3)),
+                int(arg(args, 4)),
+                int(arg(args, 5)),
+            )
+            .into_iter()
+            .map(|c| {
+                record([
+                    ("day", number_of(f64::from(c.day))),
+                    ("in-month", Value::Bool(c.in_month)),
+                    ("today", Value::Bool(c.today)),
+                    ("selected", Value::Bool(c.selected)),
+                    ("in-range", Value::Bool(c.in_range)),
+                ])
+            })
+            .collect(),
+        )
+    });
+
+    on_global(ui, "InputTimeModel", "key-of", |args| {
+        number_of(f64::from(date_input::parse_time_key(
+            text(arg(args, 0)).as_str(),
+        )))
+    });
+    on_global(ui, "InputTimeModel", "text-of", |args| {
+        Value::String(date_input::time_text(int(arg(args, 0))).into())
+    });
+
+    // CalendarModel: the cells, ranges, headings and labels of the calendar.
+    on_global(ui, "CalendarModel", "key-of", |args| {
+        number_of(f64::from(date_input::parse_date_key(
+            text(arg(args, 0)).as_str(),
+        )))
+    });
+    on_global(ui, "CalendarModel", "text-of", |args| {
+        Value::String(date_input::date_text(int(arg(args, 0))).into())
+    });
+    on_global(ui, "CalendarModel", "today-key", |_| {
+        number_of(f64::from(date_input::today_key()))
+    });
+    on_global(ui, "CalendarModel", "year-of", |args| {
+        number_of(f64::from(date_input::year_of(int(arg(args, 0)))))
+    });
+    on_global(ui, "CalendarModel", "month-of", |args| {
+        number_of(f64::from(date_input::month_of(int(arg(args, 0)))))
+    });
+    on_global(ui, "CalendarModel", "first-of-month", |args| {
+        number_of(f64::from(date_input::first_of_month(int(arg(args, 0)))))
+    });
+    on_global(ui, "CalendarModel", "step-month", |args| {
+        number_of(f64::from(date_input::step_month(
+            int(arg(args, 0)),
+            int(arg(args, 1)),
+        )))
+    });
+    on_global(ui, "CalendarModel", "index-of", |args| {
+        number_of(f64::from(calendar::index_of(
+            int(arg(args, 0)),
+            int(arg(args, 1)),
+            int(arg(args, 2)),
+        )))
+    });
+    on_global(ui, "CalendarModel", "week-number", |args| {
+        Value::String(
+            calendar::week_number(int(arg(args, 0)), int(arg(args, 1)))
+                .to_string()
+                .into(),
+        )
+    });
+    on_global(ui, "CalendarModel", "rows", |args| {
+        number_of(f64::from(calendar::rows_in_month(
+            int(arg(args, 0)),
+            int(arg(args, 1)),
+        )))
+    });
+    on_global(ui, "CalendarModel", "heading", |args| {
+        Value::String(calendar::heading(int(arg(args, 0)), int(arg(args, 1))).into())
+    });
+    on_global(ui, "CalendarModel", "cell-label", |args| {
+        Value::String(calendar::cell_label(int(arg(args, 0)), int(arg(args, 1))).into())
+    });
+    on_global(ui, "CalendarModel", "weekday-label", |args| {
+        Value::String(calendar::weekday_label(int(arg(args, 0)), int(arg(args, 1))).into())
+    });
+    on_global(ui, "CalendarModel", "date-at", |args| {
+        number_of(f64::from(calendar::key_at(
+            int(arg(args, 0)),
+            int(arg(args, 1)),
+            int(arg(args, 2)),
+            int(arg(args, 3)),
+        )))
+    });
+    on_global(ui, "CalendarModel", "indices", |args| {
+        int_list((0..int(arg(args, 0)).max(0)).collect())
+    });
+    on_global(ui, "CalendarModel", "keys-of", |args| {
+        int_list(calendar::keys(&strings(&arg(args, 0))))
+    });
+    on_global(ui, "CalendarModel", "toggle", |args| {
+        string_list(calendar::toggle(
+            &strings(&arg(args, 0)),
+            text(arg(args, 1)).as_str(),
+        ))
+    });
+    on_global(ui, "CalendarModel", "range-allowed", |args| {
+        Value::Bool(calendar::range_allowed(
+            int(arg(args, 0)),
+            int(arg(args, 1)),
+            int(arg(args, 2)),
+            flag(arg(args, 3)),
+            &ints(&arg(args, 4)),
+        ))
+    });
+    on_global(ui, "CalendarModel", "cells", |args| {
+        let selected = ints(&arg(args, 3));
+        let disabled = ints(&arg(args, 9));
+        let unavailable = ints(&arg(args, 10));
+        let limits = calendar::Limits {
+            today: int(arg(args, 6)),
+            min: int(arg(args, 7)),
+            max: int(arg(args, 8)),
+            disabled: &disabled,
+            unavailable: &unavailable,
+        };
+        list(
+            calendar::cells(
+                calendar::View::from_index(int(arg(args, 0))),
+                int(arg(args, 1)),
+                int(arg(args, 2)),
+                &selected,
+                int(arg(args, 4)),
+                int(arg(args, 5)),
+                &limits,
+            )
+            .into_iter()
+            .map(|c| {
+                record([
+                    ("date", Value::String(date_input::date_text(c.key).into())),
+                    ("selected", Value::Bool(c.selected)),
+                    ("today", Value::Bool(c.today)),
+                    ("in-month", Value::Bool(c.in_month)),
+                    ("disabled", Value::Bool(c.disabled)),
+                    ("unavailable", Value::Bool(c.unavailable)),
+                ])
+            })
+            .collect(),
+        )
+    });
+
+    // LocaleSelectorModel: each locale as a select option, labelled as the locale names itself.
+    on_global(ui, "LocaleSelectorModel", "items", |args| {
+        list(
+            rows(&arg(args, 0))
+                .iter()
+                .map(|item| {
+                    let code = text(field(item, "code")).to_string();
+                    let label = locale_select::locale_label(
+                        text(field(item, "label")).as_str(),
+                        code.as_str(),
+                    );
+                    select_option_copy_of(&label, &code)
+                })
+                .collect(),
+        )
+    });
+
+    on_global(ui, "ChatPromptModel", "submitted-text", |args| {
+        Value::String(
+            chat::submitted_text(text(arg(args, 0)).as_str())
+                .unwrap_or_default()
+                .into(),
+        )
+    });
+
+    // FormValues: the values of the named controls, and their setters.
+    on_global(ui, "FormValues", "collect", |_| {
+        list(
+            form::values()
+                .into_iter()
+                .map(|(name, value)| {
+                    record([
+                        ("name", Value::String(name.into())),
+                        ("value", Value::String(value.into())),
+                    ])
+                })
+                .collect(),
+        )
+    });
+    on_global(ui, "FormValues", "set-field", |args| {
+        form::set_field(text(arg(args, 0)).as_str(), text(arg(args, 1)).as_str());
+        Value::Void
+    });
+    on_global(ui, "FormValues", "set-field-list", |args| {
+        form::set_field_list(text(arg(args, 0)).as_str(), &strings(&arg(args, 1)));
+        Value::Void
+    });
+    on_global(ui, "FormValues", "clear-field", |args| {
+        form::clear_field(text(arg(args, 0)).as_str());
+        Value::Void
+    });
+}
+
+/// A `SelectItem` value for a locale, with its fields in the markup's order.
+fn select_option_copy_of(label: &str, value: &str) -> Value {
+    record([
+        ("label", Value::String(label.into())),
+        ("value", Value::String(value.into())),
+        ("disabled", Value::Bool(false)),
+        ("icon", Value::String("".into())),
+        ("badge", Value::String("".into())),
+        ("group", Value::String("".into())),
+        ("avatar", Value::Image(Image::default())),
+    ])
 }
 
 // The Ui and Router globals (decision 4.3, the utility language). The resolver is `rimelight_ui_kit::ui`.
@@ -315,9 +1550,10 @@ fn text_value(s: &kit::TextStyle) -> Value {
     ])
 }
 
-/// Installs `Ui.box`, `Ui.text` (the resolver) and `Router.navigate` (prints the href to stderr). `viewport_width` is
-/// the story frame's width in logical px, written to `Ui.viewport-width` for the `sm:`/`md:`/`lg:` breakpoints.
-pub fn wire_ui(ui: &ComponentInstance, viewport_width: f32) {
+/// Installs `Ui.box`, `Ui.text` (the resolver) and `Router.navigate` (prints the href to stderr). `viewport_width` and
+/// `viewport_height` are the story frame's size in logical px, written to `Ui.viewport-width` (for the `sm:`/`md:`/`lg:`
+/// breakpoints) and `Ui.viewport-height` (for popups that flip and clamp).
+pub fn wire_ui(ui: &ComponentInstance, viewport_width: f32, viewport_height: f32) {
     on_global(ui, "Ui", "box", |args| {
         let component = text(arg(args, 0));
         let slot = text(arg(args, 1));
@@ -360,6 +1596,13 @@ pub fn wire_ui(ui: &ComponentInstance, viewport_width: f32) {
         Value::Number(f64::from(viewport_width)),
     ) {
         panic!("Ui.viewport-width: {e}");
+    }
+    if let Err(e) = ui.set_global_property(
+        "Ui",
+        "viewport-height",
+        Value::Number(f64::from(viewport_height)),
+    ) {
+        panic!("Ui.viewport-height: {e}");
     }
 }
 
@@ -540,12 +1783,21 @@ pub fn wire_menu(ui: &ComponentInstance) {
     });
 }
 
-// Command palette (S9.3).
+// Command palette (S9.3). The palette filters, moves the highlight and picks its own rows (CommandPalette, rimelight_ui).
+// The gallery fills its rows from the sample pages and answers `select(value)` with the route of the picked row.
 
+/// One `CommandItem` row of the palette: the page's route is its `value`.
 fn palette_value(entry: &palette::Entry) -> Value {
     record([
-        ("title", Value::String(entry.title.into())),
+        ("value", Value::String(entry.route.as_str().into())),
+        ("label", Value::String(entry.title.into())),
+        ("icon", Value::String("".into())),
+        ("description", Value::String("".into())),
         ("route", Value::String(entry.route.as_str().into())),
+        ("category", Value::String("".into())),
+        ("group", Value::String("".into())),
+        ("kbds", list(Vec::new())),
+        ("disabled", Value::Bool(false)),
     ])
 }
 
@@ -557,31 +1809,20 @@ fn palette_rows(query: &str, all: &[palette::Entry]) -> Vec<Value> {
         .collect()
 }
 
-/// Fills the palette with the sample pages and answers its callbacks: a query refilters and resets the highlight to the
-/// first row, Up and Down move the highlight, a pick (Enter or a click) and Escape report the result in `palette-result`.
+/// Fills the palette with the sample pages and answers its callbacks: a query refilters the rows, and a pick (Enter or a
+/// click, `select(value)`) and Escape (`update-open(false)`) report the result in `palette-result`.
 pub fn wire_palette(ui: &ComponentInstance) {
     let all = sample::palette_entries();
     set(ui, "palette-rows", list(palette_rows("", &all)));
-    set(ui, "palette-highlight", number(0));
 
     let weak = ui.as_weak();
     on(ui, "palette-query-changed", move |args| {
         if let Some(ui) = weak.upgrade() {
-            let rows = palette_rows(text(arg(args, 0)).as_str(), &all);
-            let highlight = if rows.is_empty() { -1 } else { 0 };
-            set(&ui, "palette-rows", list(rows));
-            set(&ui, "palette-highlight", Value::Number(highlight.into()));
-        }
-        Value::Void
-    });
-
-    let weak = ui.as_weak();
-    on(ui, "palette-move", move |args| {
-        if let Some(ui) = weak.upgrade() {
-            let count = rows(&ui.get_property("palette-rows").unwrap_or_default()).len();
-            let highlight = int(ui.get_property("palette-highlight").unwrap_or_default());
-            let next = palette::step(highlight, count, int(arg(args, 0)));
-            set(&ui, "palette-highlight", Value::Number(next.into()));
+            set(
+                &ui,
+                "palette-rows",
+                list(palette_rows(text(arg(args, 0)).as_str(), &all)),
+            );
         }
         Value::Void
     });
@@ -589,19 +1830,13 @@ pub fn wire_palette(ui: &ComponentInstance) {
     let weak = ui.as_weak();
     on(ui, "palette-pick", move |args| {
         if let Some(ui) = weak.upgrade() {
-            // A pick on no row (an empty result, or a stale index) changes nothing.
-            let shown = rows(&ui.get_property("palette-rows").unwrap_or_default());
-            if let Some(row) = usize::try_from(int(arg(args, 0)))
-                .ok()
-                .and_then(|i| shown.get(i))
-            {
-                let route = text(field(row, "route"));
-                set(
-                    &ui,
-                    "palette-result",
-                    Value::String(format!("Opened {route}").into()),
-                );
-            }
+            // The picked row's value is its route; an unknown value changes nothing.
+            let value = text(arg(args, 0));
+            set(
+                &ui,
+                "palette-result",
+                Value::String(format!("Opened {}", value.as_str()).into()),
+            );
         }
         Value::Void
     });
@@ -615,8 +1850,6 @@ pub fn wire_palette(ui: &ComponentInstance) {
     });
 }
 
-// Shell story (S9.1).
-
 /// The Lucide icon `name` from the window's own `Icons` global. An unknown name draws nothing.
 fn icon(ui: &ComponentInstance, name: &str) -> Image {
     ui.get_global_property("Icons", name)
@@ -624,28 +1857,28 @@ fn icon(ui: &ComponentInstance, name: &str) -> Image {
         .unwrap_or_default()
 }
 
-/// One sample sidebar row as the markup's `SidebarItem` value. A heading has no icon and is expanded.
-fn sidebar_row(ui: &ComponentInstance, row: &sample::Row) -> Value {
+/// One sample sidebar row as the markup's `SidebarItem` value. A heading has no icon and is open.
+fn sidebar_row(row: &sample::Row) -> Value {
     let heading = row.icon.is_none();
-    let picture = row.icon.map(|name| icon(ui, name)).unwrap_or_default();
     record([
         ("label", Value::String(row.label.into())),
-        ("header", Value::Bool(heading)),
-        ("icon", Value::Image(picture)),
+        ("icon", Value::String(row.icon.unwrap_or_default().into())),
+        ("badge", Value::String("".into())),
+        ("active", Value::Bool(false)),
+        ("open", Value::Bool(heading)),
         (
             "kind",
-            enumeration("SidebarKind", if heading { "heading" } else { "page" }),
+            enumeration("SidebarItemKind", if heading { "heading" } else { "page" }),
         ),
-        ("expanded", Value::Bool(heading)),
+        ("depth", Value::Number(1.0)),
         ("count", Value::Number(row.count.into())),
-        ("status", enumeration("SidebarStatus", "none")),
+        ("status", enumeration("SidebarItemStatus", "none")),
         ("bold", Value::Bool(false)),
-        ("leading", enumeration("SidebarLeading", "none")),
+        ("leading", enumeration("SidebarItemLeading", "none")),
         ("image", Value::Image(Image::default())),
         ("initials", Value::String("".into())),
         ("private", Value::Bool(false)),
         ("people", Value::Number(0.0)),
-        ("indented", Value::Bool(false)),
     ])
 }
 
@@ -706,6 +1939,6 @@ pub fn show_area(ui: &ComponentInstance, index: usize) {
     let area = areas.get(index).unwrap_or(&areas[0]);
     set(ui, "shell-area", number(index));
     set(ui, "shell-title", Value::String(area.title.into()));
-    let shown = area.rows.iter().map(|row| sidebar_row(ui, row)).collect();
+    let shown = area.rows.iter().map(sidebar_row).collect();
     set(ui, "shell-rows", list(shown));
 }

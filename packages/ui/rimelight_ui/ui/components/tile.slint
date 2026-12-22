@@ -12,6 +12,7 @@
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
+import { Ui, UiState, BoxStyle } from "../ui.slint";
 
 export component FileKindTile inherits Rectangle {
     in property <string> kind;
@@ -63,11 +64,14 @@ export component Tile inherits Rectangle {
     min-height: Tokens.size-control-xl * 2 + Tokens.space-4;
     preferred-height: 2 * Tokens.space-4 + Tokens.size-control-lg + 2 * Tokens.space-1 + Type.subheading.line-height
         + root.detail-lines * Type.caption.line-height + (root.keys != "" ? Tokens.size-kbd-height : 0px);
-    border-radius: Tokens.radius-r8;
-    background: ta.pressed ? Tokens.surface-pressed : ta.has-hover ? Tokens.surface-hover : Tokens.surface-raised;
-    border-width: fs.has-focus ? Tokens.focus-width : 1px;
-    border-color: fs.has-focus ? Tokens.focus-ring : (ta.has-hover ? Tokens.border-strong : Tokens.border-subtle);
-    accessible-role: button;
+    // The tile's surface comes from the theme "root" slot, in the tile's interaction state.
+    property <UiState> st: { hovered: ta.has-hover, pressed: ta.pressed, focus-visible: fs.has-focus, disabled: false };
+    property <BoxStyle> root-style: Ui.box("tile", "root", "", "", root.st, root.st, Ui.env);
+    border-radius: root-style.radius-top-left;
+    background: root-style.background;
+    border-width: root-style.border-width > 0px ? root-style.border-width : (fs.has-focus ? Tokens.focus-width : 1px);
+    border-color: root-style.border-color;
+    accessible-role: AccessibleRole.button;
     accessible-label: root.title;
     accessible-action-default => { root.clicked(); }
 
@@ -112,6 +116,7 @@ export component Tile inherits Rectangle {
             font-size: Type.caption.size;
             font-weight: Type.caption.weight;
         }
+        @children
     }
 
     fs := FocusScope {

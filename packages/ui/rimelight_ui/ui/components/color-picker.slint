@@ -1,9 +1,10 @@
 // ColorPicker and ColorField. ColorPicker is the full picker: a saturation and value square, a hue bar, a live preview,
 // tabs for the Hex, RGB, HSL and OKLCH notations with one field per channel, and an optional row of preset swatches.
-// ColorField is the form control: a swatch and the hex value on a button, which opens a Popover holding a ColorPicker.
+// ColorField is the form control: a hex text field (or one channel of it) beside a swatch, which opens a Popover holding a
+// ColorPicker and the preset swatches.
 //
-// The colour is `color`, two-way, and the picker never assigns it. The caller binds it and writes it back in `update-value`.
-// `update-value(color)` fires when the user has finished a change: on release of a square or hue drag, on a preset, or on Enter
+// The colour is `value` (hex), two-way, and the picker never assigns it. The caller binds it and writes it back in `update-value`.
+// `update-value(string)` fires with the hex colour when the user has finished a change: on release of a square or hue drag, on a preset, or on Enter
 // in a field. A drag in progress only moves the preview, so a caller that saves on `update-value` saves once per gesture.
 //
 // Colour maths. HSV (the picker's state) is Slint's own `hsv()` and `to-hsv()`. OKLCH is Slint's `oklch()` and
@@ -11,12 +12,13 @@
 // field parses its text through `ColorHex.parse-hex`, a callback the Rust side answers (src/slint_ui/color.rs). Text
 // that is not a hex colour (`#RGB` or `#RRGGBB`, the `#` optional) is refused and the fields show the current value again.
 // Text that is not a number in range is refused the same way.
+// The look of the picker comes from the theme slots "root", "area", "hue" and "field" through Ui.box (see the properties).
+import { Ui, UiState, UiTextStyle, BoxStyle } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "../typography.slint";
-import { Button } from "button.slint";
 import { Input } from "input.slint";
-import { Popover } from "popover.slint";
+import { Popover, PopoverTrigger } from "popover.slint";
+import { FormValues } from "form.slint";
 
 // The hex parser. Rust answers `parse-hex` (src/slint_ui/color.rs) and wires it at startup in every window that shows a
 // ColorPicker or ColorField. Unwired, it returns a transparent colour, which the picker treats as "not a colour".
@@ -111,7 +113,7 @@ component NotationTab inherits Rectangle {
     }
 
     TouchArea {
-        accessible-role: button;
+        accessible-role: AccessibleRole.button;
         accessible-label: root.label;
         enabled: !root.disabled;
         clicked => {
@@ -123,16 +125,17 @@ component NotationTab inherits Rectangle {
 export component ColorPicker inherits FocusScope {
     // A container with no focus stop of its own: the controls inside take focus.
     enabled: false;
-    // The colour. Two-way: set it from the caller, read it back here. The picker never assigns it itself.
-    in-out property <color> color;
+    // The colour as hex (`#RRGGBB`), two-way (spec `value`). The picker never assigns it itself; the caller writes it back
+    // in `update-value`.
+    in-out property <string> value: "#ff0000";
     // Preset swatches, shown as a small row. Picking one sets the colour.
     in property <[color]> presets;
-    // Accessible name of the picker.
-    in property <string> accessible-name;
+    // Accessible name of the picker (spec `ariaLabel`).
+    in property <string> aria-label: "Color picker";
     // Disables every control of the picker.
     in property <bool> disabled: false;
-    // Fires when the user has finished a change (see the header).
-    callback update-value(color);
+    // Fires when the user has finished a change, with the new hex colour (see the header).
+    callback update-value(string);
 
     // The picker's state in HSV. It is kept here, not read back from `color`, so the hue survives a grey (saturation 0)
     // and a drag does not snap.
@@ -146,7 +149,14 @@ export component ColorPicker inherits FocusScope {
     property <string> field-2;
     property <string> field-3;
 
-    out property <color> current: hsv(root.hue, root.sat, root.val);
+    property <color> current: hsv(root.hue, root.sat, root.val);
+
+    // The theme slots. A picker takes no pointer state of its own in the theme: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("color-picker", "root", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> area-style: Ui.box("color-picker", "area", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> hue-style: Ui.box("color-picker", "hue", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> field-style: Ui.box("color-picker", "field", "", "", root.rest, root.rest, Ui.env);
 
     width: 240px;
     height: layout.preferred-height;
@@ -162,8 +172,9 @@ export component ColorPicker inherits FocusScope {
 
     // Loads the state from `color`, unless the state already is that colour (so a hue kept on a grey is not lost).
     function load() {
-        if (root.color != root.current) {
-            root.take(root.color);
+        let parsed = ColorHex.parse-hex(root.value);
+        if (parsed.alpha > 0 && parsed != root.current) {
+            root.take(parsed);
         } else {
             root.refresh();
         }
@@ -218,10 +229,10 @@ export component ColorPicker inherits FocusScope {
             }
         }
         root.refresh();
-        root.update-value(root.current);
+        root.update-value(ColorMath.color-to-hex(root.current));
     }
 
-    changed color => {
+    changed value => {
         root.load();
     }
 
@@ -231,12 +242,16 @@ export component ColorPicker inherits FocusScope {
 
     layout := VerticalLayout {
         width: parent.width;
-        spacing: Tokens.space-3;
+        spacing: root-style.spacing;
+        padding-left: root-style.padding-left;
+        padding-right: root-style.padding-right;
+        padding-top: root-style.padding-top;
+        padding-bottom: root-style.padding-bottom;
 
-    // The saturation and value square. The hue sets its base colour.
+    // The saturation and value square (the theme's "area" slot). The hue sets its base colour.
     Rectangle {
-        height: 144px;
-        border-radius: Tokens.radius-r4;
+        height: area-style.height;
+        border-radius: area-style.radius-top-left;
         clip: true;
         background: hsv(root.hue, 1, 1);
 
@@ -260,7 +275,7 @@ export component ColorPicker inherits FocusScope {
         }
 
         TouchArea {
-            accessible-role: slider;
+            accessible-role: AccessibleRole.slider;
             enabled: !root.disabled;
             accessible-label: "Saturation and value";
             pointer-event(ev) => {
@@ -269,7 +284,7 @@ export component ColorPicker inherits FocusScope {
                     root.val = 1 - ColorMath.clamp01(self.mouse-y / parent.height);
                 } else if (ev.kind == PointerEventKind.up) {
                     root.refresh();
-                    root.update-value(root.current);
+                    root.update-value(ColorMath.color-to-hex(root.current));
                 }
             }
             moved => {
@@ -280,10 +295,10 @@ export component ColorPicker inherits FocusScope {
         }
     }
 
-    // The hue bar.
+    // The hue bar (the theme's "hue" slot).
     Rectangle {
-        height: 14px;
-        border-radius: 7px;
+        height: hue-style.height;
+        border-radius: hue-style.radius-top-left;
         background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.67%, #00ff00 33.33%, #00ffff 50%, #0000ff 66.67%, #ff00ff 83.33%, #ff0000 100%);
 
         Rectangle {
@@ -298,7 +313,7 @@ export component ColorPicker inherits FocusScope {
         }
 
         TouchArea {
-            accessible-role: slider;
+            accessible-role: AccessibleRole.slider;
             enabled: !root.disabled;
             accessible-label: "Hue";
             pointer-event(ev) => {
@@ -306,7 +321,7 @@ export component ColorPicker inherits FocusScope {
                     root.hue = ColorMath.clamp01(self.mouse-x / parent.width) * 359.99;
                 } else if (ev.kind == PointerEventKind.up) {
                     root.refresh();
-                    root.update-value(root.current);
+                    root.update-value(ColorMath.color-to-hex(root.current));
                 }
             }
             moved => {
@@ -380,6 +395,11 @@ export component ColorPicker inherits FocusScope {
 
     // The fields of the notation shown. Hex is one field; the others take a number each. All commit on Enter, and the
     // Hex field also commits when it loses focus.
+    // The fields block (the theme's "field" slot): the notation's fields, one block whatever the notation.
+    fields := VerticalLayout {
+        width: parent.width;
+        spacing: field-style.spacing;
+
     if root.mode == 0 : VerticalLayout {
         spacing: Tokens.space-1;
         ChannelCaption {
@@ -545,6 +565,8 @@ export component ColorPicker inherits FocusScope {
         }
     }
 
+    }
+
     // The presets, when there are any.
     if root.presets.length > 0 : HorizontalLayout {
         spacing: Tokens.space-2;
@@ -556,12 +578,12 @@ export component ColorPicker inherits FocusScope {
             border-width: 1px;
             border-color: Tokens.border-subtle;
             TouchArea {
-                accessible-role: button;
+                accessible-role: AccessibleRole.button;
                 accessible-label: ColorMath.color-to-hex(preset);
                 enabled: !root.disabled;
                 clicked => {
                     root.take(preset);
-                    root.update-value(root.current);
+                    root.update-value(ColorMath.color-to-hex(root.current));
                 }
             }
         }
@@ -572,66 +594,360 @@ export component ColorPicker inherits FocusScope {
     }
 }
 
-// The form control: a swatch and the hex value on a button. Pressing it opens a popover with a ColorPicker.
+// The form control (spec ColorField): a swatch and a hex text field, as on the web. The swatch opens a popover with a
+// ColorPicker and a row of `presets`. With `channel` the field edits one channel of the colour, in `color-space` (hsl,
+// hsb or rgb). Up and Down change it by `step` (Shift multiplies by 10), Page Up and Page Down by ten steps, Home and
+// End go to its ends, and the mouse wheel changes it by `step` unless `disable-wheel-change`. Text that is not a colour
+// is refused and the field shows the value again when it loses focus.
 export component ColorField inherits FocusScope {
-    // A container with no focus stop of its own: the trigger takes focus.
+    // A container with no focus stop of its own: the text input takes focus.
     enabled: false;
-    // The colour. Two-way: set it from the caller and write it back in `update-value`.
-    in-out property <color> color;
-    in property <[color]> presets;
-    // Accessible name of the trigger and of the picker.
-    in property <string> aria-label;
-    // Disables the trigger and the picker.
+    // The hex colour (`#RRGGBB`). Two-way: set it from the caller and write it back in `update-value`.
+    in-out property <string> value: "#000000";
+    // The channel the field edits: hue, saturation, lightness, brightness, red, green or blue. Empty edits the full hex.
+    in property <string> channel;
+    // The colour space `channel` is read and written in: hsl, hsb or rgb.
+    in property <string> color-space: "hsl";
+    // Disables changing the channel with the mouse wheel.
+    in property <bool> disable-wheel-change: false;
+    // Placeholder text, shown while the field is empty.
+    in property <string> placeholder;
+    // Readonly state: the text cannot change.
+    in property <bool> readonly: false;
+    // Kept for the spec. Slint's accessibility API has no required flag, so nothing is drawn for it.
+    in property <bool> required: false;
+    // Increment used by the arrow keys and the mouse wheel. Shift multiplies it by 10.
+    in property <int> step: 1;
+    // Disabled state.
     in property <bool> disabled: false;
-    callback update-value(color);
+    // Form field name. The hex is recorded with the enclosing Form under this name (see `form-register`).
+    in property <string> name;
+    // Accessible name of the text input. Use when the field has no visible label.
+    in property <string> aria-label;
+    // Accessible description of the text input (the spec's element id, which Slint has no way to name).
+    in property <string> aria-describedby;
+    // Preset hex colours, shown in the popover under the picker. Picking one sets the colour.
+    in property <[string]> presets;
+    // Fires with the new hex colour on every change (see `typed`, `set-channel` and the presets).
+    callback update-value(string);
+
+    // The largest value of the channel; its smallest is 0.
+    function channel-max() -> float {
+        if (root.channel == "red" || root.channel == "green" || root.channel == "blue") {
+            return 255;
+        }
+        if (root.channel == "hue") {
+            return 360;
+        }
+        return 100;
+    }
+
+    // The value of the channel of a colour, in the colour space, not rounded.
+    function channel-value(c: color) -> float {
+        let h = c.to-hsv();
+        if (root.color-space == "rgb") {
+            if (root.channel == "red") { return c.red; }
+            if (root.channel == "green") { return c.green; }
+            if (root.channel == "blue") { return c.blue; }
+            return 0;
+        }
+        if (root.color-space == "hsb") {
+            if (root.channel == "hue") { return h.hue; }
+            if (root.channel == "saturation") { return h.saturation * 100; }
+            if (root.channel == "brightness") { return h.value * 100; }
+            return 0;
+        }
+        if (root.channel == "hue") { return h.hue; }
+        if (root.channel == "saturation") { return ColorMath.hsl-saturation(h.saturation, h.value) * 100; }
+        if (root.channel == "lightness") { return ColorMath.hsl-lightness(h.saturation, h.value) * 100; }
+        return 0;
+    }
+
+    // The text the field shows for a hex colour: the hex, or the rounded channel.
+    function display-of(hex: string) -> string {
+        if (root.channel == "") {
+            return hex;
+        }
+        return "" + Math.round(root.channel-value(ColorHex.parse-hex(hex)));
+    }
+
+    // The colour that sets the channel to `v` (clamped to its range) and keeps the other channels of the value.
+    function with-channel(v: float) -> color {
+        let c = ColorHex.parse-hex(root.value);
+        let x = max(0, min(root.channel-max(), v));
+        let h = c.to-hsv();
+        if (root.color-space == "rgb") {
+            return rgb(
+                root.channel == "red" ? x : c.red,
+                root.channel == "green" ? x : c.green,
+                root.channel == "blue" ? x : c.blue);
+        }
+        if (root.color-space == "hsb") {
+            return hsv(
+                root.channel == "hue" ? x : h.hue,
+                root.channel == "saturation" ? x / 100 : h.saturation,
+                root.channel == "brightness" ? x / 100 : h.value);
+        }
+        let s = ColorMath.hsl-saturation(h.saturation, h.value);
+        let l = ColorMath.hsl-lightness(h.saturation, h.value);
+        let s2 = root.channel == "saturation" ? x / 100 : s;
+        let l2 = root.channel == "lightness" ? x / 100 : l;
+        return hsv(
+            root.channel == "hue" ? x : h.hue,
+            ColorMath.hsv-saturation(s2, l2),
+            ColorMath.hsv-value(s2, l2));
+    }
+
+    // Sets the value from a channel edit and reports it.
+    function set-channel(v: float) {
+        root.value = ColorMath.color-to-hex(root.with-channel(v));
+        root.revert-text();
+        root.update-value(root.value);
+    }
+
+    // Shows the value in the text input, unless the input already shows it (so the caret stays where it is).
+    function revert-text() {
+        let shown = root.display-of(root.value);
+        if (ti.text != shown) {
+            ti.text = shown;
+        }
+    }
+
+    // The text the user typed. A hex is committed once it is a full `#RRGGBB` colour; a channel once it is a number.
+    function typed(text: string) {
+        if (root.disabled || root.readonly) {
+            return;
+        }
+        if (root.channel == "") {
+            if (text.character-count == 7 && ColorHex.parse-hex(text).alpha > 0) {
+                root.value = text;
+                root.update-value(text);
+            }
+        } else if (text.is-float()) {
+            root.set-channel(text.to-float());
+        }
+    }
+
+    // Records the value with the enclosing Form, as the web's hidden input carries it. A disabled field submits nothing.
+    function form-register() {
+        if (root.name != "") {
+            if (root.disabled) {
+                FormValues.clear-field(root.name);
+            } else {
+                FormValues.set-field(root.name, root.value.to-lowercase());
+            }
+        }
+    }
+
+    init => {
+        root.form-register();
+        root.revert-text();
+    }
+
+    changed value => {
+        root.form-register();
+        if (!ti.has-focus) {
+            root.revert-text();
+        }
+    }
+
+    changed channel => {
+        root.revert-text();
+    }
+
+    changed color-space => {
+        root.revert-text();
+    }
+
+    changed disabled => {
+        root.form-register();
+    }
 
     height: Tokens.size-control-md;
-    // Hugs its content: the swatch, the gap and the hex button. A layout gives it this width (it was 0 with absolute children).
-    min-width: row.preferred-width;
-    preferred-width: row.preferred-width;
+    min-width: 160px;
+    preferred-width: 200px;
 
-    row := HorizontalLayout {
+    // The frame, painted from the theme "color-field" slot "root" through Ui.box, with the focus ring of the input.
+    property <bool> field-focused: ti.has-focus;
+    property <UiState> frame-state: {
+        hovered: wheel.has-hover && !root.disabled,
+        focus-within: root.field-focused,
+        focus-visible: root.field-focused,
+        disabled: root.disabled,
+    };
+    property <BoxStyle> root-style: Ui.box("color-field", "root", "", "", root.frame-state, root.frame-state, Ui.env);
+    property <UiTextStyle> text-style: Ui.text("color-field", "input", "", "", root.frame-state, root.frame-state, Ui.env);
+    property <UiTextStyle> placeholder-style: Ui.text("color-field", "placeholder", "", "", root.frame-state, root.frame-state, Ui.env);
+
+    frame := Rectangle {
         x: 0px;
         y: 0px;
         width: parent.width;
         height: parent.height;
-        spacing: Tokens.space-2;
-        alignment: start;
+        background: root.root-style.background;
+        border-color: root.root-style.border-color;
+        border-width: root.root-style.border-width;
+        border-radius: root.root-style.radius-top-left;
 
-        Rectangle {
-            width: 16px;
+        row := HorizontalLayout {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
             height: parent.height;
+            padding-left: root.root-style.padding-left;
+            padding-right: root.root-style.padding-right;
+            spacing: Tokens.space-2;
+            alignment: start;
 
-            Rectangle {
-                y: (parent.height - self.height) / 2;
-                width: 16px;
-                height: 16px;
-                border-radius: Tokens.radius-r4;
-                background: root.color;
-                border-width: 1px;
-                border-color: Tokens.border-subtle;
+            // The swatch: a popover trigger that opens the picker. Centred on the row's height.
+            VerticalLayout {
+                alignment: center;
+                pop := Popover {
+                    aria-label: root.aria-label;
+                    panel-width: 256px;
+                    width: 16px;
+                    height: 16px;
+
+                    trigger << PopoverTrigger {
+                        width: 16px;
+                        height: 16px;
+                        accessible-role: AccessibleRole.button;
+                        accessible-label: root.aria-label;
+
+                        Rectangle {
+                            width: 16px;
+                            height: 16px;
+                            border-radius: Tokens.radius-r4;
+                            background: ColorHex.parse-hex(root.value);
+                            border-width: 1px;
+                            border-color: Tokens.border-subtle;
+                        }
+                    }
+
+                    VerticalLayout {
+                        spacing: Tokens.space-2;
+
+                        ColorPicker {
+                            value: root.value;
+                            aria-label: root.aria-label;
+                            disabled: root.disabled;
+                            update-value(hex) => {
+                                root.value = hex;
+                                root.update-value(hex);
+                            }
+                        }
+
+                        if root.presets.length > 0 : HorizontalLayout {
+                            spacing: Tokens.space-2;
+                            for preset in root.presets : Rectangle {
+                                width: 20px;
+                                height: 20px;
+                                border-radius: 4px;
+                                background: ColorHex.parse-hex(preset);
+                                border-width: 1px;
+                                border-color: Tokens.border-subtle;
+                                TouchArea {
+                                    accessible-role: AccessibleRole.button;
+                                    accessible-label: preset;
+                                    enabled: !root.disabled;
+                                    clicked => {
+                                        root.value = preset;
+                                        root.update-value(preset);
+                                    }
+                                }
+                            }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                            }
+                        }
+                    }
+                }
             }
-        }
 
-        pop := Popover {
-            aria-label: root.aria-label;
-            panel-width: 256px;
+            // The text. The wheel area sits under the text input, so the input keeps the clicks and the wheel reaches it.
+            field := Rectangle {
+                horizontal-stretch: 1;
+                min-width: 1px;
+                clip: true;
 
-            // Fills the row: the row is the field's own width, so a fixed width (admin tables) keeps the button full.
-            trigger << Button {
-                block: true;
-                label: ColorMath.color-to-hex(root.color);
-                aria-label: root.aria-label;
-                disabled: root.disabled;
-            }
+                wheel := TouchArea {
+                    width: parent.width;
+                    height: parent.height;
 
-            ColorPicker {
-                color <=> root.color;
-                presets: root.presets;
-                accessible-name: root.aria-label;
-                disabled: root.disabled;
-                update-value(c) => {
-                    root.update-value(c);
+                    scroll-event(event) => {
+                        if (root.disable-wheel-change || root.disabled || root.readonly || root.channel == "") {
+                            return reject;
+                        }
+                        let dy = event.delta-y / 1px;
+                        if (dy == 0) {
+                            return reject;
+                        }
+                        let current = Math.round(root.channel-value(ColorHex.parse-hex(root.value)));
+                        root.set-channel(current + root.step * (dy > 0 ? 1 : -1));
+                        return accept;
+                    }
+                }
+
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    vertical-alignment: center;
+                    text: (ti.text == "" && root.placeholder != "") ? root.placeholder : "";
+                    color: placeholder-style.color;
+                    font-family: placeholder-style.font-family;
+                    font-size: placeholder-style.font-size;
+                    font-weight: placeholder-style.font-weight;
+                    accessible-role: AccessibleRole.none;
+                }
+
+                ti := TextInput {
+                    width: parent.width;
+                    height: parent.height;
+                    vertical-alignment: center;
+                    color: text-style.color;
+                    font-family: text-style.font-family;
+                    font-size: text-style.font-size;
+                    font-weight: text-style.font-weight;
+                    selection-background-color: Tokens.accent-fill;
+                    selection-foreground-color: Tokens.text-on-accent;
+                    read-only: root.readonly;
+                    enabled: !root.disabled;
+                    accessible-label: root.aria-label;
+                    accessible-description: root.aria-describedby;
+
+                    key-pressed(event) => {
+                        if (root.disabled || root.readonly || root.channel == "") {
+                            return reject;
+                        }
+                        let step-size = (event.modifiers.shift ? 10 : 1) * root.step;
+                        let current = Math.round(root.channel-value(ColorHex.parse-hex(root.value)));
+                        if (event.text == Key.UpArrow) {
+                            root.set-channel(current + step-size);
+                        } else if (event.text == Key.DownArrow) {
+                            root.set-channel(current - step-size);
+                        } else if (event.text == Key.PageUp) {
+                            root.set-channel(current + step-size * 10);
+                        } else if (event.text == Key.PageDown) {
+                            root.set-channel(current - step-size * 10);
+                        } else if (event.text == Key.Home) {
+                            root.set-channel(0);
+                        } else if (event.text == Key.End) {
+                            root.set-channel(root.channel-max());
+                        } else {
+                            return reject;
+                        }
+                        return accept;
+                    }
+
+                    edited => {
+                        root.typed(self.text);
+                    }
+
+                    changed has-focus => {
+                        if (!self.has-focus) {
+                            root.revert-text();
+                        }
+                    }
                 }
             }
         }

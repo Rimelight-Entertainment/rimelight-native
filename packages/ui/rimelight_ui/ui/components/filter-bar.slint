@@ -1,55 +1,47 @@
-// FilterBar (P0.17 batch 3). A search field, one removable Tag per active filter, and a "Clear all" button. The bar holds no
-// filter state of its own: the caller owns the chips and the query and reacts to the callbacks.
+// FilterBar (spec packages/design/spec/components/FilterBar.json). A search field, one removable tag per active filter, a
+// "Clear all" button, and the caller's own filter controls (`children`). The bar holds no filter state of its own: the
+// caller owns the chips and the query and reacts to the callbacks.
 //
 // Keyboard: Tab goes through the search field, its own clear button while there is text (a stop of Input), then each
-// chip's remove button in order, then "Clear all" (disabled, so not a stop, when there are no chips). Enter or Space on a remove button calls `chip-removed`. Typing in the search field
-// calls `query-changed` for each change.
+// chip's remove button in order, then "Clear all" (disabled, so not a stop, when there are no chips). Enter or Space on a
+// remove button calls `chip-removed`. Typing in the search field calls `update-query` and `query-changed` for each change.
 //
-// Callbacks. `query-changed(text)` fires for each edit of the search text, and `query` is set before it runs.
+// Callbacks. `update-query(text)` is the controlled update of `query` (two-way); `query-changed(text)` fires with it.
 // `chip-removed(key)` fires with the key of the chip whose remove button was pressed; the chip is not removed here.
 // `cleared()` fires for "Clear all"; the caller clears the chips and, if it wants, the query.
-import { Tokens } from "@rimelight_design/tokens.slint";
+import { Ui, UiState, BoxStyle } from "../ui.slint";
 import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
+import { FilterChip } from "@rimelight_design/generated/structs.slint";
 import { Input } from "input.slint";
 import { Chip } from "chip.slint";
 import { Button } from "button.slint";
 
-export struct FilterChip {
-    // The caller's identifier, returned by `chip-removed`.
-    key: string,
-    // The text shown on the tag. The remove button is named "Remove <label>".
-    label: string,
-}
-
 export component FilterBar inherits HorizontalLayout {
+    // The active filters, one tag each.
     in property <[FilterChip]> chips;
     // The search text, two-way.
     in-out property <string> query;
+    // Accessible name of the search field.
     in property <string> search-label: "Search";
+    // Placeholder of the search field.
     in property <string> placeholder: "Search";
+    // Label of the clear-all button.
     in property <string> clear-all-label: "Clear all";
-    callback query-changed(string);
-    callback chip-removed(string);
+
+    // The controlled update of `query`, fired on each edit.
+    callback update-query(value: string);
+    // Each edit of the search text.
+    callback query-changed(value: string);
+    // A chip's remove button was pressed: the chip's key.
+    callback chip-removed(value: string);
+    // "Clear all" was pressed.
     callback cleared();
 
-    // Test hooks. `test-chip-remove` is what chip `i`'s remove button does on a press; `test-remove-label` reads its
-    // accessible name; `test-clear-all` is a press on "Clear all" (the button is disabled with no chips).
-    public function test-chip-remove(i: int) {
-        root.chip-removed(root.chips[i].key);
-    }
-    public function test-remove-label(i: int) -> string {
-        return "Remove " + root.chips[i].label;
-    }
-    public function test-clear-all() {
-        if (root.chips.length > 0) {
-            root.cleared();
-        }
-    }
-    public function test-clear-all-label() -> string {
-        return root.clear-all-label;
-    }
+    // A filter bar takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("filter-bar", "root", "", "", root.rest, root.rest, Ui.env);
 
-    spacing: Tokens.space-2;
+    spacing: root-style.spacing;
     alignment: start;
 
     Input {
@@ -59,7 +51,10 @@ export component FilterBar inherits HorizontalLayout {
         aria-label: root.search-label;
         leading-icon: "search";
         clearable: true;
-        update-value(text) => { root.query-changed(text); }
+        update-value(text) => {
+            root.update-query(text);
+            root.query-changed(text);
+        }
     }
 
     for chip in root.chips : Chip {
@@ -69,10 +64,14 @@ export component FilterBar inherits HorizontalLayout {
         remove => { root.chip-removed(chip.key); }
     }
 
+    // The caller's own filter controls.
+    @children
+
     Button {
         label: root.clear-all-label;
         variant: ButtonVariant.ghost;
         size: Size.md;
         disabled: !(root.chips.length > 0);
-        click => { root.cleared(); }}
+        click => { root.cleared(); }
+    }
 }

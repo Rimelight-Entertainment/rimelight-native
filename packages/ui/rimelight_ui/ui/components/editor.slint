@@ -1,3 +1,50 @@
-// Editor (stub; spec packages/design/spec/components/Editor.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Editor { }
+// Editor (spec packages/design/spec/components/Editor.json). The themed surface a rich text editor sits in. It has no
+// props of its own beyond the spec's: the look comes from the theme slot "root" through Ui.box, and the content is the
+// `children` slot.
+//
+// The editing itself is the block editor in packages/rimelight_editor (BlockEditor, markup in its ui/block-editor.slint,
+// wired from Rust by `wire_block_editor!`). It cannot be imported here: rimelight_editor's markup imports rimelight_ui's
+// components, so importing it back would be a cycle. An app places the block editor inside an Editor:
+//
+//   Editor {
+//       BlockEditor { }
+//   }
+//
+// and expands `wire_block_editor!` in its own crate, as the editor's README describes.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { EditorUi } from "@rimelight_design/generated/structs.slint";
+
+export component Editor inherits Rectangle {
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <EditorUi> ui;
+
+    // The editor takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("editor", "root", "", root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    opacity: root-style.opacity;
+    clip: true;
+
+    min-width: content.min-width;
+    min-height: content.min-height;
+
+    // The content: the theme's padding, then the caller's children. Children with no stretch of their own fill the box.
+    content := VerticalLayout {
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+
+        @children
+    }
+}

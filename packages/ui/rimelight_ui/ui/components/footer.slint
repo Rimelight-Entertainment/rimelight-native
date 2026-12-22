@@ -1,3 +1,109 @@
-// Footer (stub; spec packages/design/spec/components/Footer.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Footer { }
+// Footer (spec packages/design/spec/components/Footer.json). The site footer: a leading area, a centre area and a trailing
+// area. The centre shows the `center` slot when it is filled, else the children. The look comes from the theme slots "root"
+// (the padding and background) and "container" (the width and its padding) through Ui.box.
+//
+// Layout. From the lg breakpoint (1024px) the three areas sit in a row: leading at the left, trailing at the right and the
+// centre between them. Below lg they stack: trailing, centre, leading, each centred. With `contain` the container is at most
+// the theme's container width and centred. An empty slot takes no room: the layout reads each area's size from its content.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+
+export component Footer inherits Rectangle {
+    // Whether to contain the footer content within a max-width container.
+    in property <bool> contain: false;
+
+    // Content of the leading area.
+    slot leading << leading-default := Rectangle { }
+    // Replaces the centre area's content. The children show when this is not filled.
+    slot center << center-default := Rectangle { }
+    // Content of the trailing area.
+    slot trailing << trailing-default := Rectangle { }
+
+    // The footer takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("footer", "root", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> container-style: Ui.box("footer", "container", "contain=" + (root.contain ? "true" : "false"), "", root.rest, root.rest, Ui.env);
+
+    // The lg breakpoint: from here the areas sit in a row.
+    property <bool> wide: Ui.viewport-width >= 1024px;
+    // The container's width: at most the theme's max width when contained.
+    property <length> column-width: (root.contain && container-style.max-width > 0px) ? min(root.width, container-style.max-width) : root.width;
+    // The width inside the container's padding.
+    property <length> inner-x: container-style.padding-left;
+    property <length> inner-width: max(0px, root.column-width - container-style.padding-left - container-style.padding-right);
+
+    // The areas' sizes, from their content.
+    property <bool> center-filled: center-slot.preferred-width > 0px || center-slot.preferred-height > 0px;
+    property <length> leading-w: leading-wrap.preferred-width;
+    property <length> leading-h: leading-wrap.preferred-height;
+    property <length> trailing-w: trailing-wrap.preferred-width;
+    property <length> trailing-h: trailing-wrap.preferred-height;
+    property <length> centre-w: root.center-filled ? center-slot.preferred-width : children-wrap.preferred-width;
+    property <length> centre-h: root.center-filled ? center-slot.preferred-height : children-wrap.preferred-height;
+
+    accessible-role: AccessibleRole.none;
+    visible: root-style.visible;
+    opacity: root-style.opacity;
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+
+    min-width: root.leading-w + root.centre-w + root.trailing-w;
+    horizontal-stretch: 1;
+    height: root-style.padding-top + root-style.padding-bottom
+        + (root.wide
+            ? max(root.leading-h, max(root.centre-h, root.trailing-h))
+            : root.leading-h + root.centre-h + root.trailing-h);
+
+    container := Rectangle {
+        x: (root.width - root.column-width) / 2;
+        y: root-style.padding-top;
+        width: root.column-width;
+        height: root.height - root-style.padding-top - root-style.padding-bottom;
+        background: container-style.background;
+
+        leading-wrap := VerticalLayout {
+            x: root.wide ? root.inner-x : root.inner-x + (root.inner-width - root.leading-w) / 2;
+            y: root.wide ? 0px : root.trailing-h + root.centre-h;
+            width: root.leading-w;
+            height: root.leading-h;
+
+            leading {}
+        }
+
+        center-region := Rectangle {
+            x: root.wide ? root.inner-x + root.leading-w : root.inner-x + (root.inner-width - root.centre-w) / 2;
+            y: root.wide ? 0px : root.trailing-h;
+            width: root.wide ? max(0px, root.inner-width - root.leading-w - root.trailing-w) : root.centre-w;
+            height: root.centre-h;
+
+            center-slot := VerticalLayout {
+                width: parent.width;
+                height: parent.height;
+
+                center {}
+            }
+
+            children-wrap := VerticalLayout {
+                width: parent.width;
+                height: parent.height;
+                visible: !root.center-filled;
+
+                @children
+            }
+        }
+
+        trailing-wrap := VerticalLayout {
+            x: root.wide ? root.inner-x + root.inner-width - root.trailing-w : root.inner-x + (root.inner-width - root.trailing-w) / 2;
+            y: 0px;
+            width: root.trailing-w;
+            height: root.trailing-h;
+
+            trailing {}
+        }
+    }
+}

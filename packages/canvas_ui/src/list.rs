@@ -4,9 +4,9 @@
 //! opens its canvas in the same page tab (through the window's `canvas-open-route`), and New creates a canvas in this list's
 //! scope and opens it.
 //!
-//! Selection changes update only the `selected` flag of the rows that change, in place, on the Table's one rows model
-//! (`VecModel`), so the Table keeps its row elements and a double-click still reaches its row. The rows are rebuilt only when
-//! the list itself changes (load, sort, rename, archive, delete, move).
+//! A selection change sets `selected-index` and `selected-id` only: the Table draws the selected row from `selected-index`, and
+//! its rows are not rebuilt, so a double-click still reaches its row. The rows are rebuilt only when the list itself changes
+//! (load, sort, rename, archive, delete, move).
 //!
 //! The list has no sharing in it. Share and Move to project are the optional part [`sharing::wire`], which the app places next
 //! to the list. The storage quota line shows the list's scope quota.
@@ -118,11 +118,10 @@ fn sort_text(canvas: &CanvasView, column: usize) -> String {
 
 /// The canvases in display order: sorted by the chosen column and direction.
 fn ordered(s: &Shared) -> Vec<CanvasView> {
-    let column = s.sort_column;
     sort_rows(
         &s.canvases,
-        |canvas: &CanvasView| sort_text(canvas, column),
-        s.sort_descending,
+        |canvas: &CanvasView, column: usize| sort_text(canvas, column),
+        &[(s.sort_column, s.sort_descending)],
     )
 }
 
@@ -239,17 +238,18 @@ impl Default for Shared {
 }
 
 impl Shared {
-    /// The Table's rows: one per canvas, in display order, with the selection flag set on the selected one.
+    /// The Table's rows: one per canvas, in display order. A row's id is its place (the pick and the open report that place).
     fn table_rows(&self, rows: &[CanvasView]) -> Vec<ListRow> {
         rows.iter()
-            .map(|canvas| ListRow {
+            .enumerate()
+            .map(|(place, canvas)| ListRow {
+                id: place.to_string(),
                 cells: vec![
                     canvas.title.clone(),
                     updated_text(&canvas.updated_at),
                     updated_text(&canvas.created_at),
                     access_label(&canvas.my_access).to_string(),
                 ],
-                selected: self.selected_id.as_deref() == Some(canvas.id.as_str()),
             })
             .collect()
     }
@@ -443,8 +443,8 @@ impl<W: CanvasListWindow> CanvasList<W> {
         rows.get(index).map(|canvas| canvas.id.as_str().to_string())
     }
 
-    /// Selects only the canvas at row `index`. Only the selected flags of the rows change, in place, so the Table's row
-    /// elements survive and a double-click reaches its row.
+    /// Selects only the canvas at row `index`. The rows are not rebuilt, so the Table keeps its row elements and a
+    /// double-click reaches its row.
     fn pick(&self, index: i32) {
         let Some(id) = self.id_at(index) else {
             return;
@@ -454,7 +454,9 @@ impl<W: CanvasListWindow> CanvasList<W> {
         };
         let mut s = lock(&self.shared);
         s.selected_id = Some(id);
-        mark_selection(&ui, &s);
+        let rows = ordered(&s);
+        let position = position_of(&s, &rows);
+        draw_selection(&ui, &s, &rows, position);
     }
 
     /// Opens the canvas at row `index`.
@@ -702,23 +704,6 @@ fn show<W: CanvasListWindow>(ui: &W, s: &mut Shared) {
         columns: columns_model(s.widths),
     });
     ui.set_table_rows(s.table_rows(&rows));
-    draw_selection(ui, s, &rows, position);
-}
-
-/// Draws a selection change in place: the `selected` flag of each row whose state changed, on the same rows model, then the
-/// selected canvas's properties. The rows are not rebuilt, so the Table's row elements survive.
-fn mark_selection<W: CanvasListWindow>(ui: &W, s: &Shared) {
-    let rows = ordered(s);
-    let position = position_of(s, &rows);
-    for (i, canvas) in rows.iter().enumerate() {
-        let selected = s.selected_id.as_deref() == Some(canvas.id.as_str());
-        if ui
-            .table_row_selected(i)
-            .is_some_and(|current| current != selected)
-        {
-            ui.set_table_row_selected(i, selected);
-        }
-    }
     draw_selection(ui, s, &rows, position);
 }
 

@@ -1,3 +1,44 @@
-// Chat (stub; spec packages/design/spec/components/Chat.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Chat { }
+// Chat (spec packages/design/spec/components/Chat.json). The region that holds one conversation: its messages and its prompt.
+// The look comes from the theme slot "root" through Ui.box. The region is a labelled group.
+//
+// `status` is the request state of the conversation. Slint has no aria-busy, so the busy flag of the web region is not drawn;
+// the status reaches the user through the prompt's send control (ChatPromptSubmit), which shows the loading and stop states.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+
+// The request state of a conversation (web RLChatStatus).
+export enum ChatStatus { ready, submitted, streaming, error }
+
+export component Chat inherits Rectangle {
+    // Request state of the conversation.
+    in property <ChatStatus> status: ChatStatus.ready;
+    // Accessible name for the conversation region.
+    in property <string> aria-label: UiStrings.chat-label;
+
+    // The region takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("chat", "root", "", "", root.rest, root.rest, Ui.env);
+
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: root.aria-label;
+
+    background: root-style.background;
+    opacity: root-style.opacity;
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+    min-width: 0px;
+    min-height: 0px;
+
+    // Fills the region: the children stack top to bottom.
+    VerticalLayout {
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: root-style.spacing;
+        alignment: start;
+
+        @children
+    }
+}

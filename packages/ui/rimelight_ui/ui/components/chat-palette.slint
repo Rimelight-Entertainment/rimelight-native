@@ -1,3 +1,36 @@
-// ChatPalette (stub; spec packages/design/spec/components/ChatPalette.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component ChatPalette { }
+// ChatPalette (spec packages/design/spec/components/ChatPalette.json). A group of suggested prompts or actions shown in a
+// conversation. The look comes from the theme slot "root" through Ui.box. The items flow in a row and wrap onto the next row
+// when they do not fit (the web `flex flex-wrap`), using Slint's FlexboxLayout. The items are `@children`: the caller's buttons.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+
+export component ChatPalette inherits Rectangle {
+    // Accessible name for the palette group.
+    in property <string> aria-label: UiStrings.chat-palette-label;
+
+    // The palette takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("chat-palette", "root", "", "", root.rest, root.rest, Ui.env);
+
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: root.aria-label;
+
+    background: root-style.background;
+    opacity: root-style.opacity;
+    horizontal-stretch: 1;
+    // The height is the wrapped height at the palette's width.
+    height: flow.preferred-height;
+
+    flow := FlexboxLayout {
+        width: parent.width;
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: root-style.spacing;
+        flex-direction: row;
+
+        @children
+    }
+}

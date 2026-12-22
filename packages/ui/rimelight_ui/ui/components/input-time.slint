@@ -1,3 +1,127 @@
-// InputTime (stub; spec packages/design/spec/components/InputTime.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component InputTime { }
+// InputTime (spec packages/design/spec/components/InputTime.json). A time-of-day field: a text field that shows and takes a
+// 24-hour time (HH:MM), with a clock icon. It folds the TimePicker: the hour and the minute are typed in one field.
+//
+// Typing. The text is checked on Enter and when the field loses focus: a time that exists and lies between `min` and `max` is
+// written into `value` (with two digits for the hour, e.g. "09:05"); anything else is undone. Empty clears the time.
+//
+// The time rules are answered by Rust (rimelight_ui_kit::date_input::parse_time_key and time_text), wired in `wire_ui!`.
+// The web `name` is a form field name with no native counterpart; it is kept for the API.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
+import { Input } from "input.slint";
+import { FormValues } from "form.slint";
+
+// The time rules of the field. A time is a key `hhmm` (0 to 2359), -1 for none. Pure: the markup calls them.
+export global InputTimeModel {
+    // The key of an `HH:MM` text, -1 when the text is not a time.
+    pure callback key-of(text: string) -> int;
+    // The `HH:MM` text of a key, empty for a negative key.
+    pure callback text-of(key: int) -> string;
+}
+
+export component InputTime inherits Rectangle {
+    // Time as HH:MM. Controlled: a caller sets it, and the field writes each change into it.
+    in-out property <string> value;
+    // Earliest and latest allowed HH:MM. Empty means none.
+    in property <string> min;
+    in property <string> max;
+    // Hint shown while empty.
+    in property <string> placeholder;
+    // Form field name. The time is recorded with the enclosing Form under this name (see `form-register`).
+    in property <string> name;
+    // Control size token.
+    in property <Size> size: Size.md;
+    // Blocks editing.
+    in property <bool> disabled: false;
+    // Shows the value but blocks editing.
+    in property <bool> readonly: false;
+    // Marks the field as required for the form.
+    in property <bool> required: false;
+    // Shows the error styling.
+    in property <bool> invalid: false;
+    // Accessible name.
+    in property <string> aria-label;
+
+    // Fires when the time changes.
+    callback update-value(string);
+
+    // The text being typed. It is checked on Enter and on losing focus.
+    property <string> text;
+    property <int> min-key: InputTimeModel.key-of(root.min);
+    property <int> max-key: InputTimeModel.key-of(root.max);
+
+    // Records the time with the enclosing Form under `name`. A disabled field submits nothing.
+    function form-register() {
+        if (root.name != "") {
+            if (root.disabled) {
+                FormValues.clear-field(root.name);
+            } else {
+                FormValues.set-field(root.name, root.value);
+            }
+        }
+    }
+
+    init => {
+        root.text = root.value;
+        root.form-register();
+    }
+
+    changed value => {
+        root.text = root.value;
+        root.form-register();
+    }
+
+    changed disabled => {
+        root.form-register();
+    }
+
+    // Checks the typed text: a time inside the limits is written, anything else is undone. Empty clears the time.
+    function commit() {
+        if (root.text == "") {
+            if (root.value != "") {
+                root.value = "";
+                root.update-value("");
+            }
+            return;
+        }
+        let k = InputTimeModel.key-of(root.text);
+        let inside = k >= 0 && (root.min-key < 0 || k >= root.min-key) && (root.max-key < 0 || k <= root.max-key);
+        if (!inside) {
+            root.text = root.value;
+            return;
+        }
+        root.text = InputTimeModel.text-of(k);
+        if (root.text != root.value) {
+            root.value = root.text;
+            root.update-value(root.text);
+        }
+    }
+
+    layout := HorizontalLayout {
+        spacing: Tokens.space-1;
+
+        field := Input {
+            horizontal-stretch: 1;
+            value <=> root.text;
+            placeholder: root.placeholder;
+            name: root.name;
+            size: root.size;
+            disabled: root.disabled;
+            readonly: root.readonly;
+            required: root.required;
+            invalid: root.invalid;
+            aria-label: root.aria-label;
+            trailing-icon: "clock";
+            submit(text) => {
+                root.commit();
+            }
+            blurred => {
+                root.commit();
+            }
+        }
+
+        @children
+    }
+
+    height: layout.preferred-height;
+}

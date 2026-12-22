@@ -1,42 +1,38 @@
-// Menu and ContextMenu (S7). A list of actions in a popup, drawn from the Tokens global. Own
-// components: the std-widgets have no menu (Slint's Menu and MenuItem are internal to the std library, and ContextMenuArea
-// opens a native popup that cannot be themed or captured).
+// ContextMenu (spec packages/design/spec/components/ContextMenu.json) and the menu parts it shares with Menu. A list of
+// actions in a popup, painted from the theme "context-menu" through Ui.box and Ui.text (variant "size=<size>").
 //
-// Model. One flat list of MenuItem. A submenu's children are the items whose `parent` is the submenu's `id` (one level
-// only). A row is an item of the list, or a child of an expanded submenu; MenuNav.flatten turns the list into rows.
-// Slint 1.18.1 has no recursive structs and no loops in functions, so the searches are pure callbacks on MenuNav
-// (src/slint_ui/menu.rs holds the rules and their tests).
+// Model. One flat list of MenuItem (the spec's `items`). A submenu's children are the items whose `parent` is the
+// submenu's `id` (one level only). A row is an item of the list, or a child of an expanded submenu; MenuNav.flatten turns
+// the list into rows. Slint 1.x has no recursive structs and no loops in functions, so the searches are pure callbacks on
+// MenuNav (src/slint_ui/menu.rs holds the rules and their tests).
 //
 // Keyboard (the list has the focus while the menu is open; a popup does not take focus by itself, see Popover).
 //   Down and Up move the highlight and skip disabled rows, separators and headings. Home and End go to the first and last
 //   selectable row. Right opens a submenu and highlights its first child. Left on a child closes its submenu and
 //   highlights the submenu row; Left on an open submenu row closes it. Enter and Space activate the highlighted row: a
-//   submenu toggles, an item fires `activated` once and the menu closes. Escape closes an open submenu first, and
-//   otherwise closes the menu. Tab closes the menu and lets the focus move on.
-//   The trigger (the Menu's `trigger` slot) opens the menu on its press edge, on Down and on its `activated`
-//   (Enter or Space on the focused trigger).
+//   submenu toggles, an item fires `select` once and the menu closes, a checkbox or radio row fires `update-checked`.
+//   Escape closes an open submenu first, and otherwise closes the menu. Tab closes the menu and lets the focus move on.
+//   Menu key and Shift+F10 on the focused trigger open the menu at the trigger's bottom left.
 //
 // Highlight. The row chosen on open is the first selectable row, so a disabled first item is not highlighted.
 //
 // Submenu. The children expand inline under their submenu row (indented one step), not in a second popup. A second
-// PopupWindow nested in a popup is not supported by the fixed layout of this port; it is a documented gap (README S7).
+// PopupWindow nested in a popup is not supported by the fixed layout of this port.
 //
-// Header slot (Menu). The children of a Menu are drawn above its list, inside the popup, and are not clickable rows. A
-// caller puts its own header here (a user header with an avatar and two text lines, a divider), so every menu with a
-// header shares this one panel. The header takes the panel's width; its rows are not part of the keyboard model.
+// Placement. A ContextMenu opens at the pointer (a right press on its trigger, or the Menu key) moved by `placement`
+// and `align`. It flips to the other side of the pointer when the panel would leave the window, and stays inside the window
+// on both axes (Ui.viewport-width and Ui.viewport-height, set by the app).
 //
-// Anchoring (Menu). `align-end` right-aligns the panel to the trigger's right edge, as Popover does, and `bounds-width`
-// keeps the panel inside the window on that side. A caller that sets `menu-width` and
-// `menu-max-width` to the same value gets a fixed panel width.
+// Not yet on Slint: `longPressDelay` (Slint's pointer events do not tell touch from mouse, so a hold would also open
+// the menu on desktop). Custom rows: the spec's `itemIcon` slot is gone. A row's leading element is its item's `icon`; a caller
+// that needs its own rows draws them with the ContextMenuPanel part (with @children) and MenuItemRow.
 import { TooltipHub } from "tooltip.slint";
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Popover, PopoverAlign, PopoverSide } from "popover.slint";
-// Typed trigger slot context (generated from the web spec). Pin bump needed: not in the current pin.
-import { PopoverTriggerContext } from "@rimelight_design/generated/slots.slint";
+import { ContextMenuAlign, ContextMenuPlacement, MenuItemKind, CheckState, UiPalette, Size } from "@rimelight_design/generated/enums.slint";
+import { ContextMenuTriggerContext, PopoverTriggerContext } from "@rimelight_design/generated/slots.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
-import { MenuItemKind, CheckState, UiPalette, Size } from "@rimelight_design/generated/enums.slint";
 
 // One visible row: the index of its MenuItem, its depth (0 top level, 1 a child of an expanded submenu), whether it is
 // an expanded submenu, and whether it is a submenu (an action that other items name as their parent).
@@ -68,8 +64,9 @@ export global MenuNav {
     pure callback is-submenu(items: [MenuItem], index: int) -> bool;
 }
 
-// One row of the list. A heading and a separator are not selectable; a disabled row is drawn in the disabled colours.
-component MenuRowView inherits Rectangle {
+// One row of the list (spec part MenuItemRow). A heading and a separator are not selectable; a disabled row is drawn in the
+// disabled state of the theme.
+export component MenuItemRow inherits Rectangle {
     in property <MenuItem> item;
     in property <int> depth;
     in property <bool> expanded;
@@ -79,137 +76,209 @@ component MenuRowView inherits Rectangle {
     in property <bool> leading;
     in property <length> item-height;
     in property <length> rule-height;
-    // The visual size of the row: the text and icon sizes follow it (the row height comes in item-height).
+    // The visual size of the row (the theme's size variant).
     in property <Size> size: Size.md;
     // The icon names drawn for a checked row and for a collapsed submenu row (Icons.icon-for).
     in property <string> checked-icon: "check";
     in property <string> submenu-icon: "chevron-right";
+    // The theme component the row paints from ("context-menu" by default; DropdownMenu passes "dropdown-menu").
+    in property <string> theme: "context-menu";
     callback picked();
     callback hovered();
 
-    // xs and sm rows read at caption size; xl draws icons at the large size, lg at the medium size; md is the menu default.
-    property <bool> compact: root.size == Size.xs || root.size == Size.sm;
-    property <length> icon-size: root.size == Size.xl ? Tokens.icon-large
-        : (root.size == Size.lg ? Tokens.icon-medium : Tokens.icon-small);
+    pure function palette-name(p: UiPalette) -> string {
+        if (p == UiPalette.primary) { return "primary"; }
+        if (p == UiPalette.secondary) { return "secondary"; }
+        if (p == UiPalette.success) { return "success"; }
+        if (p == UiPalette.info) { return "info"; }
+        if (p == UiPalette.warning) { return "warning"; }
+        if (p == UiPalette.error) { return "error"; }
+        if (p == UiPalette.neutral) { return "neutral"; }
+        if (p == UiPalette.source) { return "source"; }
+        if (p == UiPalette.ideation) { return "ideation"; }
+        if (p == UiPalette.none) { return "none"; }
+        return "commentary";
+    }
+
+    property <string> variant-key: "size=" + (root.size == Size.xs ? "xs"
+        : (root.size == Size.sm ? "sm" : (root.size == Size.lg ? "lg" : (root.size == Size.xl ? "xl" : "md"))));
     property <bool> is-rule: root.item.kind == MenuItemKind.separator;
     property <bool> is-heading: root.item.kind == MenuItemKind.group;
     out property <bool> selectable: root.item.kind == MenuItemKind.action && !root.item.disabled;
-    property <bool> danger: root.item.color == UiPalette.error;
-    property <color> label-color: root.item.disabled ? Tokens.disabled-text
-        : (root.danger ? Tokens.status-danger : Tokens.text-primary);
-    property <color> muted: root.item.disabled ? Tokens.disabled-text : Tokens.text-muted;
-    // The colour of the row's dot (its mark): the status tone of the palette value, muted for the other colours.
-    property <color> mark-color: root.item.mark == UiPalette.error ? Tokens.status-danger
-        : (root.item.mark == UiPalette.warning ? Tokens.status-warning
-        : (root.item.mark == UiPalette.success ? Tokens.status-success : Tokens.text-muted));
+
+    // The row's interaction state for the theme (highlighted, disabled, danger, checked).
+    property <UiState> row-state: {
+        hovered: ta.has-hover,
+        highlighted: root.highlighted,
+        disabled: root.item.disabled,
+        danger: root.item.color == UiPalette.error,
+        checked: root.item.checked == CheckState.checked,
+        selected: root.item.checked == CheckState.checked,
+    };
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> item-style: Ui.box(root.theme, "item", root.variant-key, "", root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> label-style: Ui.text(root.theme, "itemLabel", root.variant-key, "", root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> description-style: Ui.text(root.theme, "itemDescription", root.variant-key, "", root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> leading-style: Ui.text(root.theme, "itemLeading", root.variant-key, "", root.row-state, root.row-state, Ui.env);
+    property <BoxStyle> icon-style: Ui.box(root.theme, "itemLeadingIcon", root.variant-key, "", root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> trailing-style: Ui.text(root.theme, "itemTrailing", root.variant-key, "", root.row-state, root.row-state, Ui.env);
+    property <BoxStyle> kbds-style: Ui.box(root.theme, "itemKbds", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> kbd-style: Ui.box(root.theme, "itemKbd", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> indicator-style: Ui.box(root.theme, "itemIndicator", root.variant-key, "", root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> indicator-text-style: Ui.text(root.theme, "itemIndicator", root.variant-key, "", root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> kbd-text-style: Ui.text(root.theme, "itemKbd", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> mark-style: Ui.box(root.theme, "itemMark", root.variant-key + " color=" + root.palette-name(root.item.mark), "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> sub-indicator-style: Ui.box(root.theme, "itemSubIndicator", root.variant-key, "", root.row-state, root.row-state, Ui.env);
+    property <BoxStyle> rule-style: Ui.box(root.theme, "separator", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> heading-style: Ui.text(root.theme, "groupLabel", root.variant-key, "", root.rest, root.rest, Ui.env);
+
+    property <length> icon-size: icon-style.width > 0px ? icon-style.width : Tokens.icon-small;
+    property <length> indicator-size: indicator-style.width > 0px ? indicator-style.width : Tokens.icon-small;
+    property <length> mark-size: mark-style.width > 0px ? mark-style.width : 6px;
 
     height: root.is-rule ? root.rule-height : (root.is-heading ? root.item-height * 0.75 : root.item-height);
-    accessible-role: list-item;
+    accessible-role: AccessibleRole.list-item;
     accessible-label: root.item.label;
     accessible-checked: root.item.checked == CheckState.checked;
     accessible-enabled: !root.item.disabled;
 
     if root.is-rule : Rectangle {
-        x: Tokens.space-2;
-        width: parent.width - 2 * Tokens.space-2;
-        height: 1px;
+        x: root.rule-style.padding-left;
+        width: parent.width - root.rule-style.padding-left - root.rule-style.padding-right;
+        height: root.rule-style.border-width-top;
         y: (parent.height - self.height) / 2;
-        background: Tokens.border-subtle;
+        background: root.rule-style.border-color;
     }
 
     if root.is-heading : Text {
-        x: Tokens.space-2;
-        width: parent.width - 2 * Tokens.space-2;
-        text: root.item.label;
-        color: Tokens.text-muted;
-        font-family: Type.caption.family;
-        font-size: Type.caption.size;
-        font-weight: Type.caption.weight;
+        x: root.item-style.padding-left;
+        width: parent.width - root.item-style.padding-left - root.item-style.padding-right;
+        text: root.heading-style.uppercase ? root.item.label.to-uppercase() : root.item.label;
+        color: root.heading-style.color;
+        font-family: root.heading-style.font-family;
+        font-size: root.heading-style.font-size;
+        font-weight: root.heading-style.font-weight;
+        letter-spacing: root.heading-style.letter-spacing;
         vertical-alignment: bottom;
         overflow: elide;
-        accessible-role: none;
+        accessible-role: AccessibleRole.none;
     }
 
     if !root.is-rule && !root.is-heading : Rectangle {
-        // The highlight is the subtle hover tint of the component layer, as the Select highlight.
-        background: root.highlighted ? Tokens.button-ghost-bg-hover : transparent;
-        border-radius: Tokens.radius-control;
+        visible: root.item-style.visible;
+        opacity: root.item-style.opacity;
+        background: root.item-style.background;
+        border-radius: root.item-style.radius-top-left;
 
         HorizontalLayout {
-            padding-left: Tokens.space-2 + root.depth * Tokens.space-4;
-            padding-right: Tokens.space-2;
-            spacing: Tokens.space-2;
+            padding-left: root.item-style.padding-left + root.depth * Tokens.space-4;
+            padding-top: root.item-style.padding-top;
+            padding-right: root.item-style.padding-right;
+            padding-bottom: root.item-style.padding-bottom;
+            spacing: root.item-style.spacing;
 
             // One leading slot for the whole menu, only when some row has an icon or a check mark, so the labels line up.
+            // A row's icon wins over its check mark, as the web row does.
             if root.leading : Rectangle {
                 width: root.icon-size;
-                if root.item.mark != UiPalette.none : Rectangle {
-                    width: 8px;
-                    height: 8px;
-                    border-radius: 4px;
-                    background: root.mark-color;
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                }
-                if root.item.mark == UiPalette.none && root.item.checked == CheckState.checked : Image {
-                    source: Icons.icon-for(root.checked-icon);
-                    colorize: root.label-color;
-                    width: root.icon-size;
-                    height: root.icon-size;
-                    y: (parent.height - self.height) / 2;
-                }
-                if root.item.mark == UiPalette.none && root.item.checked != CheckState.checked && root.item.icon != "" : Image {
+
+                if root.item.icon != "" : Image {
                     source: Icons.icon-for(root.item.icon);
-                    colorize: root.danger ? root.label-color : root.muted;
+                    colorize: root.leading-style.color;
                     width: root.icon-size;
                     height: root.icon-size;
+                    y: (parent.height - self.height) / 2;
+                }
+                if root.item.icon == "" && root.item.checked != CheckState.unchecked : Image {
+                    source: Icons.icon-for(root.item.checked == CheckState.indeterminate ? "minus" : root.checked-icon);
+                    colorize: root.indicator-text-style.color;
+                    width: root.indicator-size;
+                    height: root.indicator-size;
                     y: (parent.height - self.height) / 2;
                 }
             }
 
-            Text {
+            VerticalLayout {
                 horizontal-stretch: 1;
-                text: root.item.label;
-                color: root.label-color;
-                font-family: Type.body.family;
-                font-size: root.compact ? Type.caption.size : Type.body.size;
-                font-weight: Type.body.weight;
-                vertical-alignment: center;
-                overflow: elide;
-                accessible-role: none;
+                alignment: center;
+
+                Text {
+                    text: root.item.label;
+                    color: root.label-style.color;
+                    font-family: root.label-style.font-family;
+                    font-size: root.label-style.font-size;
+                    font-weight: root.label-style.font-weight;
+                    font-italic: root.label-style.font-italic;
+                    letter-spacing: root.label-style.letter-spacing;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    accessible-role: AccessibleRole.none;
+                }
+
+                if root.item.description != "" : Text {
+                    text: root.item.description;
+                    color: root.description-style.color;
+                    font-family: root.description-style.font-family;
+                    font-size: root.description-style.font-size;
+                    font-weight: root.description-style.font-weight;
+                    overflow: elide;
+                    accessible-role: AccessibleRole.none;
+                }
+            }
+
+            // Trailing: the mark dot, the shortcut and its key caps, then the submenu chevron.
+            if root.item.mark != UiPalette.none : Rectangle {
+                width: root.mark-size;
+                height: root.mark-size;
+                border-radius: self.width / 2;
+                background: root.mark-style.background;
+                y: (parent.height - self.height) / 2;
             }
 
             if root.item.shortcut != "" : Text {
                 text: root.item.shortcut;
-                color: root.muted;
-                font-family: Type.caption.family;
-                font-size: Type.caption.size;
-                font-weight: Type.caption.weight;
+                color: root.trailing-style.color;
+                font-family: root.trailing-style.font-family;
+                font-size: root.trailing-style.font-size;
+                font-weight: root.trailing-style.font-weight;
                 vertical-alignment: center;
-                accessible-role: none;
+                accessible-role: AccessibleRole.none;
             }
 
-            // A marked item's check sits here, since its dot holds the leading slot.
-            if root.item.mark != UiPalette.none && root.item.checked == CheckState.checked : Rectangle {
-                width: root.icon-size;
-                Image {
-                    source: Icons.icon-for(root.checked-icon);
-                    colorize: root.label-color;
-                    width: root.icon-size;
-                    height: root.icon-size;
+            if root.item.kbds.length > 0 : HorizontalLayout {
+                spacing: root.kbds-style.spacing;
+                for kbd in root.item.kbds : Rectangle {
+                    width: kbd-text.preferred-width + root.kbd-style.padding-left + root.kbd-style.padding-right;
+                    height: kbd-text.preferred-height + root.kbd-style.padding-top + root.kbd-style.padding-bottom;
+                    background: root.kbd-style.background;
+                    border-radius: root.kbd-style.radius-top-left;
+                    border-width: root.kbd-style.border-width;
+                    border-color: root.kbd-style.border-color;
                     y: (parent.height - self.height) / 2;
+
+                    kbd-text := Text {
+                        x: root.kbd-style.padding-left;
+                        y: root.kbd-style.padding-top;
+                        text: kbd;
+                        color: root.kbd-text-style.color;
+                        font-family: root.kbd-text-style.font-family;
+                        font-size: root.kbd-text-style.font-size;
+                        font-weight: root.kbd-text-style.font-weight;
+                        accessible-role: AccessibleRole.none;
+                    }
                 }
             }
 
-            // The submenu icon turns a quarter turn when the submenu is open (chevron-right becomes chevron-down).
+            // The submenu chevron turns a quarter turn when the submenu is open (chevron-right becomes chevron-down).
             if root.submenu : Rectangle {
-                width: root.icon-size;
+                width: root.sub-indicator-style.width > 0px ? root.sub-indicator-style.width : Tokens.icon-small;
                 Image {
                     source: Icons.icon-for(root.submenu-icon);
                     transform-rotation: root.expanded ? 90deg : 0deg;
-                    colorize: root.muted;
-                    width: root.icon-size;
-                    height: root.icon-size;
+                    colorize: root.trailing-style.color;
+                    width: parent.width;
+                    height: parent.width;
                     y: (parent.height - self.height) / 2;
                 }
             }
@@ -217,6 +286,8 @@ component MenuRowView inherits Rectangle {
     }
 
     ta := TouchArea {
+        width: parent.width;
+        height: parent.height;
         enabled: root.selectable;
         clicked => { root.picked(); }
         pointer-event(pe) => {
@@ -227,7 +298,7 @@ component MenuRowView inherits Rectangle {
     }
 }
 
-// The list of rows with its keyboard. Shared by Menu (in a Popover) and ContextMenu (in its own PopupWindow).
+// The list of rows with its keyboard. Shared by Menu and ContextMenu, each inside its own popup.
 export component MenuList inherits Rectangle {
     in property <[MenuItem]> items;
     // The visible rows, computed by the owner (MenuNav.flatten of its items and expanded submenu).
@@ -240,11 +311,13 @@ export component MenuList inherits Rectangle {
     in property <int> focus-request: 0;
     in property <length> item-height: Tokens.size-menu-row-height;
     in property <length> rule-height: Tokens.space-2 * 2 + 1px;
-    // The visual size of the rows (ContextMenu passes its own; Menu keeps md).
+    // The visual size of the rows.
     in property <Size> size: Size.md;
-    // Icon names for the rows (ContextMenu passes its own; Menu keeps the defaults).
+    // Icon names for the rows.
     in property <string> checked-icon: "check";
     in property <string> submenu-icon: "chevron-right";
+    // The theme component the rows paint from (see MenuItemRow.theme).
+    in property <string> theme: "context-menu";
     // True when some item has an icon or a check mark: the rows then keep one leading column.
     property <bool> leading: MenuNav.has-leading(root.items);
 
@@ -391,8 +464,7 @@ export component MenuList inherits Rectangle {
     }
 
     VerticalLayout {
-
-        for row[ri] in root.rows : MenuRowView {
+        for row[ri] in root.rows : MenuItemRow {
             item: root.items[row.index];
             depth: row.depth;
             expanded: row.expanded;
@@ -404,6 +476,7 @@ export component MenuList inherits Rectangle {
             size: root.size;
             checked-icon: root.checked-icon;
             submenu-icon: root.submenu-icon;
+            theme: root.theme;
             picked => {
                 root.highlight = ri;
                 root.activate();
@@ -417,201 +490,125 @@ export component MenuList inherits Rectangle {
     }
 }
 
-// A menu opened from a trigger. The trigger is the `trigger` slot (typed read-only state, PopoverTriggerContext); the menu
-// opens on its press edge and on Down (see Popover). The menu sizes to the trigger.
-export component Menu inherits Rectangle {
-    in property <[MenuItem]> items;
-    // Accessible name of the menu panel.
-    in property <string> accessible-name;
-    // The minimum width of the panel. The panel grows to fit its widest row, up to menu-max-width.
-    in property <length> menu-width: 220px;
-    in property <length> menu-max-width: 360px;
-    // The width the panel takes: the widest row (MenuNav.fit-width) clamped to [menu-width, menu-max-width].
-    out property <length> panel-width: max(root.menu-width, min(root.menu-max-width, MenuNav.fit-width(root.items,
-        MenuNav.has-leading(root.items), Type.body.size, Type.caption.size, Tokens.icon-small + Tokens.space-2,
-        2 * Tokens.space-2 + 2 * Tokens.space-1 + 2px + Tokens.space-2, Tokens.space-4)));
-    // Window y the panel must stay above: the menu opens upward when there is no room below. 0 disables the flip.
-    in property <length> bottom-limit: 0px;
-    // Right-aligns the panel to the trigger's right edge (Popover.align-end).
-    in property <bool> align-end: false;
-    // The panel is kept inside [0, bounds-width] on the window's x axis when set (Popover.bounds-width). 0 disables it.
-    in property <length> bounds-width: 0px;
-    // The submenu that is open, or empty. Two-way with the list.
-    in-out property <string> expanded-id: "";
-    out property <bool> menu-open: pop.open;
-    // However the menu opens (press edge, Down, or open()), it highlights its first selectable row and takes the focus.
-    // Highlights the first selectable row. Called by open() as well as on the press edge, so the highlight is set at once
-    // and does not wait for the `changed` callback to run.
-    function highlight-first() {
-        root.highlight = MenuNav.next-row(root.items, root.rows, -1, 1);
-    }
-    changed menu-open => {
-        TooltipHub.popup-event();
-        if (root.menu-open) {
-            root.highlight-first();
-            root.focus-request += 1;
-        }
-    }
+// The panel's paint of a ContextMenu (spec part ContextMenuPanel), the same part as DropdownMenuPanel for the "context-menu"
+// theme: the theme "body" box, with the rows and the caller's content as its children. It reports its height back through
+// `measured-height`, so the owner can place it beside the pointer.
+export component ContextMenuPanel inherits Rectangle {
+    // The panel's box style (the theme "context-menu" slot "body").
+    in property <BoxStyle> paint-style;
+    // Width of the panel.
+    in property <length> panel-width: 220px;
+    // Accessible name of the panel.
+    in property <string> aria-label;
+    // The panel's height, written back by the panel once it has laid out.
+    in-out property <length> measured-height: 0px;
 
-    // The chosen item's id. Fires once per choice; a disabled item never fires it.
-    callback selected(id: string);
-    callback opened();
-    callback closed();
+    width: root.panel-width;
+    height: lay.preferred-height;
+    background: root.paint-style.background;
+    border-color: root.paint-style.border-color;
+    border-width: root.paint-style.border-width;
+    border-top-left-radius: root.paint-style.radius-top-left;
+    border-top-right-radius: root.paint-style.radius-top-right;
+    border-bottom-left-radius: root.paint-style.radius-bottom-left;
+    border-bottom-right-radius: root.paint-style.radius-bottom-right;
+    drop-shadow-color: root.paint-style.shadow-color;
+    drop-shadow-offset-y: root.paint-style.shadow-offset-y;
+    drop-shadow-blur: root.paint-style.shadow-blur;
+    clip: true;
+    accessible-role: AccessibleRole.list;
+    accessible-label: root.aria-label;
 
-    // The trigger, forwarded to the popover (see Popover). The caller fills it.
-    slot <PopoverTriggerContext> trigger;
-    // The highlighted row. The state lives here, not in the list: Slint does not let the markup read into a popup's children.
-    in-out property <int> highlight: -1;
-    // Moves the keyboard focus into the list when it changes (incremented on each open, as ContextMenu).
-    property <int> focus-request: 0;
-    // The visible rows and the height they take, computed here from the items and the open submenu.
-    out property <[MenuRow]> rows: MenuNav.flatten(root.items, root.expanded-id);
-    out property <length> content-height: MenuNav.list-height(root.items, root.rows,
-        Tokens.size-menu-row-height, Tokens.space-2 * 2 + 1px);
+    changed height => { root.measured-height = self.height; }
 
-    // The menu is the size of its trigger (the popover inside it).
-    x: 0px;
-    y: 0px;
-    width: pop.width;
-    height: pop.height;
+    lay := VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        padding-left: root.paint-style.padding-left;
+        padding-top: root.paint-style.padding-top;
+        padding-right: root.paint-style.padding-right;
+        padding-bottom: root.paint-style.padding-bottom;
+        spacing: root.paint-style.spacing;
 
-    // Opens the menu with the first selectable row highlighted. Does nothing when it is open or has no items.
-    public function open() {
-        if (!pop.open && root.items.length > 0) {
-            pop.show();
-            root.highlight-first();
-        }
-    }
-
-    public function close() {
-        pop.hide();
-    }
-
-    public function toggle() {
-        if (pop.open) {
-            pop.hide();
-        } else {
-            root.open();
-        }
-    }
-
-    // Test hook: a click on item `index` of items, as its row does. A disabled item takes no click; an enabled one closes the menu.
-    public function test-click-item(index: int) {
-        let it = root.items[index];
-        if (it.kind == MenuItemKind.action && !it.disabled && !MenuNav.is-submenu(root.items, index)) {
-            pop.hide();
-            root.selected(it.id);
-        }
-    }
-
-    accessible-role: none;
-
-    pop := Popover {
-        aria-label: root.accessible-name;
-        open-on-down: true;
-        trigger << trigger;
-        align: root.align-end ? PopoverAlign.end : PopoverAlign.start;
-        bounds-width: root.bounds-width;
-        panel-width: root.panel-width;
-        content-padding: Tokens.space-1;
-        bottom-limit: root.bottom-limit;
-        opened => { root.opened(); }
-        // A menu opens with its submenus collapsed.
-        closed => {
-            root.expanded-id = "";
-            root.closed();
-        }
-
-        VerticalLayout {
-            // The header slot (see the file header): the caller's children, above the list.
-            @children
-
-            MenuList {
-                items: root.items;
-                rows: root.rows;
-                highlight <=> root.highlight;
-                focus-request: root.focus-request;
-                expanded-id <=> root.expanded-id;
-                activated(id) => {
-                    pop.hide();
-                    root.selected(id);
-                }
-                close-requested => { pop.hide(); }
-            }
-        }
+        @children
     }
 }
-// A context menu: opened by a right press on the trigger slot (at the pointer), or by the Menu key or Shift+F10 while the
-// trigger has keyboard focus (at the trigger's bottom left). Its own PopupWindow (the native context menu of ContextMenuArea
-// cannot be themed or captured). The panel is placed relative to the pointer by `placement` (the side) and `align` (the
-// cross axis). When the caller gives the window size (`bounds-width`, `bounds-height`), the panel flips to the other side
-// of the pointer if it would run past the window's right or bottom edge, and is clamped inside the window.
+
+// A context menu (spec ContextMenu). Opened by a right press on the trigger slot (at the pointer), or by the Menu key or
+// Shift+F10 while the trigger has keyboard focus. Its own PopupWindow: the native context menu of ContextMenuArea cannot be
+// themed or captured. The panel is placed relative to the pointer by `placement` (the side) and `align` (the cross axis).
 //
-// Slots. `trigger` is the region that opens the menu (typed PopoverTriggerContext); `children` is popup content placed
-// after the rows. Props and callbacks follow the spec ContextMenu.json; see the deviations in the report.
+// Slots. `trigger` is the region that opens the menu (typed ContextMenuTriggerContext). `children` is popup content placed
+// after the rows. The item icon slot is not on Slint (see the file header).
 export component ContextMenu inherits Rectangle {
+    // Rows of the menu (spec `items`).
     in property <[MenuItem]> items;
-    // Cross-axis alignment of the panel to the pointer (Popover's align).
-    in property <PopoverAlign> align: PopoverAlign.start;
-    // Preferred side of the panel relative to the pointer.
-    in property <PopoverSide> placement: PopoverSide.right;
-    // Visual size of the rows: xs and sm are 22 px rows, md the 28 px menu row (the default), lg 34 px, xl 40 px.
+    // Alignment along the cross axis, to the pointer (spec `align`).
+    in property <ContextMenuAlign> align: ContextMenuAlign.start;
+    // Preferred side relative to the pointer (spec `placement`).
+    in property <ContextMenuPlacement> placement: ContextMenuPlacement.right;
+    // Visual size of the rows (spec `size`).
     in property <Size> size: Size.md;
-    // The window the panel is kept inside, passed by the caller (its window's width and height, as Popover's bounds-width).
-    // 0 disables the flip and the clamp on that axis.
-    in property <length> bounds-width: 0px;
-    in property <length> bounds-height: 0px;
-    // Height of the `children` slot content below the rows (Slint cannot measure a slot, so the caller sets it).
-    in property <length> children-height: 0px;
-    // Controlled open state. Setting it opens or closes the menu; the menu also changes it (update-open).
-    in-out property <bool> open: false;
-    // Ignores pointer and keyboard opening (right press, Menu key, Shift+F10).
+    // Ignores pointer and keyboard opening (spec `disabled`).
     in property <bool> disabled: false;
-    // Accessible name of the menu panel.
-    in property <string> aria-label;
-    // Icon names: the check of a checked row, and the chevron of a collapsed submenu row (Icons.icon-for).
+    // Long press duration for touch and pen (spec `longPressDelay`). Not yet acted on (see the file header).
+    in property <int> long-press-delay: 700;
+    // Icon names: the check of a checked row, and the chevron of a collapsed submenu row (spec `checkedIcon`, `submenuIcon`).
     in property <string> checked-icon: "check";
     in property <string> submenu-icon: "chevron-right";
-    // The minimum width of the panel. The panel grows to fit its widest row, up to menu-max-width.
+    // Minimum width of the panel, px (spec `menuWidth`). The panel grows to its widest row, up to menuMaxWidth.
     in property <length> menu-width: 220px;
+    // Maximum width of the panel, px (spec `menuMaxWidth`).
     in property <length> menu-max-width: 360px;
-    // The submenu that is open, or empty. Two-way with the list.
-    in-out property <string> expanded-id: "";
-    out property <bool> menu-open: pop.is-open;
-    // The width the panel takes: the widest row (MenuNav.fit-width) clamped to [menu-width, menu-max-width].
-    out property <length> panel-width: max(root.menu-width, min(root.menu-max-width, MenuNav.fit-width(root.items,
-        MenuNav.has-leading(root.items), Type.body.size, Type.caption.size, Tokens.icon-small + Tokens.space-2,
-        2 * Tokens.space-2 + 2 * Tokens.space-1 + 2px + Tokens.space-2, Tokens.space-4)));
+    // Accessible name of the menu panel (spec `ariaLabel`).
+    in property <string> aria-label;
+    // Controlled open state (spec `open`). Setting it opens or closes the menu; the menu reports changes through `update-open`.
+    in-out property <bool> open: false;
 
-    // A row was chosen (the menu closes first).
+    // Spec events.
     callback select(value: string);
-    // A checkbox row was toggled, or a radio row chosen: the row's id and its new state. The menu stays open.
     callback update-checked(value: string, checked: CheckState);
+    // Spec controlled event.
     callback update-open(bool);
-    callback opened();
-    callback closed();
 
-    // Room around the panel inside the popup window, for the overlay shadow (blur plus offset), as Popover.
-    property <length> room: Tokens.shadow-overlay-blur + Tokens.shadow-overlay-offset-y;
+    // Room around the panel inside the popup window, for the overlay shadow (blur plus offset).
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <string> variant-key: "size=" + (root.size == Size.xs ? "xs"
+        : (root.size == Size.sm ? "sm" : (root.size == Size.lg ? "lg" : (root.size == Size.xl ? "xl" : "md"))));
+    property <BoxStyle> body-style: Ui.box("context-menu", "body", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> label-style: Ui.text("context-menu", "itemLabel", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> trailing-style: Ui.text("context-menu", "itemTrailing", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <length> room: root.body-style.shadow-blur + root.body-style.shadow-offset-y;
+
+    // The widest row sets the panel width, clamped to menu-width and menu-max-width.
+    property <length> panel-width: max(root.menu-width, min(root.menu-max-width, MenuNav.fit-width(root.items,
+        MenuNav.has-leading(root.items), root.label-style.font-size, root.trailing-style.font-size,
+        Tokens.icon-small + Tokens.space-2, 2 * Tokens.space-2 + 2 * Tokens.space-1 + 2px + Tokens.space-2, Tokens.space-4)));
+    // The panel height, written back by the panel once it has laid out.
+    property <length> panel-h: 0px;
+
     // Where the panel's top left is, in this element's coordinates (the pointer, moved by placement and align).
     property <length> at-x: 0px;
     property <length> at-y: 0px;
     // The pointer position of the last open, so an open set through `open` lands where the pointer was.
     property <length> pointer-x: 0px;
     property <length> pointer-y: 0px;
-    // The highlighted row and the visible rows: state of this element, not of the list (see Menu).
+    // The highlighted row, the open submenu, and the visible rows.
     in-out property <int> highlight: -1;
+    property <string> expanded-id: "";
+    property <[MenuRow]> rows: MenuNav.flatten(root.items, root.expanded-id);
     // Moves the keyboard focus into the list when it changes (incremented on each open).
     property <int> focus-request: 0;
-    out property <[MenuRow]> rows: MenuNav.flatten(root.items, root.expanded-id);
+    out property <bool> menu-open: pop.is-open;
     // The row height of the size: xs and sm 22 px, md the menu row token (28 px), lg 34 px, xl 40 px (the control tokens).
     property <length> row-height: (root.size == Size.xs || root.size == Size.sm) ? Tokens.size-control-xs
         : (root.size == Size.md ? Tokens.size-menu-row-height
         : (root.size == Size.lg ? Tokens.size-control-md : Tokens.size-control-lg));
-    out property <length> content-height: MenuNav.list-height(root.items, root.rows,
+    property <length> content-height: MenuNav.list-height(root.items, root.rows,
         root.row-height, Tokens.space-2 * 2 + 1px);
-    // The rows, then the children slot, inside the padding.
-    property <length> panel-height: root.content-height + root.children-height + 2 * Tokens.space-1;
+
+    // The trigger slot: the region that opens the menu. The caller fills it (`trigger << PopoverTrigger { ... }`).
+    slot <ContextMenuTriggerContext> trigger;
 
     // Opens the menu at the pointer (x, y) in this element's coordinates, moved by `placement` and `align`, with the first
     // selectable row highlighted.
@@ -620,44 +617,44 @@ export component ContextMenu inherits Rectangle {
             root.pointer-x = x;
             root.pointer-y = y;
             // Where the panel's near edge sits along the cross axis: start 0, center half, end all of it.
-            let along = root.align == PopoverAlign.start ? 0.0 : (root.align == PopoverAlign.center ? 0.5 : 1.0);
-            let is-top = root.placement == PopoverSide.top;
-            let is-left = root.placement == PopoverSide.left;
+            let along = root.align == ContextMenuAlign.start ? 0.0 : (root.align == ContextMenuAlign.center ? 0.5 : 1.0);
+            let is-top = root.placement == ContextMenuPlacement.top;
+            let is-left = root.placement == ContextMenuPlacement.left;
             // The window-relative position of this element, for the flip and the clamp.
             let win-x = root.absolute-position.x;
             let win-y = root.absolute-position.y;
-            if (root.placement == PopoverSide.top || root.placement == PopoverSide.bottom) {
+            if (root.placement == ContextMenuPlacement.top || root.placement == ContextMenuPlacement.bottom) {
                 root.at-x = x - root.panel-width * along;
-                root.at-y = is-top ? y - root.panel-height : y;
+                root.at-y = is-top ? y - root.panel-h : y;
                 // Flip to the other side of the pointer when the panel would leave the window at the top or bottom.
-                if (root.bounds-height > 0px) {
+                if (Ui.viewport-height > 0px) {
                     if (is-top && win-y + root.at-y < 0px) {
                         root.at-y = y;
-                    } else if (!is-top && win-y + root.at-y + root.panel-height > root.bounds-height) {
-                        root.at-y = y - root.panel-height;
+                    } else if (!is-top && win-y + root.at-y + root.panel-h > Ui.viewport-height) {
+                        root.at-y = y - root.panel-h;
                     }
                 }
             } else {
                 root.at-x = is-left ? x - root.panel-width : x;
-                root.at-y = y - root.panel-height * along;
+                root.at-y = y - root.panel-h * along;
                 // Flip to the other side of the pointer when the panel would leave the window at the left or right.
-                if (root.bounds-width > 0px) {
+                if (Ui.viewport-width > 0px) {
                     if (is-left && win-x + root.at-x < 0px) {
                         root.at-x = x;
-                    } else if (!is-left && win-x + root.at-x + root.panel-width > root.bounds-width) {
+                    } else if (!is-left && win-x + root.at-x + root.panel-width > Ui.viewport-width) {
                         root.at-x = x - root.panel-width;
                     }
                 }
             }
-            // Clamp inside the window on both axes (0 on the window's left and top edges, the far edge less the panel).
-            if (root.bounds-width > 0px) {
-                root.at-x = max(-win-x, min(root.at-x, root.bounds-width - win-x - root.panel-width));
+            // Clamp inside the window on both axes (the window's left and top edges, and the far edges less the panel).
+            if (Ui.viewport-width > 0px) {
+                root.at-x = max(-win-x, min(root.at-x, Ui.viewport-width - win-x - root.panel-width));
             }
-            if (root.bounds-height > 0px) {
-                root.at-y = max(-win-y, min(root.at-y, root.bounds-height - win-y - root.panel-height));
+            if (Ui.viewport-height > 0px) {
+                root.at-y = max(-win-y, min(root.at-y, Ui.viewport-height - win-y - root.panel-h));
             }
             root.highlight = MenuNav.next-row(root.items, root.rows, -1, 1);
-            // The trigger takes the focus first, so the focus the core restores on close is the trigger's (as Popover's trigger).
+            // The trigger takes the focus first, so the focus the core restores on close is the trigger's.
             tfs.focus();
             pop.show();
             root.focus-request += 1;
@@ -670,56 +667,8 @@ export component ContextMenu inherits Rectangle {
         }
     }
 
-    changed menu-open => {
-        TooltipHub.popup-event();
-        // Keeps the controlled `open` in step with the menu, however it closed (a choice, Escape, an outside click).
-        root.open = root.menu-open;
-        root.update-open(root.menu-open);
-        if (root.menu-open) {
-            root.opened();
-        } else {
-            // A menu opens with its submenus collapsed.
-            root.expanded-id = "";
-            root.closed();
-        }
-    }
-
-    changed open => {
-        if (root.open) {
-            root.open-at(root.pointer-x, root.pointer-y);
-            // Nothing to show (no items, or it is open already): the controlled value follows the menu.
-            if (!pop.is-open) {
-                root.open = false;
-            }
-        } else {
-            root.close();
-        }
-    }
-
-    // The trigger slot: the region that opens the menu. The caller fills it (`trigger << PopoverTrigger { ... }`).
-    slot <PopoverTriggerContext> trigger;
-
-    // The trigger, inside a focus scope so the Menu key and Shift+F10 reach it. A right press on it opens the menu at the
-    // pointer, unless disabled. The right-press area is declared after the trigger, so it covers it.
-    tfs := FocusScope {
-        key-pressed(event) => {
-            if (!root.disabled && (event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift))) {
-                root.open-at(Tokens.space-2, root.height);
-                return accept;
-            }
-            return reject;
-        }
-
-        trigger {}
-
-        ta := TouchArea {
-            pointer-event(pe) => {
-                if (!root.disabled && pe.kind == PointerEventKind.down && pe.button == PointerEventButton.right) {
-                    root.open-at(self.mouse-x, self.mouse-y);
-                }
-            }
-        }
-    }
+    // True while the trigger holds keyboard focus. Read by tests.
+    out property <bool> target-has-focus: tfs.has-focus;
 
     // Gives the trigger keyboard focus (for tests and for a caller that moves focus in code).
     public function focus-target() {
@@ -735,60 +684,291 @@ export component ContextMenu inherits Rectangle {
         }
     }
 
-    // True while the trigger holds keyboard focus (it has it again once the menu closes).
-    out property <bool> target-has-focus: tfs.has-focus;
+    changed menu-open => {
+        TooltipHub.popup-event();
+        // Keeps the controlled `open` in step with the menu, however it closed (a choice, Escape, an outside click).
+        root.open = root.menu-open;
+        root.update-open(root.menu-open);
+        if (!root.menu-open) {
+            // A menu opens with its submenus collapsed.
+            root.expanded-id = "";
+        }
+    }
+
+    changed open => {
+        if (root.open) {
+            root.open-at(root.pointer-x, root.pointer-y);
+            // Nothing to show (no items, or it is open already): the controlled value follows the menu.
+            if (!pop.is-open) {
+                root.open = false;
+            }
+        } else {
+            root.close();
+        }
+    }
+
+    // The trigger, inside a focus scope so the Menu key and Shift+F10 reach it. A right press on it opens the menu at the
+    // pointer, unless disabled. The right-press area is declared after the trigger, so it covers it.
+    tfs := FocusScope {
+        key-pressed(event) => {
+            if (!root.disabled && (event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift))) {
+                root.open-at(Tokens.space-2, root.height);
+                return accept;
+            }
+            return reject;
+        }
+
+        trigger {}
+
+        ta := TouchArea {
+            width: parent.width;
+            height: parent.height;
+            pointer-event(pe) => {
+                if (!root.disabled && pe.kind == PointerEventKind.down && pe.button == PointerEventButton.right) {
+                    root.open-at(self.mouse-x, self.mouse-y);
+                }
+            }
+        }
+    }
 
     pop := PopupWindow {
         x: root.at-x - root.room;
         y: root.at-y - root.room;
-        width: root.panel-width + 2 * root.room;
-        height: root.panel-height + 2 * root.room;
         close-policy: PopupClosePolicy.close-on-click-outside;
 
-        Rectangle {
-            x: root.room;
-            y: root.room;
-            width: root.panel-width;
-            height: root.panel-height;
-            background: Tokens.surface-overlay;
-            border-color: Tokens.border-subtle;
-            border-width: 1px;
-            border-radius: Tokens.radius-surface;
-            drop-shadow-color: Tokens.shadow-overlay;
-            drop-shadow-offset-y: Tokens.shadow-overlay-offset-y;
-            drop-shadow-blur: Tokens.shadow-overlay-blur;
-            clip: true;
-            accessible-role: AccessibleRole.list;
-            accessible-label: root.aria-label;
+        VerticalLayout {
+            padding: root.room;
 
-            MenuList {
-                x: Tokens.space-1;
-                y: Tokens.space-1;
-                width: parent.width - 2 * Tokens.space-1;
-                items: root.items;
-                rows: root.rows;
-                highlight <=> root.highlight;
-                focus-request: root.focus-request;
-                expanded-id <=> root.expanded-id;
-                size: root.size;
-                item-height: root.row-height;
-                checked-icon: root.checked-icon;
-                submenu-icon: root.submenu-icon;
-                activated(id) => {
-                    root.close();
-                    root.select(id);
+            panel := ContextMenuPanel {
+                paint-style: root.body-style;
+                panel-width: root.panel-width;
+                aria-label: root.aria-label;
+                measured-height <=> root.panel-h;
+
+                MenuList {
+                    items: root.items;
+                    rows: root.rows;
+                    highlight <=> root.highlight;
+                    focus-request: root.focus-request;
+                    expanded-id <=> root.expanded-id;
+                    size: root.size;
+                    item-height: root.row-height;
+                    checked-icon: root.checked-icon;
+                    submenu-icon: root.submenu-icon;
+                    activated(id) => {
+                        root.close();
+                        root.select(id);
+                    }
+                    update-checked(id, state) => { root.update-checked(id, state); }
+                    close-requested => { root.close(); }
                 }
-                update-checked(id, state) => { root.update-checked(id, state); }
-                close-requested => { root.close(); }
-            }
 
-            // The popup content after the rows (the `children` slot), in the space below them.
-            Rectangle {
-                x: Tokens.space-1;
-                y: Tokens.space-1 + root.content-height;
-                width: parent.width - 2 * Tokens.space-1;
-                height: root.children-height;
+                // The popup content after the rows (the `children` slot), in the space below them.
                 @children
+            }
+        }
+    }
+}
+
+// A menu opened from a trigger, below it (not a spec component; the shared list of ContextMenu on a trigger). The trigger is
+// the `trigger` slot (typed PopoverTriggerContext). It opens on the trigger's press edge and on Down. The menu sizes to the
+// trigger. `align-end` right-aligns the panel to the trigger's right edge, and the panel is kept inside the window.
+export component Menu inherits Rectangle {
+    in property <[MenuItem]> items;
+    // Accessible name of the menu panel.
+    in property <string> accessible-name;
+    // Right-aligns the panel to the trigger's right edge.
+    in property <bool> align-end: false;
+    // Visual size of the rows.
+    in property <Size> size: Size.md;
+    // Minimum and maximum width of the panel, px.
+    in property <length> menu-width: 220px;
+    in property <length> menu-max-width: 360px;
+
+    // Spec-like events of the menu.
+    callback selected(id: string);
+    callback opened();
+    callback closed();
+
+    // The trigger slot: the caller fills it (`trigger << Button { ... }`).
+    slot <PopoverTriggerContext> trigger;
+    // The highlighted row. The state lives here, not in the list: Slint does not let the markup read into a popup's children.
+    in-out property <int> highlight: -1;
+    out property <string> expanded-id: "";
+    // Moves the keyboard focus into the list when it changes (incremented on each open).
+    property <int> focus-request: 0;
+    property <[MenuRow]> rows: MenuNav.flatten(root.items, root.expanded-id);
+    out property <bool> menu-open: pop.is-open;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <string> variant-key: "size=" + (root.size == Size.xs ? "xs"
+        : (root.size == Size.sm ? "sm" : (root.size == Size.lg ? "lg" : (root.size == Size.xl ? "xl" : "md"))));
+    property <BoxStyle> body-style: Ui.box("context-menu", "body", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> label-style: Ui.text("context-menu", "itemLabel", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> trailing-style: Ui.text("context-menu", "itemTrailing", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <length> room: root.body-style.shadow-blur + root.body-style.shadow-offset-y;
+    // The panel's width: the widest row, clamped to menu-width and menu-max-width.
+    property <length> panel-width: max(root.menu-width, min(root.menu-max-width, MenuNav.fit-width(root.items,
+        MenuNav.has-leading(root.items), root.label-style.font-size, root.trailing-style.font-size,
+        Tokens.icon-small + Tokens.space-2, 2 * Tokens.space-2 + 2 * Tokens.space-1 + 2px + Tokens.space-2, Tokens.space-4)));
+    // The panel height, written back by the panel once it has laid out.
+    property <length> panel-h: 0px;
+
+    // The panel's left edge relative to the trigger, kept inside the window.
+    property <length> align-x: root.align-end ? root.width - root.panel-width : 0px;
+    property <length> at-x: Ui.viewport-width > 0px
+        ? max(-root.absolute-position.x, min(root.align-x, Ui.viewport-width - root.absolute-position.x - root.panel-width))
+        : root.align-x;
+    // The panel opens below the trigger, or above it when the window has no room below and room above.
+    property <length> gap: Tokens.space-1;
+    property <bool> room-below: Ui.viewport-height <= 0px
+        || root.absolute-position.y + root.height + root.gap + root.panel-h <= Ui.viewport-height;
+    property <bool> room-above: root.absolute-position.y - root.gap - root.panel-h >= 0px;
+    property <bool> place-above: !root.room-below && root.room-above;
+    property <length> pop-y: root.place-above ? -(root.gap + root.panel-h) : root.height + root.gap;
+    property <length> row-height: Tokens.size-menu-row-height;
+
+    // The menu is the size of its trigger (the trigger line inside it).
+    width: trigger-line.preferred-width;
+    height: trigger-line.preferred-height;
+
+    accessible-role: AccessibleRole.none;
+
+    function highlight-first() {
+        root.highlight = MenuNav.next-row(root.items, root.rows, -1, 1);
+    }
+
+    // Opens the panel with the first selectable row highlighted, and moves the focus into it.
+    function show-menu() {
+        if (!pop.is-open && root.items.length > 0) {
+            root.highlight-first();
+            trigger.restore-focus();
+            pop.show();
+            root.focus-request += 1;
+        }
+    }
+
+    public function open() {
+        root.show-menu();
+    }
+
+    public function close() {
+        if (pop.is-open) {
+            pop.close();
+        }
+    }
+
+    public function toggle() {
+        if (pop.is-open) {
+            root.close();
+        } else {
+            root.show-menu();
+        }
+    }
+
+    // Test hook: a click on item `index` of items, as its row does. A disabled item takes no click; an enabled one closes the menu.
+    public function test-click-item(index: int) {
+        let it = root.items[index];
+        if (it.kind == MenuItemKind.action && !it.disabled && !MenuNav.is-submenu(root.items, index)) {
+            root.close();
+            root.selected(it.id);
+        }
+    }
+
+    changed menu-open => {
+        TooltipHub.popup-event();
+        if (root.menu-open) {
+            root.opened();
+        } else {
+            // A menu opens with its submenus collapsed.
+            root.expanded-id = "";
+            root.closed();
+        }
+    }
+
+    key-scope := FocusScope {
+        x: 0px;
+        y: 0px;
+
+        key-pressed(event) => {
+            if (event.text == Key.DownArrow && !pop.is-open) {
+                root.show-menu();
+                return accept;
+            }
+            return reject;
+        }
+
+        trigger-line := HorizontalLayout {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+
+            trigger {
+                changed pressed => {
+                    if (self.pressed && !pop.is-open) {
+                        root.show-menu();
+                    }
+                }
+                activated => { root.toggle(); }
+            }
+        }
+    }
+
+    pop := PopupWindow {
+        x: root.at-x - root.room;
+        y: root.pop-y - root.room;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+
+        VerticalLayout {
+            padding: root.room;
+
+            paint := Rectangle {
+                width: root.panel-width;
+                height: lay.preferred-height;
+                background: root.body-style.background;
+                border-color: root.body-style.border-color;
+                border-width: root.body-style.border-width;
+                border-top-left-radius: root.body-style.radius-top-left;
+                border-top-right-radius: root.body-style.radius-top-right;
+                border-bottom-left-radius: root.body-style.radius-bottom-left;
+                border-bottom-right-radius: root.body-style.radius-bottom-right;
+                drop-shadow-color: root.body-style.shadow-color;
+                drop-shadow-offset-y: root.body-style.shadow-offset-y;
+                drop-shadow-blur: root.body-style.shadow-blur;
+                clip: true;
+                accessible-role: AccessibleRole.list;
+                accessible-label: root.accessible-name;
+
+                changed height => { root.panel-h = self.height; }
+
+                lay := VerticalLayout {
+                    width: parent.width;
+                    height: parent.height;
+                    padding-left: root.body-style.padding-left;
+                    padding-top: root.body-style.padding-top;
+                    padding-right: root.body-style.padding-right;
+                    padding-bottom: root.body-style.padding-bottom;
+                    spacing: root.body-style.spacing;
+
+                    // The header slot: the caller's children, above the list.
+                    @children
+
+                    MenuList {
+                        items: root.items;
+                        rows: root.rows;
+                        highlight <=> root.highlight;
+                        focus-request: root.focus-request;
+                        expanded-id <=> root.expanded-id;
+                        size: root.size;
+                        item-height: root.row-height;
+                        activated(id) => {
+                            pop.close();
+                            root.selected(id);
+                        }
+                        close-requested => { pop.close(); }
+                    }
+                }
             }
         }
     }

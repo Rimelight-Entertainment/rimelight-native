@@ -1,3 +1,227 @@
-// NavigationMenu (stub; spec packages/design/spec/components/NavigationMenu.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component NavigationMenu { }
+// NavigationMenu (spec packages/design/spec/components/NavigationMenu.json). The site's top navigation: top-level links, and
+// groups whose children open in a panel. The items are one flat list, as Slint cannot hold a nested struct: a child names its
+// group in `parent` (the group's `id`), the same way MenuItem does (see menu.slint). The model is a spec addition for Slint
+// (NavigationMenuItem gains `id` and `parent`; the web keeps `children`).
+//
+// Structure. A top-level item is an item whose `parent` is empty. An item with an `href` is a link (Link, which navigates
+// through Router, and fires `select(href)` too). An item without an `href` is a group: its trigger opens the panel of its
+// children on Slint (a Popover), or lists them inline in a vertical navigation. A child with an `href` is a link; a child
+// without one is a titled heading. Children of children are not drawn (Slint has one level of children, as the flat model).
+//
+// Orientation. Horizontal lays the top-level items out in a row, and the panels open below them as popups. Vertical stacks
+// them, and a group's children open inline under it.
+//
+// Slot `items`. The built-in top-level items are the slot's default. A caller that fills the slot draws the items itself from
+// the readouts `items` (flat, a child names its group in `parent`) and `orientation`. Its own groups use Popover (a
+// trigger and its panel as @children, which a PopupWindow takes), so a custom panel per item works on Slint through the slot.
+// The web `panel` slot is web-only: a PopupWindow takes only @children, so a Slint panel is the caller's Popover, not a slot.
+// `localize` is the web router's locale prefix; Slint's Router navigates to the href as given.
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { NavigationMenuOrientation } from "@rimelight_design/generated/enums.slint";
+import { NavigationMenuItem } from "@rimelight_design/generated/structs.slint";
+import { Link } from "link.slint";
+import { Button } from "button.slint";
+import { Popover } from "popover.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
+
+// One child row of a group: a link when it has an href, otherwise a titled heading. Shown only when `shown` is true; a hidden
+// row takes no room.
+component NavigationMenuChild inherits Rectangle {
+    in property <NavigationMenuItem> child;
+    in property <bool> shown: true;
+    in property <UiState> row-state;
+
+    callback select(href: string);
+
+    property <BoxStyle> row-style: Ui.box("navigation-menu", "childLink", "", "", root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> label-style: Ui.text("navigation-menu", "childLabel", "", "", root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> description-style: Ui.text("navigation-menu", "childDescription", "", "", root.row-state, root.row-state, Ui.env);
+
+    visible: root.shown;
+    height: root.shown ? lay.preferred-height : 0px;
+    width: root.shown ? lay.preferred-width : 0px;
+    background: root.child.href != "" ? root.row-style.background : transparent;
+    border-radius: root.row-style.radius-top-left;
+
+    lay := VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        padding-left: root.row-style.padding-left;
+        padding-top: root.row-style.padding-top;
+        padding-right: root.row-style.padding-right;
+        padding-bottom: root.row-style.padding-bottom;
+
+        Text {
+            text: root.child.label;
+            color: root.label-style.color;
+            font-size: root.label-style.font-size;
+            font-weight: root.label-style.font-weight;
+            font-family: root.label-style.font-family;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.text;
+            accessible-label: root.child.label;
+        }
+
+        if root.child.description != "" : Text {
+            text: root.child.description;
+            color: description-style.color;
+            font-size: description-style.font-size;
+            font-weight: description-style.font-weight;
+            font-family: description-style.font-family;
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.text;
+        }
+    }
+
+    ta := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        mouse-cursor: root.child.href != "" ? pointer : default;
+        clicked => {
+            if (root.child.href != "") {
+                root.select(root.child.href);
+            }
+        }
+    }
+}
+
+// One top-level item: a link, or a group whose children open in a popover (horizontal) or inline (vertical).
+component NavigationMenuEntry inherits Rectangle {
+    in property <NavigationMenuItem> item;
+    in property <[NavigationMenuItem]> all-items;
+    in property <bool> vertical: false;
+    in property <UiState> row-state;
+    in property <bool> shown: true;
+
+    callback select(href: string);
+
+    // Inline expansion of a group in the vertical orientation.
+    property <bool> expanded: false;
+
+    // Hidden entries take no room: they are the children, which a group draws in its own panel.
+    visible: root.shown;
+    width: root.shown ? body.preferred-width : 0px;
+    height: root.shown ? body.preferred-height : 0px;
+
+    body := VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+
+        if root.item.href != "" : Link {
+            label: root.item.label;
+            href: root.item.href;
+            leading-icon: root.item.icon;
+            current: root.item.active;
+            click => {
+                root.select(root.item.href);
+            }
+        }
+
+        if root.item.href == "" && root.vertical : Button {
+            label: root.item.label;
+            variant: ButtonVariant.ghost;
+            size: Size.md;
+            trailing-icon: "chevron-down";
+            block: true;
+            click => {
+                root.expanded = !root.expanded;
+            }
+        }
+
+        // The children of a vertical group, inline under the trigger.
+        if root.item.href == "" && root.vertical : inline-list := VerticalLayout {
+            spacing: 0px;
+            visible: root.expanded;
+            height: root.expanded ? inline-list.preferred-height : 0px;
+
+            for child in root.all-items : NavigationMenuChild {
+                child: child;
+                shown: child.parent == root.item.id;
+                row-state: root.row-state;
+                select(href) => { root.select(href); }
+            }
+        }
+
+        if root.item.href == "" && !root.vertical : Popover {
+            panel-width: 280px;
+            aria-label: root.item.label;
+
+            trigger << Button {
+                label: root.item.label;
+                variant: ButtonVariant.ghost;
+                size: Size.md;
+                trailing-icon: "chevron-down";
+            }
+
+            VerticalLayout {
+                spacing: 0px;
+
+                for child in root.all-items : NavigationMenuChild {
+                    child: child;
+                    shown: child.parent == root.item.id;
+                    row-state: root.row-state;
+                    select(href) => { root.select(href); }
+                }
+            }
+        }
+    }
+}
+
+export component NavigationMenu inherits Rectangle {
+    // Top-level links and groups. A child names its group in `parent` (see the header).
+    in property <[NavigationMenuItem]> items;
+    // Horizontal shows panels below the row; vertical stacks the items and expands groups inline (spec `orientation`).
+    in property <NavigationMenuOrientation> orientation: NavigationMenuOrientation.horizontal;
+
+    // A link was chosen (spec event `select`).
+    callback select(href: string);
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("navigation-menu", "root", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> list-style: Ui.box("navigation-menu", "list", "", "", root.rest, root.rest, Ui.env);
+    property <bool> vertical: root.orientation == NavigationMenuOrientation.vertical;
+
+    width: lists.preferred-width;
+    height: lists.preferred-height;
+
+    accessible-role: AccessibleRole.none;
+
+    // The top-level items: a row (horizontal) or a column (vertical). The caller fills the `items` slot to draw them itself.
+    lists := VerticalLayout {
+        x: 0px;
+        y: 0px;
+        alignment: start;
+
+        slot items << items-default := VerticalLayout {
+            alignment: start;
+            if !root.vertical : HorizontalLayout {
+                alignment: start;
+                for entry in root.items : NavigationMenuEntry {
+                    item: entry;
+                    all-items: root.items;
+                    vertical: false;
+                    row-state: root.rest;
+                    shown: entry.parent == "";
+                    select(href) => { root.select(href); }
+                }
+            }
+            if root.vertical : VerticalLayout {
+                alignment: start;
+                for entry in root.items : NavigationMenuEntry {
+                    item: entry;
+                    all-items: root.items;
+                    vertical: true;
+                    row-state: root.rest;
+                    shown: entry.parent == "";
+                    select(href) => { root.select(href); }
+                }
+            }
+        }
+        items {}
+    }
+}

@@ -3,32 +3,7 @@
 //! names them (rimelight-rs AGENTS.md, layering 2). The shared gallery in rimelight-rs has its own wiring of the kit's
 //! rules; these modules are Space's, used by the app windows only.
 //!
-//! Callers use the emitted functions by path, for example `glue::select::wire_nav(&ui.global::<SelectNav>())`.
-
-/// The Select rules on the generated `SelectItem` and `SelectNav`: `entries`, `filter_options` and `wire_nav`.
-pub mod select {
-    use crate::slint_ui::{SelectItem, SelectNav};
-    rimelight_ui_kit::wire_select!(SelectItem, SelectNav);
-}
-
-/// The Menu and ContextMenu rules on the generated `MenuItem`, `MenuRow`, `MenuNav`, `MenuItemKind`, `CheckState` and `UiPalette`.
-pub mod menu {
-    use crate::slint_ui::{CheckState, MenuItem, MenuItemKind, MenuNav, MenuRow, UiPalette};
-    rimelight_ui_kit::wire_menu!(
-        MenuItem,
-        MenuRow,
-        MenuNav,
-        MenuItemKind,
-        CheckState,
-        UiPalette
-    );
-}
-
-/// The ColorPicker's Hex field on the generated `ColorHex` global: `wire_hex`.
-pub mod color {
-    use crate::slint_ui::ColorHex;
-    rimelight_ui_kit::wire_color_hex!(ColorHex);
-}
+//! Callers use the emitted functions by path, for example `glue::style::select_rules::wire_nav(&ui.global::<SelectNav>())`.
 
 /// The theme setters on the generated `Tokens` global of the root window: `set_mode`, `is_dark`, `set_reduced_motion`
 /// and `set_text_scale`.
@@ -37,10 +12,22 @@ pub mod theme {
     rimelight_ui_kit::wire_theme!(AppWindow, Tokens, ThemeChoice);
 }
 
-/// The utility-language resolver on the generated `Ui` and `Router` globals: `install_ui`, called once per window.
+/// The utility-language resolver on the generated `Ui` and `Router` globals, and every model the kit's rules read
+/// (Tree, Table, Select, Menu, ColorHex, Accordion, Splitter, Sidebar and the form controls): `install_ui`, called once per
+/// window. The `*_rules` modules it emits (`menu_rules`, `select_rules`, `color_rules`) hold the Menu, Select and ColorHex
+/// callbacks, so a window wires them through this module too.
 pub mod style {
     use crate::slint_ui::{
-        BoxStyle, CursorKind, Router, Ui, UiEnv, UiState, UiStrings, UiTextStyle,
+        AccordionModel, BoxStyle, CalendarDay, CalendarGridDay, CalendarModel, ChartDataPoint,
+        ChartModel, ChatPromptModel, CheckState, CheckboxGroupModel, ColorHex, CursorKind,
+        DateModel, FileUploadModel, FormValue, FormValues, InputDateModel, InputMenuNav,
+        InputPinModel, InputTagsModel, InputTimeModel, ListItem, ListboxModel, LocaleItem,
+        LocaleSelectorModel, MenuItem, MenuItemKind, MenuNav, MenuRow, PackageManagersModel,
+        RadioItem, RadioNav, Router, SelectItem, SelectNav, SidebarItem, SidebarItemKind,
+        SidebarModel, SidebarRowInfo, SplitterModel, SplitterPanel, TableAggregation,
+        TableCellSpan, TableColumn, TableColumnFilter, TableDataRow, TableModel, TableSort,
+        TagItem, TreeItem, TreeModel, TreeRowInfo, Ui, UiEnv, UiPalette, UiState, UiStrings,
+        UiTextStyle, VideoModel,
     };
     rimelight_ui_kit::wire_ui!(
         Ui,
@@ -49,7 +36,58 @@ pub mod style {
         BoxStyle,
         UiTextStyle,
         Router,
-        CursorKind
+        CursorKind,
+        TreeModel,
+        TreeItem,
+        TreeRowInfo,
+        TableModel,
+        TableDataRow,
+        TableColumn,
+        TableSort,
+        TableColumnFilter,
+        TableCellSpan,
+        TableAggregation,
+        RadioNav,
+        RadioItem,
+        InputDateModel,
+        CalendarGridDay,
+        InputTimeModel,
+        LocaleSelectorModel,
+        SelectItem,
+        LocaleItem,
+        CheckboxGroupModel,
+        ListboxModel,
+        ListItem,
+        InputTagsModel,
+        TagItem,
+        InputPinModel,
+        FileUploadModel,
+        SidebarModel,
+        SidebarItem,
+        SidebarRowInfo,
+        SidebarItemKind,
+        InputMenuNav,
+        VideoModel,
+        SplitterModel,
+        SplitterPanel,
+        DateModel,
+        PackageManagersModel,
+        CalendarModel,
+        CalendarDay,
+        ChartModel,
+        ChartDataPoint,
+        MenuItem,
+        MenuRow,
+        MenuNav,
+        MenuItemKind,
+        CheckState,
+        UiPalette,
+        AccordionModel,
+        SelectNav,
+        ColorHex,
+        FormValues,
+        FormValue,
+        ChatPromptModel
     );
     rimelight_ui_kit::wire_ui_strings!(UiStrings);
 }
@@ -65,6 +103,6 @@ impl From<crate::theme::ThemeMode> for rimelight_ui_kit::theme::Mode {
     }
 }
 pub mod calendar {
-    use crate::slint_ui::CalendarDay;
-    space_page_kit::calendar_glue!(CalendarDay);
+    use crate::slint_ui::CalendarGridDay;
+    space_page_kit::calendar_glue!(CalendarGridDay);
 }

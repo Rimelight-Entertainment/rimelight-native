@@ -189,7 +189,10 @@ pub fn strip_keyboard_roving_focus_menus_and_tooltip() {
     // Pin the second tab from its menu (the same action as the menu test): the pinned tab moves to the front.
     ui.invoke_open_tab_menu_picked(1, "pin".into());
     let first = ui.get_open_tabs().row_data(0).expect("a first tab");
-    assert!(first.pinned, "the tab moved to the front is pinned");
+    assert!(
+        ui.get_open_pinned_count() > 0,
+        "the tab moved to the front is pinned"
+    );
     let pinned_title = first.label.to_string();
 
     // A pinned tab shows its full title on keyboard focus, and an unpinned one shows nothing.
@@ -249,14 +252,14 @@ pub fn strip_keyboard_roving_focus_menus_and_tooltip() {
     // The menu's keys: Down moves to Pin, Enter picks it, and the menu closes.
     shift_press(ui, Key::F10);
     assert!(ui.get_tab_menu_open(), "the menu opens again");
-    let pinned_before = ui.get_open_tabs().iter().filter(|tab| tab.pinned).count();
+    let pinned_before = ui.get_open_pinned_count();
     pick_menu_row(ui, "Pin tab");
     assert!(
         !ui.get_tab_menu_open(),
         "Enter picks the row and closes the menu"
     );
     assert_eq!(
-        ui.get_open_tabs().iter().filter(|tab| tab.pinned).count(),
+        ui.get_open_pinned_count(),
         pinned_before + 1,
         "the Pin row pinned the focused tab"
     );

@@ -1,3 +1,833 @@
-// Audio (stub; spec packages/design/spec/components/Audio.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component Audio { }
+// Audio (spec packages/design/spec/components/Audio.json; web RLAudio). A full audio player: artwork and details, the
+// progress bar or waveform, the playback controls, volume, speed, repeat, an optional playlist and a transcript.
+//
+// The component draws and handles input. It does not decode or output sound: the app's engine (rimelight_media) reads
+// `src` or the active playlist item, drives `playing`, `current-time` and `duration`, and calls `track-ended()` when a
+// track finishes.
+//
+// Paint comes only from the theme slots of "audio" through Ui.box and Ui.text. The variant key carries `variant`, the
+// progress colour (`color`, or `progress-color` when set), `size` and `orientation`.
+//
+// Keyboard: Tab reaches the player. Space or k plays and pauses; Left and Right seek by `skip-seconds`.
+//
+// Extra (kept from the native player, added to the spec): `playing`, `current-time`, `duration` (playback state the engine
+// drives), the `seek`, `download` and `open-external` events, and `track-ended()` / `select-track()` as public functions.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText, UiCursor } from "../ui.slint";
+import { UiPalette, Size, AudioRepeatMode, AudioPreload, AudioVariant, AudioOrientation } from "@rimelight_design/generated/enums.slint";
+import { AudioTextTrack, AudioTrackItem } from "@rimelight_design/generated/structs.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+
+// The progress bar style: a linear bar, or soundwave bars drawn from `waveform-peaks`.
+export enum AudioProgressVariant { bar, waveform }
+
+// Icon overrides for the control buttons (web `icons` prop). An empty string keeps the default icon.
+export struct AudioIconOverrides {
+    play: string,
+    pause: string,
+    skip-back: string,
+    skip-forward: string,
+    prev-track: string,
+    next-track: string,
+    repeat: string,
+    repeat-one: string,
+    repeat-off: string,
+    volume-high: string,
+    volume-low: string,
+    volume-muted: string,
+    download: string,
+    external-link: string,
+}
+
+// One icon button of the player. It takes the theme slot names, so its hover and press states come from its own pointer.
+component AudioIconButton {
+    in property <string> slot-name;
+    in property <string> icon-slot;
+    in property <string> variant-key;
+    in property <string> icon;
+    in property <bool> disabled: false;
+    callback clicked();
+
+    property <bool> actionable: !root.disabled;
+    property <UiState> ui-state: {
+        hovered: ta.has-hover && root.actionable,
+        pressed: ta.pressed && root.actionable,
+        focus-visible: false,
+        disabled: !root.actionable,
+    };
+    property <BoxStyle> box-style: Ui.box("audio", root.slot-name, root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
+    property <UiTextStyle> text-style: Ui.text("audio", root.slot-name, root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> icon-style: Ui.box("audio", root.icon-slot, root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
+
+    width: root.box-style.width;
+    height: root.box-style.height;
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: root.box-style.background;
+        border-width: root.box-style.border-width;
+        border-color: root.box-style.border-color;
+        border-top-left-radius: root.box-style.radius-top-left;
+        border-top-right-radius: root.box-style.radius-top-right;
+        border-bottom-left-radius: root.box-style.radius-bottom-left;
+        border-bottom-right-radius: root.box-style.radius-bottom-right;
+        opacity: root.box-style.opacity;
+    }
+
+    Image {
+        source: Icons.icon-for(root.icon);
+        colorize: root.text-style.color;
+        width: root.icon-style.width;
+        height: root.icon-style.height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    ta := TouchArea {
+        enabled: root.actionable;
+        mouse-cursor: UiCursor.mouse(root.box-style.cursor);
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Audio {
+    // Single-track fallbacks: used when `playlist` is empty.
+    in property <string> src;
+    in property <string> title;
+    in property <string> description;
+    // The artwork image (Slint cannot load an image from a runtime string: the caller passes the loaded image).
+    in property <image> artwork;
+    in property <string> format;
+    in property <string> file-size;
+    in property <string> bitrate;
+    in property <[AudioTrackItem]> playlist;
+    in-out property <int> current-track-index: 0;
+    // Waveform heights, 0 to 100. Empty draws a flat placeholder waveform.
+    in property <[float]> waveform-peaks;
+    in property <AudioProgressVariant> progress-variant: AudioProgressVariant.bar;
+    in-out property <AudioRepeatMode> repeat-mode: AudioRepeatMode.off;
+    in property <bool> autoplay: false;
+    in-out property <bool> muted: false;
+    in-out property <float> volume: 1;
+    in-out property <float> playback-rate: 1;
+    in property <AudioPreload> preload: AudioPreload.metadata;
+    in property <[AudioTextTrack]> tracks;
+    in property <AudioIconOverrides> icons;
+    // The progress colour. `none` uses `color`.
+    in property <UiPalette> progress-color: UiPalette.none;
+    in property <bool> show-time: true;
+    in property <bool> show-volume: true;
+    in property <bool> show-volume-number: true;
+    in property <bool> show-speed: true;
+    in property <bool> show-skip: true;
+    in property <float> skip-seconds: 15;
+    in property <bool> show-repeat: true;
+    in property <bool> show-download: false;
+    in property <bool> show-external-link: false;
+    // The link the external-link button opens. Empty opens `src`.
+    in property <string> external-link;
+    in property <bool> show-playlist: true;
+    in property <bool> artwork-zoomable: true;
+    in property <string> transcript;
+    in property <AudioVariant> variant: AudioVariant.outline;
+    in property <AudioOrientation> orientation: AudioOrientation.horizontal;
+    in property <Size> size: Size.md;
+    // Playback state the engine drives.
+    in-out property <bool> playing: false;
+    in-out property <float> current-time: 0;
+    in-out property <float> duration: 0;
+
+    // Playback and state events.
+    callback play();
+    callback pause();
+    callback ended();
+    callback track-change(index: int, track: AudioTrackItem);
+    callback time-update(current-time: float, duration: float);
+    callback update-volume(volume: float, muted: bool);
+    callback update-repeat-mode(mode: AudioRepeatMode);
+    // The user moved the playhead to this time, in seconds.
+    callback seek(time: float);
+    // The download and external-link buttons: the app saves the file or opens the link in its own session.
+    callback download(src: string);
+    callback open-external(href: string);
+
+    // Slot: the album artwork. The default is the artwork image; a caller's content replaces it (placed in the header).
+    slot artwork << artwork-default := Rectangle {
+        width: parent.width;
+        height: parent.height;
+        Image {
+            visible: root.artwork.width > 0;
+            source: root.artwork;
+            width: parent.width;
+            height: parent.height;
+            image-fit: cover;
+        }
+        TouchArea {
+            enabled: root.artwork-zoomable && root.artwork.width > 0;
+            clicked => { root.zoomed = true; }
+        }
+    }
+
+    // Pure helpers.
+    pure function format-time(seconds: float) -> string {
+        if (seconds <= 0 || seconds != seconds) { return "0:00"; }
+        let total = Math.round(seconds);
+        let h = Math.floor(total / 3600);
+        let m = Math.floor(Math.mod(total, 3600) / 60);
+        let s = Math.mod(total, 60);
+        let ss = s < 10 ? "0" + s : "" + s;
+        if (h > 0) {
+            let mm = m < 10 ? "0" + m : "" + m;
+            return h + ":" + mm + ":" + ss;
+        }
+        return m + ":" + ss;
+    }
+
+    pure function variant-name(v: AudioVariant) -> string {
+        if (v == AudioVariant.solid) { return "solid"; }
+        if (v == AudioVariant.outline) { return "outline"; }
+        if (v == AudioVariant.soft) { return "soft"; }
+        return "subtle";
+    }
+
+    pure function palette-name(p: UiPalette) -> string {
+        if (p == UiPalette.primary) { return "primary"; }
+        if (p == UiPalette.secondary) { return "secondary"; }
+        if (p == UiPalette.success) { return "success"; }
+        if (p == UiPalette.info) { return "info"; }
+        if (p == UiPalette.warning) { return "warning"; }
+        if (p == UiPalette.error) { return "error"; }
+        if (p == UiPalette.neutral) { return "neutral"; }
+        if (p == UiPalette.source) { return "source"; }
+        if (p == UiPalette.ideation) { return "ideation"; }
+        if (p == UiPalette.commentary) { return "commentary"; }
+        return "primary";
+    }
+
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.md) { return "md"; }
+        if (s == Size.lg) { return "lg"; }
+        return "xl";
+    }
+
+    // The active track: the playlist item when there is a playlist, else the single-track props.
+    property <bool> has-playlist: root.playlist.length > 0;
+    property <int> active-index: root.has-playlist ? Math.clamp(root.current-track-index, 0, root.playlist.length - 1) : 0;
+    property <string> active-title: root.has-playlist ? root.playlist[root.active-index].title : root.title;
+    property <string> active-description: root.has-playlist ? root.playlist[root.active-index].description : root.description;
+    property <string> active-src: root.has-playlist ? root.playlist[root.active-index].src : root.src;
+    property <string> active-external: root.external-link != "" ? root.external-link : root.active-src;
+    property <string> meta-text: root.format
+        + (root.format != "" && root.file-size != "" ? " · " : "") + root.file-size
+        + ((root.format != "" || root.file-size != "") && root.bitrate != "" ? " · " : "") + root.bitrate;
+    property <bool> show-meta: root.meta-text != "";
+    property <bool> show-track-list: root.show-playlist && root.has-playlist;
+    property <bool> has-transcript: root.transcript != "";
+    property <bool> transcript-open: false;
+    property <bool> volume-open: false;
+    property <bool> zoomed: false;
+
+    // The progress colour: `progress-color` when set, else the palette `color` of the variant key.
+    property <UiPalette> tone: root.progress-color;
+
+    // The variant key for the theme resolver: every enum axis the theme selects on.
+    property <string> variant-key: "variant=" + root.variant-name(root.variant)
+        + " color=" + root.palette-name(root.tone)
+        + " size=" + root.size-name(root.size)
+        + " orientation=" + (root.orientation == AudioOrientation.vertical ? "vertical" : "horizontal");
+
+    property <bool> vertical: root.orientation == AudioOrientation.vertical;
+
+    // The player's own focus ring.
+    property <UiState> root-state: { hovered: false, pressed: false, focus-visible: fs.has-focus, disabled: false };
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("audio", "root", root.variant-key, "", root.root-state, root.root-state, Ui.env);
+    property <BoxStyle> container-style: Ui.box("audio", "container", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> header-style: Ui.box("audio", "header", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> artwork-style: Ui.box("audio", "artwork", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> artwork-item-style: Ui.box("audio", "artworkItem", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> details-style: Ui.box("audio", "details", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> title-style: Ui.text("audio", "title", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> description-style: Ui.text("audio", "description", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> meta-style: Ui.box("audio", "metaBadge", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> meta-text-style: Ui.text("audio", "metaBadge", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> meta-divider-style: Ui.box("audio", "metaDivider", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> actions-style: Ui.box("audio", "actions", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> timeline-style: Ui.box("audio", "timeline", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> progress-track-style: Ui.box("audio", "progressTrack", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> progress-range-style: Ui.box("audio", "progressRange", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> waveform-container-style: Ui.box("audio", "waveformContainer", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> waveform-bar-style: Ui.box("audio", "waveformBar", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> waveform-bar-active-style: Ui.box("audio", "waveformBarActive", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> time-style: Ui.text("audio", "timeDisplay", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> time-current-style: Ui.text("audio", "timeCurrent", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> time-duration-style: Ui.text("audio", "timeDuration", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> controls-style: Ui.box("audio", "controls", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> volume-container-style: Ui.box("audio", "volumeContainer", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> volume-popover-style: Ui.box("audio", "volumePopover", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> volume-slider-style: Ui.box("audio", "volumeSlider", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> volume-track-style: Ui.box("audio", "volumeTrack", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> volume-range-style: Ui.box("audio", "volumeRange", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> volume-text-style: Ui.text("audio", "volumeText", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> speed-container-style: Ui.box("audio", "speedContainer", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> playlist-container-style: Ui.box("audio", "playlistContainer", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> playlist-header-style: Ui.box("audio", "playlistHeader", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> playlist-title-style: Ui.text("audio", "playlistTitle", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> playlist-item-style: Ui.box("audio", "playlistItem", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> playlist-item-active-style: Ui.box("audio", "playlistItemActive", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> playlist-item-index-style: Ui.text("audio", "playlistItemIndex", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> playlist-item-title-style: Ui.text("audio", "playlistItemTitle", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> playlist-item-description-style: Ui.text("audio", "playlistItemDescription", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> playlist-item-duration-style: Ui.text("audio", "playlistItemDuration", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> transcript-style: Ui.box("audio", "transcript", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> transcript-text-style: Ui.text("audio", "transcriptContent", root.variant-key, "", root.rest, root.rest, Ui.env);
+
+    // Icon names: an override wins, else the default.
+    property <string> play-icon: root.playing ? (root.icons.pause != "" ? root.icons.pause : "pause")
+        : (root.icons.play != "" ? root.icons.play : "play");
+    property <string> volume-icon: (root.muted || root.volume <= 0) ? (root.icons.volume-muted != "" ? root.icons.volume-muted : "volume-x")
+        : (root.volume < 0.5 ? (root.icons.volume-low != "" ? root.icons.volume-low : "volume-1")
+            : (root.icons.volume-high != "" ? root.icons.volume-high : "volume-2"));
+    property <string> repeat-icon: root.repeat-mode == AudioRepeatMode.one ? (root.icons.repeat-one != "" ? root.icons.repeat-one : "repeat")
+        : (root.icons.repeat != "" ? root.icons.repeat : "repeat");
+
+    // The playhead fraction for the bar and the waveform.
+    property <float> fraction: root.duration > 0 ? Math.clamp(root.current-time / root.duration, 0, 1) : 0;
+
+    // The waveform bars: the given peaks, else a flat placeholder.
+    property <[float]> bars: root.waveform-peaks.length > 0 ? root.waveform-peaks
+        : [40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40];
+
+    // Track and playback logic.
+    public function select-track(index: int) {
+        if (!root.has-playlist) { return; }
+        root.current-track-index = Math.clamp(index, 0, root.playlist.length - 1);
+        root.current-time = 0;
+        root.duration = root.playlist[root.current-track-index].duration;
+        root.track-change(root.current-track-index, root.playlist[root.current-track-index]);
+    }
+
+    public function toggle-play() {
+        if (root.playing) {
+            root.playing = false;
+            root.pause();
+        } else {
+            root.playing = true;
+            root.play();
+        }
+    }
+
+    public function step-track(delta: int) {
+        if (!root.has-playlist) { return; }
+        let next = root.repeat-mode == AudioRepeatMode.all
+            ? Math.mod(root.active-index + delta + root.playlist.length, root.playlist.length)
+            : root.active-index + delta;
+        if (next >= 0 && next < root.playlist.length) {
+            root.select-track(next);
+            root.playing = true;
+            root.play();
+        }
+    }
+
+    public function seek-to(time: float) {
+        let t = Math.max(0, root.duration > 0 ? Math.min(time, root.duration) : time);
+        root.current-time = t;
+        root.seek(t);
+    }
+
+    // The engine calls this when the active track finishes. Repeat one restarts it, repeat all wraps the playlist, else
+    // playback stops and `ended` fires.
+    public function track-ended() {
+        if (root.repeat-mode == AudioRepeatMode.one || (root.repeat-mode == AudioRepeatMode.all && !root.has-playlist)) {
+            root.seek-to(0);
+            root.playing = true;
+            root.play();
+            return;
+        }
+        if (root.has-playlist && (root.active-index + 1 < root.playlist.length || root.repeat-mode == AudioRepeatMode.all)) {
+            root.step-track(1);
+            return;
+        }
+        root.playing = false;
+        root.current-time = root.duration;
+        root.ended();
+    }
+
+    public function cycle-repeat() {
+        let next = root.repeat-mode == AudioRepeatMode.off ? AudioRepeatMode.all
+            : (root.repeat-mode == AudioRepeatMode.all ? AudioRepeatMode.one : AudioRepeatMode.off);
+        root.repeat-mode = next;
+        root.update-repeat-mode(next);
+    }
+
+    public function set-volume(value: float, is-muted: bool) {
+        root.volume = Math.clamp(value, 0, 1);
+        root.muted = is-muted;
+        root.update-volume(root.volume, root.muted);
+    }
+
+    public function cycle-speed() {
+        let r = root.playback-rate;
+        root.playback-rate = r < 1 ? 1 : (r < 1.25 ? 1.25 : (r < 1.5 ? 1.5 : (r < 2 ? 2 : 0.5)));
+    }
+
+    changed current-time => { root.time-update(root.current-time, root.duration); }
+    changed duration => { root.time-update(root.current-time, root.duration); }
+
+    width: Math.max(root-style.min-width, body.preferred-width);
+    height: Math.max(root-style.min-height, body.preferred-height);
+
+    // The player frame: its background, border and radius from the root slot.
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        visible: root-style.visible;
+        opacity: root-style.opacity;
+        background: root-style.background;
+        border-width: root-style.border-width;
+        border-color: root-style.border-color;
+        border-top-left-radius: root-style.radius-top-left;
+        border-top-right-radius: root-style.radius-top-right;
+        border-bottom-left-radius: root-style.radius-bottom-left;
+        border-bottom-right-radius: root-style.radius-bottom-right;
+    }
+
+    // Keyboard: Space and k play and pause, Left and Right seek.
+    fs := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == "k") {
+                root.toggle-play();
+                return accept;
+            }
+            if (event.text == Key.LeftArrow) {
+                root.seek-to(root.current-time - root.skip-seconds);
+                return accept;
+            }
+            if (event.text == Key.RightArrow) {
+                root.seek-to(root.current-time + root.skip-seconds);
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    body := VerticalLayout {
+        x: 0;
+        y: 0;
+        padding-left: container-style.padding-left;
+        padding-top: container-style.padding-top;
+        padding-right: container-style.padding-right;
+        padding-bottom: container-style.padding-bottom;
+        spacing: container-style.spacing;
+
+        // The header: the artwork (the `artwork` slot), then the details and actions (the `header` slot). Slint cannot nest a
+        // slot in another slot's default, so a caller's `header` leaves the artwork in place.
+        GridLayout {
+            spacing: header-style.spacing;
+
+            art := Rectangle {
+                visible: artwork-style.visible;
+                row: 0;
+                col: 0;
+                width: artwork-style.width;
+                height: artwork-style.height > 0px ? artwork-style.height : artwork-style.width;
+                background: artwork-style.background;
+                border-radius: artwork-style.radius-top-left;
+                clip: true;
+                artwork {}
+            }
+
+            Rectangle {
+                row: root.vertical ? 1 : 0;
+                col: root.vertical ? 0 : 1;
+                preferred-width: 0px;
+                horizontal-stretch: 1;
+                VerticalLayout {
+                    header {}
+                }
+            }
+        }
+
+        // The timeline: the progress bar or the waveform, and the times. The caller's `timeline` slot replaces it.
+        timeline {}
+
+        // The controls row. The caller's `controls` slot replaces it.
+        controls {}
+
+        // The transcript: a toggle and the text, shown when the transcript is open. The caller's `transcript` slot
+        // replaces the text.
+        transcript-block := VerticalLayout {
+            visible: root.has-transcript;
+            spacing: transcript-style.spacing;
+            HorizontalLayout {
+                height: 24px;
+                AudioIconButton {
+                    slot-name: "transcriptToggle";
+                    icon-slot: "transcriptIcon";
+                    variant-key: root.variant-key;
+                    icon: root.transcript-open ? "chevron-up" : "chevron-down";
+                    clicked => { root.transcript-open = !root.transcript-open; }
+                }
+            }
+            transcript {}
+        }
+
+        // The playlist: each track is a row, and the active row is drawn with the active slot.
+        playlist-block := VerticalLayout {
+            visible: root.show-track-list;
+            spacing: playlist-container-style.spacing;
+            for item[i] in root.playlist : Rectangle {
+                height: root.active-index == i ? playlist-item-active-style.height : playlist-item-style.height;
+                background: root.active-index == i ? playlist-item-active-style.background : playlist-item-style.background;
+                border-radius: playlist-item-style.radius-top-left;
+                HorizontalLayout {
+                    padding-left: playlist-item-style.padding-left;
+                    padding-right: playlist-item-style.padding-right;
+                    spacing: playlist-item-style.spacing;
+                    Text {
+                        text: i + 1;
+                        font-size: playlist-item-index-style.font-size;
+                        color: playlist-item-index-style.color;
+                        vertical-alignment: center;
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        Text {
+                            text: item.title;
+                            overflow: elide;
+                            font-size: playlist-item-title-style.font-size;
+                            font-weight: playlist-item-title-style.font-weight;
+                            color: playlist-item-title-style.color;
+                        }
+                        if item.description != "" : Text {
+                            text: item.description;
+                            overflow: elide;
+                            font-size: playlist-item-description-style.font-size;
+                            color: playlist-item-description-style.color;
+                        }
+                    }
+                    if item.duration > 0 : Text {
+                        text: root.format-time(item.duration);
+                        font-size: playlist-item-duration-style.font-size;
+                        color: playlist-item-duration-style.color;
+                        vertical-alignment: center;
+                    }
+                }
+                TouchArea {
+                    clicked => {
+                        root.select-track(i);
+                        root.playing = true;
+                        root.play();
+                    }
+                }
+            }
+        }
+    }
+
+    // The default header: details and actions, beside or under the artwork.
+    slot header << header-default := Rectangle {
+        height: root.vertical ? details-column.preferred-height
+                + (actions-row.visible ? header-style.spacing + actions-row.height : 0px)
+            : Math.max(details-column.preferred-height, actions-row.height);
+
+        details-column := VerticalLayout {
+            x: 0px;
+            y: 0px;
+            width: root.vertical ? parent.width : parent.width - actions-row.width;
+            alignment: root.vertical ? center : start;
+            Text {
+                text: root.active-title;
+                overflow: elide;
+                horizontal-alignment: root.vertical ? center : left;
+                font-size: title-style.font-size;
+                font-weight: title-style.font-weight;
+                color: title-style.color;
+            }
+            if root.active-description != "" : Text {
+                text: root.active-description;
+                overflow: elide;
+                horizontal-alignment: root.vertical ? center : left;
+                font-size: description-style.font-size;
+                color: description-style.color;
+            }
+            if root.show-meta : Rectangle {
+                height: meta-text-label.preferred-height;
+                meta-text-label := Text {
+                    text: root.meta-text;
+                    font-size: meta-text-style.font-size;
+                    font-family: meta-text-style.font-family;
+                    color: meta-text-style.color;
+                }
+            }
+        }
+
+        actions-row := HorizontalLayout {
+            height: self.preferred-height;
+            x: root.vertical ? (parent.width - self.width) / 2 : parent.width - self.width;
+            y: root.vertical ? details-column.preferred-height + header-style.spacing : (parent.height - self.height) / 2;
+            visible: (root.show-download && root.active-src != "") || (root.show-external-link && root.active-external != "");
+            spacing: actions-style.spacing;
+            if root.show-download && root.active-src != "" : AudioIconButton {
+                slot-name: "actionButton";
+                icon-slot: "actionIcon";
+                variant-key: root.variant-key;
+                icon: root.icons.download != "" ? root.icons.download : "download";
+                clicked => { root.download(root.active-src); }
+            }
+            if root.show-external-link && root.active-external != "" : AudioIconButton {
+                slot-name: "actionButton";
+                icon-slot: "actionIcon";
+                variant-key: root.variant-key;
+                icon: root.icons.external-link != "" ? root.icons.external-link : "external-link";
+                clicked => { root.open-external(root.active-external); }
+            }
+        }
+    }
+
+    // The default timeline: the progress bar or the waveform, and the times.
+    slot timeline << timeline-default := Rectangle {
+        height: timeline-column.preferred-height;
+
+        timeline-column := VerticalLayout {
+            spacing: timeline-style.spacing;
+
+            if root.progress-variant == AudioProgressVariant.bar : Rectangle {
+                height: progress-track-style.height > 0px ? progress-track-style.height : 10px;
+                background: progress-track-style.background;
+                border-radius: progress-track-style.radius-top-left;
+                clip: true;
+                progress-range := Rectangle {
+                    x: 0px;
+                    width: parent.width * root.fraction;
+                    height: parent.height;
+                    background: progress-range-style.background;
+                    border-radius: progress-range-style.radius-top-left;
+                }
+                TouchArea {
+                    pointer-event(pe) => {
+                        if (pe.kind == PointerEventKind.down || pe.kind == PointerEventKind.up) {
+                            root.seek-to(self.mouse-x / parent.width * root.duration);
+                        }
+                    }
+                    moved => {
+                        if (self.pressed) {
+                            root.seek-to(Math.clamp(self.mouse-x / parent.width, 0, 1) * root.duration);
+                        }
+                    }
+                }
+            }
+
+            if root.progress-variant == AudioProgressVariant.waveform : Rectangle {
+                height: waveform-container-style.height > 0px ? waveform-container-style.height : 48px;
+                background: waveform-container-style.background;
+                border-radius: waveform-container-style.radius-top-left;
+                HorizontalLayout {
+                    padding: 2px;
+                    spacing: 2px;
+                    for peak[i] in root.bars : Rectangle {
+                        height: parent.height * Math.clamp(peak / 100, 0.05, 1);
+                        background: (i + 1) * 1.0 / root.bars.length <= root.fraction ? waveform-bar-active-style.background : waveform-bar-style.background;
+                        border-radius: 2px;
+                    }
+                }
+                TouchArea {
+                    moved => {
+                        if (self.pressed) {
+                            root.seek-to(Math.clamp(self.mouse-x / parent.width, 0, 1) * root.duration);
+                        }
+                    }
+                    pointer-event(pe) => {
+                        if (pe.kind == PointerEventKind.down) {
+                            root.seek-to(Math.clamp(self.mouse-x / parent.width, 0, 1) * root.duration);
+                        }
+                    }
+                }
+            }
+
+            if root.show-time : HorizontalLayout {
+                Text {
+                    text: root.format-time(root.current-time);
+                    font-size: time-current-style.font-size;
+                    font-family: time-current-style.font-family;
+                    color: time-current-style.color;
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Text {
+                    text: root.format-time(root.duration);
+                    font-size: time-duration-style.font-size;
+                    font-family: time-duration-style.font-family;
+                    color: time-duration-style.color;
+                }
+            }
+        }
+    }
+
+    // The default controls: volume and repeat on the left, the transport in the middle, speed on the right.
+    slot controls << controls-default := Rectangle {
+        height: controls-row.preferred-height;
+
+        controls-row := HorizontalLayout {
+            spacing: controls-style.spacing;
+            padding-left: controls-style.padding-left;
+            padding-right: controls-style.padding-right;
+
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                alignment: start;
+                spacing: controls-style.spacing;
+                if root.show-volume : AudioIconButton {
+                    slot-name: "volumeButton";
+                    icon-slot: "volumeIcon";
+                    variant-key: root.variant-key;
+                    icon: root.volume-icon;
+                    clicked => { root.volume-open = !root.volume-open; }
+                }
+                if root.show-repeat : AudioIconButton {
+                    slot-name: root.repeat-mode == AudioRepeatMode.off ? "repeatButton" : "repeatButtonActive";
+                    icon-slot: "repeatIcon";
+                    variant-key: root.variant-key;
+                    icon: root.repeat-icon;
+                    clicked => { root.cycle-repeat(); }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: center;
+                spacing: controls-style.spacing;
+                if root.has-playlist : AudioIconButton {
+                    slot-name: "navButton";
+                    icon-slot: "navIcon";
+                    variant-key: root.variant-key;
+                    icon: root.icons.prev-track != "" ? root.icons.prev-track : "chevrons-left";
+                    disabled: root.active-index == 0 && root.repeat-mode != AudioRepeatMode.all;
+                    clicked => { root.step-track(-1); }
+                }
+                if root.show-skip : AudioIconButton {
+                    slot-name: "skipButton";
+                    icon-slot: "skipIcon";
+                    variant-key: root.variant-key;
+                    icon: root.icons.skip-back != "" ? root.icons.skip-back : "skip-back";
+                    clicked => { root.seek-to(root.current-time - root.skip-seconds); }
+                }
+                AudioIconButton {
+                    slot-name: "playButton";
+                    icon-slot: "playIcon";
+                    variant-key: root.variant-key;
+                    icon: root.play-icon;
+                    clicked => { root.toggle-play(); }
+                }
+                if root.show-skip : AudioIconButton {
+                    slot-name: "skipButton";
+                    icon-slot: "skipIcon";
+                    variant-key: root.variant-key;
+                    icon: root.icons.skip-forward != "" ? root.icons.skip-forward : "skip-forward";
+                    clicked => { root.seek-to(root.current-time + root.skip-seconds); }
+                }
+                if root.has-playlist : AudioIconButton {
+                    slot-name: "navButton";
+                    icon-slot: "navIcon";
+                    variant-key: root.variant-key;
+                    icon: root.icons.next-track != "" ? root.icons.next-track : "chevrons-right";
+                    disabled: root.active-index + 1 >= root.playlist.length && root.repeat-mode != AudioRepeatMode.all;
+                    clicked => { root.step-track(1); }
+                }
+            }
+
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                alignment: end;
+                if root.show-speed : Rectangle {
+                    width: speed-label.preferred-width + speed-container-style.padding-left + speed-container-style.padding-right;
+                    height: speed-label.preferred-height + speed-container-style.padding-top + speed-container-style.padding-bottom;
+                    background: speed-container-style.background;
+                    border-radius: speed-container-style.radius-top-left;
+                    speed-label := Text {
+                        x: speed-container-style.padding-left;
+                        y: speed-container-style.padding-top;
+                        text: root.playback-rate + "x";
+                        font-size: time-style.font-size;
+                        color: time-style.color;
+                    }
+                    TouchArea {
+                        clicked => { root.cycle-speed(); }
+                    }
+                }
+            }
+        }
+    }
+
+    // The default transcript text. The caller's `transcript` slot replaces it.
+    slot transcript << transcript-default := Rectangle {
+        height: transcript-open-text.preferred-height;
+        visible: root.transcript-open;
+        transcript-open-text := Text {
+            text: root.transcript;
+            wrap: TextWrap.word-wrap;
+            font-size: transcript-text-style.font-size;
+            color: transcript-text-style.color;
+        }
+    }
+
+    // The volume popover: a vertical slider for the level. Shown while `volume-open`.
+    if root.volume-open && root.show-volume : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: volume-popover-style.width;
+        height: volume-popover-style.height;
+        background: volume-popover-style.background;
+        border-radius: volume-popover-style.radius-top-left;
+        volume-track := Rectangle {
+            y: 8px;
+            x: (parent.width - self.width) / 2;
+            width: volume-track-style.width > 0px ? volume-track-style.width : 6px;
+            height: parent.height - 16px;
+            background: volume-track-style.background;
+            border-radius: volume-track-style.radius-top-left;
+            Rectangle {
+                y: parent.height * (1 - root.volume-fraction-display);
+                height: parent.height * root.volume-fraction-display;
+                width: parent.width;
+                background: volume-range-style.background;
+                border-radius: volume-range-style.radius-top-left;
+            }
+        }
+        TouchArea {
+            pointer-event(pe) => {
+                if (pe.kind == PointerEventKind.down || pe.kind == PointerEventKind.up) {
+                    root.set-volume(Math.clamp(1 - self.mouse-y / parent.height, 0, 1), false);
+                }
+            }
+            moved => {
+                if (self.pressed) {
+                    root.set-volume(Math.clamp(1 - self.mouse-y / parent.height, 0, 1), false);
+                }
+            }
+        }
+    }
+
+    // The volume level shown: 0 when muted.
+    property <float> volume-fraction-display: root.muted ? 0 : Math.clamp(root.volume, 0, 1);
+
+    // The zoomed artwork, over the player. Shown when the artwork is clicked and `artwork-zoomable` is set.
+    if root.zoomed : Rectangle {
+        width: root.width;
+        height: root.height;
+        background: root-style.background;
+        opacity: 0.96;
+        Image {
+            source: root.artwork;
+            width: parent.width * 0.8;
+            height: parent.height * 0.8;
+            x: parent.width * 0.1;
+            y: parent.height * 0.1;
+            image-fit: contain;
+        }
+        TouchArea {
+            clicked => { root.zoomed = false; }
+        }
+    }
+}

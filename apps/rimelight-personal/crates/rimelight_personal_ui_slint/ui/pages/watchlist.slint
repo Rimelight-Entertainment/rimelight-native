@@ -3,7 +3,7 @@
 import { WatchlistPage, WatchlistColumn } from "@rimelight_personal_feature_watchlist/watchlist.slint";
 import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
-import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
 
 export { WatchlistColumn } from "@rimelight_personal_feature_watchlist/watchlist.slint";
 
@@ -12,7 +12,8 @@ export global WatchlistState {
     in property <[TableColumn]> columns;
     in property <PageLoadState> load-state: PageLoadState.loaded;
     in property <int> selected-count: 0;
-    in property <int> sort-column: -1;
+    in property <[string]> selected;
+    in property <string> sort-column: "";
     in property <bool> sort-descending: false;
     in property <string> section;
     in property <bool> archived;
@@ -26,7 +27,6 @@ export global WatchlistState {
     in property <string> category-title;
     in property <string> categories-count-label;
     in property <[TableDataRow]> category-rows;
-    in property <[string]> category-ids;
     in property <bool> confirm-open;
     in property <bool> form-open;
     in property <bool> form-editing;
@@ -64,9 +64,9 @@ export global WatchlistState {
     callback search-changed(string);
     callback export-requested();
     callback dismiss-error-requested();
-    callback sort-requested(int);
+    callback sort-requested(string);
     callback column-toggle-requested(int);
-    callback pick-requested(int, bool, bool);
+    callback pick-requested(string, bool, bool);
     callback bulk-complete-requested();
     callback edit-selected-requested();
     callback delete-selected-requested();
@@ -94,6 +94,7 @@ export component WatchlistRoute inherits VerticalLayout {
         columns: WatchlistState.columns;
         load-state: WatchlistState.load-state;
         selected-count: WatchlistState.selected-count;
+        selected: WatchlistState.selected;
         sort-column: WatchlistState.sort-column;
         sort-descending: WatchlistState.sort-descending;
         section: WatchlistState.section;
@@ -108,7 +109,6 @@ export component WatchlistRoute inherits VerticalLayout {
         category-title: WatchlistState.category-title;
         categories-count-label: WatchlistState.categories-count-label;
         category-rows: WatchlistState.category-rows;
-        category-ids: WatchlistState.category-ids;
         confirm-open: WatchlistState.confirm-open;
         form-open: WatchlistState.form-open;
         form-editing: WatchlistState.form-editing;

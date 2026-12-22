@@ -1,4 +1,7 @@
+export { TreeModel, TreeRowInfo } from "@rimelight_ui/components/tree.slint";
+export { TreeItem } from "@rimelight_design/generated/structs.slint";
 // Test markup for tests/ui/dialog.rs, compiled once by crates/rimelight_ui_test_slint (decision 0037, BT.4).
+import { Ui } from "@rimelight_ui/ui.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
@@ -23,17 +26,18 @@ export component DialogForm inherits Window {
     out property <int> closes: 0;
     out property <int> last-action: -1;
     out property <int> first-clicks: 0;
-    out property <bool> open: dlg.is-open;
+    out property <bool> open: dlg.open;
     out property <bool> trigger-focused: trig.focused;
     out property <bool> behind-focused: behind.focused;
-    out property <bool> keys-focused: dlg.keys-focused;
-    out property <bool> end-focused: dlg.end-focused;
+    // The first body control (the dialog's Tab order is: close control, First, Second, Cancel, Save).
+    in-out property <bool> first-focused: false;
+    in-out property <bool> save-focused: false;
     out property <int> behind-clicks: 0;
 
-    public function open-dlg() { dlg.open(); }
+    public function open-dlg() { dlg.show(); }
     public function close-dlg() { dlg.close(); }
     // Test hooks: fire the same callbacks as the page's own controls.
-    public function click-open() { trig.click(); }
+    public function click-open() { trig.test-click(); }
 
     // The page behind the dialog. It must never take focus or a click while the dialog is open.
     behind := Button {
@@ -54,7 +58,7 @@ export component DialogForm inherits Window {
         color: UiPalette.error;
         click => {
             trig.focus-me();
-            dlg.open();
+            dlg.show();
         }}
 
     dlg := Modal {
@@ -71,7 +75,8 @@ export component DialogForm inherits Window {
         }
 
         ModalBody {
-            Button {
+            first := Button {
+                changed focused => { root.first-focused = self.focused; }
                 label: "First";
                 aria-label: "First";
                 click => { root.first-clicks += 1; }}
@@ -86,6 +91,7 @@ export component DialogForm inherits Window {
                 aria-label: "Cancel";
                 variant: ButtonVariant.outline;}
             save := Button {
+                changed focused => { root.save-focused = self.focused; }
                 label: "Save";
                 aria-label: "Save";
                 variant: ButtonVariant.solid;
@@ -107,10 +113,9 @@ export component DefaultSizeForm inherits Window {
     changed width => { TooltipBounds.width = root.width; }
     changed height => { TooltipBounds.height = root.height; }
 
-    out property <bool> open: dlg.is-open;
-    out property <bool> panel-inside: dlg.panel-in-host;
+    out property <bool> open: dlg.open;
 
-    public function open-dlg() { dlg.open(); }
+    public function open-dlg() { dlg.show(); }
 
     dlg := Modal {
         ModalHeader {
@@ -130,7 +135,7 @@ export component MenuDialogForm inherits Window {
     width: 800px;
     height: 600px;
 
-    out property <bool> open: dlg.is-open;
+    out property <bool> open: dlg.open;
     out property <bool> menu-open: menu.open;
     out property <int> row-clicks: 0;
 
@@ -153,7 +158,7 @@ export component MenuDialogForm inherits Window {
                 clicked => {
                     root.row-clicks += 1;
                     menu.hide();
-                    dlg.open();
+                    dlg.show();
                 }
             }
         }
@@ -174,7 +179,7 @@ export component ConfirmForm inherits Window {
 
     out property <int> confirms: 0;
     out property <int> cancels: 0;
-    out property <bool> open: confirm.is-open;
+    out property <bool> open: confirm.open;
 
     trig := Button {
         x: 20px;
@@ -184,7 +189,7 @@ export component ConfirmForm inherits Window {
         aria-label: "Open";
         click => {
             trig.focus-me();
-            confirm.open();
+            confirm.show();
         }}
 
     confirm := Confirm {
@@ -200,10 +205,7 @@ export component ConfirmForm inherits Window {
     }
 
     // Test hook: fires the open button's own clicked callback.
-    public function click-open() { trig.click(); }
-    // Test hooks: footer choices of the confirm dialog, as its Cancel and Confirm buttons run them (0 Cancel, 1 Confirm).
-    public function click-confirm() { confirm.test-choose(1); }
-    public function click-cancel() { confirm.test-choose(0); }
+    public function click-open() { trig.test-click(); }
 }
 
 // The Media window's help-menu shape: a window that sets TooltipBounds, a FocusScope that takes the window's focus, a
@@ -220,9 +222,11 @@ export component AppMenuDialogForm inherits Window {
     init => {
         TooltipBounds.width = root.width;
         TooltipBounds.height = root.height;
+        Ui.viewport-width = root.width;
+        Ui.viewport-height = root.height;
     }
-    changed width => { TooltipBounds.width = root.width; }
-    changed height => { TooltipBounds.height = root.height; }
+    changed width => { TooltipBounds.width = root.width; Ui.viewport-width = root.width; }
+    changed height => { TooltipBounds.height = root.height; Ui.viewport-height = root.height; }
     forward-focus: keys;
 
     keys := FocusScope {
@@ -267,3 +271,30 @@ export component AppMenuDialogForm inherits Window {
     }
     feedback-dlg := FeedbackDialog { }
 }
+export { TableModel, TableDataRow, TableColumn, TableSort, TableColumnFilter, TableCellSpan, TableAggregation } from "@rimelight_ui/components/table.slint";
+export { RadioNav } from "@rimelight_ui/components/radio-group.slint";
+export { RadioItem, SelectItem, LocaleItem, ListItem, TagItem, SidebarItem, SplitterPanel, CalendarDay, ChartDataPoint, FormValue } from "@rimelight_design/generated/structs.slint";
+export { InputDateModel } from "@rimelight_ui/components/input-date.slint";
+export { CalendarGridDay } from "@rimelight_ui/components/calendar-grid.slint";
+export { InputTimeModel } from "@rimelight_ui/components/input-time.slint";
+export { LocaleSelectorModel } from "@rimelight_ui/components/locale-selector.slint";
+export { CheckboxGroupModel } from "@rimelight_ui/components/checkbox-group.slint";
+export { ListboxModel } from "@rimelight_ui/components/listbox.slint";
+export { InputTagsModel } from "@rimelight_ui/components/input-tags.slint";
+export { InputPinModel } from "@rimelight_ui/components/input-pin.slint";
+export { FileUploadModel } from "@rimelight_ui/components/file-upload.slint";
+export { SidebarModel, SidebarRowInfo } from "@rimelight_ui/components/sidebar.slint";
+export { SidebarItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
+export { InputMenuNav } from "@rimelight_ui/components/input-menu.slint";
+export { VideoModel } from "@rimelight_ui/components/video.slint";
+export { SplitterModel } from "@rimelight_ui/components/splitter.slint";
+export { DateModel } from "@rimelight_ui/components/date.slint";
+export { PackageManagersModel } from "@rimelight_ui/components/package-managers.slint";
+export { CalendarModel } from "@rimelight_ui/components/calendar.slint";
+export { ChartModel } from "@rimelight_ui/components/chart.slint";
+export { MenuRow } from "@rimelight_ui/components/menu.slint";
+export { AccordionModel } from "@rimelight_ui/components/accordion.slint";
+export { SelectNav } from "@rimelight_ui/components/select.slint";
+export { ColorHex } from "@rimelight_ui/components/color-picker.slint";
+export { FormValues } from "@rimelight_ui/components/form.slint";
+export { ChatPromptModel } from "@rimelight_ui/components/chat-prompt.slint";

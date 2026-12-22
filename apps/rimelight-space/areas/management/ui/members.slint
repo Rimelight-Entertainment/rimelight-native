@@ -11,7 +11,8 @@ import { InputMenu } from "@rimelight_ui/components/input-menu.slint";
 import { Select } from "@rimelight_ui/components/select.slint";
 import { Avatar } from "@rimelight_ui/components/avatar.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
-import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
+import { PageState } from "@rimelight_ui/components/page-state.slint";
 import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 import { SelectItem } from "@rimelight_design/generated/structs.slint";
@@ -76,7 +77,7 @@ export component ProjectMembersPage inherits Rectangle {
     }
     changed add-shown => {
         if (root.add-shown) {
-            add-dlg.open();
+            add-dlg.show();
         } else {
             add-dlg.close();
         }
@@ -313,10 +314,9 @@ export component ProjectMembersPage inherits Rectangle {
         }
 
         ModalFooter {
-            cancel-label: "Cancel";
-            cancel-clicked => {
+            Button { label: "Cancel"; variant: ButtonVariant.outline; color: UiPalette.neutral; click => {
                 ProjectMembersState.close-add();
-            }
+            }}
 
             Button {
                 label: "Add";

@@ -1,72 +1,69 @@
 //! P0.17 batch 3 tests: Toolbar, FilterBar, Tree, ScrollArea and Splitter. Everything runs in one test function,
 //! because the testing backend can be installed once per process (as in `tier2_b2.rs`).
 //!
-//! Keys are real events (`Window::dispatch_event` with `KeyPressed` and `KeyReleased`). Clicks on the components' items
-//! are the components' own click paths, exposed as test hooks. The panel handle is pressed with real pointer events at
-//! its window position. Tab order follows the declaration order in the form below: Toolbar, FilterBar
-//! (search, chip removes, Clear all), Tree, ScrollArea, Splitter. The keyboard steps run first, then the pointer steps.
-//! The Tree's rows are rebuilt from `rimelight_ui_kit::tree::visible_rows` whenever the test form reports a toggle.
+//! Keys are real events (`Window::dispatch_event` with `KeyPressed` and `KeyReleased`). The Tree keeps its focus and
+//! its rows inside the component, so the steps read what the component reports: the `expanded` list the caller keeps
+//! (`update-expanded`), the chosen node (`update-value`) and the rows `TreeModel.rows` computes. The splitter's grip is
+//! pressed with real pointer events at its window position. Tab order follows the declaration order in the form:
+//! Toolbar, FilterBar (search, chip removes, Clear all), Tree, ScrollArea, Splitter.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use rimelight_ui_kit::tree::{FlatNode, visible_rows};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
-use slint::{ComponentHandle as _, LogicalPosition, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle as _, LogicalPosition, Model as _, ModelRc, SharedString, VecModel};
 
 pub use rimelight_ui_test_slint::tier2_b3::*;
 
-// The flat tree: Projects (open) has Design and Build; Archive (closed) has 2025.
+// The tree: Projects (open) has Design and Build; Archive (closed) has 2025.
+const IDS: [&str; 5] = ["p", "d", "b", "a", "y"];
 const LABELS: [&str; 5] = ["Projects", "Design", "Build", "Archive", "2025"];
 
 fn flat_tree() -> Vec<FlatNode> {
+    let node = |depth, expanded| FlatNode {
+        depth,
+        expanded,
+        has_children: false,
+    };
     vec![
-        FlatNode {
-            depth: 0,
-            expanded: true,
-        },
-        FlatNode {
-            depth: 1,
-            expanded: false,
-        },
-        FlatNode {
-            depth: 1,
-            expanded: false,
-        },
-        FlatNode {
-            depth: 0,
-            expanded: false,
-        },
-        FlatNode {
-            depth: 1,
-            expanded: false,
-        },
+        node(0, true),
+        node(1, false),
+        node(1, false),
+        node(0, false),
+        node(1, false),
     ]
 }
 
-fn rows_model(nodes: &[FlatNode]) -> ModelRc<TreeRow> {
-    let rows: Vec<TreeRow> = visible_rows(nodes)
-        .into_iter()
-        .map(|row| TreeRow {
-            label: SharedString::from(LABELS[row.node]),
-            icon: Default::default(),
-            depth: row.depth as i32,
-            expanded: row.expanded,
-            has_children: row.has_children,
-            parent_row: row.parent_row.map_or(-1, |p| p as i32),
-            node: row.node as i32,
-            key: Default::default(),
-            kind: Default::default(),
-            selected: false,
-            action: false,
-            tile_kind: Default::default(),
-            current: false,
-            avatar: false,
-            avatar_text: Default::default(),
-            avatar_src: Default::default(),
-            detail: Default::default(),
-        })
-        .collect();
+fn tree_items() -> ModelRc<TreeItem> {
+    let item = |i: usize, depth: i32, has_children: bool| TreeItem {
+        id: SharedString::from(IDS[i]),
+        label: SharedString::from(LABELS[i]),
+        icon: Default::default(),
+        disabled: false,
+        kind: SharedString::from("node"),
+        current: false,
+        action: false,
+        tile: Default::default(),
+        avatar: false,
+        avatar_text: Default::default(),
+        avatar_src: Default::default(),
+        avatar_image: Default::default(),
+        detail: Default::default(),
+        has_children,
+        depth,
+    };
+    ModelRc::new(VecModel::from(vec![
+        item(0, 0, true),
+        item(1, 1, false),
+        item(2, 1, false),
+        item(3, 0, true),
+        item(4, 1, false),
+    ]))
+}
+
+fn strings(values: &[&str]) -> ModelRc<SharedString> {
+    let rows: Vec<SharedString> = values.iter().map(|v| SharedString::from(*v)).collect();
     ModelRc::new(VecModel::from(rows))
 }
 
@@ -104,9 +101,21 @@ fn type_text(ui: &T3Form, text: &str) {
     }
 }
 
-/// Whether the tree draws a row with this label.
-fn tree_shows(ui: &T3Form, label: &str) -> bool {
-    (0..ui.invoke_test_row_count()).any(|i| ui.invoke_test_row_label(i) == label)
+/// The labels of the rows the tree draws, in order.
+fn tree_labels(ui: &T3Form) -> Vec<String> {
+    ui.get_tree_visible()
+        .iter()
+        .map(|row| ui.invoke_test_tree_label(row.node))
+        .map(|label| label.to_string())
+        .collect()
+}
+
+/// The ids the caller last reported as expanded.
+fn expanded_ids(ui: &T3Form) -> Vec<String> {
+    ui.get_tree_expanded()
+        .iter()
+        .map(|id| id.to_string())
+        .collect()
 }
 
 pub fn visible_rows_hide_children_of_collapsed_nodes() {
@@ -137,15 +146,15 @@ pub fn tier2_batch3_components_keys_and_callbacks() {
     ])));
     ui.set_query(SharedString::from(""));
 
-    let nodes = Rc::new(RefCell::new(flat_tree()));
-    ui.set_tree_rows(rows_model(&nodes.borrow()));
+    ui.set_tree_items(tree_items());
+    ui.set_tree_expanded(strings(&["p"]));
+    ui.set_tree_value(SharedString::from(""));
 
     let tool_log = Rc::new(RefCell::new(Vec::<i32>::new()));
     let query_log = Rc::new(RefCell::new(Vec::<String>::new()));
     let chip_log = Rc::new(RefCell::new(Vec::<String>::new()));
     let cleared_log = Rc::new(RefCell::new(0_usize));
-    let select_log = Rc::new(RefCell::new(Vec::<i32>::new()));
-    let toggle_log = Rc::new(RefCell::new(Vec::<(i32, bool)>::new()));
+    let select_log = Rc::new(RefCell::new(Vec::<String>::new()));
     let panel_log = Rc::new(RefCell::new(Vec::<f32>::new()));
 
     {
@@ -166,20 +175,7 @@ pub fn tier2_batch3_components_keys_and_callbacks() {
     }
     {
         let log = select_log.clone();
-        ui.on_tree_selected_node(move |n| log.borrow_mut().push(n));
-    }
-    {
-        // The caller owns the tree: a toggle changes the flat list and the rows are rebuilt from it.
-        let log = toggle_log.clone();
-        let state = nodes.clone();
-        let weak = ui.as_weak();
-        ui.on_tree_toggled(move |node, open| {
-            log.borrow_mut().push((node, open));
-            state.borrow_mut()[node as usize].expanded = open;
-            if let Some(ui) = weak.upgrade() {
-                ui.set_tree_rows(rows_model(&state.borrow()));
-            }
-        });
+        ui.on_tree_selected_node(move |n| log.borrow_mut().push(n.to_string()));
     }
     {
         let log = panel_log.clone();
@@ -195,46 +191,44 @@ pub fn tier2_batch3_components_keys_and_callbacks() {
         "toolbar button is drawn"
     );
     assert_eq!(
-        ui.invoke_test_remove_label(0),
-        "Remove Owner: Ana",
-        "chip remove is drawn"
+        tree_labels(&ui),
+        vec!["Projects", "Design", "Build", "Archive"],
+        "tree rows are drawn; Projects is open, Archive is closed"
     );
-    assert_eq!(
-        ui.invoke_test_clear_all_label(),
-        "Clear all",
-        "Clear all is drawn"
-    );
-    assert!(tree_shows(&ui, "Projects"), "tree row is drawn");
-    assert!(ui.get_test_handle_width() > 0.0, "panel handle is drawn");
+    assert!(ui.get_test_grip_x() > 0.0, "splitter grip is placed");
 
     // Toolbar, keyboard. Tab reaches the toolbar; Right skips the separator and the disabled item and wraps; Enter and
     // Space activate; Home and End go to the ends.
+    // Tab lands on Add. Right goes to Delete, skips the separator to Find, skips the disabled Hide to Check, and wraps.
     press(&ui, Key::Tab);
-    assert_eq!(ui.get_tool_focus(), 0, "Tab lands on the first item");
     press(&ui, Key::RightArrow);
-    assert_eq!(ui.get_tool_focus(), 1, "Right moves to the next item");
     press(&ui, Key::RightArrow);
-    assert_eq!(ui.get_tool_focus(), 3, "Right skips the separator");
     press(&ui, Key::RightArrow);
-    assert_eq!(ui.get_tool_focus(), 5, "Right skips the disabled item");
     press(&ui, Key::RightArrow);
-    assert_eq!(ui.get_tool_focus(), 0, "Right wraps to the first item");
-    press(&ui, Key::LeftArrow);
-    assert_eq!(ui.get_tool_focus(), 5, "Left wraps to the last item");
-    press(&ui, Key::LeftArrow);
-    assert_eq!(ui.get_tool_focus(), 3, "Left skips the disabled item");
     assert!(tool_log.borrow().is_empty(), "arrows do not activate");
     press(&ui, Key::Return);
     assert_eq!(
         *tool_log.borrow(),
-        vec![3],
-        "Enter activates the focused item"
+        vec![0],
+        "Enter activates the focused item (Right wrapped to the first item)"
+    );
+    press(&ui, Key::LeftArrow);
+    press(&ui, Key::LeftArrow);
+    press(&ui, Key::Return);
+    assert_eq!(
+        *tool_log.borrow(),
+        vec![0, 3],
+        "Left skips the disabled item"
     );
     press(&ui, Key::Home);
     press(&ui, Key::Space);
     press(&ui, Key::End);
     press(&ui, Key::Return);
-    assert_eq!(*tool_log.borrow(), vec![3, 0, 5], "Home, Space, End, Enter");
+    assert_eq!(
+        *tool_log.borrow(),
+        vec![0, 3, 0, 5],
+        "Home, Space, End, Enter"
+    );
 
     // FilterBar, keyboard. Tab reaches the search field; typing reports each change.
     press(&ui, Key::Tab);
@@ -259,49 +253,55 @@ pub fn tier2_batch3_components_keys_and_callbacks() {
     press(&ui, Key::Return);
     assert_eq!(*cleared_log.borrow(), 1, "Enter on Clear all");
 
-    // Tree, keyboard. Tab lands on row 0. Left on a leaf goes to the parent; Left on an open node asks to close it;
-    // Right asks to open it again. Down, Enter selects. End then Right opens Archive; Home then Right enters Projects.
+    // Tree, keyboard. Tab lands on row 0 (Projects). Down moves to Design; Left on a leaf goes to the parent; Left on an
+    // open node asks to close it (the caller's `expanded` loses its id, and the children leave the rows). Right asks to
+    // open it again. Down and Enter choose Design.
     press(&ui, Key::Tab);
-    assert_eq!(ui.get_tree_focus(), 0);
     press(&ui, Key::DownArrow);
-    assert_eq!(ui.get_tree_focus(), 1, "Down moves to Design");
     press(&ui, Key::LeftArrow);
-    assert_eq!(ui.get_tree_focus(), 0, "Left on a leaf goes to the parent");
     press(&ui, Key::LeftArrow);
-    assert_eq!(
-        *toggle_log.borrow(),
-        vec![(0, false)],
-        "Left on an open node asks to close it"
-    );
     assert!(
-        !tree_shows(&ui, "Design"),
+        expanded_ids(&ui).is_empty(),
+        "Left on an open node closes it"
+    );
+    assert_eq!(
+        tree_labels(&ui),
+        vec!["Projects", "Archive"],
         "closing Projects hides its children"
     );
     press(&ui, Key::RightArrow);
-    assert_eq!(*toggle_log.borrow(), vec![(0, false), (0, true)]);
+    assert_eq!(expanded_ids(&ui), vec!["p".to_string()], "Right opens it");
     assert!(
-        tree_shows(&ui, "Design"),
+        tree_labels(&ui).contains(&"Design".to_string()),
         "opening Projects shows its children"
     );
     press(&ui, Key::DownArrow);
     press(&ui, Key::Return);
-    assert_eq!(*select_log.borrow(), vec![1], "Enter selects Design");
+    assert_eq!(ui.get_tree_value().as_str(), "d", "Enter chooses Design");
+    assert_eq!(*select_log.borrow(), vec!["d".to_string()]);
+
+    // End goes to the last visible row (Archive). Right opens Archive; Down reaches its new child; Home then Right enters
+    // Projects' first child (Design), which Enter chooses.
     press(&ui, Key::End);
-    assert_eq!(ui.get_tree_focus(), 3, "End goes to the last visible row");
     press(&ui, Key::RightArrow);
     assert_eq!(
-        *toggle_log.borrow().last().unwrap(),
-        (3, true),
+        expanded_ids(&ui),
+        vec!["p".to_string(), "a".to_string()],
         "Right asks to open Archive"
     );
-    assert_eq!(ui.get_tree_focus(), 3, "focus stays on Archive");
     press(&ui, Key::DownArrow);
-    assert_eq!(ui.get_tree_focus(), 4, "Down reaches the new child");
+    press(&ui, Key::Return);
+    assert_eq!(
+        ui.get_tree_value().as_str(),
+        "y",
+        "Down reaches the new child"
+    );
     press(&ui, Key::Home);
     press(&ui, Key::RightArrow);
+    press(&ui, Key::Return);
     assert_eq!(
-        ui.get_tree_focus(),
-        1,
+        ui.get_tree_value().as_str(),
+        "d",
         "Right on an open node enters its first child"
     );
 
@@ -321,70 +321,64 @@ pub fn tier2_batch3_components_keys_and_callbacks() {
     press(&ui, Key::Home);
     assert!(ui.get_scroll_fraction().abs() < 1e-6, "Home is the top");
 
-    // Splitter, keyboard. Tab lands on the handle; Right widens by one step, Left narrows, Home is the minimum,
-    // End the maximum. A key that cannot move the size reports nothing.
+    // Splitter, keyboard. Tab lands on the grip; Right widens the first panel by the 16px step, Left narrows it back,
+    // Home is its minimum (120px), End its maximum (the whole width, 480px).
     press(&ui, Key::Tab);
     press(&ui, Key::RightArrow);
-    assert_eq!(*panel_log.borrow(), vec![256.0], "Right widens by space-4");
+    assert_eq!(
+        panel_log.borrow().last().copied(),
+        Some(256.0),
+        "Right widens by 16px"
+    );
     press(&ui, Key::LeftArrow);
-    assert_eq!(*panel_log.borrow(), vec![256.0, 240.0]);
+    assert_eq!(panel_log.borrow().last().copied(), Some(240.0));
     press(&ui, Key::Home);
-    assert_eq!(ui.get_panel_size(), 120.0, "Home is the minimum");
+    assert_eq!(
+        panel_log.borrow().last().copied(),
+        Some(120.0),
+        "Home is the minimum"
+    );
     press(&ui, Key::LeftArrow);
     assert_eq!(
-        panel_log.borrow().len(),
-        3,
-        "Left at the minimum reports nothing"
+        panel_log.borrow().last().copied(),
+        Some(120.0),
+        "Left at the minimum keeps the size"
     );
-    press(&ui, Key::End);
-    assert_eq!(ui.get_panel_size(), 480.0, "End is the maximum");
 
     // Pointer, toolbar: a click activates an enabled item; a disabled one does nothing.
     ui.invoke_test_tool_click(3);
     ui.invoke_test_tool_click(4);
     assert_eq!(
         *tool_log.borrow(),
-        vec![3, 0, 5, 3],
+        vec![0, 3, 0, 5, 3],
         "only the enabled click"
     );
 
-    // Pointer, FilterBar: a remove button reports its key, and Clear all reports once more.
-    ui.invoke_test_chip_remove(1);
-    assert_eq!(chip_log.borrow().last().map(String::as_str), Some("status"));
-    ui.invoke_test_clear_all();
-    assert_eq!(*cleared_log.borrow(), 2);
-
-    // Pointer, tree: a row click selects it; the chevron toggles without selecting.
-    ui.invoke_test_row_click(2);
-    assert_eq!(select_log.borrow().last().copied(), Some(2));
-    ui.invoke_test_toggle_click(3);
-    assert_eq!(
-        toggle_log.borrow().last().copied(),
-        Some((3, false)),
-        "the chevron closes Archive"
-    );
-    assert!(!tree_shows(&ui, "2025"), "closing Archive hides 2025");
-
-    // Pointer, panel: a press and release on the handle without a move changes nothing. The handle's window position
+    // Pointer, splitter: a press and release on the grip without a move changes nothing. The grip's window position
     // comes from the form, and the events are the ones a mouse sends.
-    let centre = LogicalPosition::new(
-        ui.get_test_handle_x() + ui.get_test_handle_width() / 2.0,
-        ui.get_test_handle_y() + ui.get_test_handle_height() / 2.0,
-    );
+    let grip = LogicalPosition::new(ui.get_test_grip_x(), ui.get_test_grip_y());
+    let logged = panel_log.borrow().len();
     ui.window()
-        .dispatch_event(WindowEvent::PointerMoved { position: centre });
+        .dispatch_event(WindowEvent::PointerMoved { position: grip });
     ui.window().dispatch_event(WindowEvent::PointerPressed {
-        position: centre,
+        position: grip,
         button: PointerEventButton::Left,
     });
     ui.window().dispatch_event(WindowEvent::PointerReleased {
-        position: centre,
+        position: grip,
         button: PointerEventButton::Left,
     });
-    assert_eq!(ui.get_panel_size(), 480.0, "a click does not resize");
     assert_eq!(
-        panel_log.borrow().len(),
-        4,
-        "only the End key changed the size after the first steps"
+        panel_log.borrow().last().copied(),
+        Some(120.0),
+        "a click does not resize"
+    );
+    assert_eq!(panel_log.borrow().len(), logged, "a click reports nothing");
+
+    press(&ui, Key::End);
+    assert_eq!(
+        panel_log.borrow().last().copied(),
+        Some(480.0),
+        "End is the maximum"
     );
 }

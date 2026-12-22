@@ -9,7 +9,7 @@ use rimelight_personal_feature_habits::{DayView, HabitApi, HabitsController, Hab
 use slint::{ComponentHandle as _, ModelRc, VecModel};
 
 use crate::generated::{
-    AppWindow, HabitCategoryRow, HabitDay, HabitRow, HabitWeek, HabitYearTab, HabitsState,
+    AppWindow, HabitCategoryRow, HabitRow, HabitYearTab, HabitsState, HeatmapDay, HeatmapWeek,
     SelectItem,
 };
 
@@ -121,13 +121,13 @@ fn show_view(ui: &AppWindow, view: &HabitsView) {
 }
 
 /// The day cells, cut into lines of [`DAYS_PER_LINE`].
-fn weeks(days: &[DayView]) -> ModelRc<HabitWeek> {
-    let lines: Vec<HabitWeek> = days
+fn weeks(days: &[DayView]) -> ModelRc<HeatmapWeek> {
+    let lines: Vec<HeatmapWeek> = days
         .chunks(DAYS_PER_LINE)
-        .map(|line| HabitWeek {
+        .map(|line| HeatmapWeek {
             days: ModelRc::new(VecModel::from(
                 line.iter()
-                    .map(|day| HabitDay {
+                    .map(|day| HeatmapDay {
                         date: day.date.as_str().into(),
                         label: day.day.to_string().into(),
                         done: day.done,

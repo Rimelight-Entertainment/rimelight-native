@@ -1,94 +1,342 @@
-// Error (S4). What a view shows when loading failed: an icon in the danger colour, a title, a
-// description, an optional retry button and optional technical details. Own component drawn from the Tokens global.
-// The details are in the mono style on a
-// sunken surface, so they can be copied. Every string is passed in.
+// Error (spec packages/design/spec/components/Error.json). A status page or panel: a status pill, an icon, a title, a
+// description, an optional collapsible technical details panel, action buttons and a footer. One layout for every
+// status; the status picks the default icon, colour and text. Every paint comes from Ui.box / Ui.text on the spec theme
+// slots ("root", "card", "badge", "dot", "badgeLabel", "icon", "iconGlyph", "header", "title", "description", "details",
+// "summary", "code", "actions", "action", "footer").
 //
-// The retry button is shown only when `retry-label` is not empty; the details box only when `details` is not empty.
-// `retry` fires once per activation (click, Enter or Space).
+// Keyboard: each action button is a Button (Tab stop, Enter and Space activate it). The details summary is a focus
+// stop too: Enter or Space toggles it.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
-import { Type } from "../typography.slint";
+import { UiPalette, ButtonVariant, ActionButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { ActionButton } from "@rimelight_design/generated/structs.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { Button } from "button.slint";
 
-export component Error inherits VerticalLayout {
-    // The icon, drawn in the danger colour. The caller picks it (for example Icons.triangle-alert).
-    in property <image> icon;
+export component Error inherits Rectangle {
+    // HTTP-style status. Picks the default icon, colour and title.
+    in property <int> status: 500;
+    // Heading. Empty uses a generic title for the status.
     in property <string> title;
+    // Text under the heading. Empty uses a generic message for the status.
     in property <string> description;
-    // Empty hides the retry button.
-    in property <string> retry-label;
-    // Empty hides the details box.
+    // Icon name, looked up by Icons.icon-for. Empty uses an icon for the status.
+    in property <string> icon;
+    // Technical detail shown in a collapsible panel. Empty hides the panel.
     in property <string> details;
+    // Hides the status pill.
+    in property <bool> hide-status: false;
+    // Buttons under the text. Empty means none.
+    in property <[ActionButton]> actions;
 
-    // Fired by a click, Enter or Space on the retry button.
-    callback retry();
+    // An action button was pressed. `value` is the action's value.
+    callback action(value: string);
 
-    padding-top: Tokens.space-8;
-    padding-bottom: Tokens.space-8;
-    padding-left: Tokens.space-4;
-    padding-right: Tokens.space-4;
-    spacing: Tokens.space-3;
-    alignment: center;
+    // The status-to-style lookup, as the web table: colour palette, icon name, and text keys.
+    pure function status-color(s: int) -> UiPalette {
+        if (s == 400) { return UiPalette.warning; }
+        if (s == 401) { return UiPalette.warning; }
+        if (s == 403) { return UiPalette.error; }
+        if (s == 404) { return UiPalette.primary; }
+        if (s == 408) { return UiPalette.warning; }
+        if (s == 429) { return UiPalette.warning; }
+        if (s == 503) { return UiPalette.error; }
+        if (s == 500) { return UiPalette.error; }
+        if (s < 500) { return UiPalette.warning; }
+        return UiPalette.error;
+    }
 
-    HorizontalLayout {
-        alignment: center;
+    pure function status-icon(s: int) -> string {
+        if (s == 400) { return "circle-alert"; }
+        if (s == 401) { return "lock"; }
+        if (s == 403) { return "shield-alert"; }
+        if (s == 404) { return "file-question"; }
+        if (s == 408) { return "clock"; }
+        if (s == 429) { return "gauge"; }
+        if (s == 503) { return "server-off"; }
+        if (s == 500) { return "server-crash"; }
+        if (s < 500) { return "circle-alert"; }
+        return "server-crash";
+    }
+
+    pure function status-title(s: int) -> string {
+        if (s == 400) { return UiStrings.error-titles-400; }
+        if (s == 401) { return UiStrings.error-titles-401; }
+        if (s == 403) { return UiStrings.error-titles-403; }
+        if (s == 404) { return UiStrings.error-titles-404; }
+        if (s == 408) { return UiStrings.error-titles-408; }
+        if (s == 429) { return UiStrings.error-titles-429; }
+        if (s == 500) { return UiStrings.error-titles-500; }
+        if (s == 503) { return UiStrings.error-titles-503; }
+        if (s < 500) { return UiStrings.error-titles-client; }
+        return UiStrings.error-titles-server;
+    }
+
+    pure function status-description(s: int) -> string {
+        if (s == 400) { return UiStrings.error-descriptions-400; }
+        if (s == 401) { return UiStrings.error-descriptions-401; }
+        if (s == 403) { return UiStrings.error-descriptions-403; }
+        if (s == 404) { return UiStrings.error-descriptions-404; }
+        if (s == 408) { return UiStrings.error-descriptions-408; }
+        if (s == 429) { return UiStrings.error-descriptions-429; }
+        if (s == 500) { return UiStrings.error-descriptions-500; }
+        if (s == 503) { return UiStrings.error-descriptions-503; }
+        if (s < 500) { return UiStrings.error-descriptions-client; }
+        return UiStrings.error-descriptions-server;
+    }
+
+    pure function palette-name(p: UiPalette) -> string {
+        if (p == UiPalette.primary) { return "primary"; }
+        if (p == UiPalette.secondary) { return "secondary"; }
+        if (p == UiPalette.success) { return "success"; }
+        if (p == UiPalette.info) { return "info"; }
+        if (p == UiPalette.warning) { return "warning"; }
+        if (p == UiPalette.error) { return "error"; }
+        if (p == UiPalette.neutral) { return "neutral"; }
+        if (p == UiPalette.source) { return "source"; }
+        if (p == UiPalette.ideation) { return "ideation"; }
+        if (p == UiPalette.none) { return "none"; }
+        return "commentary";
+    }
+
+    // Maps the action's palette and variant names to the Button enums (the variant names are the same set).
+    pure function button-variant(v: ActionButtonVariant) -> ButtonVariant {
+        if (v == ActionButtonVariant.outline) { return ButtonVariant.outline; }
+        if (v == ActionButtonVariant.soft) { return ButtonVariant.soft; }
+        if (v == ActionButtonVariant.subtle) { return ButtonVariant.subtle; }
+        if (v == ActionButtonVariant.ghost) { return ButtonVariant.ghost; }
+        if (v == ActionButtonVariant.link) { return ButtonVariant.link; }
+        return ButtonVariant.solid;
+    }
+
+    property <UiPalette> tone: status-color(root.status);
+    // The variant key for the theme resolver. The colour is the status colour; the fullscreen default stays on.
+    property <string> variant-key: "color=" + root.palette-name(root.tone) + " fullscreen=true";
+    // The text shown in the pill and in the title and description (the props win when they are set).
+    property <string> shown-title: root.title != "" ? root.title : root.status-title(root.status);
+    property <string> shown-description: root.description != "" ? root.description : root.status-description(root.status);
+    property <string> shown-icon: root.icon != "" ? root.icon : root.status-icon(root.status);
+    property <bool> details-open: false;
+
+    // A status page takes no pointer or keyboard input beyond its own controls: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("error", "root", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> card-style: Ui.box("error", "card", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> badge-style: Ui.box("error", "badge", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> dot-style: Ui.box("error", "dot", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> badge-label-style: Ui.text("error", "badgeLabel", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> icon-style: Ui.box("error", "icon", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> icon-glyph-style: Ui.text("error", "iconGlyph", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> title-style: Ui.text("error", "title", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> description-style: Ui.text("error", "description", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> details-style: Ui.box("error", "details", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> summary-style: Ui.text("error", "summary", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> code-style: Ui.text("error", "code", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> actions-style: Ui.box("error", "actions", root.variant-key, "", root.rest, root.rest, Ui.env);
+
+    // Icon box size (the web size-16) and glyph size (size-8). A theme width of 0 means not set.
+    property <length> icon-box: icon-style.width > 0px ? icon-style.width : Tokens.icon-large * Tokens.text-factor * 2;
+    property <length> glyph-size: icon-glyph-style.font-size > 0px ? icon-glyph-style.font-size : Tokens.icon-large * Tokens.text-factor;
+
+    // The content's own width: the card is at most the theme's max width and centres its column.
+    width: 100%;
+    min-height: root-style.min-height;
+    background: root-style.background;
+
+    slot footer << footer-default := Rectangle {
+        background: transparent;
+    }
+
+    // The icon box, drawn in the card by `icon {}`. The caller replaces it through the `icon` slot.
+    slot icon << icon-default := Rectangle {
+        height: icon-box;
+        width: icon-box;
+        background: icon-style.background;
+        border-width: icon-style.border-width;
+        border-color: icon-style.border-color;
+        border-radius: icon-style.radius-top-left;
+
         Image {
-            source: root.icon;
-            colorize: Tokens.status-danger;
-            width: Tokens.icon-large * Tokens.text-factor;
-            height: Tokens.icon-large * Tokens.text-factor;
+            width: root.glyph-size;
+            height: root.glyph-size;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            source: Icons.icon-for(root.shown-icon);
+            colorize: icon-glyph-style.color;
         }
     }
 
-    Text {
-        text: root.title;
-        color: Tokens.text-primary;
-        font-family: Type.subheading.family;
-        font-size: Type.subheading.size;
-        font-weight: Type.subheading.weight;
-        horizontal-alignment: center;
-        wrap: word-wrap;
-        accessible-role: text;
-        accessible-label: root.title;
-    }
+    card := Rectangle {
+        // The card is centred and capped at the theme's max width (web max-w-lg).
+        width: Math.min(parent.width, card-style.max-width > 0px ? card-style.max-width : 512px);
+        height: column.preferred-height + card-style.padding-top + card-style.padding-bottom;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: card-style.background;
+        border-width: card-style.border-width;
+        border-color: card-style.border-color;
+        border-top-left-radius: card-style.radius-top-left;
+        border-top-right-radius: card-style.radius-top-right;
+        border-bottom-left-radius: card-style.radius-bottom-left;
+        border-bottom-right-radius: card-style.radius-bottom-right;
+        accessible-role: AccessibleRole.groupbox;
+        accessible-label: root.shown-title;
 
-    Text {
-        text: root.description;
-        color: Tokens.text-muted;
-        font-family: Type.body.family;
-        font-size: Type.body.size;
-        font-weight: Type.body.weight;
-        horizontal-alignment: center;
-        wrap: word-wrap;
-        accessible-role: text;
-    }
+        column := VerticalLayout {
+            x: card-style.padding-left;
+            y: card-style.padding-top;
+            width: parent.width - card-style.padding-left - card-style.padding-right;
+            spacing: card-style.spacing;
+            alignment: center;
 
-    if root.details != "" : Rectangle {
-        background: Tokens.surface-sunken;
-        border-width: 1px;
-        border-color: Tokens.border-subtle;
-        border-radius: Tokens.radius-control;
-        accessible-role: text;
-        accessible-label: root.details;
+            // The status pill.
+            if !root.hide-status : HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: self.preferred-width;
+                    height: 28px;
+                    background: badge-style.background;
+                    border-width: badge-style.border-width;
+                    border-color: badge-style.border-color;
+                    border-radius: badge-style.radius-top-left;
 
-        VerticalLayout {
-            padding: Tokens.space-3;
-            Text {
-                text: root.details;
-                color: Tokens.text-primary;
-                font-family: Type.code.family;
-                font-size: Type.code.size;
-                font-weight: Type.code.weight;
-                wrap: word-wrap;
+                    HorizontalLayout {
+                        x: badge-style.padding-left;
+                        width: parent.width - badge-style.padding-left - badge-style.padding-right;
+                        height: parent.height;
+                        spacing: badge-style.spacing;
+                        alignment: center;
+
+                        Rectangle {
+                            width: dot-style.width > 0px ? dot-style.width : 8px;
+                            height: self.width;
+                            border-radius: self.width / 2;
+                            background: dot-style.background;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        Text {
+                            text: UiStrings.error-status + " " + root.status;
+                            color: badge-label-style.color;
+                            font-family: badge-label-style.font-family;
+                            font-size: badge-label-style.font-size;
+                            font-weight: badge-label-style.font-weight;
+                            letter-spacing: badge-label-style.letter-spacing;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
             }
-        }
-    }
 
-    if root.retry-label != "" : HorizontalLayout {
-        alignment: center;
-        Button {
-            label: root.retry-label;
-            click => { root.retry(); }}
+            // The icon box. The slot replaces it: the default is the box with the status icon.
+            icon {}
+
+            // The heading and the description.
+            VerticalLayout {
+                width: Math.min(parent.width, 448px);
+                spacing: 8px;
+                alignment: center;
+
+                Text {
+                    text: root.shown-title;
+                    color: title-style.color;
+                    font-family: title-style.font-family;
+                    font-size: title-style.font-size;
+                    font-weight: title-style.font-weight;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                    accessible-role: AccessibleRole.text;
+                }
+                if root.shown-description != "" : Text {
+                    text: root.shown-description;
+                    color: description-style.color;
+                    font-family: description-style.font-family;
+                    font-size: description-style.font-size;
+                    font-weight: description-style.font-weight;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                    accessible-role: AccessibleRole.text;
+                }
+            }
+
+            // The technical details: a collapsible panel (web details / summary). Enter or Space toggles it.
+            if root.details != "" : details-box := Rectangle {
+                width: parent.width;
+                height: details-column.preferred-height + details-style.padding-top + details-style.padding-bottom;
+                background: details-style.background;
+                border-width: details-style.border-width;
+                border-color: details-style.border-color;
+                border-top-left-radius: details-style.radius-top-left;
+                border-top-right-radius: details-style.radius-top-right;
+                border-bottom-left-radius: details-style.radius-bottom-left;
+                border-bottom-right-radius: details-style.radius-bottom-right;
+
+                details-column := VerticalLayout {
+                    x: details-style.padding-left;
+                    y: details-style.padding-top;
+                    width: parent.width - details-style.padding-left - details-style.padding-right;
+                    spacing: 6px;
+
+                    summary := TouchArea {
+                        height: 20px;
+                        accessible-role: AccessibleRole.button;
+                        accessible-label: UiStrings.error-details;
+                        clicked => {
+                            root.details-open = !root.details-open;
+                            summary-focus.focus();
+                        }
+                        summary-focus := FocusScope {
+                            key-pressed(event) => {
+                                if (event.text == " " || event.text == "\n") {
+                                    root.details-open = !root.details-open;
+                                    return accept;
+                                }
+                                return reject;
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Text {
+                                text: (root.details-open ? "▾ " : "▸ ") + UiStrings.error-details;
+                                color: summary-style.color;
+                                font-family: summary-style.font-family;
+                                font-size: summary-style.font-size;
+                                font-weight: summary-style.font-weight;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    if root.details-open : Text {
+                        text: root.details;
+                        color: code-style.color;
+                        font-family: code-style.font-family;
+                        font-size: code-style.font-size;
+                        font-weight: code-style.font-weight;
+                        wrap: word-wrap;
+                        accessible-role: AccessibleRole.text;
+                    }
+                }
+            }
+
+            // The action buttons. Empty means none.
+            if root.actions.length > 0 : HorizontalLayout {
+                spacing: actions-style.spacing;
+                alignment: center;
+
+                for action[i] in root.actions : Button {
+                    label: action.label;
+                    icon: action.icon;
+                    color: action.color;
+                    variant: root.button-variant(action.variant);
+                    href: action.href;
+                    click => { root.action(action.value); }
+                }
+            }
+
+            // The footer slot: content at the bottom of the card.
+            footer {}
+        }
     }
 }

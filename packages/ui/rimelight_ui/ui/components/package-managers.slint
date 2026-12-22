@@ -1,3 +1,219 @@
-// PackageManagers (stub; spec packages/design/spec/components/PackageManagers.json). The file and the component exist so the spec claim, the
-// gallery and the compile check have something to point at. The implementation comes later.
-export component PackageManagers { }
+// PackageManagers (spec packages/design/spec/components/PackageManagers.json; web RLPackageManagers). Install-command tabs:
+// one tab per package manager, and the command for the selected one with a copy button. The command text comes from
+// `PackageManagersModel.command` (`rimelight_ui_kit::package_managers`), which applies the package, dev flag, arguments,
+// comment and prefix as the web helper does. A manager with no such command for `type` is hidden, as on web.
+//
+// Paint comes only from the theme slots "root", "list", "trigger", "content", "codeBlock" and "copyButton" through Ui.box
+// and Ui.text. The tab list takes Left, Right, Home and End to move between tabs (a tablist's keys).
+//
+// Extra (kept from the web copy feedback, added to the spec): the `copy` event carries the command; the app writes it to the
+// clipboard. The "Copied" feedback lasts 2 seconds.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiCursor } from "../ui.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+
+// The package managers, in the order of the web `Manager` type.
+export enum PackageManager { npm, pnpm, yarn, deno, bun, vp }
+
+// The command rules (`rimelight_ui_kit::package_managers`).
+export global PackageManagersModel {
+    // The command line for a manager and command type, or an empty string when the manager has no such command.
+    pure callback command(manager: string, cmd-type: string, pkg: string, dev: bool, args: string, comment: string, prefix: string) -> string;
+}
+
+export component PackageManagers {
+    // Package name(s) appended to the command.
+    in property <string> pkg;
+    // The command to render for every manager: add, create, dlx, exec, install, run or remove.
+    in property <string> type: "add";
+    // Adds the dev flag to `add` commands.
+    in property <bool> dev: false;
+    // Extra arguments appended to the command.
+    in property <string> args;
+    // A comment line above the command. `{PKG}` is replaced by the manager name.
+    in property <string> comment;
+    // Text prepended to the command.
+    in property <string> prefix;
+    // The managers to show, in order.
+    in property <[PackageManager]> managers: [PackageManager.npm, PackageManager.pnpm, PackageManager.yarn, PackageManager.deno, PackageManager.bun, PackageManager.vp];
+
+    // The selected tab, as an index into `managers`. Private: the tabs own it, as on the web.
+    property <int> selected-index: 0;
+    // The copy button was pressed with this command. The app writes it to the clipboard.
+    callback copy(command: string);
+
+    pure function manager-name(m: PackageManager) -> string {
+        if (m == PackageManager.npm) { return "npm"; }
+        if (m == PackageManager.pnpm) { return "pnpm"; }
+        if (m == PackageManager.yarn) { return "yarn"; }
+        if (m == PackageManager.deno) { return "deno"; }
+        if (m == PackageManager.bun) { return "bun"; }
+        return "vp";
+    }
+
+    pure function command-for(m: PackageManager) -> string {
+        return PackageManagersModel.command(root.manager-name(m), root.type, root.pkg, root.dev, root.args, root.comment, root.prefix);
+    }
+
+    property <PackageManager> active: root.managers.length > 0 ? root.managers[Math.clamp(root.selected-index, 0, root.managers.length - 1)] : PackageManager.npm;
+    property <string> active-command: root.command-for(root.active);
+    property <bool> copied: false;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("package-managers", "root", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> list-style: Ui.box("package-managers", "list", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> content-style: Ui.box("package-managers", "content", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> code-style: Ui.box("package-managers", "codeBlock", "", "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> code-text-style: Ui.text("package-managers", "codeBlock", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> copy-style: Ui.box("package-managers", "copyButton", "", "", root.rest, root.rest, Ui.env);
+
+    width: Math.max(root-style.min-width, body.preferred-width);
+    height: Math.max(root-style.min-height, body.preferred-height);
+
+    // The root frame: background, border and radius.
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        visible: root-style.visible;
+        background: root-style.background;
+        border-width: root-style.border-width;
+        border-color: root-style.border-color;
+        border-top-left-radius: root-style.radius-top-left;
+        border-top-right-radius: root-style.radius-top-right;
+        border-bottom-left-radius: root-style.radius-bottom-left;
+        border-bottom-right-radius: root-style.radius-bottom-right;
+        clip: true;
+    }
+
+    body := VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        spacing: 0px;
+
+        // The tab list. A tablist moves between its tabs with the arrow keys, Home and End.
+        list := Rectangle {
+            height: tabs.preferred-height + list-style.padding-top + list-style.padding-bottom;
+            background: list-style.background;
+
+            tabs := HorizontalLayout {
+                x: list-style.padding-left;
+                y: list-style.padding-top;
+                spacing: list-style.spacing;
+
+                for mgr[i] in root.managers : Rectangle {
+                    property <bool> shown: root.command-for(mgr) != "";
+                    property <bool> is-active: i == root.selected-index;
+                    property <UiState> tab-state: {
+                        hovered: tab-ta.has-hover,
+                        pressed: tab-ta.pressed,
+                        focus-visible: false,
+                        disabled: false,
+                    };
+                    property <BoxStyle> trigger-style: Ui.box("package-managers", "trigger", "", "", self.tab-state, self.tab-state, Ui.env);
+                    property <UiTextStyle> trigger-text: Ui.text("package-managers", "trigger", "", "", self.tab-state, self.tab-state, Ui.env);
+                    visible: shown;
+                    width: shown ? trigger-label.preferred-width + trigger-style.padding-left + trigger-style.padding-right : 0px;
+                    height: trigger-label.preferred-height + trigger-style.padding-top + trigger-style.padding-bottom;
+                    background: is-active ? trigger-style.background : transparent;
+                    border-radius: trigger-style.radius-top-left;
+
+                    trigger-label := Text {
+                        x: trigger-style.padding-left;
+                        y: trigger-style.padding-top;
+                        text: root.manager-name(mgr);
+                        font-family: trigger-text.font-family;
+                        font-size: trigger-text.font-size;
+                        font-weight: trigger-text.font-weight;
+                        color: trigger-text.color;
+                    }
+
+                    tab-ta := TouchArea {
+                        enabled: shown;
+                        clicked => {
+                            root.selected-index = i;
+                        }
+                    }
+                }
+            }
+
+            fs := FocusScope {
+                key-pressed(event) => {
+                    let n = root.managers.length;
+                    if (n == 0) { return reject; }
+                    if (event.text == Key.RightArrow) {
+                        root.selected-index = Math.mod(root.selected-index + 1, n);
+                        return accept;
+                    }
+                    if (event.text == Key.LeftArrow) {
+                        root.selected-index = Math.mod(root.selected-index - 1 + n, n);
+                        return accept;
+                    }
+                    if (event.text == Key.Home) {
+                        root.selected-index = 0;
+                        return accept;
+                    }
+                    if (event.text == Key.End) {
+                        root.selected-index = n - 1;
+                        return accept;
+                    }
+                    return reject;
+                }
+            }
+        }
+
+        // The content: the command in a code block, and the copy button over it.
+        content := Rectangle {
+            height: code-line.preferred-height + code-style.padding-top + code-style.padding-bottom;
+            background: code-style.background;
+            visible: root.active-command != "";
+
+            code-line := Text {
+                x: code-style.padding-left;
+                y: code-style.padding-top;
+                width: parent.width - code-style.padding-left - code-style.padding-right;
+                text: root.active-command;
+                wrap: TextWrap.no-wrap;
+                overflow: clip;
+                font-family: code-text-style.font-family;
+                font-size: code-text-style.font-size;
+                color: code-text-style.color;
+            }
+
+            copy-button := Rectangle {
+                x: parent.width - self.width - copy-style.padding-right;
+                y: copy-style.padding-top;
+                width: copy-style.width > 0px ? copy-style.width : 24px;
+                height: copy-style.height > 0px ? copy-style.height : 24px;
+                background: copy-style.background;
+                border-radius: copy-style.radius-top-left;
+
+                Image {
+                    source: Icons.icon-for(root.copied ? "check" : "copy");
+                    colorize: code-text-style.color;
+                    width: parent.width * 0.6;
+                    height: parent.height * 0.6;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+
+                copy-ta := TouchArea {
+                    clicked => {
+                        root.copy(root.active-command);
+                        root.copied = true;
+                        copied-timer.running = true;
+                    }
+                }
+            }
+        }
+    }
+
+    // The "Copied" feedback clears after 2 seconds.
+    copied-timer := Timer {
+        interval: 2s;
+        running: false;
+        triggered => {
+            root.copied = false;
+            self.running = false;
+        }
+    }
+}

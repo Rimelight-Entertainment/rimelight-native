@@ -4,7 +4,9 @@ import { Hono } from "hono";
 import { z } from "zod";
 import {
   createMailApi,
+  InboxDO as MailInboxDO,
   notifyStored,
+  runScheduled,
   type InboxId,
   type MailContext,
   type MailEnv,
@@ -15,6 +17,14 @@ import { db } from "#db";
 import { mailInboxes } from "#db/schema";
 import { ownerId } from "#api/lib/owner";
 import { record } from "./audit.ts";
+
+/** The inbox object, sending its due drafts as Personal. Its env is the worker's env. */
+export class InboxDO extends MailInboxDO {
+  protected override async sendDueDrafts(inboxId: InboxId, now: number): Promise<void> {
+    const e = this.env as unknown as Env;
+    await runScheduled(this.env, personalMailHost(e), [inboxId], now);
+  }
+}
 
 /** The catch-all row's address. It is a marker: the catch-all takes every address on DOMAINS. */
 const CATCHALL_ADDRESS = "*";

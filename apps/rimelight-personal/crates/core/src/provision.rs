@@ -20,11 +20,10 @@ pub const API_BASE: &str = "https://api.cloudflare.com/client/v4";
 pub const NAME: &str = "rimelight-personal";
 /// The Worker's module name inside the upload.
 pub const MODULE_NAME: &str = "fetch.js";
-/// The Worker's cron schedules: the daily trash clean-up, the notification producers and the mail scheduler. Each one must
-/// match a `CRON_*` constant in `worker/src/fetch.ts`, which picks the job by its schedule. A Worker upload does not set
-/// them, and setting them replaces the whole list, so every schedule the Worker handles goes here (and the same list is in
+/// The Worker's one cron schedule (the free plan allows 5 per account). `worker/src/fetch.ts` picks the jobs by the time of
+/// day. A Worker upload does not set it, and setting it replaces the whole list (the same list is in
 /// `worker/cloudflare.config.ts` and `worker/wrangler.bundle.jsonc`).
-pub const CRONS: &[&str] = &["0 3 * * *", "30 3 * * *", "*/15 * * * *", "*/5 * * * *"];
+pub const CRONS: &[&str] = &["*/15 * * * *"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CfMethod {
@@ -1875,10 +1874,7 @@ mod tests {
             assert_eq!(
                 *fake.schedules.borrow(),
                 [json!([
-                    { "cron": "0 3 * * *" },
-                    { "cron": "30 3 * * *" },
                     { "cron": "*/15 * * * *" },
-                    { "cron": "*/5 * * * *" },
                 ])]
             );
         }

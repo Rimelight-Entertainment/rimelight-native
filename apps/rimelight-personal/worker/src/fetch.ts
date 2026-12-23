@@ -8,7 +8,8 @@ import { ownerId } from "#api/lib/owner";
 import { allInboxIds, personalMailHost } from "./mail";
 import { runPersonalAuditJobs } from "./audit.ts";
 
-export { InboxDO, MailEventsDO } from "@rimelight/mail";
+export { MailEventsDO } from "@rimelight/mail";
+export { InboxDO } from "./mail";
 export { CanvasRoom } from "#api/lib/canvas-room";
 export { DriveDO } from "@rimelight/drive";
 
@@ -21,13 +22,6 @@ const mailEnv = (env: Env): MailEnv => ({
   SENDING_ENABLED: env.SENDING_ENABLED,
 });
 
-/** The cron schedules in `cloudflare.config.ts`, `wrangler.bundle.jsonc` and `crates/core/src/provision.rs`. */
-const CRON_TRASH_CLEANUP = "0 3 * * *";
-const CRON_NOTIFICATIONS = "*/15 * * * *";
-const CRON_MAIL = "*/5 * * * *";
-/** 03:30 daily: the audit jobs (retention, archive, scheduled exports and alerts). After the trash clean-up. */
-const CRON_AUDIT = "30 3 * * *";
-
 /** Runs one job. A failure is logged here, so it does not stop the other jobs of the same event. */
 async function runJob(name: string, job: () => Promise<unknown>): Promise<void> {
   try {
@@ -37,36 +31,37 @@ async function runJob(name: string, job: () => Promise<unknown>): Promise<void> 
   }
 }
 
-/** Each schedule runs its own job. The handler reads the bindings from its `env` argument, like a request does. */
+/**
+ * The one cron, every 15 minutes (`cloudflare.config.ts`, `wrangler.bundle.jsonc` and `crates/core/src/provision.rs`): the
+ * free plan allows 5 per account. Notifications run on every tick. At 03:00 UTC the trash clean-up and the mail sweep run
+ * too, and at 03:30 the audit jobs (retention, archive, exports and alerts). Scheduled mail is sent by each inbox's alarm;
+ * the sweep only catches a draft whose alarm was lost.
+ */
 const scheduled = (controller: ScheduledController, env: Env, ctx: ExecutionContext): void => {
   if (!env.DB) return;
-  if (controller.cron === CRON_TRASH_CLEANUP) {
+  const at = new Date(controller.scheduledTime);
+  const atThree = at.getUTCHours() === 3;
+
+  ctx.waitUntil(
+    runJob("Notifications", async () => {
+      const result = await runNotificationProducers(env.DB, ownerId());
+      if (result.error) throw new Error(result.error);
+    }),
+  );
+  if (atThree && at.getUTCMinutes() === 0) {
     ctx.waitUntil(
       runJob("Cleanup Cron", async () => {
         const result = await runTrashCleanup(env.DB);
         if (!result.success) throw new Error(result.error ?? "trash clean-up failed");
       }),
     );
-    return;
-  }
-  if (controller.cron === CRON_NOTIFICATIONS) {
-    ctx.waitUntil(
-      runJob("Notifications", async () => {
-        const result = await runNotificationProducers(env.DB, ownerId());
-        if (result.error) throw new Error(result.error);
-      }),
-    );
-    return;
-  }
-  if (controller.cron === CRON_MAIL) {
     ctx.waitUntil(
       runJob("Mail", async () => {
         await runScheduled(mailEnv(env), personalMailHost(env), await allInboxIds(), Date.now());
       }),
     );
-    return;
   }
-  if (controller.cron === CRON_AUDIT) {
+  if (atThree && at.getUTCMinutes() === 30) {
     ctx.waitUntil(runJob("Audit", () => runPersonalAuditJobs()));
   }
 };

@@ -5,6 +5,7 @@ import type {
   AuthVerdict,
   Draft,
   DraftClaim,
+  InboxId,
   MailEnv,
   Signature,
   StoredMessage,
@@ -21,6 +22,9 @@ import { migrations } from "./schema.ts";
 import { normalizeSubject, pickThreadId } from "./threading.ts";
 
 type Row = Record<string, SqlStorageValue>;
+
+/** A scheduled draft that could not be sent is tried again after this long. */
+const SEND_RETRY_MS = 5 * 60_000;
 
 /** Apply pending migrations in order. Each migration and its version record commit together. */
 function applyMigrations(storage: DurableObjectStorage): void {
@@ -150,12 +154,42 @@ function keysOf(attachmentsJson: string): string[] {
   return parseJson<AttachmentMeta[]>(attachmentsJson, []).map((a) => a.r2Key);
 }
 
-export class InboxDO extends DurableObject<MailEnv> {
+/**
+ * One inbox. A scheduled draft is sent by the object's alarm, set for the draft's time, so nothing polls. Each app
+ * exports a subclass named `InboxDO` that sends with its own MailHost.
+ */
+export abstract class InboxDO extends DurableObject<MailEnv> {
   private readonly sql: SqlStorage;
   constructor(ctx: DurableObjectState, env: MailEnv) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
-    void ctx.blockConcurrencyWhile(async () => applyMigrations(ctx.storage));
+    void ctx.blockConcurrencyWhile(async () => {
+      applyMigrations(ctx.storage);
+      // A draft scheduled before this object set alarms gets its alarm the first time the object wakes.
+      if ((await ctx.storage.getAlarm()) === null) this.armScheduled(0);
+    });
+  }
+
+  /** Sends this inbox's due drafts: `runScheduled(env, host, [inboxId], now)`. */
+  protected abstract sendDueDrafts(inboxId: InboxId, now: number): Promise<void>;
+
+  override async alarm(): Promise<void> {
+    const now = Date.now();
+    const [first] = this.dueScheduled(now);
+    if (first) await this.sendDueDrafts(first.inboxId, now);
+    // What is still due (sending is off, or the send failed) waits, so the alarm does not spin.
+    this.armScheduled(SEND_RETRY_MS);
+  }
+
+  /** Sets the alarm for the next scheduled draft, at least `minDelayMs` from now. */
+  private armScheduled(minDelayMs: number): void {
+    const next = this.all<{ at: number | null }>(
+      `SELECT MIN(MAX(scheduled_at, COALESCE(next_attempt_at, 0), COALESCE(lease_until, 0))) AS at FROM drafts
+       WHERE scheduled_at IS NOT NULL AND send_attempts < ?`,
+      MAX_SEND_ATTEMPTS,
+    )[0]?.at;
+    if (next === null || next === undefined) return;
+    void this.ctx.storage.setAlarm(Math.max(next, Date.now() + minDelayMs));
   }
 
   private all<T extends Row = Row>(query: string, ...args: SqlStorageValue[]): T[] {
@@ -475,6 +509,7 @@ export class InboxDO extends DurableObject<MailEnv> {
       draft.scheduledAt ?? null,
       draft.updatedAt,
     );
+    this.armScheduled(0);
     return draft;
   }
 
@@ -569,7 +604,7 @@ export class InboxDO extends DurableObject<MailEnv> {
     error: string,
     opts: { permanent?: boolean | undefined; rateLimited?: boolean | undefined } = {},
   ): number | null {
-    return this.ctx.storage.transactionSync(() => {
+    const failed = this.ctx.storage.transactionSync(() => {
       const row = this.all(
         `SELECT lease_token, send_attempts, rate_limit_hits, rate_limited_since FROM drafts WHERE id = ?`,
         id,
@@ -606,6 +641,8 @@ export class InboxDO extends DurableObject<MailEnv> {
       );
       return attempts;
     });
+    this.armScheduled(SEND_RETRY_MS);
+    return failed;
   }
 
   /**

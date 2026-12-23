@@ -25,6 +25,23 @@ const SLINT_APPS: [&str; 3] = [
     "apps/rimelight-media/apps/desktop",
 ];
 
+/// What every `--workspace` step selects. Video is Windows-only for now (decision 0046: FFmpeg bindings are checked in for
+/// Windows alone), and Rimelight Media is built around it, so other hosts leave that app out until they are a target.
+#[cfg(windows)]
+const WORKSPACE: &[&str] = &["--workspace"];
+#[cfg(not(windows))]
+const WORKSPACE: &[&str] = &["--workspace", "--exclude", "media_desktop"];
+
+/// Runs `cargo <command>` over [`WORKSPACE`], with `rest` after it.
+fn run_workspace(command: &str, rest: &[&str]) -> ExitCode {
+    let args: Vec<&str> = [command]
+        .into_iter()
+        .chain(WORKSPACE.iter().copied())
+        .chain(rest.iter().copied())
+        .collect();
+    run_step(&format!("cargo {}", args.join(" ")), "cargo", &args)
+}
+
 pub fn run(args: &[&str]) -> ExitCode {
     match args {
         ["quick"] => quick(),
@@ -42,60 +59,31 @@ fn quick() -> ExitCode {
     if slint() != ExitCode::SUCCESS {
         return ExitCode::FAILURE;
     }
-    let steps: [(&str, &str, &[&str]); 2] = [
-        (
-            "cargo fmt --all --check",
-            "cargo",
-            &["fmt", "--all", "--check"],
-        ),
-        (
-            "cargo clippy --workspace --all-targets -- -D warnings",
-            "cargo",
-            &[
-                "clippy",
-                "--workspace",
-                "--all-targets",
-                "--",
-                "-D",
-                "warnings",
-            ],
-        ),
-    ];
-    for (label, program, args) in steps {
-        if run_step(label, program, args) != ExitCode::SUCCESS {
-            return ExitCode::FAILURE;
-        }
+    if run_step(
+        "cargo fmt --all --check",
+        "cargo",
+        &["fmt", "--all", "--check"],
+    ) != ExitCode::SUCCESS
+    {
+        return ExitCode::FAILURE;
     }
-    ExitCode::SUCCESS
+    run_workspace("clippy", &["--all-targets", "--", "-D", "warnings"])
 }
 
 fn test() -> ExitCode {
     if quick() != ExitCode::SUCCESS {
         return ExitCode::FAILURE;
     }
-    // Every step selects the whole workspace, so all of them share one dependency build (decision 0043).
+    // Every step selects the same packages, so all of them share one dependency build (decision 0043).
     // `--lib --bins --tests` leaves out the examples.
-    if run_step(
-        "cargo test --workspace --lib --bins --tests",
-        "cargo",
-        &[
-            "test",
-            "--workspace",
-            "--lib",
-            "--bins",
-            "--tests",
-            "--",
-            "--test-threads=1",
-        ],
+    if run_workspace(
+        "test",
+        &["--lib", "--bins", "--tests", "--", "--test-threads=1"],
     ) != ExitCode::SUCCESS
     {
         return ExitCode::FAILURE;
     }
-    run_step(
-        "cargo test --workspace --doc",
-        "cargo",
-        &["test", "--workspace", "--doc"],
-    )
+    run_workspace("test", &["--doc"])
 }
 
 fn targets() -> ExitCode {
@@ -105,12 +93,7 @@ fn targets() -> ExitCode {
     let mut skipped = Vec::new();
 
     // Host: the whole workspace for the toolchain's default target.
-    if run_step(
-        "cargo check --workspace (host)",
-        "cargo",
-        &["check", "--workspace"],
-    ) == ExitCode::SUCCESS
-    {
+    if run_workspace("check", &[]) == ExitCode::SUCCESS {
         checked.push("host");
     } else {
         failed = true;

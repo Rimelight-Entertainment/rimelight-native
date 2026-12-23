@@ -37,9 +37,19 @@ jobs:
     if: github.event_name != 'schedule'
     name: Linux test gate
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
+    # The app UI crates each need several GB to compile; more of them at once exhausts the runner and it shuts down.
+    env:
+      CARGO_BUILD_JOBS: 2
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Add swap for the UI crates
+        run: |
+          sudo swapoff -a
+          sudo fallocate -l 16G /mnt/ci-swap
+          sudo chmod 600 /mnt/ci-swap
+          sudo mkswap /mnt/ci-swap
+          sudo swapon /mnt/ci-swap
       - name: Install Slint Linux dependencies
         run: |
           sudo apt-get update

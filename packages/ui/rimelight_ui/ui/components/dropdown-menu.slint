@@ -15,6 +15,9 @@
 // Custom rows. The spec has no item-icon slot: a row's leading element is the item's `icon` name. A caller that needs its own
 // rows draws them with the DropdownMenuPanel part (its @children are the rows) and MenuItemRow, placed outside this menu's popup.
 //
+// Header and footer. A DropdownMenuHeader child draws above the rows and a DropdownMenuFooter child below them, in
+// whatever order they are written.
+//
 // Placement. The panel opens below the trigger (or above it, or to a side) and flips to the other side when the window
 // (Ui.viewport-width and Ui.viewport-height, set by the app) has no room. It stays inside the window on both axes.
 import { TooltipHub } from "tooltip.slint";
@@ -69,6 +72,22 @@ export component DropdownMenuPanel inherits Rectangle {
 
         @children
     }
+}
+
+// Content above the rows (spec slot `header`).
+export component DropdownMenuHeader inherits VerticalLayout {
+    row: 0;
+    // A column is as narrow as its narrowest maximum, so a section must not limit the rows.
+    max-width: 16384px;
+    @children
+}
+
+// Content below the rows (spec slot `footer`).
+export component DropdownMenuFooter inherits VerticalLayout {
+    row: 2;
+    // A column is as narrow as its narrowest maximum, so a section must not limit the rows.
+    max-width: 16384px;
+    @children
 }
 
 export component DropdownMenu inherits Rectangle {
@@ -262,23 +281,31 @@ export component DropdownMenu inherits Rectangle {
                 aria-label: root.aria-label;
                 measured-height <=> root.panel-h;
 
-                MenuList {
-                    items: root.items;
-                    rows: root.rows;
-                    highlight <=> root.highlight;
-                    focus-request: root.focus-request;
-                    expanded-id <=> root.expanded-id;
-                    size: root.size;
-                    item-height: Tokens.size-menu-row-height;
-                    theme: "dropdown-menu";
-                    activated(id) => {
-                        pop.close();
-                        root.select(id);
+                GridLayout {
+                    spacing: root.body-style.spacing;
+
+                    // DropdownMenuHeader and DropdownMenuFooter set their own rows.
+                    @children
+
+                    MenuList {
+                        row: 1;
+                        items: root.items;
+                        rows: root.rows;
+                        highlight <=> root.highlight;
+                        focus-request: root.focus-request;
+                        expanded-id <=> root.expanded-id;
+                        size: root.size;
+                        item-height: Tokens.size-menu-row-height;
+                        theme: "dropdown-menu";
+                        activated(id) => {
+                            pop.close();
+                            root.select(id);
+                        }
+                        update-checked(id, checked) => {
+                            root.update-checked(id, checked);
+                        }
+                        close-requested => { pop.close(); }
                     }
-                    update-checked(id, checked) => {
-                        root.update-checked(id, checked);
-                    }
-                    close-requested => { pop.close(); }
                 }
             }
 

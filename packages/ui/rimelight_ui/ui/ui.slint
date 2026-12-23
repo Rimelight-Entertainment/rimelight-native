@@ -11,6 +11,7 @@
 import { Tokens } from "@rimelight_design/tokens.slint";
 // The generated interaction and data states (one bool per state in `rimelight_design::ui_data::STATES`).
 import { UiState } from "@rimelight_design/ui-state.slint";
+import { NavigationMenuItem } from "@rimelight_design/generated/structs.slint";
 export { UiState }
 
 // The control size scale (web `size` prop): the generated enum, the same type for every component.
@@ -149,9 +150,21 @@ export global Ui {
     pure callback text(component: string, slot: string, variants: string, extra: string, state: UiState, root-state: UiState, env: UiEnv) -> UiTextStyle;
 }
 
-// Internal links: each app wires `navigate` to its own routing. External links use `Platform.open-url`.
+// Links. Components call `go`: an external address (`http(s)://` or `//`, as the web Link decides) opens in the browser,
+// anything else goes to `navigate`, which each app wires to its own routing.
 export global Router {
     callback navigate(href: string);
+    pure callback is-external(href: string) -> bool;
+    // Whether any navigation item names `id` as its parent (Slint markup cannot search a list).
+    pure callback has-children(items: [NavigationMenuItem], id: string) -> bool;
+
+    public function go(href: string) {
+        if (self.is-external(href)) {
+            Platform.open-url(href);
+        } else {
+            self.navigate(href);
+        }
+    }
 }
 
 // Line height for `Text.line-height-factor`. Slint multiplies the font's natural line height by that factor, not the

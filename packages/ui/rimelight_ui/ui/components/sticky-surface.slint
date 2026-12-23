@@ -1,50 +1,67 @@
 // StickySurface (spec packages/design/spec/components/StickySurface.json). A container that stays at the top of its scroll
 // area once it reaches it, with a shadow while stuck.
 //
-// What Slint can draw: the theme's root box (background, border, radius, padding, shadow) around the children. What it
-// cannot do, so the props below do not take effect yet:
-//   - Sticking. Slint has no `position: sticky`, and an element cannot read the scroll offset of the ScrollView it sits in.
-//     `offset-top` is declared for the spec and is not applied.
-//   - `stuck-shadow` needs to know when the surface is stuck, which needs the same scroll offset. The shadow is the theme's
-//     root shadow only; it is not switched on by the stuck state.
-//   - `z-index`. Slint has no z-index; siblings draw in tree order. `z-index` is declared for the spec and is not applied.
-// The look comes from the theme slot "root" through Ui.box. The web `style` prop is not accepted on the web either.
+// Sticking. As Header does, the surface reads its own window position: once that passes the stick line it is drawn at the
+// line while its place in the layout keeps scrolling. The line is `offset-top` below the stacked headers, or below
+// `stick-at` when the surface sits in a scroll area that starts lower (bind it to that area's `absolute-position.y`).
+// `z-index` is a compile-time `z` in Slint, so the property has no effect: the surface always draws above its siblings.
+// A surface nested in other elements needs `z: 1` on each wrapper up to the scrolled column, as a Header does.
 import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { LayerStack } from "header.slint";
 
 export component StickySurface inherits Rectangle {
-    // Whether a shadow is applied once the surface is stuck to the top edge. See the note above.
+    // Whether a shadow is applied once the surface is stuck to the top edge.
     in property <bool> stuck-shadow: true;
-    // Pixels offset from the top when sticky. See the note above.
+    // Pixels offset from the top when sticky.
     in property <float> offset-top: 0;
     // Z-index layer depth. See the note above.
     in property <int> z-index: 10;
+    // The window position of the top of the scroll area, when it is below the stacked headers. See the note above.
+    in property <length> stick-at: 0px;
+
+    // Whether the surface has reached the stick line.
+    out property <bool> stuck: root.natural-y < root.stick-line;
 
     // The surface takes no pointer or keyboard input of its own: the rest state.
     property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
 
     property <BoxStyle> root-style: Ui.box("sticky-surface", "root", "", "", root.rest, root.rest, Ui.env);
 
+    property <length> natural-y: root.absolute-position.y;
+    property <length> stick-line: max(root.stick-at, LayerStack.top-of("", LayerStack.revision)) + root.offset-top * 1px;
+    property <bool> shadowed: root.stuck && root.stuck-shadow;
+
     accessible-role: AccessibleRole.none;
     visible: root-style.visible;
     opacity: root-style.opacity;
-    background: root-style.background;
-    border-width: root-style.border-width;
-    border-color: root-style.border-color;
-    border-top-left-radius: root-style.radius-top-left;
-    border-top-right-radius: root-style.radius-top-right;
-    border-bottom-left-radius: root-style.radius-bottom-left;
-    border-bottom-right-radius: root-style.radius-bottom-right;
+    z: 1;
 
     min-width: content.min-width;
     min-height: content.min-height;
 
-    content := VerticalLayout {
-        padding-left: root-style.padding-left;
-        padding-top: root-style.padding-top;
-        padding-right: root-style.padding-right;
-        padding-bottom: root-style.padding-bottom;
-        spacing: root-style.spacing;
+    Rectangle {
+        y: root.stuck ? root.stick-line - root.natural-y : 0px;
+        height: parent.height;
+        background: root-style.background;
+        border-width: root-style.border-width;
+        border-color: root-style.border-color;
+        border-top-left-radius: root-style.radius-top-left;
+        border-top-right-radius: root-style.radius-top-right;
+        border-bottom-left-radius: root-style.radius-bottom-left;
+        border-bottom-right-radius: root-style.radius-bottom-right;
+        drop-shadow-color: root.shadowed ? (Tokens.dark ? #00000066 : #0000001a) : transparent;
+        drop-shadow-offset-y: 2px;
+        drop-shadow-blur: 12px;
 
-        @children
+        content := VerticalLayout {
+            padding-left: root-style.padding-left;
+            padding-top: root-style.padding-top;
+            padding-right: root-style.padding-right;
+            padding-bottom: root-style.padding-bottom;
+            spacing: root-style.spacing;
+
+            @children
+        }
     }
 }

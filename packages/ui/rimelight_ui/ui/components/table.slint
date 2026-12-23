@@ -476,7 +476,7 @@ component TableBodyRow inherits Rectangle {
         width: Tokens.icon-small;
         height: Tokens.icon-small;
         source: Icons.icon-for(root.entry.icon);
-        colorize: root.td-text.color;
+        colorize: root.entry.icon-color.alpha > 0 ? root.entry.icon-color : root.td-text.color;
     }
 
     // A group header: a chevron, its column and value, and the row count on the right. A click collapses or expands it.
@@ -1533,6 +1533,14 @@ export component Table inherits Rectangle {
             if (!shift) {
                 root.anchor = ri;
             }
+        }
+    }
+
+    // Scrolls the list so the row with id `id` is in view (a caller that moves the selection itself).
+    public function scroll-to-row(id: string) {
+        let ri = TableModel.row-index(root.data, id);
+        if (ri >= 0) {
+            root.reveal(root.top-count + ri);
         }
     }
 

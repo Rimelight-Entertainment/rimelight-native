@@ -119,6 +119,13 @@ macro_rules! wire_ui {
             );
             let router = <$router<'a> as ::slint::Global<'a, C>>::get(component);
             router.on_navigate(move |href: ::slint::SharedString| navigate(href.as_str()));
+            router.on_is_external(|href: ::slint::SharedString| {
+                $crate::link::is_external(href.as_str())
+            });
+            router.on_has_children(|items, id: ::slint::SharedString| {
+                use ::slint::Model;
+                items.iter().any(|item| item.parent == id)
+            });
             let tree = <$tree_model<'a> as ::slint::Global<'a, C>>::get(component);
             tree.on_rows(
                 |items: ::slint::ModelRc<$tree_item>,

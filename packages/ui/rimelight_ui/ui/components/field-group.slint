@@ -6,16 +6,20 @@
 // The look comes from the theme slots "root", "item", "label" and "icon" through Ui.box and Ui.text, for the `variant`,
 // `size`, `orientation`, `active` and `active-variant` keys. The web `class` and `ui` (FieldGroupUi) strings append to them.
 //
+// Links and menus: an item with an `href` navigates there (Router) and selects nothing. An item with a `menu` opens it
+// on press, and a chosen row fires `select` with the row's id. Its tooltip is not shown: the menu is the popup.
+//
 // Keyboard: each item is a Tab stop. Space and Enter press it. A disabled item is not a Tab stop and ignores presses.
 //
 // Tooltips: each item with a `tooltip` is wrapped in the Tooltip component, which shows the text on hover. The item is the
 // Tooltip's trigger, so it reports its hover and focus through the TooltipTriggerContext properties below.
-import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { Ui, UiState, BoxStyle, UiTextStyle, Router } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Size, FieldGroupOrientation, FieldGroupVariant, FieldGroupActiveVariant } from "@rimelight_design/generated/enums.slint";
 import { FieldGroupItem, FieldGroupUi } from "@rimelight_design/generated/structs.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tooltip } from "tooltip.slint";
+import { Menu } from "menu.slint";
 
 // One item: its box with the icon and the label, the separator that joins it to the item before, and its press. Private.
 component FieldGroupCell inherits Rectangle {
@@ -36,6 +40,17 @@ component FieldGroupCell inherits Rectangle {
     in property <string> label-extra;
     in property <string> icon-extra;
     callback picked();
+    // A keyboard or assistive press on a cell that opens a menu (the Menu reads it from its trigger). A pointer press
+    // needs no call: the Menu opens on the press edge.
+    callback activated();
+    property <bool> has-menu: root.entry.menu.length > 0;
+    function press() {
+        if (root.has-menu) {
+            root.activated();
+        } else {
+            root.picked();
+        }
+    }
     // The trigger state a Tooltip reads (TooltipTriggerContext): hover over the enabled item, and keyboard focus.
     out property <bool> hovered: ta.has-hover && !root.entry.disabled;
     out property <bool> focused: fs.has-focus;
@@ -109,11 +124,15 @@ component FieldGroupCell inherits Rectangle {
     accessible-label: root.entry.aria-label != "" ? root.entry.aria-label : root.entry.label;
     accessible-enabled: !root.entry.disabled;
     accessible-checked: root.active;
-    accessible-action-default => { root.picked(); }
+    accessible-action-default => { root.press(); }
 
     ta := TouchArea {
         enabled: !root.entry.disabled;
-        clicked => { root.picked(); }
+        clicked => {
+            if (!root.has-menu) {
+                root.picked();
+            }
+        }
     }
 
     // The focus is not moved by a pointer press, so the ring shows only for keyboard focus.
@@ -122,10 +141,72 @@ component FieldGroupCell inherits Rectangle {
         focus-on-click: false;
         key-pressed(event) => {
             if (event.text == Key.Space || event.text == Key.Return) {
-                root.picked();
+                root.press();
                 return accept;
             }
             return reject;
+        }
+    }
+}
+
+// One item of the list: a link or plain button (under its tooltip), or the trigger of its menu. Private.
+component FieldGroupEntry inherits HorizontalLayout {
+    in property <FieldGroupItem> entry;
+    in property <string> variant-key;
+    in property <bool> active;
+    in property <bool> first;
+    in property <bool> stretch;
+    in property <bool> vertical;
+    in property <color> separator-color;
+    in property <length> separator-width;
+    in property <string> item-extra;
+    in property <string> label-extra;
+    in property <string> icon-extra;
+    // A press on an item without a menu, or a chosen menu row, with its value.
+    callback select(value: string);
+
+    if root.entry.menu.length == 0 : Tooltip {
+        body: root.entry.tooltip;
+
+        trigger << FieldGroupCell {
+            entry: root.entry;
+            variant-key: root.variant-key;
+            active: root.active;
+            first: root.first;
+            stretch: root.stretch;
+            vertical: root.vertical;
+            separator-color: root.separator-color;
+            separator-width: root.separator-width;
+            item-extra: root.item-extra;
+            label-extra: root.label-extra;
+            icon-extra: root.icon-extra;
+            picked => {
+                if (root.entry.href == "") {
+                    root.select(root.entry.value);
+                } else {
+                    Router.go(root.entry.href);
+                }
+            }
+        }
+    }
+
+    if root.entry.menu.length > 0 : Menu {
+        items: root.entry.menu;
+        accessible-name: root.entry.aria-label != "" ? root.entry.aria-label : root.entry.label;
+        selected(id) => { root.select(id); }
+
+        trigger << FieldGroupCell {
+            entry: root.entry;
+            variant-key: root.variant-key;
+            active: root.active;
+            first: root.first;
+            stretch: root.stretch;
+            vertical: root.vertical;
+            separator-color: root.separator-color;
+            separator-width: root.separator-width;
+            item-extra: root.item-extra;
+            label-extra: root.label-extra;
+            icon-extra: root.icon-extra;
         }
     }
 }
@@ -214,23 +295,19 @@ export component FieldGroup inherits Rectangle {
         width: parent.width;
         alignment: start;
 
-        for it[i] in root.items : Tooltip {
-            body: it.tooltip;
+        for it[i] in root.items : FieldGroupEntry {
+            entry: it;
             horizontal-stretch: root.fill ? 1 : 0;
-
-            trigger << FieldGroupCell {
-                entry: it;
-                variant-key: root.variant-key;
-                active: root.value == it.value;
-                first: i == 0;
-                stretch: root.fill;
-                separator-color: root-style.border-color;
-                separator-width: root-style.border-width;
-                item-extra: root.ui.item;
-                label-extra: root.ui.label;
-                icon-extra: root.ui.icon;
-                picked => { root.select(it.value); }
-            }
+            variant-key: root.variant-key;
+            active: root.value == it.value;
+            first: i == 0;
+            stretch: root.fill;
+            separator-color: root-style.border-color;
+            separator-width: root-style.border-width;
+            item-extra: root.ui.item;
+            label-extra: root.ui.label;
+            icon-extra: root.ui.icon;
+            select(value) => { root.select(value); }
         }
     }
 
@@ -242,24 +319,20 @@ export component FieldGroup inherits Rectangle {
         width: parent.width;
         alignment: start;
 
-        for it[i] in root.items : Tooltip {
-            body: it.tooltip;
+        for it[i] in root.items : FieldGroupEntry {
+            entry: it;
             vertical-stretch: root.fill ? 1 : 0;
-
-            trigger << FieldGroupCell {
-                entry: it;
-                variant-key: root.variant-key;
-                active: root.value == it.value;
-                first: i == 0;
-                stretch: root.fill;
-                vertical: true;
-                separator-color: root-style.border-color;
-                separator-width: root-style.border-width;
-                item-extra: root.ui.item;
-                label-extra: root.ui.label;
-                icon-extra: root.ui.icon;
-                picked => { root.select(it.value); }
-            }
+            variant-key: root.variant-key;
+            active: root.value == it.value;
+            first: i == 0;
+            stretch: root.fill;
+            vertical: true;
+            separator-color: root-style.border-color;
+            separator-width: root-style.border-width;
+            item-extra: root.ui.item;
+            label-extra: root.ui.label;
+            icon-extra: root.ui.icon;
+            select(value) => { root.select(value); }
         }
     }
 }

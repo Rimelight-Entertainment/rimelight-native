@@ -6,17 +6,16 @@ import { Input } from "@rimelight_ui/components/input.slint";
 import { InputType } from "@rimelight_design/generated/enums.slint";
 import { ButtonVariant, ButtonActiveVariant, ButtonJustify, Size } from "@rimelight_design/generated/enums.slint";
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
-import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
 import { BreadcrumbItem } from "@rimelight_design/generated/structs.slint";
-import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
+import { Table, TableColumn, TableDataRow, TableSticky } from "@rimelight_ui/components/table.slint";
 import { ToolbarRow, ToolDivider } from "@rimelight_ui/components/toolbar.slint";
-import { FileKindTile, FileKinds } from "@rimelight_ui/components/tile.slint";
 import { DescriptionList, DescriptionItem } from "@rimelight_ui/components/description-list.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
+import { TableSort } from "@rimelight_design/generated/structs.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { MediaStatusBar } from "widgets.slint";
 import { Confirm, Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
@@ -24,16 +23,11 @@ import { Tree } from "@rimelight_ui/components/tree.slint";
 import { TreeItem } from "@rimelight_design/generated/structs.slint";
 
 // One row of the list. `kind` is "Folder", "Drive", "Picture", "Video", "Audio", "Archive", "Encrypted", "Text" or "File".
-export struct FileRow {
-    name: string,
-    kind: string,
-    size: string,
-    modified: string,
-    selected: bool,
-}
-
 export global Files {
-    in property <[FileRow]> rows;
+    // The list's rows (ids are their indexes) and the ids of the selected ones.
+    in property <[TableDataRow]> rows;
+    in property <[string]> selected-rows;
+    in property <[TableSort]> sorting;
     // The sidebar: Drives, Quick access and Pinned, top to bottom. The Tree computes the rows that show from these items
     // and `side-expanded`; `side-selected` are the picked folders (ids are the folders' paths).
     in property <[TreeItem]> side-rows;
@@ -112,22 +106,6 @@ export global Files {
     callback extract-to();
 }
 
-
-// A column title of the list. A click sorts by the column; the arrow shows the direction.
-component ColumnTitle inherits Rectangle {
-    in property <string> label;
-    in property <int> column;
-
-    Button {
-        width: parent.width;
-        height: parent.height;
-        variant: ButtonVariant.ghost;
-        size: Size.sm;
-        justify: ButtonJustify.start;
-                label: root.label + (Files.sort-column == root.column ? (Files.sort-descending ? "  ↓" : "  ↑") : "");
-        click => { Files.sort-requested(root.column); }
-    }
-}
 
 component BatchRenameBody inherits VerticalLayout {
     spacing: Tokens.space-2;
@@ -215,11 +193,7 @@ export component FilesPage inherits Rectangle {
     property <int> serial: Files.scroll-serial;
     changed serial => {
         if Files.scroll-row >= 0 {
-            if Files.scroll-row * 28px < -rows-scroll.content-y {
-                rows-scroll.content-y = -(Files.scroll-row * 28px);
-            } else if (Files.scroll-row + 1) * 28px > -rows-scroll.content-y + rows-scroll.visible-height {
-                rows-scroll.content-y = -((Files.scroll-row + 1) * 28px - rows-scroll.visible-height);
-            }
+            list.scroll-to-row(Files.scroll-row);
         }
     }
 
@@ -290,86 +264,23 @@ export component FilesPage inherits Rectangle {
             Rectangle { width: 1px; background: Tokens.border-subtle; }
 
             // Middle: the list.
-            VerticalLayout {
+            list := Table {
                 horizontal-stretch: 1;
-                Rectangle {
-                    height: 28px;
-                    background: Tokens.surface-raised;
-                    HorizontalLayout {
-                        padding-left: Tokens.space-2;
-                        padding-right: Tokens.space-2;
-                        spacing: Tokens.space-2;
-                        Rectangle { width: 18px; }
-                        ColumnTitle { horizontal-stretch: 1; label: "Name";  }
-                        ColumnTitle { width: 120px; label: "Type"; column: 1; }
-                        ColumnTitle { width: 96px; label: "Size"; column: 2; }
-                        ColumnTitle { width: 150px; label: "Modified"; column: 3; }
-                    }
-                }
-                rows-scroll := ScrollView {
-                    VerticalLayout {
-                        for row[i] in Files.rows: Rectangle {
-                            height: 28px;
-                            background: row.selected ? Tokens.surface-pressed : (ta.has-hover ? Tokens.surface-hover : transparent);
-                            HorizontalLayout {
-                                padding-left: Tokens.space-2;
-                                padding-right: Tokens.space-2;
-                                spacing: Tokens.space-2;
-                                VerticalLayout {
-                                    alignment: center;
-                                    width: 18px;
-                                    FileKindTile {
-                                        kind: row.kind;
-                                        tile-size: 18px;
-                                        top-colour: FileKinds.top(row.kind);
-                                        bottom-colour: FileKinds.bottom(row.kind);
-                                        glyph: FileKinds.glyph(row.kind);
-                                    }
-                                }
-                                Text {
-                                    horizontal-stretch: 1;
-                                    text: row.name;
-                                    color: Tokens.text-primary;
-                                    font-size: Type.body.size;
-                                    vertical-alignment: center;
-                                    overflow: elide;
-                                }
-                                Text {
-                                    width: 120px;
-                                    text: row.kind;
-                                    color: Tokens.text-muted;
-                                    font-size: Type.body.size;
-                                    vertical-alignment: center;
-                                    overflow: elide;
-                                }
-                                Text {
-                                    width: 96px;
-                                    text: row.size;
-                                    color: Tokens.text-muted;
-                                    font-size: Type.body.size;
-                                    horizontal-alignment: right;
-                                    vertical-alignment: center;
-                                }
-                                Text {
-                                    width: 150px;
-                                    text: row.modified;
-                                    color: Tokens.text-muted;
-                                    font-size: Type.body.size;
-                                    vertical-alignment: center;
-                                    overflow: elide;
-                                }
-                            }
-                            // Pressed picks the row (Ctrl and Shift extend the selection); a double-click opens it.
-                            ta := TouchArea {
-                                pointer-event(e) => {
-                                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
-                                        Files.picked(i, e.modifiers.shift, e.modifiers.control);
-                                    }
-                                }
-                                double-clicked => { Files.activated(i); }
-                            }
-                        }
-                    }
+                sticky: TableSticky.header;
+                columns: [
+                    { id: "0", header: "Name", sortable: true },
+                    { id: "1", header: "Type", sortable: true, width: 120px, cell-class: "text-muted" },
+                    { id: "2", header: "Size", sortable: true, width: 96px, align: "end", cell-class: "text-muted" },
+                    { id: "3", header: "Modified", sortable: true, width: 150px, cell-class: "text-muted" },
+                ];
+                data: Files.rows;
+                selected: Files.selected-rows;
+                sorting: Files.sorting;
+                select(id, shift, ctrl) => { Files.picked(id.to-float(), shift, ctrl); }
+                row-activate(id) => { Files.activated(id.to-float()); }
+                // A click on the sorted column can clear the keys: Files then reverses the column it has.
+                update-sorting(keys) => {
+                    Files.sort-requested(keys.length > 0 ? keys[keys.length - 1].column.to-float() : Files.sort-column);
                 }
             }
             Rectangle { width: 1px; background: Tokens.border-subtle; }

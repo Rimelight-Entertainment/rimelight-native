@@ -94,3 +94,46 @@ export { FormValues } from "@rimelight_ui/components/form.slint";
 export { ChatPromptModel } from "@rimelight_ui/components/chat-prompt.slint";
 
 export { LayerStack } from "@rimelight_ui/components/header.slint";
+
+// Links, menus and the navigation menu: the parts that need the wired Router.
+import { DropdownMenu, DropdownMenuHeader, DropdownMenuFooter } from "@rimelight_ui/components/dropdown-menu.slint";
+import { NavigationMenu } from "@rimelight_ui/components/navigation-menu.slint";
+
+export component NavForm inherits Window {
+    width: 720px;
+    height: 600px;
+
+    out property <string> chosen;
+    out property <string> open-panel: menu.open-panel;
+    out property <length> menu-height: menu.height;
+
+    public function open-item(index: int) { menu.test-open(index); }
+    public function close-item() { menu.close-panel(); }
+
+    VerticalLayout {
+        alignment: start;
+        group := FieldGroup {
+            items: [
+                { value: "docs", label: "Docs", href: "/docs" },
+                { value: "site", label: "Site", href: "https://example.com" },
+                { value: "more", label: "More", menu: [{ id: "export", label: "Export" }] },
+            ];
+            select(value) => { root.chosen = value; }
+        }
+        DropdownMenu {
+            items: [ { id: "a", label: "Profile" } ];
+            trigger << Button { label: "Account"; }
+            DropdownMenuFooter { Button { label: "Sign out"; } }
+            DropdownMenuHeader { Link { label: "Signed in"; } }
+        }
+        menu := NavigationMenu {
+            orientation: vertical;
+            items: [
+                { id: "store", label: "Store", panel: "store" },
+                { id: "guides", label: "Guides" },
+                { id: "start", label: "Start", href: "/start", parent: "guides" },
+            ];
+            if menu.open-panel == "store": Rectangle { height: 120px; }
+        }
+    }
+}

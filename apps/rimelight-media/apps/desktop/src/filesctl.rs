@@ -86,7 +86,7 @@ pub struct ExplorerState {
     /// The batch rename plan from the last preview (what Apply does).
     batch: Vec<PlannedRename>,
     /// The rows the list shows, kept so that a selection change updates them in place.
-    rows_model: Option<Rc<VecModel<ui::FileRow>>>,
+    rows_model: Option<Rc<VecModel<ui::TableDataRow>>>,
     /// The folders the tree has open.
     expanded: HashSet<PathBuf>,
     /// The id of each sidebar row, in sidebar order (what the Tree reports back when a row is picked).
@@ -427,10 +427,11 @@ fn push(app: &Rc<App>) {
     let f = files_global(app);
     {
         let mut st = explorer(app);
-        let model = Rc::new(VecModel::from(file_rows(&st)));
+        let model = Rc::new(VecModel::from(file_rows(app, &st)));
         st.rows_model = Some(model.clone());
         f.set_rows(ModelRc::new(model));
         let entries = sidebar_rows(&st);
+        f.set_selected_rows(selected_rows(&st));
         drop(st);
         set_sidebar(app, entries);
         let st = explorer(app);
@@ -447,33 +448,45 @@ fn push(app: &Rc<App>) {
     common(app);
 }
 
-/// Updates the rows that changed selection in place (so a double-click on a row still reaches it), then the flags and
-/// the details. Scrolls the list to the row picked, when one is picked.
+/// Sends the selection only (the rows stay, so a double-click on a row still reaches it), then the flags and the
+/// details.
 fn refresh_selection(app: &Rc<App>) {
-    {
-        let st = explorer(app);
-        if let Some(model) = st.rows_model.clone() {
-            for (i, row) in file_rows(&st).into_iter().enumerate() {
-                if model.row_data(i).map(|r| r.selected) != Some(row.selected) {
-                    model.set_row_data(i, row);
-                }
-            }
-        }
-    }
+    files_global(app).set_selected_rows(selected_rows(&explorer(app)));
     common(app);
 }
 
-/// The rows as the page shows them.
-fn file_rows(st: &ExplorerState) -> Vec<ui::FileRow> {
+/// The ids of the selected rows: their indexes.
+fn selected_rows(st: &ExplorerState) -> ModelRc<SharedString> {
+    let ids: Vec<SharedString> = st
+        .selected
+        .iter()
+        .enumerate()
+        .filter(|(_, selected)| **selected)
+        .map(|(i, _)| SharedString::from(i.to_string()))
+        .collect();
+    ModelRc::new(VecModel::from(ids))
+}
+
+/// The rows as the page shows them. The icon and its colour are the shared file-kind ones.
+fn file_rows(app: &Rc<App>, st: &ExplorerState) -> Vec<ui::TableDataRow> {
+    let kinds = app.ui.global::<ui::FileKinds>();
     st.rows
         .iter()
         .enumerate()
-        .map(|(i, r)| ui::FileRow {
-            name: r.name.clone().into(),
-            kind: r.kind.into(),
-            size: r.size.map(human_size).unwrap_or_default().into(),
-            modified: r.modified.map(modified_text).unwrap_or_default().into(),
-            selected: st.selected.get(i).copied().unwrap_or(false),
+        .map(|(i, r)| {
+            let cells: Vec<SharedString> = vec![
+                r.name.clone().into(),
+                r.kind.into(),
+                r.size.map(human_size).unwrap_or_default().into(),
+                r.modified.map(modified_text).unwrap_or_default().into(),
+            ];
+            ui::TableDataRow {
+                id: SharedString::from(i.to_string()),
+                cells: ModelRc::new(VecModel::from(cells)),
+                icon: kinds.invoke_icon_name(r.kind.into()),
+                icon_color: kinds.invoke_bottom(r.kind.into()),
+                ..Default::default()
+            }
         })
         .collect()
 }
@@ -1258,6 +1271,10 @@ fn common(app: &Rc<App>) {
     f.set_recycle_view(st.recycle);
     f.set_can_undo(!st.undo.is_empty());
     f.set_sort_column(st.sort_col);
+    f.set_sorting(ModelRc::new(VecModel::from(vec![ui::TableSort {
+        column: SharedString::from(st.sort_col.to_string()),
+        descending: st.sort_desc,
+    }])));
     f.set_sort_descending(st.sort_desc);
     f.set_details_title(d.title.into());
     f.set_details_name(d.name.into());
@@ -1808,12 +1825,6 @@ fn batch_preview(app: &Rc<App>, pattern: &str, find: &str, replace: &str, start:
                     SharedString::from(p.new_name.as_str()),
                     SharedString::from(p.error.clone().unwrap_or_else(|| "OK".into()).as_str()),
                 ])),
-                disabled: false,
-                icon: SharedString::default(),
-                depth: 0,
-                expandable: false,
-                expanded: false,
-                drop_target: false,
                 ..Default::default()
             }
         })

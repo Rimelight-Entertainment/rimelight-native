@@ -41,6 +41,28 @@ pub mod form;
 pub mod input_menu;
 pub mod input_pin;
 pub mod input_tags;
+/// Link rules shared with the web.
+pub mod link {
+    /// An address that leaves the app, as the web Link decides it: `http:`, `https:` or protocol-relative.
+    pub fn is_external(href: &str) -> bool {
+        ["http://", "https://", "//"]
+            .iter()
+            .any(|prefix| href.starts_with(prefix))
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::is_external;
+
+        #[test]
+        fn external_addresses_are_those_with_a_web_origin() {
+            assert!(is_external("https://example.com"));
+            assert!(is_external("//cdn.example.com/a"));
+            assert!(!is_external("/docs"));
+            assert!(!is_external("docs/guide"));
+        }
+    }
+}
 pub mod list;
 pub mod listbox;
 pub mod locale_select;
@@ -125,8 +147,12 @@ pub mod layer_stack {
             });
         }
 
-        /// The top of the slot of `key`: the heights of the layers before it. Zero for an unknown key.
+        /// The top of the slot of `key`: the heights of the layers before it. Zero for an unknown key. The empty key asks
+        /// for the height of the whole stack, which the web publishes as `--rl-header-height`.
         pub fn top_of(&self, key: &str) -> f32 {
+            if key.is_empty() {
+                return self.entries.iter().map(|e| e.height.max(0.0)).sum();
+            }
             let Some(me) = self.entries.iter().find(|e| e.key == key) else {
                 return 0.0;
             };

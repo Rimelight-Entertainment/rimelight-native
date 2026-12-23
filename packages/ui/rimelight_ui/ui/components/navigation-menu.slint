@@ -1,29 +1,30 @@
-// NavigationMenu (spec packages/design/spec/components/NavigationMenu.json). The site's top navigation: top-level links, and
-// groups whose children open in a panel. The items are one flat list, as Slint cannot hold a nested struct: a child names its
-// group in `parent` (the group's `id`), the same way MenuItem does (see menu.slint). The model is a spec addition for Slint
-// (NavigationMenuItem gains `id` and `parent`; the web keeps `children`).
+// NavigationMenu (spec packages/design/spec/components/NavigationMenu.json). The site's top navigation, as the web one: a
+// row (horizontal) or column (vertical) of top-level items, and one panel for the open item.
 //
-// Structure. A top-level item is an item whose `parent` is empty. An item with an `href` is a link (Link, which navigates
-// through Router, and fires `select(href)` too). An item without an `href` is a group: its trigger opens the panel of its
-// children on Slint (a Popover), or lists them inline in a vertical navigation. A child with an `href` is a link; a child
-// without one is a titled heading. Children of children are not drawn (Slint has one level of children, as the flat model).
+// Items. One flat list: a child names its group in `parent` (the group's `id`). A top-level item with children or a
+// `panel` key is a trigger; any other is a link.
 //
-// Orientation. Horizontal lays the top-level items out in a row, and the panels open below them as popups. Vertical stacks
-// them, and a group's children open inline under it.
+// Panel. Only one item is open. Horizontal: the panel spans the window under the menu. Vertical: it sits inline under its
+// item and pushes the items after it down. An item with a `panel` key shows the caller's children (spec slot `panel`),
+// which pick their content by `open-panel`. Any other shows its children: the leaf links in one list, and each child that
+// has children of its own as a titled group.
 //
-// Slot `items`. The built-in top-level items are the slot's default. A caller that fills the slot draws the items itself from
-// the readouts `items` (flat, a child names its group in `parent`) and `orientation`. Its own groups use Popover (a
-// trigger and its panel as @children, which a PopupWindow takes), so a custom panel per item works on Slint through the slot.
-// The web `panel` slot is web-only: a PopupWindow takes only @children, so a Slint panel is the caller's Popover, not a slot.
-// `localize` is the web router's locale prefix; Slint's Router navigates to the href as given.
-import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+// Behaviour, horizontal: hover opens, the panel closes 150 ms after the pointer leaves the menu and panel, a click
+// toggles. Escape, a press outside and a chosen link close it in both orientations.
+//
+// Stacking: a component cannot raise itself, so whoever places a horizontal menu gives it (and the header it sits in) a
+// `z`, or the content that follows paints over the panel.
+//
+// Slot `items`. Draws the top-level items in place of the built-in ones, from the readouts `items` and `orientation`.
+// `localize` is the web router's locale prefix, not used here.
+import { LayerStack } from "header.slint";
+import { Ui, UiState, BoxStyle, UiTextStyle, Router } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { NavigationMenuOrientation } from "@rimelight_design/generated/enums.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { NavigationMenuOrientation, ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { NavigationMenuItem } from "@rimelight_design/generated/structs.slint";
 import { Link } from "link.slint";
 import { Button } from "button.slint";
-import { Popover } from "popover.slint";
-import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 
 // One child row of a group: a link when it has an href, otherwise a titled heading. Shown only when `shown` is true; a hidden
 // row takes no room.
@@ -53,6 +54,14 @@ component NavigationMenuChild inherits Rectangle {
         padding-right: root.row-style.padding-right;
         padding-bottom: root.row-style.padding-bottom;
 
+        if root.child.icon != "" : Image {
+            source: Icons.icon-for(root.child.icon);
+            colorize: root.label-style.color;
+            width: Tokens.icon-small;
+            height: Tokens.icon-small;
+            horizontal-alignment: left;
+        }
+
         Text {
             text: root.child.label;
             color: root.label-style.color;
@@ -78,95 +87,152 @@ component NavigationMenuChild inherits Rectangle {
     ta := TouchArea {
         x: 0px;
         y: 0px;
-        width: parent.width;
-        height: parent.height;
         mouse-cursor: root.child.href != "" ? pointer : default;
         clicked => {
             if (root.child.href != "") {
+                Router.go(root.child.href);
                 root.select(root.child.href);
             }
         }
     }
 }
 
-// One top-level item: a link, or a group whose children open in a popover (horizontal) or inline (vertical).
-component NavigationMenuEntry inherits Rectangle {
-    in property <NavigationMenuItem> item;
+// A child of the open item that has children itself: its title (a link when it has an address) over them.
+component NavigationMenuGroup inherits VerticalLayout {
+    in property <NavigationMenuItem> group;
     in property <[NavigationMenuItem]> all-items;
-    in property <bool> vertical: false;
     in property <UiState> row-state;
-    in property <bool> shown: true;
-
     callback select(href: string);
 
-    // Inline expansion of a group in the vertical orientation.
-    property <bool> expanded: false;
+    alignment: start;
+    NavigationMenuChild {
+        child: root.group;
+        row-state: root.row-state;
+        select(href) => { root.select(href); }
+    }
+    for child in root.all-items : NavigationMenuChild {
+        child: child;
+        shown: child.parent == root.group.id;
+        row-state: root.row-state;
+        select(href) => { root.select(href); }
+    }
+}
 
-    // Hidden entries take no room: they are the children, which a group draws in its own panel.
-    visible: root.shown;
-    width: root.shown ? body.preferred-width : 0px;
-    height: root.shown ? body.preferred-height : 0px;
+// The built-in panel of an item without a `panel` key.
+component NavigationMenuDefaultPanel inherits Rectangle {
+    in property <NavigationMenuItem> item;
+    in property <[NavigationMenuItem]> all-items;
+    in property <bool> vertical;
+    in property <UiState> row-state;
+    callback select(href: string);
 
-    body := VerticalLayout {
-        x: 0px;
-        y: 0px;
-        width: root.width;
+    property <BoxStyle> panel-style: Ui.box("navigation-menu", "panel", "", "", root.row-state, root.row-state, Ui.env);
+    preferred-height: root.vertical ? column.preferred-height : row.preferred-height;
 
-        if root.item.href != "" : Link {
-            label: root.item.label;
-            href: root.item.href;
-            leading-icon: root.item.icon;
-            current: root.item.active;
-            click => {
-                root.select(root.item.href);
-            }
-        }
+    // Two layouts of the same content; only the orientation's one is built.
+    row := HorizontalLayout {
+        padding: root.panel-style.padding-left;
+        spacing: root.panel-style.spacing;
+        alignment: start;
 
-        if root.item.href == "" && root.vertical : Button {
-            label: root.item.label;
-            variant: ButtonVariant.ghost;
-            size: Size.md;
-            trailing-icon: "chevron-down";
-            block: true;
-            click => {
-                root.expanded = !root.expanded;
-            }
-        }
-
-        // The children of a vertical group, inline under the trigger.
-        if root.item.href == "" && root.vertical : inline-list := VerticalLayout {
-            spacing: 0px;
-            visible: root.expanded;
-            height: root.expanded ? inline-list.preferred-height : 0px;
-
+        if !root.vertical : VerticalLayout {
+            alignment: start;
             for child in root.all-items : NavigationMenuChild {
                 child: child;
-                shown: child.parent == root.item.id;
+                shown: child.parent == root.item.id && !Router.has-children(root.all-items, child.id);
                 row-state: root.row-state;
                 select(href) => { root.select(href); }
             }
         }
+        for group in root.all-items : Rectangle {
+            property <bool> shown: !root.vertical && group.parent == root.item.id && Router.has-children(root.all-items, group.id);
+            visible: self.shown;
+            width: self.shown ? content.preferred-width : 0px;
+            preferred-height: self.shown ? content.preferred-height : 0px;
+            content := NavigationMenuGroup {
+                group: group;
+                all-items: root.all-items;
+                row-state: root.row-state;
+                select(href) => { root.select(href); }
+            }
+        }
+    }
 
-        if root.item.href == "" && !root.vertical : Popover {
-            panel-width: 280px;
-            aria-label: root.item.label;
+    column := VerticalLayout {
+        padding-left: root.panel-style.padding-left;
+        alignment: start;
 
-            trigger << Button {
+        for child in root.all-items : NavigationMenuChild {
+            child: child;
+            shown: root.vertical && child.parent == root.item.id && !Router.has-children(root.all-items, child.id);
+            row-state: root.row-state;
+            select(href) => { root.select(href); }
+        }
+        for group in root.all-items : Rectangle {
+            property <bool> shown: root.vertical && group.parent == root.item.id && Router.has-children(root.all-items, group.id);
+            visible: self.shown;
+            height: self.shown ? inner.preferred-height : 0px;
+            inner := NavigationMenuGroup {
+                group: group;
+                all-items: root.all-items;
+                row-state: root.row-state;
+                select(href) => { root.select(href); }
+            }
+        }
+    }
+}
+
+// One top-level item: a link, or the trigger of the menu's panel.
+component NavigationMenuEntry inherits Rectangle {
+    in property <NavigationMenuItem> item;
+    in property <[NavigationMenuItem]> all-items;
+    in property <bool> vertical: false;
+    in property <bool> shown: true;
+    in property <bool> open: false;
+    // The room the vertical menu's inline panel takes under this item.
+    in property <length> panel-room: 0px;
+
+    property <bool> has-panel: root.item.panel != "" || Router.has-children(root.all-items, root.item.id);
+    // Where an inline panel under this item starts.
+    out property <length> bottom: root.absolute-position.y + body.preferred-height;
+
+    callback select(href: string);
+    callback toggle();
+    callback pointed(has-panel: bool);
+    callback placed(y: length);
+
+    changed open => { if (root.open) { root.placed(root.bottom); } }
+    changed bottom => { if (root.open) { root.placed(root.bottom); } }
+
+    visible: root.shown;
+    width: root.shown ? body.preferred-width : 0px;
+    height: root.shown ? body.preferred-height + root.panel-room : 0px;
+
+    hover := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: body.preferred-height;
+        changed has-hover => { if (self.has-hover && root.shown) { root.pointed(root.has-panel); } }
+
+        body := VerticalLayout {
+            width: parent.width;
+
+            if !root.has-panel : Link {
                 label: root.item.label;
-                variant: ButtonVariant.ghost;
-                size: Size.md;
-                trailing-icon: "chevron-down";
+                href: root.item.href;
+                leading-icon: root.item.icon;
+                current: root.item.active;
+                click => { root.select(root.item.href); }
             }
 
-            VerticalLayout {
-                spacing: 0px;
-
-                for child in root.all-items : NavigationMenuChild {
-                    child: child;
-                    shown: child.parent == root.item.id;
-                    row-state: root.row-state;
-                    select(href) => { root.select(href); }
-                }
+            if root.has-panel : Button {
+                label: root.item.label;
+                variant: ButtonVariant.ghost;
+                leading-icon: root.item.icon;
+                trailing-icon: root.open ? "chevron-up" : "chevron-down";
+                block: root.vertical;
+                click => { root.toggle(); }
             }
         }
     }
@@ -175,53 +241,175 @@ component NavigationMenuEntry inherits Rectangle {
 export component NavigationMenu inherits Rectangle {
     // Top-level links and groups. A child names its group in `parent` (see the header).
     in property <[NavigationMenuItem]> items;
-    // Horizontal shows panels below the row; vertical stacks the items and expands groups inline (spec `orientation`).
+    // Horizontal shows the panel under the row; vertical stacks the items and shows it inline (spec `orientation`).
     in property <NavigationMenuOrientation> orientation: NavigationMenuOrientation.horizontal;
 
     // A link was chosen (spec event `select`).
     callback select(href: string);
 
-    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
-    property <BoxStyle> root-style: Ui.box("navigation-menu", "root", "", "", root.rest, root.rest, Ui.env);
-    property <BoxStyle> list-style: Ui.box("navigation-menu", "list", "", "", root.rest, root.rest, Ui.env);
-    property <bool> vertical: root.orientation == NavigationMenuOrientation.vertical;
+    // The open item's place in `items`, or -1.
+    property <int> open-index: -1;
+    // The open item's `panel` key, empty when none is open or it uses the built-in panel.
+    out property <string> open-panel: root.open-index >= 0 ? root.items[root.open-index].panel : "";
 
-    width: lists.preferred-width;
+    property <bool> vertical: root.orientation == NavigationMenuOrientation.vertical;
+    property <length> inline-y;
+    // The window position a horizontal panel hangs from: under the stacked headers, else one header height, as on web.
+    property <length> stack-height: LayerStack.top-of("", LayerStack.revision);
+    property <length> stack-bottom: root.stack-height > 0px ? root.stack-height : Tokens.size-header;
+    // The pointer has been over the menu or panel since it opened, so leaving closes it.
+    property <bool> entered;
+    // The pointer moved to a plain link, which closes the panel.
+    property <bool> leaving;
+    property <bool> inside: bar.has-hover || panel-area.has-hover;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> viewport-style: Ui.box("navigation-menu", "viewport", "", "", root.rest, root.rest, Ui.env);
+
+    // Test hook: opens item `index` of items, as its trigger does.
+    public function test-open(index: int) {
+        root.open(index);
+    }
+
+    public function close-panel() {
+        root.open-index = -1;
+        root.entered = false;
+        root.leaving = false;
+    }
+    function open(index: int) {
+        root.leaving = false;
+        root.open-index = index;
+    }
+    function chosen(href: string) {
+        root.close-panel();
+        root.select(href);
+    }
+    changed inside => {
+        if (self.inside) {
+            root.entered = true;
+            root.leaving = false;
+        }
+    }
+
+    // A vertical menu takes the width it is given, as the web one does; its inline panel may need more than the items.
+    preferred-width: root.vertical && root.open-index >= 0 ? max(lists.preferred-width, panel.preferred-width) : lists.preferred-width;
+    min-width: self.preferred-width;
+    horizontal-stretch: root.vertical ? 1 : 0;
+    max-width: root.vertical ? 100000px : lists.preferred-width;
     height: lists.preferred-height;
 
     accessible-role: AccessibleRole.none;
 
-    // The top-level items: a row (horizontal) or a column (vertical). The caller fills the `items` slot to draw them itself.
-    lists := VerticalLayout {
+    Timer {
+        interval: 150ms;
+        running: !root.vertical && root.open-index >= 0 && (root.leaving || (root.entered && !root.inside));
+        triggered => { root.close-panel(); }
+    }
+
+    // A press outside closes the panel.
+    if !root.vertical && root.open-index >= 0 : TouchArea {
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: Ui.viewport-width;
+        height: Ui.viewport-height;
+        clicked => { root.close-panel(); }
+    }
+
+    FocusScope {
         x: 0px;
         y: 0px;
-        alignment: start;
-
-        slot items << items-default := VerticalLayout {
-            alignment: start;
-            if !root.vertical : HorizontalLayout {
-                alignment: start;
-                for entry in root.items : NavigationMenuEntry {
-                    item: entry;
-                    all-items: root.items;
-                    vertical: false;
-                    row-state: root.rest;
-                    shown: entry.parent == "";
-                    select(href) => { root.select(href); }
-                }
+        key-pressed(event) => {
+            if (event.text == Key.Escape && root.open-index >= 0) {
+                root.close-panel();
+                return accept;
             }
-            if root.vertical : VerticalLayout {
+            return reject;
+        }
+
+        bar := TouchArea {
+            // The top-level items: a row or a column. The caller fills the `items` slot to draw them itself.
+            lists := VerticalLayout {
+                width: parent.width;
                 alignment: start;
-                for entry in root.items : NavigationMenuEntry {
-                    item: entry;
-                    all-items: root.items;
-                    vertical: true;
-                    row-state: root.rest;
-                    shown: entry.parent == "";
-                    select(href) => { root.select(href); }
+
+                slot items << items-default := VerticalLayout {
+                    alignment: start;
+                    if !root.vertical : HorizontalLayout {
+                        alignment: start;
+                        for entry[index] in root.items : NavigationMenuEntry {
+                            item: entry;
+                            all-items: root.items;
+                            shown: entry.parent == "";
+                            open: root.open-index == index;
+                            select(href) => { root.chosen(href); }
+                            toggle => {
+                                if (root.open-index == index) {
+                                    root.close-panel();
+                                } else {
+                                    root.open(index);
+                                }
+                            }
+                            pointed(has-panel) => {
+                                if (has-panel) {
+                                    root.open(index);
+                                } else if (root.open-index >= 0) {
+                                    root.leaving = true;
+                                }
+                            }
+                        }
+                    }
+                    if root.vertical : VerticalLayout {
+                        alignment: start;
+                        for entry[index] in root.items : NavigationMenuEntry {
+                            item: entry;
+                            all-items: root.items;
+                            vertical: true;
+                            shown: entry.parent == "";
+                            open: root.open-index == index;
+                            panel-room: root.open-index == index ? viewport.height : 0px;
+                            placed(y) => { root.inline-y = y - root.absolute-position.y; }
+                            select(href) => { root.chosen(href); }
+                            toggle => {
+                                root.inline-y = self.bottom - root.absolute-position.y;
+                                if (root.open-index == index) {
+                                    root.close-panel();
+                                } else {
+                                    root.open(index);
+                                }
+                            }
+                        }
+                    }
+                }
+                items {}
+            }
+        }
+
+        // The one panel. The caller's children can be placed only once, so it moves rather than being built per item.
+        viewport := Rectangle {
+            visible: root.open-index >= 0;
+            x: root.vertical ? 0px : -root.absolute-position.x;
+            y: root.vertical ? root.inline-y : root.stack-bottom - root.absolute-position.y;
+            width: root.vertical ? root.width : Ui.viewport-width;
+            height: root.open-index >= 0 ? panel.preferred-height : 0px;
+            clip: true;
+            background: root.vertical ? transparent : root.viewport-style.background;
+            drop-shadow-color: root.vertical ? transparent : root.viewport-style.shadow-color;
+            drop-shadow-blur: root.viewport-style.shadow-blur;
+            drop-shadow-offset-y: root.viewport-style.shadow-offset-y;
+
+            panel-area := TouchArea {
+                panel := VerticalLayout {
+                    alignment: start;
+                    if root.open-index >= 0 && root.items[root.open-index].panel == "" : NavigationMenuDefaultPanel {
+                        item: root.items[root.open-index];
+                        all-items: root.items;
+                        vertical: root.vertical;
+                        row-state: root.rest;
+                        select(href) => { root.chosen(href); }
+                    }
+                    @children
                 }
             }
         }
-        items {}
     }
 }

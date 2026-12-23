@@ -35,6 +35,10 @@ const TESTS: &[(&str, fn())] = &[
         actions::action_components_click_keys_and_labels,
     ),
     (
+        "actions::links_menus_and_navigation_panels",
+        actions::links_menus_and_navigation_panels,
+    ),
+    (
         "color_picker::color_picker_hex_callback_is_wired_to_the_parser",
         color_picker::color_picker_hex_callback_is_wired_to_the_parser,
     ),

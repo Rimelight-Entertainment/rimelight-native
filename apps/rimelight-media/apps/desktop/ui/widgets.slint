@@ -7,6 +7,8 @@
 // - MediaStatusBar: the shared rimelight_shell StatusBar with Media's wiring (BarState, no Record, the Ctrl+? list).
 // - BarState: Media's theme and language state for the status bar.
 // - ShortcutsCtl: the open flag of Media's shortcut list.
+import { Empty } from "@rimelight_ui/components/empty.slint";
+import { EmptyVariant } from "@rimelight_design/generated/enums.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { ButtonVariant, ButtonActiveVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
@@ -193,79 +195,55 @@ export component EmptyState inherits Rectangle {
 
     ScrollView {
         VerticalLayout {
-            // Every empty tab and the home page use this one layout: the top section starts at the same height and has
-            // fixed-height rows, so nothing moves when the text changes. The Recent list starts below it, the same place
-            // everywhere. The list scrolls.
             padding-top: Tokens.space-8;
             padding-bottom: Tokens.space-6;
-            padding-left: Tokens.space-6;
-            padding-right: Tokens.space-6;
             alignment: start;
-            HorizontalLayout {
-                alignment: center;
+            Empty {
+                variant: EmptyVariant.ghost;
+                title: root.title;
+                description: root.hint != "" ? root.hint : "Supported file types: " + root.formats;
+                ui: { title: root.on-stage ? "text-white" : "", description: root.on-stage ? "text-neutral-400" : "", body: "max-w-2xl" };
+
+                leading << Rectangle {
+                    width: 56px;
+                    height: 56px;
+                    if root.icon-kind != "": FileKindTile {
+                        kind: root.icon-kind;
+                        tile-size: 56px;
+                        top-colour: root.icon-style.top-colour;
+                        bottom-colour: root.icon-style.bottom-colour;
+                        glyph: root.icon-style.glyph;
+                    }
+                    if root.icon-kind == "" && !root.icon-full-colour: Image { source: root.icon; width: 56px; height: 56px; colorize: root.icon-colour; }
+                    if root.icon-kind == "" && root.icon-full-colour: Image { source: root.icon; width: 56px; height: 56px; }
+                }
+
+                HorizontalLayout {
+                    height: Tokens.size-control-md;
+                    alignment: center;
+                    spacing: Tokens.space-2;
+                    Button {
+                        label: root.open-text;
+                        leading-icon: "folder-open";
+                        click => { root.open(); }
+                    }
+                    if root.new-text != "": Button {
+                        label: root.new-text;
+                        variant: ButtonVariant.outline;
+                        leading-icon: root.new-icon;
+                        click => { root.new-file(); }
+                    }
+                }
                 VerticalLayout {
                     width: min(640px, root.width - 2 * Tokens.space-6);
-                    alignment: start;
-                    VerticalLayout {
-                        height: Tokens.component-empty-state-top-section;
-                        alignment: start;
-                        spacing: Tokens.space-3;
-                        HorizontalLayout {
-                            height: 56px;
-                            alignment: center;
-                            if root.icon-kind != "": FileKindTile {
-                                kind: root.icon-kind;
-                                tile-size: 56px;
-                                top-colour: root.icon-style.top-colour;
-                                bottom-colour: root.icon-style.bottom-colour;
-                                glyph: root.icon-style.glyph;
-                            }
-                            if root.icon-kind == "" && !root.icon-full-colour: Image { source: root.icon; width: 56px; height: 56px; colorize: root.icon-colour; }
-                            if root.icon-kind == "" && root.icon-full-colour: Image { source: root.icon; width: 56px; height: 56px; }
-                        }
-                        Text {
-                            text: root.title;
-                            color: root.ink;
-                            font-size: Type.title.size;
-                            font-weight: 600;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                            height: 40px;
-                        }
-                        // Fixed height for the label and the types or hint, so the buttons never move.
-                        VerticalLayout {
-                            height: 64px;
-                            alignment: start;
-                            spacing: Tokens.space-1;
-                            if root.hint == "": Text { text: "Supported file types:"; color: root.muted; font-size: Type.body.size; horizontal-alignment: center; height: 20px; }
-                            if root.hint == "": Text { text: root.formats; color: root.muted; font-size: Type.body.size; horizontal-alignment: center; wrap: word-wrap;  }
-                            if root.hint != "": Text { text: root.hint; color: root.muted; font-size: Type.body.size; horizontal-alignment: center; wrap: word-wrap;  }
-                        }
-                        HorizontalLayout {
-                            height: Tokens.size-control-md;
-                            alignment: center;
-                            spacing: Tokens.space-2;
-                            Button {
-                                label: root.open-text;
-                                leading-icon: "folder-open";
-                                click => { root.open(); }}
-                            if root.new-text != "": Button {
-                                label: root.new-text;
-                                variant: ButtonVariant.outline;
-                                                                leading-icon: root.new-icon;
-                                click => { root.new-file(); }}
-                        }
-                    }
-                    VerticalLayout {
-                        padding-top: Tokens.space-5;
-                        RecentList {
-                            recents: root.recents;
-                            ink: root.ink;
-                            muted: root.muted;
-                            file-kind-styles: root.file-kinds;
-                            open-recent(i) => { root.open-recent(i); }
-                            clear-recents => { root.clear-recents(); }
-                        }
+                    padding-top: Tokens.space-5;
+                    RecentList {
+                        recents: root.recents;
+                        ink: root.ink;
+                        muted: root.muted;
+                        file-kind-styles: root.file-kinds;
+                        open-recent(i) => { root.open-recent(i); }
+                        clear-recents => { root.clear-recents(); }
                     }
                 }
             }

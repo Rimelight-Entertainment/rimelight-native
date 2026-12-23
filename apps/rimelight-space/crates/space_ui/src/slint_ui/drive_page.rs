@@ -1313,6 +1313,7 @@ fn table_rows(view: &DriveView) -> Vec<TableDataRow> {
             cells: model(cells),
             disabled: false,
             icon: icon.into(),
+            icon_color: Default::default(),
             depth: 0,
             expandable: false,
             expanded: false,

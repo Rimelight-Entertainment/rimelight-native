@@ -1,5 +1,6 @@
+import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { InboxDO } from "../src/inbox-do/index.ts";
 import type { Address, StoredMessage } from "../src/types.ts";
 
@@ -95,6 +96,38 @@ describe("InboxDO", () => {
     expect(due.map((d) => d.id)).toEqual(["draft-1"]);
     expect(due[0].from).toEqual(ME);
     expect(due[0].authorId).toBe("user-1");
+  });
+
+  it("sends a scheduled draft from an alarm set for its time", async () => {
+    const stub = inbox("alarm");
+    const at = Date.now() + 3_600_000;
+    const draft = {
+      id: "draft-alarm",
+      inboxId: "alarm",
+      authorId: "user-1",
+      from: ME,
+      to: [{ address: "bob@example.test" }],
+      cc: [],
+      bcc: [],
+      subject: "Later",
+      htmlBody: "",
+      textBody: "",
+      references: [],
+      attachments: [],
+    };
+    const alarmAt = () => runInDurableObject(stub, (_, state) => state.storage.getAlarm());
+
+    await stub.saveDraft(draft);
+    expect(await alarmAt()).toBeNull();
+    await stub.saveDraft({ ...draft, scheduledAt: at });
+    expect(await alarmAt()).toBe(at);
+
+    // Now due: the alarm sends it. The test sender leaves it there, so it is tried again later, not at once.
+    await stub.saveDraft({ ...draft, scheduledAt: Date.now() - 1000 });
+    await vi.waitFor(async () => {
+      expect(await runInDurableObject(stub, (_, state) => state.storage.get("sent"))).toEqual(["draft-alarm"]);
+    });
+    expect(await alarmAt()).toBeGreaterThan(Date.now() + 60_000);
   });
 
   it("stores a sent message in the sent folder, read, without the blocklist", async () => {

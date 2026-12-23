@@ -14,7 +14,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@rimelight/mail", () => ({
   handleEmail: mocks.handleEmail,
   runScheduled: mocks.runScheduled,
-  InboxDO: class InboxDO {},
   MailEventsDO: class MailEventsDO {},
 }));
 // The drive module binds a Durable Object from cloudflare:workers, which Node cannot load; the test only needs the names.
@@ -28,6 +27,7 @@ vi.mock("#tasks/notifications", () => ({ runNotificationProducers: mocks.runNoti
 vi.mock("#api/lib/owner", () => ({ ownerId: () => "owner@example.com" }));
 vi.mock("#api/lib/canvas-room", () => ({ CanvasRoom: class CanvasRoom {} }));
 vi.mock("./mail", () => ({
+  InboxDO: class InboxDO {},
   allInboxIds: mocks.allInboxIds,
   personalMailHost: () => ({}),
 }));
@@ -36,10 +36,11 @@ vi.mock("#api/server", async () => {
   return { default: new Hono().get("/ping", (c) => c.text("pong")) };
 });
 
-const CRON_TRASH_CLEANUP = "0 3 * * *";
-const CRON_NOTIFICATIONS = "*/15 * * * *";
-const CRON_MAIL = "*/5 * * * *";
-const CRON_AUDIT = "30 3 * * *";
+const CRON = "*/15 * * * *";
+const at = (hour: number, minute: number) => Date.UTC(2026, 0, 1, hour, minute);
+const NOON = at(12, 0);
+const CLEANUP_TICK = at(3, 0);
+const AUDIT_TICK = at(3, 30);
 
 const env = {
   DB: {} as D1Database,
@@ -51,11 +52,11 @@ const env = {
 } as unknown as Env;
 
 /** Runs a scheduled event and waits for every job it started with `waitUntil`. */
-async function fireCron(cron: string): Promise<void> {
+async function fireCron(scheduledTime: number): Promise<void> {
   const pending: Promise<unknown>[] = [];
   const ctx = { waitUntil: (p: Promise<unknown>) => pending.push(p) } as unknown as ExecutionContext;
   const { default: handler } = await import("./fetch");
-  handler.scheduled({ cron, scheduledTime: 0, noRetry: () => {} } as unknown as ScheduledController, env, ctx);
+  handler.scheduled({ cron: CRON, scheduledTime, noRetry: () => {} } as unknown as ScheduledController, env, ctx);
   await Promise.all(pending);
 }
 
@@ -87,30 +88,24 @@ describe("the Worker's default export", () => {
     expect(missing.status).toBe(404);
   });
 
-  it("runs only the trash clean-up on its schedule", async () => {
-    await fireCron(CRON_TRASH_CLEANUP);
-    expect(mocks.runTrashCleanup).toHaveBeenCalledTimes(1);
-    expect(mocks.runNotificationProducers).not.toHaveBeenCalled();
-    expect(mocks.runScheduled).not.toHaveBeenCalled();
-  });
-
-  it("runs only the notification producers on their schedule", async () => {
-    await fireCron(CRON_NOTIFICATIONS);
+  it("runs only the notification producers on an ordinary tick", async () => {
+    await fireCron(NOON);
     expect(mocks.runNotificationProducers).toHaveBeenCalledWith(env.DB, "owner@example.com");
     expect(mocks.runTrashCleanup).not.toHaveBeenCalled();
     expect(mocks.runScheduled).not.toHaveBeenCalled();
+    expect(mocks.runPersonalAuditJobs).not.toHaveBeenCalled();
   });
 
-  it("runs only the mail scheduler on its schedule, over every inbox", async () => {
-    await fireCron(CRON_MAIL);
-    expect(mocks.runScheduled).toHaveBeenCalledTimes(1);
+  it("adds the trash clean-up and the mail sweep over every inbox at 03:00", async () => {
+    await fireCron(CLEANUP_TICK);
+    expect(mocks.runTrashCleanup).toHaveBeenCalledTimes(1);
     expect(mocks.runScheduled.mock.calls[0][2]).toEqual(["inbox-1"]);
-    expect(mocks.runTrashCleanup).not.toHaveBeenCalled();
-    expect(mocks.runNotificationProducers).not.toHaveBeenCalled();
+    expect(mocks.runNotificationProducers).toHaveBeenCalledTimes(1);
+    expect(mocks.runPersonalAuditJobs).not.toHaveBeenCalled();
   });
 
-  it("runs only the audit jobs on their schedule", async () => {
-    await fireCron(CRON_AUDIT);
+  it("adds the audit jobs at 03:30", async () => {
+    await fireCron(AUDIT_TICK);
     expect(mocks.runPersonalAuditJobs).toHaveBeenCalledTimes(1);
     expect(mocks.runTrashCleanup).not.toHaveBeenCalled();
     expect(mocks.runScheduled).not.toHaveBeenCalled();
@@ -119,7 +114,7 @@ describe("the Worker's default export", () => {
   it("logs a failed job and does not reject, so the event finishes", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.runScheduled.mockRejectedValue(new Error("boom"));
-    await expect(fireCron(CRON_MAIL)).resolves.toBeUndefined();
+    await expect(fireCron(CLEANUP_TICK)).resolves.toBeUndefined();
     expect(error).toHaveBeenCalledWith("[Mail] failed:", "boom", expect.any(String));
     error.mockRestore();
   });

@@ -1,7 +1,7 @@
 // Search (tier 1; spec packages/design/spec/components/Search.json). A search trigger that opens a dialog with a query field
 // and the result list. The trigger is the `trigger` slot (a default search button); the dialog is a Modal, which draws its
-// own panel and scrim. While the query has no results the dialog shows the default "no results" text (Slint cannot place a
-// slot inside a popup's children, so there is no `empty` slot).
+// own panel and scrim. While the query has no results the dialog shows the caller's children (the web `empty` slot: Slint
+// takes it as the Search's children, since a slot cannot sit inside a popup), or the default "no results" text when none are given.
 //
 // The caller supplies `results` for the query and answers `update-query`. A press (or Enter) on a result fires `select` with
 // the result and closes the dialog. To fetch the results over HTTP, as the web does, the app passes `endpoint` and the query
@@ -278,7 +278,15 @@ export component Search inherits HorizontalLayout {
                     }
                 }
 
-                if root.shows-empty() : Text {
+                // The caller's `empty` content (the children), laid out while the query has no results.
+                // A layout keeps the room of an invisible child, so the cap is what takes it away while results show.
+                empty-box := VerticalLayout {
+                    max-height: root.shows-empty() ? 100000px : 0px;
+                    @children
+                }
+
+                // The default no-results text, unless the caller gave its own content (the layout above has a height).
+                if root.shows-empty() && empty-box.preferred-height <= 0px : Text {
                     text: UiStrings.search-no-results;
                     color: empty-text.color;
                     font-family: empty-text.font-family;

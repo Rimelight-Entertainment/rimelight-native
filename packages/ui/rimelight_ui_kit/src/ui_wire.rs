@@ -26,7 +26,7 @@
 ///
 /// pub mod style {
 ///     use super::*;
-///     rimelight_ui_kit::wire_ui!(Ui, UiState, UiEnv, BoxStyle, UiTextStyle, Router, CursorKind, TreeModel, TreeItem, TreeRowInfo, TableModel, TableDataRow, TableColumn, TableSort, TableColumnFilter, TableCellSpan, TableAggregation, RadioNav, RadioItem, InputDateModel, CalendarGridDay, InputTimeModel, LocaleSelectorModel, SelectItem, LocaleItem, CheckboxGroupModel, ListboxModel, ListItem, InputTagsModel, TagItem, InputPinModel, FileUploadModel, SidebarModel, SidebarItem, SidebarRowInfo, SidebarItemKind, InputMenuNav, VideoModel, SplitterModel, SplitterPanel, DateModel, PackageManagersModel, CalendarModel, CalendarDay, ChartModel, ChartDataPoint, MenuItem, MenuRow, MenuNav, MenuItemKind, CheckState, UiPalette, AccordionModel, SelectNav, ColorHex, FormValues, FormValue, ChatPromptModel);
+///     rimelight_ui_kit::wire_ui!(Ui, UiState, UiEnv, BoxStyle, UiTextStyle, Router, CursorKind, TreeModel, TreeItem, TreeRowInfo, TableModel, TableDataRow, TableColumn, TableSort, TableColumnFilter, TableCellSpan, TableAggregation, RadioNav, RadioItem, InputDateModel, CalendarGridDay, InputTimeModel, LocaleSelectorModel, SelectItem, LocaleItem, CheckboxGroupModel, ListboxModel, ListItem, InputTagsModel, TagItem, InputPinModel, FileUploadModel, SidebarModel, SidebarItem, SidebarRowInfo, SidebarItemKind, InputMenuNav, VideoModel, SplitterModel, SplitterPanel, DateModel, PackageManagersModel, CalendarModel, CalendarDay, ChartModel, ChartDataPoint, MenuItem, MenuRow, MenuNav, MenuItemKind, CheckState, UiPalette, AccordionModel, SelectNav, ColorHex, FormValues, FormValue, ChatPromptModel, LayerStack);
 /// }
 ///
 /// fn main() -> Result<(), slint::PlatformError> {
@@ -37,12 +37,12 @@
 /// ```
 #[macro_export]
 macro_rules! wire_ui {
-    ($ui:ident, $state:ident, $env:ident, $box_style:ident, $text_style:ident, $router:ident, $cursor:ident, $tree_model:ident, $tree_item:ident, $tree_row:ident, $table_model:ident, $table_row:ident, $table_column:ident, $table_sort:ident, $column_filter:ident, $cell_span:ident, $table_aggregation:ident, $radio_nav:ident, $radio_item:ident, $date_model:ident, $calendar_day:ident, $time_model:ident, $locale_model:ident, $select_item:ident, $locale_item:ident, $cg_model:ident, $list_model:ident, $list_item:ident, $tags_model:ident, $tag_item:ident, $pin_model:ident, $file_model:ident, $sidebar_model:ident, $sidebar_item:ident, $sidebar_row:ident, $sidebar_kind:ident, $input_menu_nav:ident, $video_model:ident, $splitter_model:ident, $splitter_panel:ident, $date_text_model:ident, $pm_model:ident, $calendar_model:ident, $calendar_cell:ident, $chart_model:ident, $chart_point:ident, $menu_item:ident, $menu_row:ident, $menu_nav:ident, $menu_kind:ident, $check_state:ident, $ui_palette:ident, $accordion_model:ident, $select_nav:ident, $color_hex:ident, $form_values:ident, $form_value:ident, $chat_prompt_model:ident $(,)?) => {
+    ($ui:ident, $state:ident, $env:ident, $box_style:ident, $text_style:ident, $router:ident, $cursor:ident, $tree_model:ident, $tree_item:ident, $tree_row:ident, $table_model:ident, $table_row:ident, $table_column:ident, $table_sort:ident, $column_filter:ident, $cell_span:ident, $table_aggregation:ident, $radio_nav:ident, $radio_item:ident, $date_model:ident, $calendar_day:ident, $time_model:ident, $locale_model:ident, $select_item:ident, $locale_item:ident, $cg_model:ident, $list_model:ident, $list_item:ident, $tags_model:ident, $tag_item:ident, $pin_model:ident, $file_model:ident, $sidebar_model:ident, $sidebar_item:ident, $sidebar_row:ident, $sidebar_kind:ident, $input_menu_nav:ident, $video_model:ident, $splitter_model:ident, $splitter_panel:ident, $date_text_model:ident, $pm_model:ident, $calendar_model:ident, $calendar_cell:ident, $chart_model:ident, $chart_point:ident, $menu_item:ident, $menu_row:ident, $menu_nav:ident, $menu_kind:ident, $check_state:ident, $ui_palette:ident, $accordion_model:ident, $select_nav:ident, $color_hex:ident, $form_values:ident, $form_value:ident, $chat_prompt_model:ident, $layer_stack:ident $(,)?) => {
         /// Sets `Ui.viewport-width`, `Ui.box`, `Ui.text` (the resolver), `Router.navigate` (`navigate`) and the `TreeModel`
         /// callbacks (`rows`, `toggled`, `avatar-image`) on the window `component`.
         pub fn install_ui<'a, C>(component: &'a C, navigate: impl Fn(&str) + 'static)
         where
-            C: ::slint::ComponentHandle,
+            C: ::slint::ComponentHandle + 'static,
             $ui<'a>: ::slint::Global<'a, C>,
             $router<'a>: ::slint::Global<'a, C>,
             $tree_model<'a>: ::slint::Global<'a, C>,
@@ -70,6 +70,7 @@ macro_rules! wire_ui {
             $accordion_model<'a>: ::slint::Global<'a, C>,
             $form_values<'a>: ::slint::Global<'a, C>,
             $chat_prompt_model<'a>: ::slint::Global<'a, C>,
+            for<'b> $layer_stack<'b>: ::slint::Global<'b, C>,
         {
             let window = ::slint::ComponentHandle::window(component);
             let size = window.size().to_logical(window.scale_factor());
@@ -1389,6 +1390,73 @@ macro_rules! wire_ui {
                     $crate::chat::submitted_text(text.as_str()).unwrap_or_default(),
                 )
             });
+
+            // The stack of the window (`LayerStack`, header.slint). One table per window. Its beat advances every 100 ms,
+            // only while a layer is registered; a layer re-reports on each beat, and one that stops reporting for two beats
+            // is pruned.
+            let layers = <$layer_stack<'a> as ::slint::Global<'a, C>>::get(component);
+            let table = ::std::rc::Rc::new(::std::cell::RefCell::new(
+                $crate::layer_stack::LayerTable::default(),
+            ));
+            let timer = ::std::rc::Rc::new(::slint::Timer::default());
+            let window = ::slint::ComponentHandle::as_weak(component);
+            {
+                let table = ::std::rc::Rc::clone(&table);
+                layers.on_next_key(move || {
+                    ::slint::SharedString::from(table.borrow_mut().fresh_key())
+                });
+            }
+            {
+                let table = ::std::rc::Rc::clone(&table);
+                let timer = ::std::rc::Rc::clone(&timer);
+                layers.on_report(
+                    move |key: ::slint::SharedString,
+                          banner: bool,
+                          stack: i32,
+                          height: f32,
+                          beat: i32| {
+                        table
+                            .borrow_mut()
+                            .report(key.as_str(), banner, stack, height, beat);
+                        if !timer.running() {
+                            timer.restart();
+                        }
+                    },
+                );
+            }
+            {
+                let table = ::std::rc::Rc::clone(&table);
+                layers.on_top_of(move |key: ::slint::SharedString, _revision: i32| -> f32 {
+                    table.borrow().top_of(key.as_str())
+                });
+            }
+            layers.on_hidden(|scroll_y: f32, scroll_down: bool| -> bool {
+                $crate::layer_stack::hidden(scroll_y, scroll_down)
+            });
+            {
+                let table = ::std::rc::Rc::clone(&table);
+                let timer_weak = ::std::rc::Rc::downgrade(&timer);
+                timer.start(
+                    ::slint::TimerMode::Repeated,
+                    ::std::time::Duration::from_millis(100),
+                    move || {
+                        let Some(window) = window.upgrade() else {
+                            return;
+                        };
+                        let (beat, empty) = {
+                            let mut table = table.borrow_mut();
+                            (table.tick(), table.is_empty())
+                        };
+                        <$layer_stack as ::slint::Global<'_, C>>::get(&window).set_beat(beat);
+                        if empty {
+                            if let Some(timer) = timer_weak.upgrade() {
+                                timer.stop();
+                            }
+                        }
+                    },
+                );
+            }
+            timer.stop();
         }
 
         // The rules of the Menu and ContextMenu, Select and ColorHex components. Each is its own module, so the helpers the

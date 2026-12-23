@@ -1783,6 +1783,73 @@ pub fn wire_menu(ui: &ComponentInstance) {
     });
 }
 
+/// The `LayerStack` callbacks of one window, answered by `rimelight_ui_kit::layer_stack`. The beat is advanced by a timer
+/// that runs only while a layer is registered; the timer is kept alive by the callbacks that hold it.
+pub fn wire_layers(ui: &ComponentInstance) {
+    use rimelight_ui_kit::layer_stack::LayerTable;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    const STACK: &str = "LayerStack";
+    let table = Rc::new(RefCell::new(LayerTable::default()));
+    let timer = Rc::new(slint::Timer::default());
+
+    let keys = Rc::clone(&table);
+    on_global(ui, STACK, "next-key", move |_| {
+        Value::String(keys.borrow_mut().fresh_key().into())
+    });
+
+    let reports = Rc::clone(&table);
+    let running = Rc::clone(&timer);
+    on_global(ui, STACK, "report", move |args| {
+        reports.borrow_mut().report(
+            text(arg(args, 0)).as_str(),
+            flag(arg(args, 1)),
+            int(arg(args, 2)),
+            length(arg(args, 3)),
+            int(arg(args, 4)),
+        );
+        if !running.running() {
+            running.restart();
+        }
+        Value::Void
+    });
+
+    let tops = Rc::clone(&table);
+    on_global(ui, STACK, "top-of", move |args| {
+        Value::Number(f64::from(tops.borrow().top_of(text(arg(args, 0)).as_str())))
+    });
+    on_global(ui, STACK, "hidden", |args| {
+        Value::Bool(rimelight_ui_kit::layer_stack::hidden(
+            length(arg(args, 0)),
+            flag(arg(args, 1)),
+        ))
+    });
+
+    let weak = ui.as_weak();
+    let timer_weak = Rc::downgrade(&timer);
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(100),
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let (beat, empty) = {
+                let mut table = table.borrow_mut();
+                (table.tick(), table.is_empty())
+            };
+            if let Err(e) = ui.set_global_property(STACK, "beat", Value::Number(f64::from(beat))) {
+                panic!("{STACK}.beat: {e}");
+            }
+            if empty && let Some(timer) = timer_weak.upgrade() {
+                timer.stop();
+            }
+        },
+    );
+    timer.stop();
+}
+
 // Command palette (S9.3). The palette filters, moves the highlight and picks its own rows (CommandPalette, rimelight_ui).
 // The gallery fills its rows from the sample pages and answers `select(value)` with the route of the picked row.
 

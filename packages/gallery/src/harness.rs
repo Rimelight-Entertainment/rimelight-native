@@ -281,6 +281,7 @@ pub fn build(compiled: &CompilationResult, options: &Options) -> Result<Componen
     // Every window that shows a Select or a Menu wires their search callbacks (S6, S7), and a ColorPicker its hex parser.
     nav::wire_select(&ui);
     nav::wire_menu(&ui);
+    nav::wire_layers(&ui);
     nav::wire_colour(&ui);
     nav::wire_models(&ui);
     set(&ui, "rows", list(sidebar_rows(&options.apps, &[])));

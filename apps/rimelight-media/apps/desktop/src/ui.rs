@@ -75,7 +75,8 @@ pub mod style {
         ColorHex,
         FormValues,
         FormValue,
-        ChatPromptModel
+        ChatPromptModel,
+        LayerStack
     );
     rimelight_ui_kit::wire_ui_strings!(UiStrings);
 }

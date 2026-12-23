@@ -12,6 +12,7 @@
 // When `href` is set the strip is a link: a click, Enter or Space follows it (Router.navigate, or Platform.open-url for
 // `external` and target "_blank"). The action and close buttons stay on top and keep their own clicks.
 import { Ui, UiState, BoxStyle, UiTextStyle, UiText, Router } from "../ui.slint";
+import { LayerStack } from "header.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { UiPalette, Size, ButtonVariant, ButtonShape, ActionButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
@@ -44,6 +45,15 @@ export component Banner {
     in property <string> aria-label;
     // Limits the content to a centred max-width container (the web `contain`, max-w 90rem). Off, the strip fills its width.
     in property <bool> contain: true;
+    // Pins the strip to the top of the window as the web `sticky` does: it keeps its place in the page until the top of its
+    // slot passes it, then stays at the slot. The strip takes room in the page. See Stacking in header.slint.
+    in property <bool> sticky: false;
+    // Pins the strip to the top of the window and takes no room in the page. Overrides `sticky`.
+    in property <bool> fixed: false;
+    // Collapses the strip, up and off the top, when the page scrolls down.
+    in property <bool> hide-on-scroll: false;
+    // Order among the stacked layers of the window (headers and banners). Ties keep their registration order.
+    in property <int> stack-index: 0;
     // Action buttons before the close control. Each is pressed through `action`, with its `value`.
     in property <[ActionButton]> actions;
     // The web `class` prop: utilities appended to the root slot.
@@ -116,9 +126,74 @@ export component Banner {
     // The web max-w-[90rem] of the contained container.
     property <length> contain-max: 1440px * Tokens.zoom-factor;
 
-    // The strip takes the parent's width and the height of its row.
+    // The strip takes the parent's width and the height of its row. A fixed strip takes no room: its root is 0 high and
+    // the strip is drawn at its slot.
     horizontal-stretch: 1;
-    height: row.preferred-height;
+    property <length> layer-height: row.preferred-height;
+    height: root.fixed ? 0px : root.layer-height;
+    z: root.stacked ? 1 : 0;
+
+    // Stacking (see Stacking in header.slint). `natural-y` is where the strip sits in its layout; scrolling moves it, so its
+    // changes give the scroll direction, and the distance scrolled is the largest natural y seen less the current one.
+    property <bool> stacked: root.fixed || root.sticky;
+    property <string> layer-key;
+    property <length> natural-y: root.absolute-position.y;
+    property <length> last-y;
+    property <length> peak-y;
+    property <bool> collapsed: root.stacked && root.hide-on-scroll && LayerStack.hidden(LayerStack.scroll-y, LayerStack.scroll-down);
+    // The height the strip takes in the stack: nothing while it is collapsed.
+    property <length> reported: root.stacked && !root.collapsed ? root.layer-height : 0px;
+    // The top of this strip's slot. The window's `revision` runs it again whenever a layer reports.
+    property <length> slot-top: root.layer-key == "" ? 0px : LayerStack.top-of(root.layer-key, LayerStack.revision);
+    // Where the strip is drawn: a sticky one at its place or at the slot, whichever is lower; a fixed one at the slot. A
+    // collapsed one moves up by its own height.
+    property <length> pinned-y: root.fixed ? root.slot-top : max(root.natural-y, root.slot-top);
+    property <length> offset-y: root.stacked ? root.pinned-y - (root.collapsed ? root.layer-height : 0px) - root.natural-y : 0px;
+    property <int> beat: LayerStack.beat;
+
+    function report-now() {
+        if (root.stacked && root.layer-key != "") {
+            LayerStack.report(root.layer-key, true, root.stack-index, root.reported, LayerStack.beat);
+            LayerStack.revision += 1;
+        }
+    }
+
+    // A layer created with the window runs `init` before the window's wiring answers `next-key`, which then gives "". The
+    // timer asks again until the layer has its key.
+    function register() {
+        root.layer-key = LayerStack.next-key();
+        if (root.layer-key != "") {
+            root.last-y = root.natural-y;
+            root.peak-y = root.natural-y;
+            root.report-now();
+        }
+    }
+
+    init => { root.register(); }
+    Timer {
+        interval: 50ms;
+        running: root.stacked && root.layer-key == "";
+        triggered => { root.register(); }
+    }
+    changed natural-y => {
+        if (root.stacked) {
+            if (root.natural-y < root.last-y) {
+                LayerStack.scroll-down = true;
+            } else if (root.natural-y > root.last-y) {
+                LayerStack.scroll-down = false;
+            }
+            root.last-y = root.natural-y;
+            if (root.natural-y > root.peak-y) {
+                root.peak-y = root.natural-y;
+            }
+            LayerStack.scroll-y = root.peak-y - root.natural-y;
+        }
+    }
+    changed beat => { root.report-now(); }
+    changed reported => { root.report-now(); }
+    changed stack-index => { root.report-now(); }
+    changed stacked => { root.report-now(); }
+
 
     // The leading slot: empty by default, so it takes no room until the caller fills it.
     slot leading << leading-default := Rectangle {
@@ -165,6 +240,9 @@ export component Banner {
     }
 
     box := Rectangle {
+        width: parent.width;
+        height: root.layer-height;
+        y: root.offset-y;
         visible: root-style.visible;
         opacity: root-style.opacity;
         background: root-style.background;

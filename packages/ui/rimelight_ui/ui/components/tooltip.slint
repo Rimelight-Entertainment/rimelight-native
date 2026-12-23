@@ -11,9 +11,12 @@
 // - `open`: the controlled value. True shows the tooltip; `update-open` reports every change of the shown state.
 // - TooltipHub: a press, key, popup or scroll after the hover began hides a hover-shown tooltip.
 //
+// Rich content. The children of a Tooltip (the web `content` slot) are drawn in the in-place bubble, so they show on hover
+// as well as when `open` is set; a plain text tooltip still uses the overlay. Placement, open, update-open and the hover
+// delay are the same for both. With no children nothing changes.
+//
 // Not built: keyboard focus does not show the tooltip (the Tier 1 spec shows it on hover only, though the trigger context
-// carries `focused`); the spec's `body` slot (rich content) cannot sit in the overlay, and a slot cannot share the name of
-// the `body` property.
+// carries `focused`).
 import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
@@ -110,6 +113,9 @@ component TooltipPart inherits Rectangle {
     in property <BoxStyle> key-box;
     in property <UiTextStyle> key-text;
 
+    // True when the caller gave rich content (the children): the content then replaces the text.
+    out property <bool> rich: inner.preferred-width > 0px;
+
     // The gap between the anchor and the bubble: the content's margin on the side facing the anchor (the theme's mb-1.5 ...).
     property <length> gap: root.placement == TooltipPlacement.top ? root.content-style.margin-bottom
         : root.placement == TooltipPlacement.bottom ? root.content-style.margin-top
@@ -173,7 +179,7 @@ component TooltipPart inherits Rectangle {
         spacing: root.body-box.spacing;
         alignment: center;
 
-        Text {
+        if !root.rich : Text {
             text: root.text;
             color: root.body-style.color;
             font-family: root.body-style.font-family;
@@ -183,6 +189,11 @@ component TooltipPart inherits Rectangle {
             min-height: root.body-style.line-height > 0px ? root.body-style.line-height : self.preferred-height;
             max-height: self.min-height;
             vertical-alignment: center;
+        }
+
+        // The rich content of the tooltip (the web `content` slot): the caller's children, drawn in the bubble.
+        inner := VerticalLayout {
+            @children
         }
 
         if root.shortcut.length > 0 : VerticalLayout {
@@ -270,14 +281,15 @@ export component Tooltip inherits Rectangle {
     // True once the pointer has rested on the trigger for the hover delay.
     property <bool> hover-ready: false;
 
-    // True while the bubble is drawn.
-    property <bool> is-shown: root.body != "" && (root.open || (root.live && root.hover-ready));
-    // True while the overlay draws the bubble (hover-shown); a controlled one is drawn in place.
-    property <bool> overlay-shown: root.is-shown && !root.open;
-
-    // The in-place bubble's opacity: 1 while `open`. Written from handlers, so it is not a constant and the compiler keeps the
-    // closed bubble (laid out, invisible) as the web keeps its content box.
-    property <float> bubble-opacity: 0;
+    // True when the caller gave rich content (the children), read from the in-place bubble.
+    property <bool> rich: bubble.rich;
+    // True while the bubble is drawn: a body, or rich content, shown while open or on hover.
+    property <bool> is-shown: (root.body != "" || root.rich) && (root.open || (root.live && root.hover-ready));
+    // True while the overlay draws the bubble (hover-shown, plain text). A controlled one, and any with rich content, is drawn
+    // in place.
+    property <bool> overlay-shown: root.is-shown && !root.open && !root.rich;
+    // True while the in-place bubble is drawn: controlled open, or a rich tooltip on hover.
+    property <bool> in-place-shown: root.is-shown && (root.open || root.rich);
 
     // This tooltip's id in TooltipLayer, taken once.
     property <int> id: 0;
@@ -305,12 +317,7 @@ export component Tooltip inherits Rectangle {
         TooltipLayer.body-style = root.body-style;
     }
 
-    changed open => {
-        root.bubble-opacity = root.open ? 1 : 0;
-    }
-
     init => {
-        root.bubble-opacity = root.open ? 1 : 0;
         TooltipLayer.next-id += 1;
         root.id = TooltipLayer.next-id;
         if (root.overlay-shown) {
@@ -376,10 +383,12 @@ export component Tooltip inherits Rectangle {
         }
     }
 
-    // The in-place bubble: shown while the tooltip is controlled open, so several can be open at once. Otherwise it stays
-    // laid out and hidden (the web content box is there too); the overlay draws the hover-shown one.
-    if root.body != "" : TooltipPart {
-        opacity: root.bubble-opacity;
+    // The in-place bubble: shown while the tooltip is controlled open (so several can be open at once), and on hover when
+    // the caller gave rich content. Otherwise it stays laid out and invisible; the overlay draws the plain hover bubble. The
+    // caller's children (the rich content) are drawn here.
+    bubble := TooltipPart {
+        opacity: root.in-place-shown ? 1 : 0;
+        @children
         text: root.body;
         shortcut: root.shortcut;
         placement: root.placement;

@@ -11,13 +11,13 @@ pub mod style {
         AccordionModel, BoxStyle, CalendarDay, CalendarGridDay, CalendarModel, ChartDataPoint,
         ChartModel, ChatPromptModel, CheckState, CheckboxGroupModel, ColorHex, CursorKind,
         DateModel, FileUploadModel, FormValue, FormValues, InputDateModel, InputMenuNav,
-        InputPinModel, InputTagsModel, InputTimeModel, ListItem, ListboxModel, LocaleItem,
-        LocaleSelectorModel, MenuItem, MenuItemKind, MenuNav, MenuRow, PackageManagersModel,
-        RadioItem, RadioNav, Router, SelectItem, SelectNav, SidebarItem, SidebarItemKind,
-        SidebarModel, SidebarRowInfo, SplitterModel, SplitterPanel, TableAggregation,
-        TableCellSpan, TableColumn, TableColumnFilter, TableDataRow, TableModel, TableSort,
-        TagItem, TreeItem, TreeModel, TreeRowInfo, Ui, UiEnv, UiPalette, UiState, UiStrings,
-        UiTextStyle, VideoModel,
+        InputPinModel, InputTagsModel, InputTimeModel, LayerStack, ListItem, ListboxModel,
+        LocaleItem, LocaleSelectorModel, MenuItem, MenuItemKind, MenuNav, MenuRow,
+        PackageManagersModel, RadioItem, RadioNav, Router, SelectItem, SelectNav, SidebarItem,
+        SidebarItemKind, SidebarModel, SidebarRowInfo, SplitterModel, SplitterPanel,
+        TableAggregation, TableCellSpan, TableColumn, TableColumnFilter, TableDataRow, TableModel,
+        TableSort, TagItem, TreeItem, TreeModel, TreeRowInfo, Ui, UiEnv, UiPalette, UiState,
+        UiStrings, UiTextStyle, VideoModel,
     };
     rimelight_ui_kit::wire_ui!(
         Ui,
@@ -77,7 +77,8 @@ pub mod style {
         ColorHex,
         FormValues,
         FormValue,
-        ChatPromptModel
+        ChatPromptModel,
+        LayerStack
     );
     rimelight_ui_kit::wire_ui_strings!(UiStrings);
 }

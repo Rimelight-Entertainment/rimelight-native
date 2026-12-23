@@ -514,7 +514,10 @@ fn close_preview(inner: &Inner) {
         return;
     };
     if let Some(Playing { player, path }) = playing {
-        drop(player);
+        // Its own block, so the player closes here on every platform (off Windows it is a stand-in with no `Drop`).
+        {
+            let _closing = player;
+        }
         let _ = std::fs::remove_file(path);
     }
     if let Some(ui) = inner.ui.upgrade() {

@@ -21,7 +21,10 @@ jobs:
     name: Windows quick gate
     if: github.event_name != 'schedule'
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
+    # Several app UI crates compiling at once exhaust the runner's memory.
+    env:
+      CARGO_BUILD_JOBS: 2
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install toolchain from rust-toolchain.toml

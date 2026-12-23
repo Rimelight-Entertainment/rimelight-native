@@ -25,6 +25,13 @@ mod popout;
 // Installer hooks, the start-up update check and the forced-update watcher (REL.2 and REL.3, decision 0047).
 #[cfg(windows)]
 mod update;
+#[cfg(windows)]
+use update::about_check;
+/// Only the Windows installed copy has an update check.
+#[cfg(not(windows))]
+fn about_check() -> Option<std::sync::Arc<dyn Fn() -> String + Send + Sync>> {
+    None
+}
 
 use slint::ComponentHandle as _;
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
@@ -210,7 +217,7 @@ fn main() -> ExitCode {
             .into(),
         );
     });
-    let about_check = update::about_check();
+    let about_check = about_check();
     app.ui.set_about_can_check(about_check.is_some());
     if let Some(check) = about_check {
         let weak = app.ui.as_weak();

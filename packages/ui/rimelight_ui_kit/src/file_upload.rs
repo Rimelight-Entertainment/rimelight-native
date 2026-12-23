@@ -27,8 +27,15 @@ pub fn selection(picked: &[String], multiple: bool) -> Vec<String> {
     }
 }
 
+/// A wasm build has no blocking file dialog, so nothing is picked there.
+#[cfg(target_arch = "wasm32")]
+pub fn pick(_accept: &str, _multiple: bool) -> Vec<String> {
+    Vec::new()
+}
+
 /// Opens the native file dialog for `accept` (a list such as "image/*, application/pdf") and returns the chosen paths. One
 /// file is picked unless `multiple` is set. A cancelled dialog returns no files.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn pick(accept: &str, multiple: bool) -> Vec<String> {
     let mut dialog = rfd::FileDialog::new();
     let extensions = extensions_for(accept);
@@ -49,6 +56,7 @@ pub fn pick(accept: &str, multiple: bool) -> Vec<String> {
 
 /// The file extensions an accept list allows: `.ext` entries as written, and the usual extensions for the MIME groups the
 /// dialog understands. Other MIME types add no filter.
+#[cfg(not(target_arch = "wasm32"))]
 fn extensions_for(accept: &str) -> Vec<String> {
     let mut out = Vec::new();
     for token in accept

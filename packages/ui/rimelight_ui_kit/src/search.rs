@@ -7,11 +7,17 @@
 //! thread (`slint::invoke_from_event_loop`).
 //!
 //! A host that sets the Slint `results` itself does not need this module: the component never fetches.
+//!
+//! `Search` blocks a worker thread, so a wasm build has the parsing and URL rules only.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::atomic::{AtomicU64, Ordering};
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Arc, OnceLock};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
+#[cfg(not(target_arch = "wasm32"))]
 /// The wait after the last keystroke before the query is sent, as on the web.
 pub const DEBOUNCE: Duration = Duration::from_millis(200);
 
@@ -68,6 +74,7 @@ pub fn query_url(endpoint: &str, query: &str) -> String {
     out
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn client() -> &'static reqwest::blocking::Client {
     static CLIENT: OnceLock<reqwest::blocking::Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
@@ -78,6 +85,7 @@ fn client() -> &'static reqwest::blocking::Client {
     })
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// Fetches the hits of one URL. A failed request gives no hits and is logged, as the web logs its failure.
 fn fetch(url: &str) -> Vec<SearchHit> {
     let response = client().get(url).send();
@@ -100,6 +108,7 @@ fn fetch(url: &str) -> Vec<SearchHit> {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// Debounced, latest-wins search against one endpoint. Keep one per search field.
 #[derive(Debug, Clone)]
 pub struct Search {
@@ -107,6 +116,7 @@ pub struct Search {
     generation: Arc<AtomicU64>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Search {
     pub fn new(endpoint: impl Into<String>) -> Self {
         Self {

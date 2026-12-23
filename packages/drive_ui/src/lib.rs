@@ -55,6 +55,8 @@ pub mod upload {
     #[derive(Debug, Clone, PartialEq, Eq, Default)]
     pub struct UploadView {
         pub items: Vec<UploadItem>,
+        /// Always empty on the web: no upload runs there.
+        pub finished: Vec<UploadItem>,
     }
 
     /// The web's upload queue: it keeps the items it was given, each failed, and runs nothing.
@@ -77,6 +79,7 @@ pub mod upload {
         /// A snapshot of the queue.
         pub fn view(&self) -> UploadView {
             UploadView {
+                finished: Vec::new(),
                 items: self
                     .items
                     .lock()

@@ -21,7 +21,7 @@ jobs:
     name: Windows quick gate
     if: github.event_name != 'schedule'
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install toolchain from rust-toolchain.toml
@@ -29,13 +29,15 @@ jobs:
       - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
       - name: Fetch FFmpeg (the media crates link its import libraries)
         run: cargo xtask ffmpeg
+      - name: Install slint-viewer (the gate compiles every app's Slint with it)
+        run: cargo install slint-viewer --version 1.19.1 --locked
       - run: cargo run -p xtask -- gate quick
 
   linux:
     if: github.event_name != 'schedule'
     name: Linux test gate
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install Slint Linux dependencies
@@ -54,6 +56,8 @@ jobs:
       - name: Install toolchain from rust-toolchain.toml
         run: rustup show
       - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+      - name: Install slint-viewer (the gate compiles every app's Slint with it)
+        run: cargo install slint-viewer --version 1.19.1 --locked
       - run: cargo run -p xtask -- gate test
 
   wasm:

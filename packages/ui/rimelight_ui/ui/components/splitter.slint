@@ -317,8 +317,6 @@ export component Splitter inherits Rectangle {
     // The `content` slot: the caller's panel content, drawn below the grips. It is the same slot as the web's `contentSlot`,
     // with the same context: the readouts above (sizes, offsets, percentages, collapsed, resizing).
     slot content << content-default := Rectangle {
-        width: parent.width;
-        height: parent.height;
     }
     content {}
 
@@ -399,14 +397,11 @@ export component Splitter inherits Rectangle {
             border-width: grip.box-style.outline-width;
             border-color: grip.box-style.outline-color;
             border-radius: grip.box-style.radius-top-left;
-            background: transparent;
         }
 
         // The one Tab stop of the grip: it takes focus and keys.
         fs := FocusScope {
             enabled: usable;
-            width: parent.width;
-            height: parent.height;
             key-pressed(event) => {
                 if ((event.text == Key.Return || event.text == Key.Space) && root.action == SplitterAction.collapse) {
                     root.toggle(index);

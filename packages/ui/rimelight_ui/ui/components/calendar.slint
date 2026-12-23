@@ -165,8 +165,6 @@ export component CalendarCell inherits Rectangle {
     visible: root.shown-cell && root.cell-box.visible;
 
     Rectangle {
-        width: parent.width;
-        height: parent.height;
         background: root.cell-box.background;
         border-radius: root.cell-box.radius-top-left;
         border-width: root.cell-box.border-width;
@@ -493,8 +491,6 @@ export component Calendar inherits Rectangle {
     fs := FocusScope {
         x: 0px;
         y: 0px;
-        width: root.width;
-        height: root.height;
         focus-on-click: false;
 
         key-pressed(event) => {
@@ -573,17 +569,13 @@ export component Calendar inherits Rectangle {
     slot week-day << week-day-default := Rectangle {
         x: 0px;
         y: 0px;
-        width: root.width;
-        height: root.height;
         visible: root.day-view;
-        background: transparent;
 
         for bi in CalendarModel.indices(root.blocks) : Rectangle {
             x: bi * (root.block-w + root.gap);
             y: 0px;
             width: root.block-w;
             height: root.height;
-            background: transparent;
 
             // Weekday labels, in the order of the week start.
             for lab[li] in CalendarModel.indices(7) : Text {
@@ -606,10 +598,7 @@ export component Calendar inherits Rectangle {
     slot day << day-default := Rectangle {
         x: 0px;
         y: 0px;
-        width: root.width;
-        height: root.height;
         visible: root.day-view;
-        background: transparent;
 
         for mi[bi] in CalendarModel.indices(root.blocks) : Rectangle {
             property <int> bshown: CalendarModel.step-month(root.shown, mi);
@@ -621,7 +610,6 @@ export component Calendar inherits Rectangle {
             y: 0px;
             width: root.block-w;
             height: root.height;
-            background: transparent;
 
             // Week numbers, one per row of the month.
             for wn[wi] in CalendarModel.indices(6) : Text {
@@ -643,7 +631,6 @@ export component Calendar inherits Rectangle {
                 day: d;
                 index: i;
                 gi: bi * 42 + i;
-                view: 0;
                 week-offset: root.wk;
                 cell: root.cell;
                 cell-w: root.cell;
@@ -669,10 +656,7 @@ export component Calendar inherits Rectangle {
     slot month-cell << month-cell-default := Rectangle {
         x: 0px;
         y: 0px;
-        width: root.width;
-        height: root.height;
         visible: root.view-index == 1;
-        background: transparent;
 
         for mi[bi] in CalendarModel.indices(1) : Rectangle {
             property <int> bshown: CalendarModel.step-month(root.shown, mi);
@@ -683,18 +667,15 @@ export component Calendar inherits Rectangle {
             y: 0px;
             width: root.block-w;
             height: root.height;
-            background: transparent;
 
             for d[i] in bcells : CalendarCell {
                 day: d;
                 index: i;
                 gi: i;
                 view: 1;
-                week-offset: 0;
                 cell: root.cell;
                 cell-w: root.mon-w;
                 first-y: root.head-h;
-                rows-here: 0.0;
                 fixed-weeks: root.fixed-weeks;
                 disable-days-outside-view: root.disable-days-outside-current-view;
                 disabled: root.disabled;
@@ -715,10 +696,7 @@ export component Calendar inherits Rectangle {
     slot year-cell << year-cell-default := Rectangle {
         x: 0px;
         y: 0px;
-        width: root.width;
-        height: root.height;
         visible: root.view-index == 2;
-        background: transparent;
 
         for mi[bi] in CalendarModel.indices(1) : Rectangle {
             property <int> bshown: CalendarModel.step-month(root.shown, mi);
@@ -729,18 +707,15 @@ export component Calendar inherits Rectangle {
             y: 0px;
             width: root.block-w;
             height: root.height;
-            background: transparent;
 
             for d[i] in bcells : CalendarCell {
                 day: d;
                 index: i;
                 gi: i;
                 view: 2;
-                week-offset: 0;
                 cell: root.cell;
                 cell-w: root.mon-w;
                 first-y: root.head-h;
-                rows-here: 0.0;
                 fixed-weeks: root.fixed-weeks;
                 disable-days-outside-view: root.disable-days-outside-current-view;
                 disabled: root.disabled;

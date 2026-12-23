@@ -10,11 +10,15 @@
 //! Space.
 
 use std::cell::RefCell;
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
-use audit_ui::{AuditController, AuditFilter, SavedFilters};
+use audit_ui::AuditController;
+#[cfg(not(target_arch = "wasm32"))]
+use audit_ui::{AuditFilter, SavedFilters};
 use drive_ui::admin::{Tag, TagsAdmin, TagsView};
+#[cfg(not(target_arch = "wasm32"))]
 use rimelight_personal_core::settings;
 use rimelight_personal_feature_storage::PersonalOriginTransport;
 use slint::{ComponentHandle as _, ModelRc, VecModel};
@@ -72,10 +76,12 @@ impl Slots {
     }
 }
 
-/// The saved audit filters, kept in Personal's settings file. A save reads the file, replaces the filters and writes it
+/// The saved audit filters, kept in Personal's settings file (desktop only). A save reads the file, replaces the filters and writes it
 /// back, so the rest of the settings are kept.
+#[cfg(not(target_arch = "wasm32"))]
 struct SettingsFile(PathBuf);
 
+#[cfg(not(target_arch = "wasm32"))]
 impl SavedFilters for SettingsFile {
     fn load(&self) -> Vec<(String, AuditFilter)> {
         match settings::load(&self.0) {
@@ -111,6 +117,7 @@ impl Admin {
 
         let tags = TagsAdmin::new(transport.clone(), TAGS_PATH, notify.clone());
         let mut audit = AuditController::new(transport, AUDIT_PATH, notify);
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = settings::settings_path() {
             audit = audit.with_saved_filters(Arc::new(SettingsFile(path)));
         }

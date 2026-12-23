@@ -15,6 +15,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 use std::path::PathBuf;
 use std::rc::{Rc, Weak as RcWeak};
 use std::sync::{Arc, Mutex};
@@ -199,6 +200,7 @@ enum Inbox {
     /// The upload queue changed: finished uploads refresh their drive's listing.
     UploadsChanged(UploadView),
     /// The picker's file dialog chose a file to upload into `folder` of `drive_id`.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     UploadPicked {
         drive_id: String,
         folder: Option<String>,
@@ -927,6 +929,7 @@ impl<W: PageWindow> Page<W> {
                 }
                 Inbox::DriveChanged(drive_id) => self.drive_listing_changed(&drive_id),
                 Inbox::UploadsChanged(view) => self.uploads_changed(view),
+                #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
                 Inbox::UploadPicked {
                     drive_id,
                     folder,

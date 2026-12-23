@@ -813,13 +813,21 @@ fn drive(assets: &AssetsController, act: impl FnOnce(&DriveController)) {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// Where files opened from the drive are kept: `<temp>/rimelight-personal/drive-open`.
 fn open_cache_root() -> PathBuf {
     std::env::temp_dir().join("rimelight-personal")
 }
 
+/// The browser cannot write the cache file or start a program, so the page says so.
+#[cfg(target_arch = "wasm32")]
+fn open_file(controller: &DriveController, _id: &str) {
+    controller.report("Opening files is not available in the browser.");
+}
+
 /// Opens file `id` with the system's default program, after downloading it to the cache. The opener runs on whichever
 /// thread finishes the download; a failure already shows on the page.
+#[cfg(not(target_arch = "wasm32"))]
 fn open_file(controller: &DriveController, id: &str) {
     controller.open(id, open_cache_root(), |result| {
         if let Ok(path) = result {

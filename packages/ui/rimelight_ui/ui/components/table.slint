@@ -465,8 +465,6 @@ component TableBodyRow inherits Rectangle {
     for sid in root.ctx.selected : Rectangle {
         x: 0px;
         y: 0px;
-        width: parent.width;
-        height: parent.height;
         visible: root.is-row && sid == root.entry.id;
         background: root.selected-style.background;
     }
@@ -485,8 +483,6 @@ component TableBodyRow inherits Rectangle {
     if root.is-group : Rectangle {
         x: 0px;
         y: 0px;
-        width: parent.width;
-        height: parent.height;
 
         Image {
             x: root.group-style.padding-left;
@@ -524,8 +520,6 @@ component TableBodyRow inherits Rectangle {
         }
 
         TouchArea {
-            width: parent.width;
-            height: parent.height;
             accessible-role: AccessibleRole.button;
             accessible-label: root.group-title;
             clicked => {
@@ -631,7 +625,6 @@ export component TableFooterCell inherits Rectangle {
     in property <BoxStyle> cell-style;
     in property <UiTextStyle> text-style;
 
-    background: transparent;
 
     Text {
         x: root.cell-style.padding-left;
@@ -786,7 +779,6 @@ export component Table inherits Rectangle {
             leading-icon: "search";
             size: Size.sm;
             horizontal-stretch: 0;
-            min-width: 120px;
             max-width: 320px;
             visible: root.searchable;
             update-value(v) => {
@@ -834,7 +826,6 @@ export component Table inherits Rectangle {
         Image {
             source: Icons.icon-for("inbox");
             colorize: empty-text.color;
-            horizontal-alignment: center;
             width: Tokens.icon-small * 3;
             height: Tokens.icon-small * 3;
         }
@@ -857,7 +848,6 @@ export component Table inherits Rectangle {
         Image {
             source: Icons.icon-for("loader-circle");
             colorize: loading-text.color;
-            horizontal-alignment: center;
             width: Tokens.icon-small;
             height: Tokens.icon-small;
         }
@@ -1745,8 +1735,6 @@ export component Table inherits Rectangle {
     if root.menu-row >= 0 : TouchArea {
         x: 0px;
         y: 0px;
-        width: root.width;
-        height: root.height;
         clicked => {
             root.menu-row = -1;
         }

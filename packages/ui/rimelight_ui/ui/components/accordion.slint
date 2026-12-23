@@ -122,7 +122,6 @@ component AccordionRow inherits Rectangle {
 
     column := VerticalLayout {
         width: parent.width;
-        spacing: 0px;
         alignment: start;
 
         trigger-area := Rectangle {
@@ -137,16 +136,12 @@ component AccordionRow inherits Rectangle {
 
             // The press area sits behind the trigger's content, so the content keeps its own presses.
             trigger-ta := TouchArea {
-                width: parent.width;
-                height: parent.height;
                 enabled: !root.disabled;
                 mouse-cursor: UiCursor.mouse(root.trigger-style.cursor);
                 clicked => { root.pressed(); }
             }
 
             trigger-fs := FocusScope {
-                width: parent.width;
-                height: parent.height;
                 focus-on-click: false;
                 key-pressed(event) => {
                     if (!root.disabled && (event.text == Key.Space || event.text == Key.Return)) {
@@ -159,8 +154,6 @@ component AccordionRow inherits Rectangle {
 
             // The focus ring: the theme's outline of the trigger, drawn over the trigger.
             Rectangle {
-                width: parent.width;
-                height: parent.height;
                 visible: root.trigger-style.outline-width > 0px;
                 border-width: root.trigger-style.outline-width;
                 border-color: root.trigger-style.outline-color;
@@ -174,7 +167,6 @@ component AccordionRow inherits Rectangle {
                 padding-top: root.trigger-style.padding-top;
                 padding-right: root.trigger-style.padding-right;
                 padding-bottom: root.trigger-style.padding-bottom;
-                spacing: 0px;
                 alignment: start;
 
                 leading {}
@@ -269,7 +261,6 @@ export component Accordion inherits VerticalLayout {
         }
     }
 
-    spacing: 0px;
     alignment: start;
     horizontal-stretch: 1;
 

@@ -40,6 +40,13 @@ pub mod upload {
         Done,
     }
 
+    impl UploadState {
+        /// Queued, uploading or paused: the upload is still going.
+        pub fn is_active(&self) -> bool {
+            matches!(self, Self::Queued | Self::Uploading | Self::Paused)
+        }
+    }
+
     /// One upload in the queue.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub struct UploadItem {
@@ -121,6 +128,9 @@ pub mod upload {
         pub fn pause(&self, _id: u64) {}
 
         pub fn resume(&self, _id: u64) {}
+
+        /// A web upload stays failed: there is nothing to run again.
+        pub fn retry(&self, _id: u64) {}
 
         pub fn cancel(&self, _id: u64) {}
 
@@ -1228,6 +1238,11 @@ impl DriveController {
     }
 
     /// Sets the error banner.
+    /// Shows `message` as the page's error, for a failure the host found itself.
+    pub fn report(&self, message: impl Into<String>) {
+        self.fail(message);
+    }
+
     fn fail(&self, message: impl Into<String>) {
         let message = message.into();
         self.update(move |s| s.error = message);

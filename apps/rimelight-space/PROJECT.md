@@ -465,25 +465,25 @@ Labels are stored outside the packs, so rc.1 and 0.5.0 are the same bytes.
 
 #### 6.5 Putting a game update live
 
-Built before the first public playtest (D28). Until then there are only small invited tests (D29): the servers are stopped by hand, the release goes live, and the new build is started.
+Built. A new server can't start until its release is live, and an old server can't use that release. So the switch happens in a short maintenance, which only the live environment has. Space's Releases page takes each step, on the release itself:
 
-A new server can't start until its release is live, and an old server can't use that release. So the switch happens in a short maintenance:
+1. **Prepare:** the candidate has passed its test slot, and its build is registered and ready for players to download. Space copies the public files (8.3).
+2. **Close the game:** the release manager chooses how many minutes the running servers have. New servers and new players are refused from that moment, and the running servers save and finish by the deadline. Nothing else goes live meanwhile.
+3. **Start its servers:** possible once the old servers are gone or the deadline has passed, with the version number typed. From then on a new server gets the new release, and an old build is refused. Only staff can get its pack, so only staff can join.
+4. **Check:** staff run a short checklist on the new servers.
+5. **Open the game:** the release goes live for everyone in one transaction, wiki included. Players can join once they have updated.
 
-1. **Prepare:** the candidate has passed its test slot with the registered build. The build is ready for players to download, and the public files are copied (8.3).
-2. **Close:** the release manager starts maintenance. New logins and matches stop, and running servers save and finish by a deadline.
-3. **Switch:** the server moves the live pointer and the oldest allowed build in one transaction. Old builds can no longer register or join.
-4. **Check:** new servers start and load the release. Only staff can join, and they run a short checklist.
-5. **Open:** players can join once they have updated.
+If the check fails, the release manager cancels. The live pointer only moves when the game opens, so nothing has to go back: the release is dropped, its servers are told to stop, and the old build's servers can start again. Cancelling before step 3 keeps the candidate. What staff did on the new servers during the check stays in their accounts. After opening, problems are fixed with a new release or a restore.
 
-If the check fails before opening, the release manager cancels: the pointer and the allowed build go back in one transaction, the release is marked withdrawn, and the old servers start again. This is the only time the live pointer moves back, and it is safe because no player has used the new release. After opening, problems are fixed with a new release or a restore.
+The first release of a game needs no maintenance. "Close the game" on the Releases page also closes it without a release, for an emergency; staff can still play on servers that start after the deadline.
 
 #### 6.6 Restore, revoke and block
 
-Restore is built in P1. Revoke and block are built before the first public playtest (D28).
+All three are built. Space calls a revoke "Withdraw".
 
 - **Restore:** never needs a new build, because it keeps the current types. The release manager picks a version, reviews the diff and types the new version number. It is always the next patch number: restoring 0.5.2 while 0.5.6 is live makes 0.5.7. Space builds it from old values under the current types and languages, repeats the full compile, and puts it live. No separate reviewer or test slot is needed. Entities added since are kept as retired, and any value that can't be carried over is listed before confirming. The translation check is skipped (D20). Texts left without a translation are listed in Space until someone fills them. Internal marks, not-listed marks and page visibility come back exactly as they were (D30). If an old internal mark is on a value the game client needs under the current types, that value comes back as not listed, without any role limit, so the restore passes the check for D24. The review lists each one and warns that dataminers can find it. The review lists everything that would become public again, for information; it blocks nothing. Internal docs (5.7) aren't affected.
-- **Revoke:** no new server or match may use the release. Running servers are told to finish by a chosen deadline. Rewards they send are still accepted, so players don't lose anything.
-- **Block:** a separate emergency action for exploits, covering a whole release or one record such as a drop table. Blocked writes are refused permanently. Space shows how many servers are active, warns that their unsaved rewards will be lost, and asks for a reason.
+- **Revoke:** no new server or match may use the release. Running servers are told to finish by a chosen deadline. Rewards they send are still accepted, so players don't lose anything. Servers and players then get the newest release before it that fits their build. If there is none, they are told that the version was withdrawn. It can't be undone; a restore brings the contents back under a new number. The release stays the one that the next candidate is made from.
+- **Block:** a separate emergency action for exploits, covering a whole release or one record such as a drop table. Blocked writes are refused permanently. Space shows how many servers are active, warns that their unsaved rewards will be lost, and asks for a reason. A blocked release is also revoked, its servers stop at once, and the block can't be lifted. A blocked record is refused wherever a write names it: as the thing given, or as the source in the reason, such as a drop table. It is also taken out of the rules, so mail and the estate can't give it. The block ends by itself for a release that changes the record, and can be lifted. It doesn't cover dev builds.
 
 #### 6.7 Checks
 
@@ -514,7 +514,7 @@ Separately, the release page shows the release's **class** (6.4) with the reason
 | Release manager | Promote, restore, revoke and block |
 | See everything | Read all role-limited content. Needed to build dev or a candidate, but not for `gtc pull`. |
 
-Approving a candidate that changes types, formulas or settings also needs the schema role. AI agents connected through MCP can edit drafts and internal docs, but can never approve, promote, restore, revoke or block. All actions go to the existing audit log.
+Approving a candidate that changes types, formulas or settings also needs the schema role. AI agents connected through MCP can edit drafts and internal docs, but can never approve, promote, restore, revoke, block or close the game. All actions go to the existing audit log.
 
 In the code the roles are `game_editor`, `game_schema_editor`, `game_reviewer`, `release_manager` and `game_see_all`. Admins have every right, and give the others on Space's Roles page. Every staff member can read.
 
@@ -621,7 +621,8 @@ They live in the existing Postgres and are created by the website's normal migra
 | `gc_dev_builds` | One row per dev build: sequence, hashes, list file, time, and the branch it is pinned to, if any |
 | `gc_channels`, `gc_channel_history` | Current release per channel, and per test slot |
 | `gc_refs` | Where each record is used |
-| `gc_blocks` | Emergency blocks (added with blocking, before the first public playtest) |
+| `gc_blocks` | Blocked releases and records, each with its reason, and when it was lifted |
+| `gc_maintenance` | Each time the live game was closed: its release, the deadline, the steps, and how it ended |
 | `gc_game_builds` | The release and the server and client fingerprints of each build that may play on live |
 | `gc_suggestions` | Player suggestions |
 | `gc_redirects` | Old page addresses, each with the record it leads to |
@@ -709,15 +710,15 @@ A shipping build cooks only bindings whose entity is in its locked release. To s
 
 #### 9.6 Starting up and joining
 
-**Built in P6**, except revoke and block (6.6).
+**Built.**
 
 **Server:** names its build (the release in its `content.lock` and its fingerprint) and asks for the newest release that has been live on its channel, isn't revoked and matches. It downloads the pack and checks the hash. It looks for a newer release before each match or world load, and otherwise at restart. A test credential names its slot in its `slot` column, `next` unless the script that makes it says `hotfix`. On live, a build made with a release older than the last game update is refused (D22), and so is one that isn't registered.
 
 Hub and zone servers run for a long time, so they restart daily by default, after telling players (`-GTRestartHours=` changes it). A server that finishes lets nobody else in, and stops when it is empty or after 10 minutes. It then has to be started again by whatever runs it. The "Servers" button on Space's Releases page shows which release each server runs, how many players it has, whether it plays its own build's pack or has gone silent, and can tell one to restart. Until orchestration exists, someone restarts them by hand.
 
-If the API can't be reached, the server uses the pack in its build and reports that. On live it does so only if that pack's release has been live; a build made from a candidate that never went live has no usable fallback until its next `gtc pull`. It keeps the last revoke and block list it received and refuses a pack on that list. When the API answers again it checks at once, and drains if its release was revoked or blocked. A server that has never reached the API can't know about a block; its rewards are still refused by the API. If the API answers but no release fits, or the only fit is revoked or blocked, the server refuses to start and says why.
+If the API can't be reached, the server uses the pack in its build and reports that. On live it does so only if that pack's release has been live; a build made from a candidate that never went live has no usable fallback until its next `gtc pull`. It keeps the last list of revoked and blocked releases it received (`Saved/GameContent/stopped.txt`) and refuses a pack on that list. When the API answers again it checks at once, and drains if its release was revoked or blocked. A server that has never reached the API can't know about a block; its rewards are still refused by the API. If the API answers but no release fits, or the only fit is revoked or blocked, the server refuses to start and says why.
 
-**Client:** gets the newest release of its build behind the loading screen before each map it opens alone. To join a server it sends the hash of its pack. The server rejects a mismatch and names its release and pack, and the client downloads that pack and retries once. With matchmaking, the address, release and hash will arrive together, so the first try is right. A client whose build is too old is told to update instead. Changing zone repeats this behind the loading screen.
+**Client:** gets the newest release of its build behind the loading screen before each map it opens alone. To join a server it sends the hash of its pack. The server rejects a mismatch and names its release and pack, and the client downloads that pack and retries once. With matchmaking, the address, release and hash will arrive together, so the first try is right. A client whose build is too old is told to update instead. Before it joins it also asks for its release, so during maintenance it says that the game is closed. Changing zone repeats this behind the loading screen.
 
 Matchmaking and zone orchestration don't exist yet, so the console command `gt.Join <address>` joins a server directly.
 
@@ -764,7 +765,7 @@ A **Game content** area in the Grand Tale project.
 | Types | Read-only view of the uploaded types, their fields and layout, and what differs from live. Edited as files (D3) | Small start exists |
 | Curves and formulas | Draggable chart, test inputs, cases | Chart display exists |
 | Drafts | Everything in draft, by person and type, with ready marks and what is missing | New |
-| Releases | Diff, checks, approval, channels, restore, patch notes, opening the wiki; revoke and block later (D28) | Built |
+| Releases | Diff, checks, approval, channels, restore, patch notes, opening the wiki, running servers, withdraw, block, and closing the game | Built |
 | Pages | Lore and guides as drafts; internal docs saved directly (5.7) | Editor exists |
 | Translations | Texts to translate or check, by language | New |
 | Suggestions | Queue by status: take into review, accept with the draft that has the fix, or decline with a reason | Built |
@@ -1037,6 +1038,15 @@ Still to do, with the cutover of P1 and P4:
 #### Before the first public playtest
 
 Revoke, block and the maintenance switch (6.5, 6.6). This isn't tied to a phase number, but needs P6 and must be finished before anyone outside the team plays on the live database. Small invited tests on the test database don't wait for it (D29).
+
+**Progress 2026-12-24.** Built, and rehearsed on the local copy with the real content:
+
+- A withdrawn release gave its server 60 seconds. The server told its player, stopped by itself, and the next one played the release before it.
+- With one item blocked, every reward that named it was refused, also from older servers. A release that changed the item could give it again, and lifting the block worked. A blocked release's servers could save nothing.
+- One game update was cancelled after its servers had started: they were told to stop, and the old build played on. The next one went through every step. An ordinary player was refused until the game opened, and staff could play before.
+- The packaged game tells the player that the game is closed for maintenance.
+
+Still to do, with the cutover of P1 and P4: apply `20261224172906_game_emergency` to the live database. The test database has it.
 
 **Done when** a revoked release drains its servers, a blocked record's rewards are refused, and a game update has gone through maintenance once, including a cancelled one.
 

@@ -53,6 +53,11 @@ fn line(release: &ReleaseRow, all: &ReleaseList) -> String {
             words.push("outdated".into());
         }
     }
+    if release.blocked {
+        words.push("blocked".into());
+    } else if release.revoked_at.is_some() {
+        words.push("withdrawn".into());
+    }
     if let Some(slot) = all.slot_of(release.id) {
         words.push(format!("in the {slot} test slot"));
     }
@@ -159,6 +164,11 @@ pub fn live(project: &Project, name: &str, version: &str) -> Result<()> {
     let server = Server::new(project)?;
     let releases = server.releases()?;
     let release = find(&releases, name)?;
+    if release.needs_maintenance() {
+        bail!(
+            "{name} needs a new build of the game. Put it live in Space, which closes the game for it"
+        );
+    }
     if releases.opened.is_some() {
         copy_files(&server, release.id)?;
     }

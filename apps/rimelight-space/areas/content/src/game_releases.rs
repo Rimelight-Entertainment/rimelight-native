@@ -3,14 +3,14 @@
 //! by the same core as `gtc`; the server only stores it and moves what is live.
 
 use game_content::{
-    Built, Candidate, Change, ChangeKind, Notes, PackKind, Release, ReleaseClass, ReleaseList,
-    ReleaseRow, Restored, Severity, Stage, StageError, build, change, changed_types, changes,
-    check, dev_request, languages, pack_up, public_changes,
+    Built, Candidate, Change, ChangeKind, Maintenance, Notes, PackKind, Release, ReleaseClass,
+    ReleaseList, ReleaseRow, Restored, Severity, Stage, StageError, build, change, changed_types,
+    changes, check, dev_request, languages, pack_up, public_changes,
 };
 use serde_json::{Value, json};
 use space_client::api::ApiClient;
 use space_client::error::ClientError;
-use space_client::game_content::{GameBuild, GameServer, GameServers};
+use space_client::game_content::{GameBlock, GameBuild, GameServer, GameServers};
 use space_page_kit::calendar::Date;
 use space_page_kit::dates::{MONTHS, parse_iso, today};
 use space_page_kit::load::LoadState;
@@ -26,6 +26,9 @@ const BACKUP_DAYS: i64 = 7;
 /// How long the players of a server have to leave before it restarts.
 const FINISH_MINUTES: u32 = 10;
 
+const MAINTAIN_NOTE: &str = "It needs a new build, so it goes live while the game is closed. Nobody new gets in, and the running \
+    servers stop within the minutes below. Then you start its servers, check the game, and open it.";
+
 /// One row of the table.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReleaseLine {
@@ -39,8 +42,9 @@ pub struct ReleaseLine {
 }
 
 /// What the dialog's main button does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Action {
+    #[default]
     None,
     /// Makes the candidate, or the restore, that is on screen.
     Make,
@@ -51,6 +55,19 @@ pub enum Action {
     Restore,
     /// Opens the wiki to everyone.
     Open,
+    Drop,
+    /// Closes the game, and lets its servers finish.
+    Maintain,
+    /// Lets new servers and staff play the game update, while everyone else waits.
+    Switch,
+    /// Ends the maintenance, with its game update live.
+    OpenGame,
+    CancelMaintenance,
+    /// Lets no server or match start with a release any more.
+    Withdraw,
+    /// Refuses what the servers of a release send.
+    Block,
+    BlockRecord,
 }
 
 impl Action {
@@ -63,8 +80,34 @@ impl Action {
             Action::Live => "Put live",
             Action::Restore => "Bring back",
             Action::Open => "Open the wiki",
+            Action::Drop => "Drop",
+            Action::Maintain => "Close the game",
+            Action::Switch => "Start its servers",
+            Action::OpenGame => "Open the game",
+            Action::CancelMaintenance => "Cancel maintenance",
+            Action::Withdraw => "Withdraw",
+            Action::Block => "Block",
+            Action::BlockRecord => "Block it",
         }
     }
+}
+
+/// What the person fills in before the main button works.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Asks {
+    /// The key of a record.
+    pub key: bool,
+    pub reason: bool,
+    /// How long the running servers have.
+    pub minutes: bool,
+}
+
+/// What they filled in.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Answers {
+    pub key: String,
+    pub reason: String,
+    pub minutes: String,
 }
 
 /// One changed record in the dialog.
@@ -78,7 +121,7 @@ pub struct ReleaseChange {
 }
 
 /// The dialog as the window shows it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ReleaseReview {
     pub title: String,
     /// The class, with the reasons for it.
@@ -90,8 +133,8 @@ pub struct ReleaseReview {
     pub changes: Vec<ReleaseChange>,
     /// Whether changes can be left out, and the version can be a major one.
     pub choosing: bool,
-    /// Whether the changes are running servers, and those included can be told to finish.
-    pub finishing: bool,
+    /// The button on each included line. Empty when there is none.
+    pub line_action: &'static str,
     pub major: bool,
     /// Whether it takes the changed types. None when there are none.
     pub new_types: Option<bool>,
@@ -99,7 +142,9 @@ pub struct ReleaseReview {
     pub action_ready: bool,
     /// The version to type before it goes live.
     pub confirm: String,
-    pub can_drop: bool,
+    pub asks: Asks,
+    /// The other buttons.
+    pub more: Vec<Action>,
     pub patch: Option<PatchNotes>,
 }
 
@@ -138,6 +183,16 @@ enum Review {
     },
     /// The running game servers and the builds that may play.
     Servers(GameServers),
+    /// The blocks, and one more record to block.
+    Blocks(Vec<GameBlock>),
+    /// Closing the game without a release.
+    Close,
+    /// Withdrawing or blocking a release that `servers` play now.
+    Stop {
+        row: ReleaseRow,
+        block: bool,
+        servers: Vec<GameServer>,
+    },
     /// Everything that anyone can read once the wiki is open.
     Open {
         id: i64,
@@ -173,6 +228,9 @@ pub(crate) fn day_text(iso: &str) -> String {
 fn status(list: &ReleaseList, row: &ReleaseRow) -> &'static str {
     let slot = list.slot_of(row.id);
     match row.status.as_str() {
+        _ if row.blocked => "Blocked",
+        _ if row.revoked_at.is_some() => "Withdrawn",
+        _ if in_maintenance(list, row).is_some() => "In maintenance",
         "live" if list.live == Some(row.id) => "Live",
         "live" => "Live before",
         "dropped" => "Dropped",
@@ -214,6 +272,73 @@ fn backup_note(list: &ReleaseList, today: Date) -> String {
         }
         Some(_) => String::new(),
     }
+}
+
+/// The maintenance that a release goes live in.
+fn in_maintenance<'a>(list: &'a ReleaseList, row: &ReleaseRow) -> Option<&'a Maintenance> {
+    list.maintenance
+        .as_ref()
+        .filter(|m| m.release == Some(row.id))
+}
+
+/// Where the maintenance stands. Empty while the game is open.
+fn maintenance_note(list: &ReleaseList) -> String {
+    let Some(now) = &list.maintenance else {
+        return String::new();
+    };
+    let row = now.release.and_then(|id| list.get(id));
+    let what = match row {
+        Some(row) => format!("The game is closed for {}.", row.version),
+        None => "The game is closed.".into(),
+    };
+    let next = match (now.minutes_left, row) {
+        _ if now.switched => {
+            "Its servers can start, and only staff get in. Check it, then open the game.".into()
+        }
+        (0, Some(_)) => "The old servers have stopped, so its servers can start.".into(),
+        (0, None) => "Only staff get in.".into(),
+        (1, _) => "The running servers stop within a minute.".into(),
+        (n, _) => format!("The running servers stop within {n} minutes."),
+    };
+    format!("{what} {next}")
+}
+
+fn block_line(block: &GameBlock, can_lift: bool) -> ReleaseChange {
+    let by = block.created_by.as_deref().unwrap_or("someone who left");
+    let title = match (&block.record, &block.release) {
+        (Some(key), _) => key.clone(),
+        (None, release) => format!("Release {}", release.as_deref().unwrap_or_default()),
+    };
+    ReleaseChange {
+        id: block.id.to_string(),
+        title,
+        kind: "",
+        details: format!(
+            "{}\nBlocked on {} by {by}.",
+            block.reason,
+            day_text(&block.created_at)
+        ),
+        included: can_lift && block.record.is_some(),
+    }
+}
+
+/// How many servers and players are on a release now.
+fn playing(row: &ReleaseRow, servers: &[GameServer]) -> String {
+    let names = [row.name(), row.candidate_name()];
+    let on = servers
+        .iter()
+        .filter(|s| !s.silent && names.contains(&s.release));
+    let (servers, players) = on.fold((0, 0), |(n, p), s| (n + 1, p + s.players));
+    let count = |n, one: &str| match n {
+        1 => format!("1 {one}"),
+        n => format!("{n} {one}s"),
+    };
+    let verb = if servers == 1 { "plays" } else { "play" };
+    format!(
+        "{} {verb} it now, with {}.",
+        count(servers, "server"),
+        count(players, "player")
+    )
 }
 
 /// What the dev channel holds.
@@ -386,7 +511,6 @@ impl Review {
                     0 => "No server is running.".into(),
                     _ => String::new(),
                 },
-                problems: Vec::new(),
                 notes: match all.builds.as_slice() {
                     [] => vec!["No build is registered for live yet.".into()],
                     builds => std::iter::once("Builds that may play on live:".into())
@@ -398,15 +522,84 @@ impl Review {
                     .iter()
                     .map(|s| server_line(s, all.can_finish))
                     .collect(),
-                choosing: false,
-                finishing: true,
-                major: false,
-                new_types: None,
-                action: Action::None,
-                action_ready: false,
-                confirm: String::new(),
-                can_drop: false,
-                patch: None,
+                line_action: "Restart soon",
+                ..ReleaseReview::default()
+            },
+            Review::Blocks(blocks) => ReleaseReview {
+                title: "Blocks".into(),
+                summary: "The rewards and other changes that name a blocked record are refused, on every server. That ends \
+                    with a release that changes the record, or when you lift the block."
+                    .into(),
+                notes: match blocks.len() {
+                    0 => vec!["Nothing is blocked.".into()],
+                    _ => Vec::new(),
+                },
+                changes: blocks
+                    .iter()
+                    .map(|b| block_line(b, list.can_release))
+                    .collect(),
+                line_action: "Lift",
+                action: if list.can_release {
+                    Action::BlockRecord
+                } else {
+                    Action::None
+                },
+                action_ready: true,
+                asks: Asks {
+                    key: list.can_release,
+                    reason: list.can_release,
+                    minutes: false,
+                },
+                ..ReleaseReview::default()
+            },
+            Review::Close => ReleaseReview {
+                title: "Close the game".into(),
+                summary: "Nobody new gets in, and the running servers stop within the minutes below. The game stays closed \
+                    until you open it."
+                    .into(),
+                action: Action::Maintain,
+                action_ready: true,
+                asks: Asks {
+                    minutes: true,
+                    ..Asks::default()
+                },
+                ..ReleaseReview::default()
+            },
+            Review::Stop {
+                row,
+                block,
+                servers,
+            } => ReleaseReview {
+                title: format!(
+                    "{} {}",
+                    if *block { "Block" } else { "Withdraw" },
+                    row.name()
+                ),
+                summary: playing(row, servers),
+                problems: if *block {
+                    vec!["Its servers stop at once, and what they haven't saved yet is lost. This can't be lifted.".into()]
+                } else {
+                    Vec::new()
+                },
+                notes: vec![if *block {
+                    "Everything its servers send from now on is refused. Servers and players go back to the release before it."
+                } else {
+                    "No server or match starts with it any more. What its servers save until they stop still counts. Servers and \
+                     players go back to the release before it."
+                }
+                .into()],
+                action: if *block {
+                    Action::Block
+                } else {
+                    Action::Withdraw
+                },
+                action_ready: true,
+                asks: Asks {
+                    key: false,
+                    reason: true,
+                    minutes: !block,
+                },
+                ..ReleaseReview::default()
             },
             Review::New {
                 stage,
@@ -476,24 +669,12 @@ impl Review {
                     0 => "Every draft is in it.".into(),
                     _ => "These drafts were left out:".into(),
                 },
-                problems: Vec::new(),
                 notes: left_out.clone(),
-                changes: Vec::new(),
-                choosing: false,
-                finishing: false,
-                major: false,
-                new_types: None,
-                action: Action::None,
-                action_ready: false,
-                confirm: String::new(),
-                can_drop: false,
-                patch: None,
+                ..ReleaseReview::default()
             },
             Review::Open { version, names, .. } => ReleaseReview {
                 title: "Open the wiki".into(),
                 summary: "Everyone can read this once it is open, without an account.".into(),
-                problems: Vec::new(),
-                notes: Vec::new(),
                 changes: names
                     .iter()
                     .map(|(kind, names)| ReleaseChange {
@@ -504,15 +685,10 @@ impl Review {
                         included: true,
                     })
                     .collect(),
-                choosing: false,
-                finishing: false,
-                major: false,
-                new_types: None,
                 action: Action::Open,
                 action_ready: true,
                 confirm: version.clone(),
-                can_drop: false,
-                patch: None,
+                ..ReleaseReview::default()
             },
             Review::View {
                 row,
@@ -521,6 +697,20 @@ impl Review {
                 patch,
                 public,
             } => {
+                let action = match next_step(list, row) {
+                    Action::Approve if !list.can_approve => Action::None,
+                    Action::Test
+                    | Action::Live
+                    | Action::Maintain
+                    | Action::Switch
+                    | Action::OpenGame
+                        if !list.can_release =>
+                    {
+                        Action::None
+                    }
+                    Action::Restore if !list.can_make => Action::None,
+                    action => action,
+                };
                 let warnings = check(after, before.as_ref())
                     .into_iter()
                     .filter(|p| p.severity == Severity::Warning)
@@ -532,19 +722,22 @@ impl Review {
                 if let Some(old) = &row.restores {
                     notes.insert(0, format!("It brings back {old}."));
                 }
+                if let Some(at) = &row.revoked_at {
+                    let reason = row.revoke_reason.as_deref().unwrap_or_default();
+                    let what = if row.blocked { "Blocked" } else { "Withdrawn" };
+                    notes.insert(0, format!("{what} since {}: {reason}", day_text(at)));
+                }
+                match action {
+                    Action::Maintain => notes.insert(0, MAINTAIN_NOTE.into()),
+                    Action::Switch | Action::OpenGame => notes.insert(0, maintenance_note(list)),
+                    _ => {}
+                }
                 if row.outdated {
                     notes.insert(
                         0,
                         "Another release went live since. Drop this one and make a new one.".into(),
                     );
                 }
-                let action = match next_step(list, row) {
-                    Action::Approve if !list.can_approve => Action::None,
-                    Action::Test | Action::Live if !list.can_release => Action::None,
-                    Action::Restore if !list.can_make => Action::None,
-                    action => action,
-                };
-                let open = matches!(row.status.as_str(), "candidate" | "approved");
                 let writes = row.status == "candidate"
                     && !row.outdated
                     && (list.can_release || list.can_approve);
@@ -561,25 +754,25 @@ impl Review {
                 ReleaseReview {
                     title: format!("{} · {}", row.name(), status(list, row)),
                     summary: summary(class_name(&row.class), &row.reasons),
-                    problems: Vec::new(),
                     notes,
                     changes: changes(before.as_ref(), after)
                         .into_iter()
                         .map(|c| shown(c, true))
                         .collect(),
-                    choosing: false,
-                    finishing: false,
-                    major: false,
-                    new_types: None,
                     action,
                     action_ready: action != Action::None,
-                    confirm: if action == Action::Live {
+                    confirm: if matches!(action, Action::Live | Action::Switch) {
                         row.version.clone()
                     } else {
                         String::new()
                     },
-                    can_drop: list.can_release && open,
+                    asks: Asks {
+                        minutes: action == Action::Maintain,
+                        ..Asks::default()
+                    },
+                    more: more_steps(list, row),
                     patch,
+                    ..ReleaseReview::default()
                 }
             }
         }
@@ -611,9 +804,7 @@ impl Review {
                     built,
                 })
             }
-            Review::Dev { .. } | Review::Servers(_) | Review::View { .. } | Review::Open { .. } => {
-                None
-            }
+            _ => None,
         }
     }
 }
@@ -639,23 +830,25 @@ fn made(
         problems,
         notes,
         changes,
-        choosing: false,
-        finishing: false,
-        major: false,
-        new_types: None,
-        confirm: String::new(),
-        can_drop: false,
-        patch: None,
+        ..ReleaseReview::default()
     }
 }
 
 fn next_step(list: &ReleaseList, row: &ReleaseRow) -> Action {
     match row.status.as_str() {
-        "live" if list.live != Some(row.id) => Action::Restore,
+        "live" if list.live != Some(row.id) && row.revoked_at.is_none() => Action::Restore,
         "candidate" if !row.outdated => Action::Approve,
         "approved" if !row.outdated => {
-            if row.needs_test() && list.slot_of(row.id).is_none() {
+            if let Some(now) = in_maintenance(list, row) {
+                if now.switched {
+                    Action::OpenGame
+                } else {
+                    Action::Switch
+                }
+            } else if row.needs_test() && list.slot_of(row.id).is_none() {
                 Action::Test
+            } else if row.needs_maintenance() {
+                Action::Maintain
             } else {
                 Action::Live
             }
@@ -664,12 +857,36 @@ fn next_step(list: &ReleaseList, row: &ReleaseRow) -> Action {
     }
 }
 
+/// What else can be done with a release.
+fn more_steps(list: &ReleaseList, row: &ReleaseRow) -> Vec<Action> {
+    let mut steps = Vec::new();
+    if !list.can_release {
+        return steps;
+    }
+    match row.status.as_str() {
+        "live" => {
+            if row.revoked_at.is_none() {
+                steps.push(Action::Withdraw);
+            }
+            if !row.blocked {
+                steps.push(Action::Block);
+            }
+        }
+        "candidate" | "approved" => steps.push(match in_maintenance(list, row) {
+            Some(_) => Action::CancelMaintenance,
+            None => Action::Drop,
+        }),
+        _ => {}
+    }
+    steps
+}
+
 /// The window side of the page.
 pub trait ReleasesWindow: slint::ComponentHandle + 'static {
     fn show_state(&self, state: LoadState);
     fn show_error(&self, text: &str);
-    /// `can` is whether the person can build dev, make a release and open the wiki now.
-    fn show_releases(&self, rows: Vec<ReleaseLine>, can: [bool; 3], note: &str);
+    /// `can` is whether the person can build dev, make a release, open the wiki, close the game and open it now.
+    fn show_releases(&self, rows: Vec<ReleaseLine>, can: [bool; 5], note: &str);
     /// Opens the dialog, or fills it again. None closes it.
     fn show_review(&self, review: Option<ReleaseReview>);
     fn show_busy(&self, busy: bool);
@@ -679,18 +896,23 @@ pub trait ReleasesWindow: slint::ComponentHandle + 'static {
     fn on_new(&self, f: impl Fn() + 'static);
     fn on_build_dev(&self, f: impl Fn() + 'static);
     fn on_servers(&self, f: impl Fn() + 'static);
-    fn on_finish_server(&self, f: impl Fn(String) + 'static);
+    fn on_blocks(&self, f: impl Fn() + 'static);
+    fn on_close_game(&self, f: impl Fn() + 'static);
+    fn on_open_game(&self, f: impl Fn() + 'static);
+    /// Gets the line whose button was used.
+    fn on_line(&self, f: impl Fn(String) + 'static);
     fn on_include(&self, f: impl Fn(String, bool) + 'static);
     fn on_major(&self, f: impl Fn(bool) + 'static);
     fn on_new_types(&self, f: impl Fn(bool) + 'static);
-    fn on_act(&self, f: impl Fn() + 'static);
+    fn on_act(&self, f: impl Fn(Answers) + 'static);
+    /// Gets which of the other buttons was used.
+    fn on_more(&self, f: impl Fn(usize) + 'static);
     fn on_open_wiki(&self, f: impl Fn() + 'static);
     /// Gets a language and what the patch notes say in it now.
     fn on_patch_text(&self, f: impl Fn(String, String) + 'static);
     /// Gets a record and whether the patch notes tell its changes.
     fn on_patch_change(&self, f: impl Fn(String, bool) + 'static);
     fn on_save_patch(&self, f: impl Fn() + 'static);
-    fn on_drop_release(&self, f: impl Fn() + 'static);
     fn on_cancel(&self, f: impl Fn() + 'static);
 }
 
@@ -738,7 +960,20 @@ pub fn wire<W: ReleasesWindow>(ui: &W, data: DataCell) -> Releases<W> {
     let p = page.clone();
     ui.on_servers(move || p.servers(None));
     let p = page.clone();
-    ui.on_finish_server(move |id| p.servers(Some(id)));
+    ui.on_blocks(move || p.blocks(None));
+    let p = page.clone();
+    ui.on_close_game(move || p.show(Review::Close));
+    let p = page.clone();
+    ui.on_open_game(move || p.maintenance("maintenance/open", json!({}), None));
+    let p = page.clone();
+    ui.on_line(move |id| {
+        let blocks = matches!(lock(&p.shared).review, Some(Review::Blocks(_)));
+        if blocks {
+            p.blocks(Some((format!("blocks/{id}/lift"), json!({}))));
+        } else {
+            p.servers(Some(id));
+        }
+    });
     let p = page.clone();
     ui.on_include(move |id, included| p.include(&id, included));
     let p = page.clone();
@@ -756,7 +991,9 @@ pub fn wire<W: ReleasesWindow>(ui: &W, data: DataCell) -> Releases<W> {
         });
     });
     let p = page.clone();
-    ui.on_act(move || p.act());
+    ui.on_act(move |answers| p.act(answers));
+    let p = page.clone();
+    ui.on_more(move |index| p.more(index));
     let p = page.clone();
     ui.on_open_wiki(move || p.show_public());
     let p = page.clone();
@@ -785,8 +1022,6 @@ pub fn wire<W: ReleasesWindow>(ui: &W, data: DataCell) -> Releases<W> {
     let p = page.clone();
     ui.on_save_patch(move || p.save_patch());
     let p = page.clone();
-    ui.on_drop_release(move || p.step("drop"));
-    let p = page.clone();
     ui.on_cancel(move || p.close());
     page
 }
@@ -797,9 +1032,21 @@ fn show_list<W: ReleasesWindow>(ui: &W, list: &ReleaseList) {
     } else {
         LoadState::Loaded
     });
-    let note = format!("{} {}", dev_note(list), backup_note(list, today()));
-    let can_open = list.can_release && list.live.is_some() && list.opened.is_none();
-    let can = [list.can_build, list.can_make, can_open];
+    let note = [
+        maintenance_note(list),
+        dev_note(list),
+        backup_note(list, today()),
+    ]
+    .join(" ");
+    let released = list.can_release && list.live.is_some();
+    let closed = list.maintenance.as_ref();
+    let can = [
+        list.can_build,
+        list.can_make,
+        released && list.opened.is_none(),
+        released && closed.is_none(),
+        released && closed.is_some_and(|m| m.release.is_none()),
+    ];
     ui.show_releases(lines(list), can, note.trim());
 }
 
@@ -938,6 +1185,113 @@ impl<W: ReleasesWindow> Releases<W> {
         });
     }
 
+    /// Shows the blocks, after sending a change to them.
+    fn blocks(&self, change: Option<(String, Value)>) {
+        self.run(|api, token| async move {
+            if let Some((path, body)) = change {
+                api.game_emergency(&token, &path, body).await?;
+            }
+            let list = api.game_releases(&token).await?;
+            let blocks = api.game_blocks(&token).await?;
+            Ok((list, Some(Review::Blocks(blocks))))
+        });
+    }
+
+    /// Takes a step of the maintenance, then shows the release `then`.
+    fn maintenance(&self, path: &'static str, body: Value, then: Option<i64>) {
+        // The new version becomes public when the game opens, so its files have to be there.
+        let copies =
+            then.filter(|_| path == "maintenance" && lock(&self.shared).list.opened.is_some());
+        self.run(move |api, token| async move {
+            if let Some(id) = copies {
+                api.copy_game_files(&token, id).await?;
+            }
+            api.game_emergency(&token, path, body).await?;
+            match then {
+                Some(id) => view(&api, &token, id).await,
+                None => Ok((api.game_releases(&token).await?, None)),
+            }
+        });
+    }
+
+    /// Asks why a release is withdrawn or blocked, and shows who plays it.
+    fn ask_stop(&self, row: ReleaseRow, block: bool) {
+        self.run(move |api, token| async move {
+            let list = api.game_releases(&token).await?;
+            let servers = api.game_servers(&token).await?.servers;
+            let review = Review::Stop {
+                row,
+                block,
+                servers,
+            };
+            Ok((list, Some(review)))
+        });
+    }
+
+    fn stop(&self, answers: Answers) {
+        let (row, block) = match &lock(&self.shared).review {
+            Some(Review::Stop { row, block, .. }) => (row.clone(), *block),
+            _ => return,
+        };
+        let Some(minutes) = (if block {
+            Some(0)
+        } else {
+            self.minutes(&answers)
+        }) else {
+            return;
+        };
+        self.run(move |api, token| async move {
+            if block {
+                let body = json!({ "release": row.id, "reason": answers.reason });
+                api.game_emergency(&token, "blocks", body).await?;
+            } else {
+                let body = json!({ "minutes": minutes, "reason": answers.reason });
+                api.step_game_release(&token, row.id, "revoke", body)
+                    .await?;
+            }
+            view(&api, &token, row.id).await
+        });
+    }
+
+    /// The minutes that were filled in. Says what is wrong with them otherwise.
+    fn minutes(&self, answers: &Answers) -> Option<u32> {
+        let minutes = answers.minutes.trim().parse().ok();
+        if let (None, Some(ui)) = (minutes, self.ui.upgrade()) {
+            ui.show_review_error("Give the minutes as a whole number.");
+        }
+        minutes
+    }
+
+    /// Opens the dialog with something that needs no request.
+    fn show(&self, review: Review) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let shown = {
+            let mut s = lock(&self.shared);
+            let shown = review.view(&s.list);
+            s.review = Some(review);
+            shown
+        };
+        ui.show_review_error("");
+        ui.show_review(Some(shown));
+    }
+
+    /// Takes the step of one of the dialog's other buttons.
+    fn more(&self, index: usize) {
+        let Some(row) = self.row() else { return };
+        let step = more_steps(&lock(&self.shared).list, &row)
+            .get(index)
+            .copied();
+        match step {
+            Some(Action::Drop) => self.step("drop"),
+            Some(Action::Withdraw) => self.ask_stop(row, false),
+            Some(Action::Block) => self.ask_stop(row, true),
+            Some(Action::CancelMaintenance) => {
+                self.maintenance("maintenance/cancel", json!({}), Some(row.id));
+            }
+            _ => {}
+        }
+    }
+
     fn include(&self, id: &str, included: bool) {
         let Ok(id) = Uuid::parse_str(id) else { return };
         self.change_review(|review| {
@@ -965,13 +1319,16 @@ impl<W: ReleasesWindow> Releases<W> {
     }
 
     /// Takes the step of the dialog's main button.
-    fn act(&self) {
+    fn act(&self, answers: Answers) {
         let (action, making) = {
             let s = lock(&self.shared);
             match s.review.as_ref().filter(|_| !s.busy) {
                 None => return,
                 Some(Review::View { row, .. }) => (next_step(&s.list, row), None),
                 Some(Review::Open { .. }) => (Action::Open, None),
+                Some(Review::Blocks(_)) => (Action::BlockRecord, None),
+                Some(Review::Close) => (Action::Maintain, None),
+                Some(Review::Stop { .. }) => (Action::Withdraw, None),
                 Some(review) => (Action::Make, review.making()),
             }
         };
@@ -992,6 +1349,30 @@ impl<W: ReleasesWindow> Releases<W> {
             Action::Live => self.step("live"),
             Action::Restore => self.bring_back(),
             Action::Open => self.open_wiki(),
+            Action::Maintain => {
+                let Some(minutes) = self.minutes(&answers) else {
+                    return;
+                };
+                let id = self.row().map(|row| row.id);
+                let body = json!({ "release": id, "minutes": minutes });
+                self.maintenance("maintenance", body, id);
+            }
+            Action::Switch => {
+                let Some(row) = self.row() else { return };
+                let body = json!({ "version": row.version });
+                self.maintenance("maintenance/switch", body, Some(row.id));
+            }
+            Action::OpenGame => {
+                let id = self.row().map(|row| row.id);
+                self.maintenance("maintenance/open", json!({}), id);
+            }
+            Action::BlockRecord => {
+                let body = json!({ "record": answers.key.trim(), "reason": answers.reason });
+                self.blocks(Some(("blocks".into(), body)));
+            }
+            Action::Withdraw | Action::Block => self.stop(answers),
+            // These are never the main button.
+            Action::Drop | Action::CancelMaintenance => {}
         }
     }
 
@@ -1104,6 +1485,7 @@ mod tests {
         serde_json::from_value(json!({
             "id": id, "version": version, "rc": 1, "status": status, "class": class, "reasons": [], "base_id": null,
             "restores": null, "records": 1, "outdated": false, "created_at": "2026-12-23T10:00:00.000Z", "created_by": "Ada", "notes": {},
+            "blocked": false,
         }))
         .unwrap()
     }
@@ -1140,6 +1522,46 @@ mod tests {
             step(&list, &row(4, "0.1.2", "approved", "text")),
             Action::Live
         );
+    }
+
+    #[test]
+    fn a_game_update_goes_live_in_maintenance() {
+        let mut list = list(vec![]);
+        let mut next = row(3, "0.2.0", "approved", "game");
+        next.base_id = Some(2);
+        list.next = Some(3);
+        assert_eq!(next_step(&list, &next), Action::Maintain);
+        assert_eq!(more_steps(&list, &next), [Action::Drop]);
+        list.releases.push(next.clone());
+        let mut now = Maintenance {
+            release: Some(3),
+            switched: false,
+            minutes_left: 4,
+        };
+        list.maintenance = Some(now.clone());
+        assert_eq!(next_step(&list, &next), Action::Switch);
+        assert_eq!(more_steps(&list, &next), [Action::CancelMaintenance]);
+        assert_eq!(
+            maintenance_note(&list),
+            "The game is closed for 0.2.0. The running servers stop within 4 minutes."
+        );
+        now.switched = true;
+        list.maintenance = Some(now);
+        assert_eq!(next_step(&list, &next), Action::OpenGame);
+    }
+
+    #[test]
+    fn a_withdrawn_release_can_only_be_blocked() {
+        let list = list(vec![]);
+        let mut old = row(1, "0.1.0", "live", "data");
+        assert_eq!(more_steps(&list, &old), [Action::Withdraw, Action::Block]);
+        old.revoked_at = Some("2026-12-24T10:00:00.000Z".into());
+        assert_eq!(status(&list, &old), "Withdrawn");
+        assert_eq!(next_step(&list, &old), Action::None);
+        assert_eq!(more_steps(&list, &old), [Action::Block]);
+        old.blocked = true;
+        assert_eq!(status(&list, &old), "Blocked");
+        assert_eq!(more_steps(&list, &old), []);
     }
 
     #[test]

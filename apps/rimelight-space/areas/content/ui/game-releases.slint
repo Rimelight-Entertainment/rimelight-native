@@ -34,6 +34,8 @@ export global GameReleasesState {
     in-out property <bool> can-build;
     in-out property <bool> can-make;
     in-out property <bool> can-open;
+    in-out property <bool> can-close-game;
+    in-out property <bool> can-open-game;
     // What dev holds, and a warning about an old backup.
     in-out property <string> note;
     in-out property <[TableDataRow]> table-rows;
@@ -46,8 +48,8 @@ export global GameReleasesState {
     in-out property <string> problems;
     in-out property <string> notes;
     in-out property <[ReleaseChangeItem]> changes;
-    // The changes are the running servers, and the included ones can be told to finish.
-    in-out property <bool> finishing;
+    // The button on each included line, such as a running server's. Empty when there is none.
+    in-out property <string> line-action;
     // A new release: changes can be left out, and the version can be a major one.
     in-out property <bool> choosing;
     in-out property <bool> major;
@@ -58,7 +60,12 @@ export global GameReleasesState {
     in-out property <bool> action-ready;
     // The version to type before the action works. Empty when there is nothing to type.
     in-out property <string> confirm-version;
-    in-out property <bool> can-drop;
+    // What to fill in before the action works.
+    in-out property <bool> asks-key;
+    in-out property <bool> asks-reason;
+    in-out property <bool> asks-minutes;
+    // The labels of the other buttons.
+    in-out property <[string]> more;
     in-out property <string> review-error;
     // The patch notes, while they can be written: the text in each language, and the changes that readers notice.
     in-out property <bool> patching;
@@ -70,12 +77,16 @@ export global GameReleasesState {
     callback new-release();
     callback build-dev();
     callback show-servers();
-    callback finish-server(string);
+    callback show-blocks();
+    callback close-game();
+    callback open-game();
+    callback line-act(string);
     callback include(string, bool);
     callback major-changed(bool);
     callback new-types-changed(bool);
-    callback act();
-    callback drop-release();
+    // Gets the key, the reason and the minutes.
+    callback act(string, string, string);
+    callback act-more(int);
     callback open-wiki();
     callback patch-text(string, string);
     callback patch-change(string, bool);
@@ -93,6 +104,9 @@ export component GameReleasesPage inherits Rectangle {
     changed route => { root.opened(root.route); }
 
     property <string> typed-version;
+    property <string> typed-key;
+    property <string> typed-reason;
+    property <string> typed-minutes: "10";
 
     // The Version column takes the width the others leave.
     property <[TableColumn]> columns: [
@@ -127,6 +141,24 @@ export component GameReleasesPage inherits Rectangle {
                 variant: ButtonVariant.outline;
                 disabled: GameReleasesState.busy;
                 click => { GameReleasesState.show-servers(); }
+            }
+            Button {
+                label: "Blocks";
+                variant: ButtonVariant.outline;
+                disabled: GameReleasesState.busy;
+                click => { GameReleasesState.show-blocks(); }
+            }
+            if GameReleasesState.can-close-game : Button {
+                label: "Close the game";
+                variant: ButtonVariant.outline;
+                disabled: GameReleasesState.busy;
+                click => { GameReleasesState.close-game(); }
+            }
+            if GameReleasesState.can-open-game : Button {
+                label: "Open the game";
+                variant: ButtonVariant.outline;
+                disabled: GameReleasesState.busy;
+                click => { GameReleasesState.open-game(); }
             }
             if GameReleasesState.can-open : Button {
                 label: "Open the wiki";
@@ -233,13 +265,13 @@ export component GameReleasesPage inherits Rectangle {
                                 wrap: word-wrap;
                             }
                         }
-                        if GameReleasesState.finishing && change.included : VerticalLayout {
+                        if GameReleasesState.line-action != "" && change.included : VerticalLayout {
                             alignment: start;
                             Button {
-                                label: "Restart soon";
+                                label: GameReleasesState.line-action;
                                 variant: ButtonVariant.outline;
                                 disabled: GameReleasesState.busy;
-                                click => { GameReleasesState.finish-server(change.id); }
+                                click => { GameReleasesState.line-act(change.id); }
                             }
                         }
                     }
@@ -319,6 +351,31 @@ export component GameReleasesPage inherits Rectangle {
                             }
                         }
                     }
+                    if GameReleasesState.asks-key : FormField {
+                        label: "Block a record";
+                        description: "Its key, such as the one of an item or a loot table.";
+                        Input {
+                            value: root.typed-key;
+                            aria-label: "Key";
+                            update-value(t) => { root.typed-key = t; }
+                        }
+                    }
+                    if GameReleasesState.asks-reason : FormField {
+                        label: "Reason";
+                        Input {
+                            value: root.typed-reason;
+                            aria-label: "Reason";
+                            update-value(t) => { root.typed-reason = t; }
+                        }
+                    }
+                    if GameReleasesState.asks-minutes : FormField {
+                        label: "Minutes until its servers stop";
+                        Input {
+                            value: root.typed-minutes;
+                            aria-label: "Minutes";
+                            update-value(t) => { root.typed-minutes = t; }
+                        }
+                    }
                     if GameReleasesState.confirm-version != "" : FormField {
                         label: "Type " + GameReleasesState.confirm-version + " to confirm";
                         Input {
@@ -339,19 +396,22 @@ export component GameReleasesPage inherits Rectangle {
                 horizontal-stretch: 1;
                 vertical-alignment: center;
             }
-            if GameReleasesState.can-drop : Button {
-                label: "Drop";
+            for label[index] in GameReleasesState.more : Button {
+                label: label;
                 variant: ButtonVariant.ghost;
                 disabled: GameReleasesState.busy;
-                click => { GameReleasesState.drop-release(); }
+                click => { GameReleasesState.act-more(index); }
             }
             Button { label: "Close"; variant: ButtonVariant.ghost; click => { review-dlg.close(); } }
             if GameReleasesState.action-label != "" : Button {
                 label: GameReleasesState.action-label;
                 color: UiPalette.primary;
                 disabled: GameReleasesState.busy || !GameReleasesState.action-ready
-                    || (GameReleasesState.confirm-version != "" && root.typed-version != GameReleasesState.confirm-version);
-                click => { GameReleasesState.act(); }
+                    || (GameReleasesState.confirm-version != "" && root.typed-version != GameReleasesState.confirm-version)
+                    || (GameReleasesState.asks-key && root.typed-key == "")
+                    || (GameReleasesState.asks-reason && root.typed-reason == "")
+                    || (GameReleasesState.asks-minutes && root.typed-minutes == "");
+                click => { GameReleasesState.act(root.typed-key, root.typed-reason, root.typed-minutes); }
             }
         }
     }
@@ -360,6 +420,9 @@ export component GameReleasesPage inherits Rectangle {
     property <bool> review-open: GameReleasesState.review-open;
     changed review-open => {
         root.typed-version = "";
+        root.typed-key = "";
+        root.typed-reason = "";
+        root.typed-minutes = "10";
         if root.review-open {
             review-dlg.show();
         } else {

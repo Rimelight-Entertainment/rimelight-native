@@ -1058,7 +1058,7 @@ macro_rules! wire_game_releases {
     ) => {
         const _: () = {
             use $crate::game_releases::{
-                ReleaseChange, ReleaseLine, ReleaseReview, ReleasesWindow,
+                Answers, ReleaseChange, ReleaseLine, ReleaseReview, ReleasesWindow,
             };
             use $crate::game_suggestions::{SuggestionLine, SuggestionView, SuggestionsWindow};
             use $crate::space_page_kit::__slint::ComponentHandle;
@@ -1085,12 +1085,14 @@ macro_rules! wire_game_releases {
                 fn show_error(&self, text: &str) {
                     ComponentHandle::global::<$ReleasesState>(self).set_error(text.into());
                 }
-                fn show_releases(&self, rows: Vec<ReleaseLine>, can: [bool; 3], note: &str) {
-                    let [can_build, can_make, can_open] = can;
+                fn show_releases(&self, rows: Vec<ReleaseLine>, can: [bool; 5], note: &str) {
+                    let [can_build, can_make, can_open, can_close_game, can_open_game] = can;
                     let g = ComponentHandle::global::<$ReleasesState>(self);
                     g.set_can_build(can_build);
                     g.set_can_make(can_make);
                     g.set_can_open(can_open);
+                    g.set_can_close_game(can_close_game);
+                    g.set_can_open_game(can_open_game);
                     g.set_note(note.into());
                     let rows = rows
                         .into_iter()
@@ -1115,14 +1117,18 @@ macro_rules! wire_game_releases {
                     g.set_problems(review.problems.join("\n").into());
                     g.set_notes(review.notes.join("\n").into());
                     g.set_choosing(review.choosing);
-                    g.set_finishing(review.finishing);
+                    g.set_line_action(review.line_action.into());
                     g.set_major(review.major);
                     g.set_types_changed(review.new_types.is_some());
                     g.set_new_types(review.new_types.unwrap_or_default());
                     g.set_action_label(review.action.label().into());
                     g.set_action_ready(review.action_ready);
                     g.set_confirm_version(review.confirm.into());
-                    g.set_can_drop(review.can_drop);
+                    g.set_asks_key(review.asks.key);
+                    g.set_asks_reason(review.asks.reason);
+                    g.set_asks_minutes(review.asks.minutes);
+                    let more = review.more.into_iter().map(|a| a.label().to_string());
+                    g.set_more(content_glue::strings(more.collect()));
                     g.set_changes(change_items(review.changes));
                     g.set_patching(review.patch.is_some());
                     let patch = review.patch.unwrap_or_default();
@@ -1157,9 +1163,18 @@ macro_rules! wire_game_releases {
                 fn on_servers(&self, f: impl Fn() + 'static) {
                     ComponentHandle::global::<$ReleasesState>(self).on_show_servers(f);
                 }
-                fn on_finish_server(&self, f: impl Fn(String) + 'static) {
+                fn on_blocks(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$ReleasesState>(self).on_show_blocks(f);
+                }
+                fn on_close_game(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$ReleasesState>(self).on_close_game(f);
+                }
+                fn on_open_game(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$ReleasesState>(self).on_open_game(f);
+                }
+                fn on_line(&self, f: impl Fn(String) + 'static) {
                     ComponentHandle::global::<$ReleasesState>(self)
-                        .on_finish_server(move |id| f(id.to_string()));
+                        .on_line_act(move |id| f(id.to_string()));
                 }
                 fn on_new(&self, f: impl Fn() + 'static) {
                     ComponentHandle::global::<$ReleasesState>(self).on_new_release(f);
@@ -1171,8 +1186,20 @@ macro_rules! wire_game_releases {
                 fn on_major(&self, f: impl Fn(bool) + 'static) {
                     ComponentHandle::global::<$ReleasesState>(self).on_major_changed(f);
                 }
-                fn on_act(&self, f: impl Fn() + 'static) {
-                    ComponentHandle::global::<$ReleasesState>(self).on_act(f);
+                fn on_act(&self, f: impl Fn(Answers) + 'static) {
+                    ComponentHandle::global::<$ReleasesState>(self).on_act(
+                        move |key, reason, minutes| {
+                            f(Answers {
+                                key: key.to_string(),
+                                reason: reason.to_string(),
+                                minutes: minutes.to_string(),
+                            })
+                        },
+                    );
+                }
+                fn on_more(&self, f: impl Fn(usize) + 'static) {
+                    ComponentHandle::global::<$ReleasesState>(self)
+                        .on_act_more(move |index| f(index as usize));
                 }
                 fn on_open_wiki(&self, f: impl Fn() + 'static) {
                     ComponentHandle::global::<$ReleasesState>(self).on_open_wiki(f);
@@ -1187,9 +1214,6 @@ macro_rules! wire_game_releases {
                 }
                 fn on_save_patch(&self, f: impl Fn() + 'static) {
                     ComponentHandle::global::<$ReleasesState>(self).on_save_patch(f);
-                }
-                fn on_drop_release(&self, f: impl Fn() + 'static) {
-                    ComponentHandle::global::<$ReleasesState>(self).on_drop_release(f);
                 }
                 fn on_cancel(&self, f: impl Fn() + 'static) {
                     ComponentHandle::global::<$ReleasesState>(self).on_cancel(f);

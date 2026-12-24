@@ -30,8 +30,8 @@ pub use review::{
     Change, ChangeKind, FieldChange, View, change, changed_types, changes, public_changes,
 };
 pub use stage::{
-    Built, Candidate, DevBuild, Draft, Notes, Packed, ReleaseList, ReleasePage, ReleaseRow,
-    Restored, Stage, StageError, StagePage, Stored, build, dev_request, moved, pack_up,
+    Built, Candidate, DevBuild, Draft, Maintenance, Notes, Packed, ReleaseList, ReleasePage,
+    ReleaseRow, Restored, Stage, StageError, StagePage, Stored, build, dev_request, moved, pack_up,
 };
 pub use types::{
     CaseDef, Class, CodeRange, Convert, EnumOption, FieldDef, FieldKind, Levels, Need, Origin,

@@ -33,7 +33,7 @@ gtc: game content tool
   gtc approve <release>   Approve a candidate
   gtc test <release>      Put an approved candidate in its test slot: next when it needs a new build, or hotfix
   gtc live <release> <version>
-                          Put a release live. Type the version number to confirm
+                          Put a release live. Type the version number to confirm. Game updates go live in Space
   gtc restore <version>   Make a release that brings back an older version
   gtc drop <release>      Give up a candidate
   gtc open [<version>]    List everything the wiki would make public. With the live version, open it

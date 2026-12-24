@@ -67,6 +67,19 @@ pub struct GameBuild {
     pub created_by: Option<String>,
 }
 
+/// What game servers can't send any more: anything under one release, or anything that names one record.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct GameBlock {
+    pub id: i64,
+    /// The version of the blocked release. None when a record is blocked.
+    pub release: Option<String>,
+    /// The key of the blocked record.
+    pub record: Option<String>,
+    pub reason: String,
+    pub created_at: String,
+    pub created_by: Option<String>,
+}
+
 /// A record and its draft, as the server lists it.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 pub struct GameRecord {
@@ -352,6 +365,29 @@ impl ApiClient {
         Ok(())
     }
 
+    /// The blocks that still hold, newest first.
+    pub async fn game_blocks(&self, token: &str) -> Result<Vec<GameBlock>, ClientError> {
+        #[derive(Deserialize)]
+        struct Blocks {
+            blocks: Vec<GameBlock>,
+        }
+        let all: Blocks = self.game_page(token, "/blocks", None).await?;
+        Ok(all.blocks)
+    }
+
+    /// Sends one of the emergency steps: `maintenance`, one of its steps, `blocks` or the end of a block.
+    pub async fn game_emergency(
+        &self,
+        token: &str,
+        path: &str,
+        body: Value,
+    ) -> Result<(), ClientError> {
+        let path = format!("{BASE}/{path}");
+        self.send(Method::Post, &path, Some(token), Some(body.to_string()))
+            .await?;
+        Ok(())
+    }
+
     /// Everything in one release or candidate.
     pub async fn game_release(&self, token: &str, id: i64) -> Result<Release, ClientError> {
         let (mut release, mut after) = (Release::default(), None);
@@ -412,7 +448,7 @@ impl ApiClient {
             .ok_or_else(|| ClientError::Protocol("the release has no id".into()))
     }
 
-    /// Runs a step on a release: approve, test, live or drop.
+    /// Runs a step on a release: approve, test, live, drop or revoke.
     pub async fn step_game_release(
         &self,
         token: &str,

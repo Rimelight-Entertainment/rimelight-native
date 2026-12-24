@@ -36,6 +36,8 @@ struct Server {
     opened: Mutex<bool>,
     /// Whether the one running server was told to finish.
     finishing: Mutex<bool>,
+    /// The emergency steps that were sent, with their bodies.
+    emergency: Mutex<Vec<(String, Value)>>,
     /// The status of the one suggestion there is.
     suggestion: Mutex<String>,
 }
@@ -105,22 +107,45 @@ impl Server {
                     assert_eq!(sent["draft"], "fruit.apple");
                     *suggestion = sent["status"].as_str().unwrap().into();
                 }
+                "/releases/1/revoke" | "/blocks" | "/blocks/4/lift" | "/maintenance"
+                | "/maintenance/open" => {
+                    let step = (path.to_string(), sent);
+                    self.emergency.lock().unwrap().push(step);
+                }
                 other => panic!("nothing is at {other}"),
             }
             return json!({ "id": 1, "release": "0.1.0-rc.1" });
         }
+        let emergency = self.emergency.lock().unwrap();
+        let last = |ends: [&str; 2]| {
+            let found = emergency
+                .iter()
+                .rev()
+                .find(|s| ends.contains(&s.0.as_str()));
+            found.map(|s| s.0.clone()).unwrap_or_default()
+        };
         match path {
+            "/blocks" => {
+                let one = json!({ "id": 4, "release": null, "record": "fruit.apple", "reason": "Too many",
+                    "created_at": "2026-12-24T10:00:00.000Z", "created_by": "Ada" });
+                let blocked = last(["/blocks", "/blocks/4/lift"]) == "/blocks";
+                json!({ "blocks": if blocked { json!([one]) } else { json!([]) } })
+            }
             "/releases" => {
+                let revoked = last(["/releases/1/revoke"; 2]) != "";
+                let closed = last(["/maintenance", "/maintenance/open"]) == "/maintenance";
                 let rows = if status.is_empty() {
                     json!([])
                 } else {
                     json!([{ "id": 1, "version": "0.1.0", "rc": 1, "status": *status, "class": "game",
                         "reasons": ["it is the first release"], "base_id": null, "restores": null, "records": 1,
-                        "outdated": false, "created_at": "2026-12-23T10:00:00.000Z", "created_by": "Ada",
+                        "outdated": false, "blocked": false, "revoke_reason": revoked.then_some("It breaks trees"),
+                        "revoked_at": revoked.then_some("2026-12-24T10:00:00.000Z"), "created_at": "2026-12-23T10:00:00.000Z", "created_by": "Ada",
                         "notes": if notes.is_null() { json!({}) } else { notes.clone() } }])
                 };
                 json!({ "live": (*status == "live").then_some(1), "hotfix": null, "next": in_test.then_some(1), "dev": null,
                     "can_build": true, "can_approve": true, "can_release": true, "can_make": true,
+                    "maintenance": closed.then(|| json!({ "release": null, "switched": false, "minutes_left": 5 })),
                     "last_backup": null, "opened": opened.then_some("0.1.0"), "releases": rows })
             }
             "/servers" => {
@@ -252,7 +277,7 @@ pub fn a_draft_goes_live_step_by_step() {
             state.invoke_patch_text("en".into(), "The first fruit.".into());
         }
         assert!(!state.get_can_open());
-        state.invoke_act();
+        state.invoke_act("".into(), "".into(), "".into());
         assert!(state.get_busy());
         wait_for(ui, |s| s.get_review_title() == title);
     }
@@ -276,7 +301,7 @@ pub fn a_draft_goes_live_step_by_step() {
         ("Fruits (1)", "Apple")
     );
     assert_eq!(state.get_confirm_version(), "0.1.0");
-    state.invoke_act();
+    state.invoke_act("".into(), "".into(), "".into());
     wait_for(ui, |s| !s.get_can_open());
     assert!(!state.get_review_open());
 
@@ -285,15 +310,79 @@ pub fn a_draft_goes_live_step_by_step() {
     wait_for(ui, |s| s.get_review_title() == "Game servers");
     let line = state.get_changes().row_data(0).unwrap();
     assert_eq!(line.title, "Main (live) plays 0.1.0");
-    assert!(state.get_finishing() && line.included);
+    assert!(state.get_line_action() == "Restart soon" && line.included);
     assert!(
         state
             .get_notes()
             .ends_with("0.1.0, registered on 23 December 2026 by Ada")
     );
-    state.invoke_finish_server(line.id);
+    state.invoke_line_act(line.id);
     wait_for(ui, |s| !s.get_changes().row_data(0).unwrap().included);
     state.invoke_cancel();
+
+    // Blocking one record, and lifting that.
+    state.invoke_show_blocks();
+    wait_for(ui, |s| s.get_review_title() == "Blocks");
+    assert!(state.get_asks_key() && state.get_asks_reason());
+    state.invoke_act("fruit.apple ".into(), "Too many".into(), "".into());
+    wait_for(ui, |s| s.get_changes().row_count() == 1);
+    let line = state.get_changes().row_data(0).unwrap();
+    assert_eq!(
+        (line.title.as_str(), line.details.as_str()),
+        (
+            "fruit.apple",
+            "Too many\nBlocked on 24 December 2026 by Ada."
+        )
+    );
+    assert_eq!(state.get_line_action(), "Lift");
+    state.invoke_line_act(line.id);
+    wait_for(ui, |s| s.get_changes().row_count() == 0);
+    state.invoke_cancel();
+
+    // Closing the game, and opening it again.
+    assert!(state.get_can_close_game() && !state.get_can_open_game());
+    state.invoke_close_game();
+    assert!(state.get_asks_minutes() && !state.get_asks_reason());
+    state.invoke_act("".into(), "".into(), "soon".into());
+    assert_eq!(
+        state.get_review_error(),
+        "Give the minutes as a whole number."
+    );
+    state.invoke_act("".into(), "".into(), "5".into());
+    wait_for(ui, |s| s.get_can_open_game());
+    assert!(!state.get_review_open() && !state.get_can_close_game());
+    assert!(state.get_note().starts_with("The game is closed."));
+    state.invoke_open_game();
+    wait_for(ui, |s| s.get_can_close_game());
+
+    // Withdrawing a release shows who plays it, and asks why.
+    state.invoke_open("1".into());
+    wait_for(ui, |s| s.get_review_open());
+    let more: Vec<_> = state.get_more().iter().collect();
+    assert_eq!(more, ["Withdraw", "Block"]);
+    state.invoke_act_more(0);
+    wait_for(ui, |s| s.get_review_title() == "Withdraw 0.1.0");
+    assert_eq!(
+        state.get_summary(),
+        "1 server plays it now, with 3 players."
+    );
+    state.invoke_act("".into(), "It breaks trees".into(), "15".into());
+    wait_for(ui, |s| s.get_review_title() == "0.1.0 · Withdrawn");
+    assert!(
+        state
+            .get_notes()
+            .contains("24 December 2026: It breaks trees")
+    );
+    state.invoke_cancel();
+    let sent = server.emergency.lock().unwrap().clone();
+    let bodies = [
+        json!({ "record": "fruit.apple", "reason": "Too many" }),
+        json!({}),
+        json!({ "release": null, "minutes": 5 }),
+        json!({}),
+        json!({ "minutes": 15, "reason": "It breaks trees" }),
+    ];
+    assert_eq!(sent.into_iter().map(|s| s.1).collect::<Vec<_>>(), bodies);
 
     // A player's suggestion is accepted with the record whose draft has the fix.
     ui.invoke_content_opened("/p/GAME/content/suggestions".into());

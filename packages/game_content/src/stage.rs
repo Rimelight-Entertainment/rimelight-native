@@ -87,6 +87,11 @@ pub struct ReleaseRow {
     pub created_at: String,
     pub created_by: Option<String>,
     pub notes: Notes,
+    /// Since when no server or match starts with it any more.
+    pub revoked_at: Option<String>,
+    pub revoke_reason: Option<String>,
+    /// Whether what its servers send is refused.
+    pub blocked: bool,
 }
 
 /// What people wrote for the patch notes of a release. The changes themselves come from the compiler.
@@ -119,6 +124,11 @@ impl ReleaseRow {
         self.class != ReleaseClass::Text.name() && self.restores.is_none()
     }
 
+    /// Whether it goes live while the game is closed: its servers can't be the ones that run now.
+    pub fn needs_maintenance(&self) -> bool {
+        self.class == ReleaseClass::Game.name() && self.restores.is_none() && self.base_id.is_some()
+    }
+
     /// The test slot it goes in: `next` for a version that needs a new build, and `hotfix` for anything smaller, so a fix
     /// can be tested while the next version is.
     pub fn slot(&self) -> &'static str {
@@ -139,6 +149,17 @@ pub struct DevBuild {
     pub created_by: Option<String>,
 }
 
+/// The live game while it is closed to players.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Maintenance {
+    /// The game update that goes live in it. None when the game is only closed.
+    pub release: Option<i64>,
+    /// Whether new servers and staff play that release already.
+    pub switched: bool,
+    /// How long the servers that ran before still have.
+    pub minutes_left: u32,
+}
+
 /// The server's list of releases, newest first.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 pub struct ReleaseList {
@@ -147,6 +168,8 @@ pub struct ReleaseList {
     pub hotfix: Option<i64>,
     pub next: Option<i64>,
     pub dev: Option<DevBuild>,
+    /// None while the game is open.
+    pub maintenance: Option<Maintenance>,
     /// What the person may do: build dev from the drafts, approve, everything else about releases, and make or restore one.
     /// The first and the last also need a person who sees all content.
     pub can_build: bool,

@@ -10,6 +10,7 @@ use game_content::{
 use serde_json::{Value, json};
 use space_client::api::ApiClient;
 use space_client::error::ClientError;
+use space_client::game_content::{GameBuild, GameServer, GameServers};
 use space_page_kit::calendar::Date;
 use space_page_kit::dates::{MONTHS, parse_iso, today};
 use space_page_kit::load::LoadState;
@@ -21,6 +22,9 @@ use uuid::Uuid;
 
 /// A full backup older than this is worth a warning.
 const BACKUP_DAYS: i64 = 7;
+
+/// How long the players of a server have to leave before it restarts.
+const FINISH_MINUTES: u32 = 10;
 
 /// One row of the table.
 #[derive(Debug, Clone, PartialEq)]
@@ -86,6 +90,8 @@ pub struct ReleaseReview {
     pub changes: Vec<ReleaseChange>,
     /// Whether changes can be left out, and the version can be a major one.
     pub choosing: bool,
+    /// Whether the changes are running servers, and those included can be told to finish.
+    pub finishing: bool,
     pub major: bool,
     /// Whether it takes the changed types. None when there are none.
     pub new_types: Option<bool>,
@@ -130,6 +136,8 @@ enum Review {
         /// What readers notice of it, in English.
         public: Vec<(Uuid, Value)>,
     },
+    /// The running game servers and the builds that may play.
+    Servers(GameServers),
     /// Everything that anyone can read once the wiki is open.
     Open {
         id: i64,
@@ -326,9 +334,80 @@ fn restore(stage: &Stage, old: &Release) -> (Restored, Result<Built, StageError>
     (restored, built)
 }
 
+/// One running server: what it plays, who is on it, and what is wrong with it.
+fn server_line(server: &GameServer, can_finish: bool) -> ReleaseChange {
+    let finishing = server.finishing || server.finish_by.is_some();
+    let mut details = vec![match server.players {
+        0 => "Nobody is playing.".into(),
+        1 => "1 player.".into(),
+        n => format!("{n} players."),
+    }];
+    if server.build != server.release {
+        details.push(format!("Its build was made with {}.", server.build));
+    }
+    if server.fallback {
+        details.push("It couldn't get its release, so it plays the one in its build.".into());
+    }
+    if finishing {
+        details.push("It lets nobody else in and restarts soon.".into());
+    }
+    if server.silent {
+        details.push("It hasn't reported for a few minutes. It may have stopped.".into());
+    }
+    let place = if server.environment == "live" {
+        String::from("live")
+    } else {
+        format!("{}, {}", server.environment, server.channel)
+    };
+    ReleaseChange {
+        id: server.id.clone(),
+        title: format!("{} ({place}) plays {}", server.label, server.release),
+        kind: "",
+        details: details.join("\n"),
+        included: can_finish && !finishing && !server.silent,
+    }
+}
+
+fn build_line(build: &GameBuild) -> String {
+    let by = build.created_by.as_deref().unwrap_or("someone who left");
+    format!(
+        "{}, registered on {} by {by}",
+        build.release,
+        day_text(&build.created_at)
+    )
+}
+
 impl Review {
     fn view(&self, list: &ReleaseList) -> ReleaseReview {
         match self {
+            Review::Servers(all) => ReleaseReview {
+                title: "Game servers".into(),
+                summary: match all.servers.len() {
+                    0 => "No server is running.".into(),
+                    _ => String::new(),
+                },
+                problems: Vec::new(),
+                notes: match all.builds.as_slice() {
+                    [] => vec!["No build is registered for live yet.".into()],
+                    builds => std::iter::once("Builds that may play on live:".into())
+                        .chain(builds.iter().map(build_line))
+                        .collect(),
+                },
+                changes: all
+                    .servers
+                    .iter()
+                    .map(|s| server_line(s, all.can_finish))
+                    .collect(),
+                choosing: false,
+                finishing: true,
+                major: false,
+                new_types: None,
+                action: Action::None,
+                action_ready: false,
+                confirm: String::new(),
+                can_drop: false,
+                patch: None,
+            },
             Review::New {
                 stage,
                 leave_out,
@@ -401,6 +480,7 @@ impl Review {
                 notes: left_out.clone(),
                 changes: Vec::new(),
                 choosing: false,
+                finishing: false,
                 major: false,
                 new_types: None,
                 action: Action::None,
@@ -425,6 +505,7 @@ impl Review {
                     })
                     .collect(),
                 choosing: false,
+                finishing: false,
                 major: false,
                 new_types: None,
                 action: Action::Open,
@@ -487,6 +568,7 @@ impl Review {
                         .map(|c| shown(c, true))
                         .collect(),
                     choosing: false,
+                    finishing: false,
                     major: false,
                     new_types: None,
                     action,
@@ -529,7 +611,9 @@ impl Review {
                     built,
                 })
             }
-            Review::Dev { .. } | Review::View { .. } | Review::Open { .. } => None,
+            Review::Dev { .. } | Review::Servers(_) | Review::View { .. } | Review::Open { .. } => {
+                None
+            }
         }
     }
 }
@@ -556,6 +640,7 @@ fn made(
         notes,
         changes,
         choosing: false,
+        finishing: false,
         major: false,
         new_types: None,
         confirm: String::new(),
@@ -593,6 +678,8 @@ pub trait ReleasesWindow: slint::ComponentHandle + 'static {
     fn on_open(&self, f: impl Fn(String) + 'static);
     fn on_new(&self, f: impl Fn() + 'static);
     fn on_build_dev(&self, f: impl Fn() + 'static);
+    fn on_servers(&self, f: impl Fn() + 'static);
+    fn on_finish_server(&self, f: impl Fn(String) + 'static);
     fn on_include(&self, f: impl Fn(String, bool) + 'static);
     fn on_major(&self, f: impl Fn(bool) + 'static);
     fn on_new_types(&self, f: impl Fn(bool) + 'static);
@@ -648,6 +735,10 @@ pub fn wire<W: ReleasesWindow>(ui: &W, data: DataCell) -> Releases<W> {
     ui.on_new(move || p.new_release());
     let p = page.clone();
     ui.on_build_dev(move || p.build_dev());
+    let p = page.clone();
+    ui.on_servers(move || p.servers(None));
+    let p = page.clone();
+    ui.on_finish_server(move |id| p.servers(Some(id)));
     let p = page.clone();
     ui.on_include(move |id, included| p.include(&id, included));
     let p = page.clone();
@@ -832,6 +923,18 @@ impl<W: ReleasesWindow> Releases<W> {
             let name = api.submit_game_dev(&token, &packs, &request).await?;
             let list = api.game_releases(&token).await?;
             Ok((list, Some(Review::Dev { name, left_out })))
+        });
+    }
+
+    /// Shows the running servers, after telling the one in `finish` to restart.
+    fn servers(&self, finish: Option<String>) {
+        self.run(|api, token| async move {
+            if let Some(id) = finish {
+                api.finish_game_server(&token, &id, FINISH_MINUTES).await?;
+            }
+            let list = api.game_releases(&token).await?;
+            let servers = api.game_servers(&token).await?;
+            Ok((list, Some(Review::Servers(servers))))
         });
     }
 
@@ -1037,6 +1140,21 @@ mod tests {
             step(&list, &row(4, "0.1.2", "approved", "text")),
             Action::Live
         );
+    }
+
+    #[test]
+    fn a_server_reads_plainly() {
+        let mut server: GameServer = serde_json::from_value(json!({
+            "id": "s1", "environment": "test", "channel": "next", "label": "Test 1", "build": "0.1.0", "release": "0.1.1",
+            "players": 1, "fallback": false, "finishing": false, "finish_by": null, "silent": false,
+        }))
+        .unwrap();
+        let line = server_line(&server, true);
+        assert_eq!(line.title, "Test 1 (test, next) plays 0.1.1");
+        assert_eq!(line.details, "1 player.\nIts build was made with 0.1.0.");
+        assert!(line.included && !server_line(&server, false).included);
+        server.finish_by = Some(1);
+        assert!(!server_line(&server, true).included, "it was told already");
     }
 
     #[test]

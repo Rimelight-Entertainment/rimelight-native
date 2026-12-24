@@ -1115,6 +1115,7 @@ macro_rules! wire_game_releases {
                     g.set_problems(review.problems.join("\n").into());
                     g.set_notes(review.notes.join("\n").into());
                     g.set_choosing(review.choosing);
+                    g.set_finishing(review.finishing);
                     g.set_major(review.major);
                     g.set_types_changed(review.new_types.is_some());
                     g.set_new_types(review.new_types.unwrap_or_default());
@@ -1152,6 +1153,13 @@ macro_rules! wire_game_releases {
                 }
                 fn on_build_dev(&self, f: impl Fn() + 'static) {
                     ComponentHandle::global::<$ReleasesState>(self).on_build_dev(f);
+                }
+                fn on_servers(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$ReleasesState>(self).on_show_servers(f);
+                }
+                fn on_finish_server(&self, f: impl Fn(String) + 'static) {
+                    ComponentHandle::global::<$ReleasesState>(self)
+                        .on_finish_server(move |id| f(id.to_string()));
                 }
                 fn on_new(&self, f: impl Fn() + 'static) {
                     ComponentHandle::global::<$ReleasesState>(self).on_new_release(f);

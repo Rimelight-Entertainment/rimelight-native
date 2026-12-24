@@ -20,6 +20,7 @@ gtc: game content tool
   gtc pull [release]      Fetch a release, and write the packs, the lock file and the generated code. The release is
                           drafts (the default), live, hotfix, next, or a name such as 0.4.0-rc.1
   gtc build dev           Build the drafts for the dev channel, without changing anything here
+  gtc build register      Let the build made from what is here play on live. Its release has to be approved first
   gtc pins                List the build that each Git branch uses
   gtc pins remove <branch>
                           Forget the builds of a branch that is gone
@@ -67,6 +68,7 @@ fn run() -> Result<()> {
         ["pull"] => pull::pull(&Project::find()?, "drafts")?,
         ["pull", from] => pull::pull(&Project::find()?, from)?,
         ["build", "dev"] => pull::build_dev(&Project::find()?)?,
+        ["build", "register"] => pull::register(&Project::find()?)?,
         ["pins"] => pull::pins(&Project::find()?)?,
         ["pins", "remove", branch] => pull::remove_pin(&Project::find()?, branch)?,
         ["releases"] => release::list(&Project::find()?)?,

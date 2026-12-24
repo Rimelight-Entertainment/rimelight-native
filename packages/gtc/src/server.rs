@@ -130,6 +130,12 @@ impl Server {
         self.get("listing the releases", "/releases")
     }
 
+    /// Lets the builds made with a release play on live.
+    pub fn register_game_build(&self, build: &Value) -> Result<()> {
+        let _: Value = self.send("registering the build", "POST", "/builds", build)?;
+        Ok(())
+    }
+
     /// The build each Git branch uses.
     pub fn pins(&self) -> Result<Vec<Value>> {
         let answer: Value = self.get("listing the pinned builds", "/pins")?;

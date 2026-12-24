@@ -46,6 +46,8 @@ export global GameReleasesState {
     in-out property <string> problems;
     in-out property <string> notes;
     in-out property <[ReleaseChangeItem]> changes;
+    // The changes are the running servers, and the included ones can be told to finish.
+    in-out property <bool> finishing;
     // A new release: changes can be left out, and the version can be a major one.
     in-out property <bool> choosing;
     in-out property <bool> major;
@@ -67,6 +69,8 @@ export global GameReleasesState {
     callback open(string);
     callback new-release();
     callback build-dev();
+    callback show-servers();
+    callback finish-server(string);
     callback include(string, bool);
     callback major-changed(bool);
     callback new-types-changed(bool);
@@ -117,6 +121,12 @@ export component GameReleasesPage inherits Rectangle {
                 label: "Try again";
                 variant: ButtonVariant.ghost;
                 click => { GameReleasesState.reload(); }
+            }
+            Button {
+                label: "Servers";
+                variant: ButtonVariant.outline;
+                disabled: GameReleasesState.busy;
+                click => { GameReleasesState.show-servers(); }
             }
             if GameReleasesState.can-open : Button {
                 label: "Open the wiki";
@@ -221,6 +231,15 @@ export component GameReleasesPage inherits Rectangle {
                                 text: change.details;
                                 color: Tokens.text-muted;
                                 wrap: word-wrap;
+                            }
+                        }
+                        if GameReleasesState.finishing && change.included : VerticalLayout {
+                            alignment: start;
+                            Button {
+                                label: "Restart soon";
+                                variant: ButtonVariant.outline;
+                                disabled: GameReleasesState.busy;
+                                click => { GameReleasesState.finish-server(change.id); }
                             }
                         }
                     }

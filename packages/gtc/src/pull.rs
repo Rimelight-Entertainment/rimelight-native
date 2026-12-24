@@ -8,6 +8,7 @@ use game_content::{
     Compiled, PackKind, Packed, Release, canonical, check as find_problems, cpp, moved, pack_up,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
@@ -97,6 +98,25 @@ pub fn build_dev(project: &Project) -> Result<()> {
     let name = server.register_build(None, &release, &compiled, &packs)?;
     println!("dev has {name}: {} records", release.records.len());
     Ok(())
+}
+
+/// Registers the build that is made from what is here, so that it may play on live. The checks run again first, because the
+/// build has exactly these files in it.
+pub fn register(project: &Project) -> Result<()> {
+    check(project)?;
+    let lock = read_lock(project)?;
+    Server::new(project)?.register_game_build(&json!({
+        "release": lock.release,
+        "server_fingerprint": lock.server_fingerprint,
+        "client_fingerprint": lock.client_fingerprint,
+    }))?;
+    println!("builds made with {} may play on live", lock.release);
+    Ok(())
+}
+
+fn read_lock(project: &Project) -> Result<Lock> {
+    let path = project.path(&project.config.packs).join(LOCK);
+    serde_json::from_str(&read(&path)?).context("in content.lock")
 }
 
 /// Prints the build that each Git branch uses.
@@ -204,7 +224,7 @@ fn write_code(project: &Project, release: &Release) -> Result<usize> {
 pub fn check(project: &Project) -> Result<()> {
     let types = moved(project.types()?);
     let folder = project.path(&project.config.packs);
-    let lock: Lock = serde_json::from_str(&read(&folder.join(LOCK))?).context("in content.lock")?;
+    let lock = read_lock(project)?;
     for (kind, hash) in BAKED
         .into_iter()
         .zip([&lock.server_pack, &lock.client_pack])

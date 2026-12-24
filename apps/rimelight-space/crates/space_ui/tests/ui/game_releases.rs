@@ -34,6 +34,8 @@ struct Server {
     /// The patch notes that were saved.
     notes: Mutex<Value>,
     opened: Mutex<bool>,
+    /// Whether the one running server was told to finish.
+    finishing: Mutex<bool>,
     /// The status of the one suggestion there is.
     suggestion: Mutex<String>,
 }
@@ -95,6 +97,10 @@ impl Server {
                     assert_eq!(sent["version"], "0.1.0");
                     *opened = true;
                 }
+                "/servers/s1/finish" => {
+                    assert_eq!(sent["minutes"], 10);
+                    *self.finishing.lock().unwrap() = true;
+                }
                 "/suggestions/s1" => {
                     assert_eq!(sent["draft"], "fruit.apple");
                     *suggestion = sent["status"].as_str().unwrap().into();
@@ -116,6 +122,13 @@ impl Server {
                 json!({ "live": (*status == "live").then_some(1), "hotfix": null, "next": in_test.then_some(1), "dev": null,
                     "can_build": true, "can_approve": true, "can_release": true, "can_make": true,
                     "last_backup": null, "opened": opened.then_some("0.1.0"), "releases": rows })
+            }
+            "/servers" => {
+                let by = self.finishing.lock().unwrap().then_some(1);
+                json!({ "can_finish": true,
+                    "servers": [{ "id": "s1", "environment": "live", "channel": "live", "label": "Main", "build": "0.1.0",
+                        "release": "0.1.0", "players": 3, "fallback": false, "finishing": false, "finish_by": by, "silent": false }],
+                    "builds": [{ "release": "0.1.0", "created_at": "2026-12-23T10:00:00.000Z", "created_by": "Ada" }] })
             }
             "/releases/1/contents" => {
                 json!({ "types": types(), "languages": [], "records": [apple()], "unseen": [], "next": null })
@@ -266,6 +279,21 @@ pub fn a_draft_goes_live_step_by_step() {
     state.invoke_act();
     wait_for(ui, |s| !s.get_can_open());
     assert!(!state.get_review_open());
+
+    // A running server is told to restart.
+    state.invoke_show_servers();
+    wait_for(ui, |s| s.get_review_title() == "Game servers");
+    let line = state.get_changes().row_data(0).unwrap();
+    assert_eq!(line.title, "Main (live) plays 0.1.0");
+    assert!(state.get_finishing() && line.included);
+    assert!(
+        state
+            .get_notes()
+            .ends_with("0.1.0, registered on 23 December 2026 by Ada")
+    );
+    state.invoke_finish_server(line.id);
+    wait_for(ui, |s| !s.get_changes().row_data(0).unwrap().included);
+    state.invoke_cancel();
 
     // A player's suggestion is accepted with the record whose draft has the fix.
     ui.invoke_content_opened("/p/GAME/content/suggestions".into());

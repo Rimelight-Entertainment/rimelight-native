@@ -27,6 +27,46 @@ pub struct GameTypes {
     pub roles: Vec<String>,
 }
 
+/// The running game servers of a game, and the newest builds that may play on live.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+pub struct GameServers {
+    /// Whether the person may tell a server to finish.
+    pub can_finish: bool,
+    pub servers: Vec<GameServer>,
+    pub builds: Vec<GameBuild>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct GameServer {
+    pub id: String,
+    /// `live` or `test`.
+    pub environment: String,
+    /// `live`, `hotfix` or `next`.
+    pub channel: String,
+    /// The name of its credential.
+    pub label: String,
+    /// The release its build was made with.
+    pub build: String,
+    /// The release it plays.
+    pub release: String,
+    pub players: u32,
+    /// It couldn't reach the API when it started, so it plays the release of its build.
+    pub fallback: bool,
+    /// It lets nobody else in, and stops soon.
+    pub finishing: bool,
+    /// When it was told to stop at the latest, in milliseconds since 1970.
+    pub finish_by: Option<i64>,
+    /// It hasn't reported for a few minutes.
+    pub silent: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct GameBuild {
+    pub release: String,
+    pub created_at: String,
+    pub created_by: Option<String>,
+}
+
 /// A record and its draft, as the server lists it.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 pub struct GameRecord {
@@ -292,6 +332,24 @@ impl ApiClient {
 
     pub async fn game_releases(&self, token: &str) -> Result<ReleaseList, ClientError> {
         self.game_page(token, "/releases", None).await
+    }
+
+    pub async fn game_servers(&self, token: &str) -> Result<GameServers, ClientError> {
+        self.game_page(token, "/servers", None).await
+    }
+
+    /// Tells a running server to let nobody else in, and to stop when it is empty or the time is up.
+    pub async fn finish_game_server(
+        &self,
+        token: &str,
+        id: &str,
+        minutes: u32,
+    ) -> Result<(), ClientError> {
+        let path = format!("{BASE}/servers/{}/finish", encode_query_value(id));
+        let body = json!({ "minutes": minutes }).to_string();
+        self.send(Method::Post, &path, Some(token), Some(body))
+            .await?;
+        Ok(())
     }
 
     /// Everything in one release or candidate.

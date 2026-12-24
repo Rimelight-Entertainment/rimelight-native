@@ -448,7 +448,7 @@ The compiler compares a release with live and gives it one class. A mixed releas
 | **New build** | No | No | Yes, everyone must update |
 | **Version** | Patch, 0.4.2 to 0.4.3 | Patch, 0.4.3 to 0.4.4 | Minor, 0.4.4 to 0.5.0 |
 
-Any change not listed counts as a data update. For a text fix, the compiler also confirms that the `server`, `client` and `rules` packs differ from live only in display text, marks and the Compendium view. Any other difference makes it a data update. For example, marking a formula's input internal moves that formula to the server (5.4), so it must be tested. A changed structure is found from the fingerprint (9.6). The compiler can't see new Unreal behaviour or art, so a draft also has a "needs a new build" switch, which can only raise the class. The owner may choose a **major** version for any release. Until P6 is done, the game loads only the pack in its build, so every class reaches the game with the next build.
+Any change not listed counts as a data update. For a text fix, the compiler also confirms that the `server`, `client` and `rules` packs differ from live only in display text, marks and the Compendium view. Any other difference makes it a data update. For example, marking a formula's input internal moves that formula to the server (5.4), so it must be tested. A changed structure is found from the fingerprint (9.6). The compiler can't see new Unreal behaviour or art, so a draft also has a "needs a new build" switch, which can only raise the class. The owner may choose a **major** version for any release. A text fix or a data update reaches the game without a build (9.6).
 
 Steps:
 
@@ -622,7 +622,7 @@ They live in the existing Postgres and are created by the website's normal migra
 | `gc_channels`, `gc_channel_history` | Current release per channel, and per test slot |
 | `gc_refs` | Where each record is used |
 | `gc_blocks` | Emergency blocks (added with blocking, before the first public playtest) |
-| `gc_game_builds` | Server and client fingerprint of each game build |
+| `gc_game_builds` | The release and the server and client fingerprints of each build that may play on live |
 | `gc_suggestions` | Player suggestions |
 | `gc_redirects` | Old page addresses, each with the record it leads to |
 | `gc_public_files` | The public files that were copied, by hash, with the text the website searches and whether the live release has them |
@@ -658,7 +658,7 @@ Readers get the pack hash from the authenticated API and check the download agai
 
 **Space** (staff): `/v1/game-content/…` for records, drafts, types, uploads, approval, channels, blocks, suggestions and game builds. MCP tools use the same rules.
 
-**Game server:** current release for its channel, pack download, registration and heartbeat, build registration.
+**Game server:** the release for its channel, pack download, a report every minute, and signing off when it stops. The running servers are listed in a Durable Object, one per game, so a report never touches Postgres. Staff see the list and register builds through Space's API.
 
 **Game client:** client packs. Any signed-in player can get the live release, and an older one only while a running server still uses it, so a player can rejoin a match. Other old releases are available only to staff. Test packs need a tester or staff role and dev packs a staff role, checked on every download. They return "not found" to anyone else. Server packs are available only to game server credentials and staff.
 
@@ -709,15 +709,17 @@ A shipping build cooks only bindings whose entity is in its locked release. To s
 
 #### 9.6 Starting up and joining
 
-**Server:** registers its build's fingerprint and asks for the newest release that has been live on its channel, isn't revoked and matches. It downloads the pack and checks the hash. It looks for a newer release before each match or world load, and otherwise at restart. A test credential names its slot. On live, builds older than the last game update are refused (D22).
+**Built in P6**, except revoke and block (6.6).
 
-Hub and zone servers run for a long time, so they restart daily by default, after telling players. Space shows which release each server runs. Until orchestration exists, someone restarts them by hand.
+**Server:** names its build (the release in its `content.lock` and its fingerprint) and asks for the newest release that has been live on its channel, isn't revoked and matches. It downloads the pack and checks the hash. It looks for a newer release before each match or world load, and otherwise at restart. A test credential names its slot in its `slot` column, `next` unless the script that makes it says `hotfix`. On live, a build made with a release older than the last game update is refused (D22), and so is one that isn't registered.
+
+Hub and zone servers run for a long time, so they restart daily by default, after telling players (`-GTRestartHours=` changes it). A server that finishes lets nobody else in, and stops when it is empty or after 10 minutes. It then has to be started again by whatever runs it. The "Servers" button on Space's Releases page shows which release each server runs, how many players it has, whether it plays its own build's pack or has gone silent, and can tell one to restart. Until orchestration exists, someone restarts them by hand.
 
 If the API can't be reached, the server uses the pack in its build and reports that. On live it does so only if that pack's release has been live; a build made from a candidate that never went live has no usable fallback until its next `gtc pull`. It keeps the last revoke and block list it received and refuses a pack on that list. When the API answers again it checks at once, and drains if its release was revoked or blocked. A server that has never reached the API can't know about a block; its rewards are still refused by the API. If the API answers but no release fits, or the only fit is revoked or blocked, the server refuses to start and says why.
 
-**Client:** receives the server address, release id and pack hash together; downloads and loads the pack; then travels and sends the hash when joining. The server rejects a mismatch, and the client retries once with the right pack. A client whose build is too old is told to update instead. Changing zone repeats this behind the loading screen.
+**Client:** gets the newest release of its build behind the loading screen before each map it opens alone. To join a server it sends the hash of its pack. The server rejects a mismatch and names its release and pack, and the client downloads that pack and retries once. With matchmaking, the address, release and hash will arrive together, so the first try is right. A client whose build is too old is told to update instead. Changing zone repeats this behind the loading screen.
 
-Matchmaking and zone orchestration don't exist yet, so P6 proves this with a dedicated server and direct connection.
+Matchmaking and zone orchestration don't exist yet, so the console command `gt.Join <address>` joins a server directly.
 
 **Fingerprint:** a hash of the game-visible structure. Labels, help and layout don't count. The server and client each have their own, because some fields are server-only, and a build registers both. Fingerprints let two versions be developed and tested side by side. On live only one structure is in use at a time. The pack format version is part of the fingerprint.
 
@@ -725,7 +727,7 @@ Matchmaking and zone orchestration don't exist yet, so P6 proves this with a ded
 
 - `gtc pull` updates `content.lock`, the baked pack (readable JSON, committed) and generated code. It accepts a release, a candidate or the current drafts.
 - `gtc types push` uploads the type files to Space (5.3). Code is generated from the files in the repository, so the two are always committed together.
-- `gtc check` makes two separate checks: the generated code matches the type files in the repository, and the baked pack matches `content.lock`. While a type is being added, its files and code may be newer than the lock; the game then refuses the baked pack and asks for a new `gtc pull`. On a release branch, and when a build is registered, the type files must also match the locked release. It runs as a local commit hook, not in GitHub Actions. `gtc build register` repeats the check and refuses a build that doesn't match its own lock. A registered build stays valid for later candidates with the same fingerprint (6.4), and unregistered shipping builds can't join live. An editor check runs before a build is registered: every UUID held by an Unreal asset, level or binding must exist in the locked pack, and no loot table, recipe or gate still in Unreal may use a retired entity. The release checks in 6.7 can't see Unreal assets, so this is what catches an item retired in Space, or by a restore, that a loot table still drops. A release branch may lock to a release or an approved candidate, never to drafts. A game update needs this, because its build is made before the release goes live and the structure is the same.
+- `gtc check` makes two separate checks: the generated code matches the type files in the repository, and the baked pack matches `content.lock`. While a type is being added, its files and code may be newer than the lock; the game then refuses the baked pack and asks for a new `gtc pull`. On a release branch, and when a build is registered, the type files must also match the locked release. It runs as a local commit hook, not in GitHub Actions. `gtc build register` repeats the check and refuses a build that doesn't match its own lock. A registered build stays valid for later candidates with the same fingerprint (6.4), and unregistered shipping builds can't join live. Run the editor's data validation before registering a build: every UUID held by an Unreal asset, level or binding must exist in the locked pack, and no loot table, recipe or gate still in Unreal may use a retired entity. The release checks in 6.7 can't see Unreal assets, so this is what catches an item retired in Space, or by a restore, that a loot table still drops. So far the validation covers bindings; the rest is added with the first loot table, recipe or gate that stays in Unreal. A release branch may lock to a release or an approved candidate, never to drafts. A game update needs this, because its build is made before the release goes live and the structure is the same.
 - Play In Editor uses the baked pack. `-GTContent=dev` or `-GTContent=test` overrides it, except in shipping builds.
 - The server pack is included only in server builds.
 - The Entity Manager is a read-only browser with "Open in Space" and a binding editor. Space has no address for a single record yet, so the button copies the record's id and opens Space.
@@ -739,7 +741,7 @@ Matchmaking and zone orchestration don't exist yet, so P6 proves this with a ded
 - Load the `rules` pack and delete the hand-written caps, ids, curves and estate limits. **Built**, except that a caller without a release still gets the hand-written caps until the P1 cutover.
 - Game servers send the release in an `X-Content-Release` header. It isn't part of the retry comparison, so a retry after a restart still works.
 - Each ledger batch stores its release, and the reason of each entry names its source record, for scoped blocks and later investigation. **Built.**
-- **The API follows the release the game names, not the newest one.** Until P6 that is the release in the build, so a changed cap reaches the game and the API together. Clients send the same header when they read values such as caps.
+- **The API follows the release the game names, not the newest one.** That is the release the game has loaded (9.6), so a changed cap reaches the game and the API together. Clients send the same header when they read values such as caps.
 - **The API prices the estate itself, from that release.** The game server only says which facility, expedition or research and which tier. The API looks up cost, reward and limits, and checks every condition, levels included, against the state it stores. Conditions on gameplay tags no longer exist. **Built.**
 - **Caps:** a change is over the cap only if it adds and the result exceeds the cap. Spending always works, and the game shows the real balance. Fix the same rule in `GTInventoryMath`.
 - **Hero equipment slots and talents:** new tables store each slot's enhancement level and options and, later, talents. Only game servers write them, and enhancement costs go through the ledger. Slots are built with the Crusade combat work, and talents in P7.
@@ -1006,11 +1008,29 @@ Still to do: opening it for real, which needs the cutover of P1 and P4 first. On
 - Apply `20261224144500_game_wiki` to the live database.
 - Read what `gtc open` lists. Today it holds placeholders, such as the test cards, the numbered zones, and settings such as `gathering.settings`. Mark what players shouldn't see before the release that opens it.
 
-**Done when** the wiki opens to someone who isn't signed in, and one number changed in Space appears correctly on it after one release, and in the Compendium and gameplay after `gtc pull` and a new build. P6 removes the need for the build.
+**Done when** the wiki opens to someone who isn't signed in, and one number changed in Space appears correctly on it after one release, and in the Compendium and gameplay after `gtc pull` and a new build. Since P6 no build is needed.
 
 #### P6. Live loading
 
 Server and client startup, joining and draining.
+
+**Progress 2026-12-24.** Built (8.4, 9.6), and rehearsed on the local copy with a build made from 0.1.1:
+
+- After a data update, a server that starts plays 0.1.2 without a new build. A player with the pack of 0.1.1 is refused, downloads the right pack and joins on the second try.
+- A server told to restart from Space lets nobody else in, stops, and signs off. With the API down, a server starts with the pack in its build, and gets its release once the API is back.
+- After a game update, the old build's server refuses to start and says why, and the API tells the old client to update.
+- The packaged game does the same: made from 0.2.0, it downloaded 0.2.1 and joined, and it joined a server that was still on 0.2.1 when 0.2.2 was live. After the next game update it tells the player to update.
+
+The game can be packaged again. That needed the build settings of Unreal 5.9, editor plugins kept out of the game, and the game's own folders listed in `DefaultGame.ini`, since it loads content by path that the cooker can't see. An entity's assets aren't listed there: its binding brings them in.
+
+Two faults in the loading screen came up and are fixed: the faster the game ran, the longer the screen stayed, and it never left while the window wasn't drawn.
+
+The editor program ran as the server, because the Unreal version from the launcher can't build a server program of its own. That needs Unreal built from source, and is only needed once a server runs on another computer.
+
+Still to do, with the cutover of P1 and P4:
+
+- Apply `20261224155359_game_builds_and_servers` to the live database. The test database has it.
+- Run `gtc build register` for every build that should play on live, after its release is approved. Give a server for the hotfix slot a credential of its own.
 
 **Done when** a data update reaches a packaged server and client without a new build, a client with the wrong pack is corrected, and a build older than the last game update is told to update.
 

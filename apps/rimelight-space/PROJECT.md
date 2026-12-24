@@ -784,7 +784,7 @@ These must be added together to `MAPPING.md`, both registries, both mappings, fi
 - Each page shows its version and a "changed in" history. Both come from the API, because page files contain no version numbers. Patch notes are generated from the diff. Until a candidate is approved, an introduction can be written in each language and changes can be left out. A change that is left out stays in the history of its own page.
 - A page that isn't translated is shown in English and says so.
 - Retired entities keep their page, with a notice.
-- The old placeholder pages of the wiki and the guides are deleted. The guides section comes back with P8 and P9.
+- The old placeholder pages of the wiki and the guides are deleted. The menu links to Guides, Series, Books and Comics stay on purpose, for pages that come later; until then they have no page.
 - **Suggest a fix:** signed in, at most 10 a day. It stores the version, record and field or block seen. States: new, in review, accepted (linked to a draft), released, declined with a reason. The player can follow the status. If the account is deleted, the suggestion is made anonymous.
 
 ---

@@ -7,8 +7,8 @@
 //! It shows one language at a time: English with every field, or a translation with the translated texts only.
 
 use game_content::{
-    Class, FieldDef, FieldKind, Mark, Record, Release, Repeat, Roles, SOURCE_LANGUAGE, Text,
-    TypeDef, case_of, elements, number_digits, number_typed,
+    Class, FieldDef, FieldKind, MAX_INTEGER, Mark, Record, Release, Repeat, Roles, SOURCE_LANGUAGE,
+    Text, TypeDef, case_of, elements, number_digits, number_typed,
 };
 use serde_json::{Value, json};
 use space_client::game_content::GameRecord;
@@ -28,9 +28,12 @@ pub const LANGUAGES: [(&str, &str); 3] = [
     ("es", "Spanish"),
 ];
 
-/// Where the form can show the record as players see it, as (value, label). The first one is the form itself.
-pub const PLACES: [(&str, &str); 3] = [
+/// What the form can show of the record, as (value, label). The first one is the form itself. Only a formula can be tried, and
+/// only a curve has a chart.
+pub const PLACES: [(&str, &str); 5] = [
     ("", "Edit"),
+    ("try", "Try it"),
+    ("chart", "Chart"),
     ("wiki", "Preview: wiki"),
     ("game", "Preview: Compendium"),
 ];
@@ -268,6 +271,8 @@ pub(crate) struct Form {
     pub language: String,
     /// One of [`PLACES`].
     pub place: &'static str,
+    /// What is typed for each input of a formula, to try it.
+    pub trial: Vec<String>,
     pub values: Values,
     /// The translations someone looked at and kept as they are.
     confirmed: BTreeSet<(Path, String)>,
@@ -453,9 +458,23 @@ impl Form {
             values: record.map(|r| r.values.clone()).unwrap_or_default(),
             language: SOURCE_LANGUAGE.to_string(),
             place: "",
+            trial: Vec::new(),
             confirmed: BTreeSet::new(),
             unfolded: BTreeSet::new(),
             record: stored.map(|(record, row)| (record, row.revision)),
+        }
+    }
+
+    /// Changes one number of a list, to the nearest one its field can hold.
+    pub fn put_number(&mut self, field: &FieldDef, index: usize, number: f64) {
+        let list = self.values.get_mut(&field.id);
+        let item = list.and_then(|v| v.as_array_mut()?.get_mut(index));
+        if let Some(item) = item {
+            let unit = 10_f64.powi(field.places.unwrap_or(0).into());
+            let number = (number * unit).round() as i64;
+            let low = field.min.unwrap_or(-MAX_INTEGER);
+            let high = field.max.unwrap_or(MAX_INTEGER);
+            item["value"] = json!(number.clamp(low, high));
         }
     }
 
@@ -1344,6 +1363,8 @@ impl<'a> Drawing<'_, 'a> {
                 };
                 if !self.english {
                     row.help = format!("English: {}", shown(field, value, SOURCE_LANGUAGE));
+                } else if field.kind == FieldKind::Formula {
+                    row.control = Control::Lines;
                 } else if field.kind == FieldKind::DateTime {
                     row.help = format!("{} In UTC, such as 2026-12-24T10:00:00Z.", row.help)
                         .trim_start()

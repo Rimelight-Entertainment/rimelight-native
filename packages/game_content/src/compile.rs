@@ -5,6 +5,7 @@ use crate::check::{
     block_limit, by_language, case_of, elements, item_mark, link_of, members, uuid_of, value_of,
 };
 use crate::record::{Mark, Record, Text};
+use crate::review::words;
 use crate::types::{Class, FieldDef, FieldKind, Need, Repeat, TypeDef, shapes_within};
 use crate::{Release, SOURCE_LANGUAGE};
 use serde_json::{Map, Value, json};
@@ -26,14 +27,16 @@ pub enum PackKind {
     Public,
     /// Everything there is, with its marks.
     Staff,
-    /// The website's files: one for each public record and language, and an index for each language.
+    /// What the public website shows: the list of its files, by path. The files themselves are in the [`PackKind::WebPart`]s.
     Web,
+    /// Some of the website's files. There are as many parts as the list needs.
+    WebPart,
 }
 
 impl PackKind {
     /// What a build of the game needs.
     pub const GAME: [PackKind; 3] = [PackKind::Server, PackKind::Client, PackKind::Rules];
-    /// What a release has.
+    /// What a release has. The list of the website's files brings its parts along.
     pub const ALL: [PackKind; 6] = [
         PackKind::Server,
         PackKind::Client,
@@ -51,6 +54,7 @@ impl PackKind {
             PackKind::Public => "public",
             PackKind::Staff => "staff",
             PackKind::Web => "web",
+            PackKind::WebPart => "web_part",
         }
     }
 
@@ -60,7 +64,7 @@ impl PackKind {
             PackKind::Server => field.needed(Need::Server) || field.needed(Need::Client),
             PackKind::Client => field.needed(Need::Client),
             PackKind::Rules => field.needed(Need::Api),
-            PackKind::Public | PackKind::Staff | PackKind::Web => true,
+            PackKind::Public | PackKind::Staff | PackKind::Web | PackKind::WebPart => true,
         }
     }
 
@@ -106,23 +110,35 @@ impl Compiled {
 pub fn compile(release: &Release, kinds: &[PackKind]) -> Result<Compiled, canonical::Error> {
     let server_fingerprint = fingerprint(release, PackKind::Server)?;
     let client_fingerprint = fingerprint(release, PackKind::Client)?;
-    let packs = kinds.iter().map(|kind| {
+    let mut packs = Vec::new();
+    for kind in kinds {
+        if *kind == PackKind::Web {
+            let (list, parts) = web(release)?;
+            packs.push((PackKind::Web, list));
+            packs.extend(parts.into_iter().map(|part| (PackKind::WebPart, part)));
+            continue;
+        }
         let fingerprint = match kind {
             PackKind::Server => Some(server_fingerprint.as_str()),
             PackKind::Client => Some(client_fingerprint.as_str()),
             _ => None,
         };
-        (*kind, pack(release, *kind, fingerprint))
-    });
+        let mut out = pack(release, *kind, fingerprint);
+        if matches!(kind, PackKind::Server | PackKind::Client) {
+            out["pages"] = release.pages(&languages(release));
+        }
+        packs.push((*kind, out));
+    }
     Ok(Compiled {
         content_hash: release.content_hash()?,
-        packs: packs.collect(),
+        packs,
         server_fingerprint,
         client_fingerprint,
     })
 }
 
-fn languages(release: &Release) -> Vec<&str> {
+/// The languages that are on, English first.
+pub fn languages(release: &Release) -> Vec<&str> {
     let mut all = vec![SOURCE_LANGUAGE];
     all.extend(
         release
@@ -135,9 +151,6 @@ fn languages(release: &Release) -> Vec<&str> {
 }
 
 fn pack(release: &Release, kind: PackKind, fingerprint: Option<&str>) -> Value {
-    if kind == PackKind::Web {
-        return web(release);
-    }
     let mut types = Map::new();
     for ty in release.types.iter().filter(|t| kind.takes_type(t)) {
         let mut records = Map::new();
@@ -163,76 +176,309 @@ fn pack(release: &Release, kind: PackKind, fingerprint: Option<&str>) -> Value {
     Value::Object(out)
 }
 
-/// The website's files by path: `en/index` lists every public record, and `en/<id>` has one. The page about a record is in
-/// the record's own file. Texts are in one language, or in English where a translation is missing, and every value a text
-/// shows is written out.
-fn web(release: &Release) -> Value {
-    let shown = |record: &&Record| record.mark.is_none() && record.roles.is_empty();
-    let about = |record: &Record| {
-        let ty = release
-            .type_by_id(record.type_id)
-            .filter(|t| t.class == Class::Page)?;
-        uuid_of(record.values.get(&ty.field("entity")?.id)?)
-    };
-    let pages: BTreeMap<Uuid, &Record> = release
+/// How many of the website's files are in one part. The server reads a whole part to copy a few files of it.
+const PART: usize = 200;
+
+/// A name as it is written in an address: `resource-nodes`.
+fn in_address(name: &str) -> String {
+    let words = name.split(|c: char| !c.is_ascii_alphanumeric());
+    let words: Vec<String> = words
+        .filter(|w| !w.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect();
+    words.join("-")
+}
+
+impl Release {
+    /// Whether the website has a page for a record. Without a name, a record is only a part of others.
+    pub(crate) fn has_page(&self, record: &Record) -> bool {
+        record.mark.is_none()
+            && record.roles.is_empty()
+            && self.name_field(record).is_some()
+            && self.about(record).is_none()
+    }
+
+    /// Everything that anyone can read once the wiki is open, by the name of its type.
+    pub fn public_names(&self) -> Vec<(&str, Vec<String>)> {
+        let mut out = Vec::new();
+        for ty in self.types.iter().filter(|t| !t.is_shape()) {
+            let public = |r: &&Record| r.type_id == ty.id && r.mark.is_none() && r.roles.is_empty();
+            let records = self.records.values().filter(public);
+            let mut names: Vec<String> = records.map(|r| self.name_of(r)).collect();
+            names.sort_by_key(|name| name.to_lowercase());
+            if !names.is_empty() {
+                out.push((ty.plural.as_str(), names));
+            }
+        }
+        out
+    }
+
+    /// The record that a page is about.
+    fn about(&self, page: &Record) -> Option<Uuid> {
+        let ty = self.type_by_id(page.type_id)?;
+        let field = ty.field("entity").filter(|_| ty.class == Class::Page)?;
+        uuid_of(page.values.get(&field.id)?)
+    }
+
+    /// Where the website shows a record, such as `items/ore-copper`. A page of its own can have another address than its key.
+    pub fn address(&self, record: &Record) -> Option<String> {
+        let ty = self.type_by_id(record.type_id)?;
+        let own = ty
+            .field("address")
+            .and_then(|f| record.values.get(&f.id)?.as_str())
+            .map(in_address)
+            .filter(|a| !a.is_empty());
+        let key = record.key.split_once('.').map_or("", |(_, rest)| rest);
+        let last = own.unwrap_or_else(|| in_address(key));
+        Some(format!("{}/{last}", in_address(&ty.plural)))
+    }
+}
+
+/// The website's files by path, and the texts its search finds them by.
+struct WebFile {
+    text: String,
+    /// Of a page: the record, its name, and its words.
+    search: Option<Value>,
+}
+
+/// What the website shows, in one language per file: `en/index` lists the types, `en/items` the records of one, and
+/// `en/items/ore-copper` is a page, with the text of the page about the record. The first two name the files they lead to by
+/// hash, so a reader who has the index of a release reads that release to the end.
+fn web_files(release: &Release) -> Result<BTreeMap<String, WebFile>, canonical::Error> {
+    let linked = release.linked();
+    let texts: BTreeMap<Uuid, &Record> = release
         .records
         .values()
-        .filter(shown)
-        .filter_map(|r| Some((about(r)?, r)))
+        .filter(|r| r.mark.is_none() && r.roles.is_empty())
+        .filter_map(|r| Some((release.about(r)?, r)))
         .collect();
-    let mut files = Map::new();
+    let mut files = BTreeMap::new();
+    let write = |value: &Value| -> Result<(String, String), canonical::Error> {
+        let text = canonical::to_string(value)?;
+        Ok((sha256(text.as_bytes()), text))
+    };
     for language in languages(release) {
-        let mut index = Vec::new();
-        for record in release.records.values().filter(shown) {
-            let Some(ty) = release.type_by_id(record.type_id).filter(|t| !t.is_shape()) else {
-                continue;
-            };
-            if about(record).is_some() {
+        let mut types = Vec::new();
+        for ty in release.types.iter().filter(|t| !t.is_shape()) {
+            let of_type = release
+                .records
+                .values()
+                .filter(|r| r.type_id == ty.id && release.has_page(r));
+            let mut rows = Vec::new();
+            for record in of_type {
+                let Some(address) = release.address(record) else {
+                    continue;
+                };
+                let text = texts.get(&record.id).copied().unwrap_or(record);
+                let Some(file) = web_page(release, &linked, record, text, language) else {
+                    continue;
+                };
+                let (hash, text) = write(&file)?;
+                let mut row = json!({ "file": hash, "intro": file["intro"][0] });
+                for part in ["id", "name", "address", "code", "image", "retired"] {
+                    if let Some(value) = file.get(part) {
+                        row[part] = value.clone();
+                    }
+                }
+                rows.push(row);
+                let mut words = Vec::new();
+                plain(&file["intro"], &mut words);
+                plain(&file["sections"], &mut words);
+                plain(&file["blocks"], &mut words);
+                let search = json!({
+                    "id": record.id, "name": file["name"], "label": ty.label,
+                    "intro": file["intro"][0].as_str().unwrap_or_default(), "words": words.join(" "),
+                });
+                files.insert(
+                    format!("{language}/{address}"),
+                    WebFile {
+                        text,
+                        search: Some(search),
+                    },
+                );
+            }
+            if rows.is_empty() {
                 continue;
             }
-            let written = |record: &Record, ty: &TypeDef| {
-                let mut out = pack_record(release, PackKind::Web, ty, record);
-                in_language(release, &mut out, language);
-                out
-            };
-            let mut file = written(record, ty);
-            let name = in_one(release, record, language);
-            let mut row =
-                json!({ "id": record.id, "type": ty.name, "key": record.key, "name": name });
-            for part in ["code", "retired"] {
-                if let Some(value) = file.get(part) {
-                    row[part] = value.clone();
+            let name = |row: &Value| row["name"].as_str().unwrap_or_default().to_lowercase();
+            rows.sort_by_key(name);
+            let address = in_address(&ty.plural);
+            let mut head = json!({ "type": ty.name, "label": ty.label, "plural": ty.plural, "address": address });
+            let count = rows.len();
+            let mut list = head.clone();
+            list["records"] = json!(rows);
+            let (hash, text) = write(&list)?;
+            files.insert(
+                format!("{language}/{address}"),
+                WebFile { text, search: None },
+            );
+            head["count"] = json!(count);
+            head["file"] = json!(hash);
+            types.push(head);
+        }
+        let (_, text) = write(&json!({ "language": language, "types": types }))?;
+        files.insert(format!("{language}/index"), WebFile { text, search: None });
+    }
+    Ok(files)
+}
+
+/// One page: what the view of a record has, with links, and the blocks of the text `text`.
+fn web_page(
+    release: &Release,
+    linked: &Release,
+    record: &Record,
+    text: &Record,
+    language: &str,
+) -> Option<Value> {
+    let ty = release.type_by_id(record.type_id)?;
+    let view = release.view_with(linked, record, language, false)?;
+    let link = |id: &str| {
+        let to = Uuid::parse_str(id)
+            .ok()
+            .and_then(|id| release.records.get(&id));
+        let mut out = json!({ "text": to.map(|r| in_one(release, r, language)) });
+        if let Some(to) = to.filter(|r| release.has_page(r)) {
+            out["to"] = json!(release.address(to));
+        }
+        out
+    };
+    let mut others = Vec::new();
+    hidden_shares(release, record, &mut others);
+    let mut sections = Vec::new();
+    for (name, facts) in &view.sections {
+        let mut rows = Vec::new();
+        for (label, text) in facts {
+            let mut words = words(text, &link);
+            for (_, share) in others.iter().filter(|(l, _)| l == label) {
+                if let Some(words) = words.as_array_mut() {
+                    words.push(json!({ "other": share }));
                 }
             }
-            index.push(row);
-            if let Some(page) = pages.get(&record.id)
-                && let Some(ty) = release.type_by_id(page.type_id)
-            {
-                file["page"] = written(page, ty);
-                file["page"]["id"] = json!(page.id);
-            }
-            file["id"] = json!(record.id);
-            file["type"] = json!(ty.name);
-            file["name"] = json!(name);
-            files.insert(format!("{language}/{}", record.id), file);
+            rows.push(json!([label, words]));
         }
-        let types: Map<String, Value> = release
-            .types
-            .iter()
-            .filter(|t| !t.is_shape())
-            .map(|t| {
-                (
-                    t.name.clone(),
-                    json!({ "label": t.label, "plural": t.plural }),
-                )
-            })
-            .collect();
-        files.insert(
-            format!("{language}/index"),
-            json!({ "types": types, "records": index }),
-        );
+        sections.push(json!({ "name": name, "facts": rows }));
     }
-    json!({ "format": PACK_FORMAT, "pack": PackKind::Web.name(), "languages": languages(release), "files": files })
+    let mut out = json!({
+        "id": record.id, "type": ty.name, "label": ty.label, "plural": ty.plural, "list": in_address(&ty.plural),
+        "address": release.address(record), "language": language, "name": in_one(release, record, language),
+        "intro": view.intro, "sections": sections,
+    });
+    if let Some(code) = record.code {
+        out["code"] = json!(code);
+    }
+    if record.retired {
+        out["retired"] = json!(true);
+    }
+    if let Some(image) = view.image {
+        out["image"] = json!(image);
+    }
+    let blocks = release.type_by_id(text.type_id).and_then(TypeDef::blocks);
+    if let Some(field) = blocks.filter(|f| text.mark_of(f.id).is_none())
+        && let Some(blocks) = text.values.get(&field.id)
+    {
+        let mut blocks = pack_blocks(PackKind::Web, blocks, &languages(release));
+        in_language(release, &mut blocks, language);
+        out["blocks"] = blocks;
+    }
+    Some(out)
+}
+
+/// The sum of the hidden items of each list with chances, by the list's label, so those that show still add up. A record
+/// without a name is a part of this one.
+fn hidden_shares(release: &Release, record: &Record, out: &mut Vec<(String, String)>) {
+    let fields = release.type_by_id(record.type_id).into_iter();
+    for field in fields.flat_map(|t| &t.fields) {
+        let Some(value) = value_of(record, field).filter(|_| record.mark_of(field.id).is_none())
+        else {
+            continue;
+        };
+        if field.is_list() {
+            let hidden = elements(value).iter().filter(|item| {
+                item_mark(item).is_some() || lost_a_link(release, PackKind::Web, field, item)
+            });
+            let (mut sum, mut share) = (0, None);
+            for item in hidden {
+                sum += share_of(release, field, item);
+                let parts = members(&release.types, field, &item["value"]).into_iter();
+                share = share.or(parts.map(|(member, _)| member).find(|m| m.share));
+            }
+            if let Some(share) = share.filter(|_| sum > 0) {
+                out.push((field.label.clone(), release.shown(share, &json!(sum))));
+            }
+        } else if field.kind == FieldKind::Ref
+            && let Some(part) = uuid_of(value).and_then(|id| release.records.get(&id))
+            && part.mark.is_none()
+            && release.name_field(part).is_none()
+        {
+            hidden_shares(release, part, out);
+        }
+    }
+}
+
+/// The words of a page, without its structure.
+fn plain(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::String(text) => out.push(text.clone()),
+        Value::Array(items) => items.iter().for_each(|v| plain(v, out)),
+        Value::Object(parts) => {
+            for (name, part) in parts {
+                // The rest are ids, addresses and settings.
+                let holds_words = matches!(name.as_str(), "text" | "title" | "facts" | "name")
+                    || !part.is_string();
+                if holds_words {
+                    plain(part, out);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The hashes of the parts that the website's files are in, if this pack is their list.
+pub fn web_parts(pack: &str) -> serde_json::Result<Vec<String>> {
+    let pack: Value = serde_json::from_str(pack)?;
+    let parts = elements(&pack["parts"]).iter();
+    Ok(parts
+        .filter(|_| pack["pack"] == PackKind::Web.name())
+        .filter_map(|part| Some(part["hash"].as_str()?.to_string()))
+        .collect())
+}
+
+/// The list of the website's files by path, and the files in parts. A part has the exact text of each file by its hash.
+fn web(release: &Release) -> Result<(Value, Vec<Value>), canonical::Error> {
+    let files: Vec<(String, WebFile)> = web_files(release)?.into_iter().collect();
+    let (mut parts, mut list, mut index) = (Vec::new(), Vec::new(), Map::new());
+    for some in files.chunks(PART) {
+        let (mut paths, mut texts) = (Map::new(), Map::new());
+        for (path, file) in some {
+            let hash = sha256(file.text.as_bytes());
+            if let Some(language) = path.strip_suffix("/index") {
+                index.insert(language.into(), json!(hash));
+            }
+            let mut entry = json!({ "path": path, "text": file.text });
+            if let Some(search) = &file.search {
+                entry["search"] = search.clone();
+            }
+            paths.insert(path.clone(), json!(hash));
+            texts.insert(hash, entry);
+        }
+        let part =
+            json!({ "format": PACK_FORMAT, "pack": PackKind::WebPart.name(), "files": texts });
+        let hash = sha256(canonical::to_pretty(&part)?.as_bytes());
+        list.push(json!({ "hash": hash, "files": paths }));
+        parts.push(part);
+    }
+    let images: BTreeSet<String> = release
+        .records
+        .values()
+        .filter(|r| release.has_page(r))
+        .filter_map(|r| release.view_with(release, r, SOURCE_LANGUAGE, false)?.image)
+        .collect();
+    let list = json!({
+        "format": PACK_FORMAT, "pack": PackKind::Web.name(), "languages": languages(release), "index": index,
+        "parts": list, "images": images,
+    });
+    Ok((list, parts))
 }
 
 /// A record's name in a language.
@@ -266,6 +512,10 @@ fn in_language(release: &Release, value: &mut Value, language: &str) {
             _ => release.value_text(&link),
         };
         value["text"] = json!(text.unwrap_or_default());
+        let record = link.record.and_then(|id| release.records.get(&id));
+        if let Some(record) = record.filter(|r| link.field.is_none() && release.has_page(r)) {
+            value["to"] = json!(release.address(record));
+        }
         return;
     }
     match value {
@@ -337,6 +587,14 @@ fn pack_record(release: &Release, kind: PackKind, ty: &TypeDef, record: &Record)
                 hidden.push((field.name.clone(), mark));
             }
         }
+    }
+    // The game runs the steps, and everyone else reads the text.
+    if ty.class == Class::Formula
+        && matches!(kind, PackKind::Server | PackKind::Client)
+        && let Some(text) = out.get_mut("expression")
+    {
+        let ready = release.formula(record).and_then(Result::ok);
+        *text = json!(ready.map(|r| r.formula.packed()).unwrap_or_default());
     }
     match kind {
         // The whole record, or the names of the values in it, that no public place may list.
@@ -552,14 +810,24 @@ pub(crate) fn leaks(release: &Release) -> bool {
             }
         }
     }
-    [PackKind::Public, PackKind::Web].into_iter().any(|kind| {
-        let public = |release: &Release| {
-            let mut pack = pack(release, kind, None);
-            forget_others(&mut pack);
-            pack
-        };
-        public(release) != public(&other)
-    })
+    let public = |release: &Release| {
+        let mut pack = pack(release, PackKind::Public, None);
+        forget_others(&mut pack);
+        pack
+    };
+    let pages = |release: &Release| -> Vec<(String, Value)> {
+        let files = web_files(release).unwrap_or_default().into_iter();
+        // The lists name pages by hash, which the sums of hidden shares are in.
+        let pages = files.filter(|(_, file)| file.search.is_some());
+        pages
+            .map(|(path, file)| {
+                let mut page = serde_json::from_str(&file.text).unwrap_or_default();
+                forget_others(&mut page);
+                (path, page)
+            })
+            .collect()
+    };
+    public(release) != public(&other) || pages(release) != pages(&other)
 }
 
 /// Changes what the hidden blocks of a page hold.
@@ -669,7 +937,11 @@ pub(crate) fn fingerprint(release: &Release, kind: PackKind) -> Result<String, c
         .records
         .values()
         .filter(|r| r.used_by_code)
-        .map(|r| json!([r.id, r.key]))
+        .map(|r| match release.formula(r) {
+            // The code that runs it names its inputs.
+            Some(Ok(ready)) => json!([r.id, r.key, ready.inputs]),
+            _ => json!([r.id, r.key]),
+        })
         .collect();
     let mut all = json!({
         "format": PACK_FORMAT, "pack": kind.name(), "types": types, "constants": constants,
@@ -815,9 +1087,9 @@ fn without_text(release: &Release) -> Release {
     let mut out = release.clone();
     out.languages.clear();
     for ty in &mut out.types {
-        ty.fields.retain(|f| !f.is_text());
+        ty.fields.retain(|f| !f.translated);
         for case in &mut ty.cases {
-            case.fields.retain(|f| !f.is_text());
+            case.fields.retain(|f| !f.translated);
         }
     }
     for record in out.records.values_mut() {

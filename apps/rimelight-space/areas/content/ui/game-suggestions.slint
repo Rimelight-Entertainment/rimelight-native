@@ -1,0 +1,198 @@
+// What players suggest about the wiki (/p/:key/content/suggestions): the queue by status on the shared Table, and a dialog
+// that decides about one. Rust fills it.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Size, PageLoadState, UiPalette, ButtonVariant, TableAggregation } from "@rimelight_design/generated/enums.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
+import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
+import { Textarea } from "@rimelight_ui/components/textarea.slint";
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+
+export global GameSuggestionsState {
+    in-out property <PageLoadState> state: PageLoadState.loading;
+    in-out property <string> error;
+    // The statuses, with how many there are in each.
+    in-out property <[SelectItem]> statuses;
+    in-out property <string> status: "new";
+    in-out property <[TableDataRow]> table-rows;
+    // A request is on its way.
+    in-out property <bool> busy;
+
+    in-out property <bool> dialog-open;
+    in-out property <string> title;
+    in-out property <string> text;
+    in-out property <string> facts;
+    // The record whose draft has the fix.
+    in-out property <string> draft-key;
+    in-out property <string> reason;
+    in-out property <bool> can-review;
+    in-out property <bool> can-accept;
+    in-out property <bool> can-decline;
+    in-out property <string> dialog-error;
+
+    callback reload();
+    callback status-changed(string);
+    callback open(string);
+    callback review();
+    callback accept(string);
+    callback decline(string);
+    callback cancel();
+}
+
+export component GameSuggestionsPage inherits Rectangle {
+    background: Tokens.surface-base;
+    in property <string> route;
+    callback opened(string);
+    init => { root.opened(root.route); }
+    changed route => { root.opened(root.route); }
+
+    // The Suggestion column takes the width the others leave.
+    property <[TableColumn]> columns: [
+        { id: "0", header: "Page", field: "", width: 200px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "1", header: "Suggestion", field: "", width: max(200px, root.width - 2 * Tokens.space-4 - 560px), sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "2", header: "Player", field: "", width: 180px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "3", header: "Sent on", field: "", width: 180px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+    ];
+
+    VerticalLayout {
+        padding: Tokens.space-4;
+        spacing: Tokens.space-3;
+
+        HorizontalLayout {
+            spacing: Tokens.space-3;
+            Select {
+                width: 200px;
+                items: GameSuggestionsState.statuses;
+                value: GameSuggestionsState.status;
+                aria-label: "Status";
+                update-value(v) => {
+                    GameSuggestionsState.status = v;
+                    GameSuggestionsState.status-changed(v);
+                }
+            }
+            Text {
+                text: GameSuggestionsState.error;
+                color: Tokens.text-muted;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            if GameSuggestionsState.error != "" : Button {
+                label: "Try again";
+                variant: ButtonVariant.ghost;
+                click => { GameSuggestionsState.reload(); }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+            if GameSuggestionsState.table-rows.length > 0 : Table {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                caption: "Suggestions";
+                columns: root.columns;
+                data: GameSuggestionsState.table-rows;
+                row-activate(id) => { GameSuggestionsState.open(id); }
+            }
+            if GameSuggestionsState.table-rows.length == 0 && GameSuggestionsState.error == "" : Text {
+                text: GameSuggestionsState.state == PageLoadState.loading ? "Loading…" : "No suggestions here.";
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                color: Tokens.text-muted;
+            }
+        }
+    }
+
+    dialog := Modal {
+        size: Size.lg;
+        closed => {
+            if GameSuggestionsState.dialog-open {
+                GameSuggestionsState.cancel();
+            }
+        }
+
+        ModalHeader { title: GameSuggestionsState.title; }
+
+        ModalBody {
+            ScrollView {
+                height: min(TooltipBounds.height * 0.6, 420px);
+
+                VerticalLayout {
+                    alignment: start;
+                    spacing: Tokens.space-4;
+                    // Room for the scroll bar.
+                    padding-right: Tokens.space-4;
+
+                    Text { text: GameSuggestionsState.text; color: Tokens.text-primary; wrap: word-wrap; }
+                    Text { text: GameSuggestionsState.facts; color: Tokens.text-muted; wrap: word-wrap; }
+                    if GameSuggestionsState.can-accept : FormField {
+                        label: "Record with the fix";
+                        description: "To accept it, make the change in a draft first. The suggestion is released with that draft.";
+                        Input {
+                            value: GameSuggestionsState.draft-key;
+                            aria-label: "Record with the fix";
+                            update-value(t) => { GameSuggestionsState.draft-key = t; }
+                        }
+                    }
+                    if GameSuggestionsState.can-decline : FormField {
+                        label: "Reason to decline";
+                        description: "The player reads it.";
+                        Textarea {
+                            value: GameSuggestionsState.reason;
+                            aria-label: "Reason to decline";
+                            rows: 3;
+                            update-value(t) => { GameSuggestionsState.reason = t; }
+                        }
+                    }
+                }
+            }
+        }
+
+        ModalFooter {
+            if GameSuggestionsState.dialog-error != "" : Text {
+                text: GameSuggestionsState.dialog-error;
+                color: Tokens.status-danger-text-on-surface;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            Button { label: "Close"; variant: ButtonVariant.ghost; click => { dialog.close(); } }
+            if GameSuggestionsState.can-review : Button {
+                label: "Take into review";
+                variant: ButtonVariant.outline;
+                disabled: GameSuggestionsState.busy;
+                click => { GameSuggestionsState.review(); }
+            }
+            if GameSuggestionsState.can-decline : Button {
+                label: "Decline";
+                variant: ButtonVariant.outline;
+                disabled: GameSuggestionsState.busy || GameSuggestionsState.reason == "";
+                click => { GameSuggestionsState.decline(GameSuggestionsState.reason); }
+            }
+            if GameSuggestionsState.can-accept : Button {
+                label: "Accept";
+                color: UiPalette.primary;
+                disabled: GameSuggestionsState.busy || GameSuggestionsState.draft-key == "";
+                click => { GameSuggestionsState.accept(GameSuggestionsState.draft-key); }
+            }
+        }
+    }
+
+    // The dialog follows the suggestion that Rust shows.
+    property <bool> dialog-open: GameSuggestionsState.dialog-open;
+    changed dialog-open => {
+        if root.dialog-open {
+            dialog.show();
+        } else {
+            dialog.close();
+        }
+    }
+}

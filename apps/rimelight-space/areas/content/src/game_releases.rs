@@ -3,9 +3,9 @@
 //! by the same core as `gtc`; the server only stores it and moves what is live.
 
 use game_content::{
-    Built, Candidate, Change, ChangeKind, PackKind, Release, ReleaseClass, ReleaseList, ReleaseRow,
-    Restored, Severity, Stage, StageError, build, change, changed_types, changes, check,
-    dev_request, pack_up,
+    Built, Candidate, Change, ChangeKind, Notes, PackKind, Release, ReleaseClass, ReleaseList,
+    ReleaseRow, Restored, Severity, Stage, StageError, build, change, changed_types, changes,
+    check, dev_request, languages, pack_up, public_changes,
 };
 use serde_json::{Value, json};
 use space_client::api::ApiClient;
@@ -45,6 +45,8 @@ pub enum Action {
     Live,
     /// Shows what bringing this version back would change.
     Restore,
+    /// Opens the wiki to everyone.
+    Open,
 }
 
 impl Action {
@@ -56,6 +58,7 @@ impl Action {
             Action::Test => "Put in test",
             Action::Live => "Put live",
             Action::Restore => "Bring back",
+            Action::Open => "Open the wiki",
         }
     }
 }
@@ -91,6 +94,16 @@ pub struct ReleaseReview {
     /// The version to type before it goes live.
     pub confirm: String,
     pub can_drop: bool,
+    pub patch: Option<PatchNotes>,
+}
+
+/// The patch notes of a release that isn't approved yet.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PatchNotes {
+    /// Each language, and what it says there.
+    pub texts: Vec<(String, String)>,
+    /// What readers notice. `included` is whether the patch notes tell it.
+    pub changes: Vec<ReleaseChange>,
 }
 
 /// What is on screen in the dialog.
@@ -112,6 +125,16 @@ enum Review {
         row: ReleaseRow,
         before: Option<Release>,
         after: Release,
+        /// The patch notes as they are on screen.
+        patch: Notes,
+        /// What readers notice of it, in English.
+        public: Vec<(Uuid, Value)>,
+    },
+    /// Everything that anyone can read once the wiki is open.
+    Open {
+        id: i64,
+        version: String,
+        names: Vec<(String, String)>,
     },
 }
 
@@ -223,6 +246,35 @@ pub(crate) fn shown(change: Change, included: bool) -> ReleaseChange {
             ChangeKind::Changed => "Changed",
             ChangeKind::Retired => "Retired",
             ChangeKind::Returned => "Back again",
+        },
+        details: details.join("\n"),
+        included,
+    }
+}
+
+/// One line of the patch notes, as readers get it.
+fn patch_line(id: Uuid, change: &Value, included: bool) -> ReleaseChange {
+    let change = &change["en"];
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_string();
+    let facts = change["facts"].as_array().into_iter().flatten();
+    let mut details: Vec<String> = facts
+        .map(|f| match (text(&f[1]), text(&f[2])) {
+            (old, new) if old.is_empty() => format!("{}: {new} (was empty)", text(&f[0])),
+            (old, new) if new.is_empty() => format!("{}: empty (was {old})", text(&f[0])),
+            (old, new) => format!("{}: {old} → {new}", text(&f[0])),
+        })
+        .collect();
+    if change["text"] == true {
+        details.push("Its text or picture changed.".into());
+    }
+    ReleaseChange {
+        id: id.to_string(),
+        title: text(&change["name"]),
+        kind: match change["kind"].as_str() {
+            Some("new") => "New",
+            Some("retired") => "Retired",
+            Some("returned") => "Back again",
+            _ => "Changed",
         },
         details: details.join("\n"),
         included,
@@ -355,8 +407,39 @@ impl Review {
                 action_ready: false,
                 confirm: String::new(),
                 can_drop: false,
+                patch: None,
             },
-            Review::View { row, before, after } => {
+            Review::Open { version, names, .. } => ReleaseReview {
+                title: "Open the wiki".into(),
+                summary: "Everyone can read this once it is open, without an account.".into(),
+                problems: Vec::new(),
+                notes: Vec::new(),
+                changes: names
+                    .iter()
+                    .map(|(kind, names)| ReleaseChange {
+                        id: kind.clone(),
+                        title: kind.clone(),
+                        kind: "",
+                        details: names.clone(),
+                        included: true,
+                    })
+                    .collect(),
+                choosing: false,
+                major: false,
+                new_types: None,
+                action: Action::Open,
+                action_ready: true,
+                confirm: version.clone(),
+                can_drop: false,
+                patch: None,
+            },
+            Review::View {
+                row,
+                before,
+                after,
+                patch,
+                public,
+            } => {
                 let warnings = check(after, before.as_ref())
                     .into_iter()
                     .filter(|p| p.severity == Severity::Warning)
@@ -381,6 +464,19 @@ impl Review {
                     action => action,
                 };
                 let open = matches!(row.status.as_str(), "candidate" | "approved");
+                let writes = row.status == "candidate"
+                    && !row.outdated
+                    && (list.can_release || list.can_approve);
+                let patch = writes.then(|| PatchNotes {
+                    texts: languages(after)
+                        .into_iter()
+                        .map(|l| (l.into(), patch.text.get(l).cloned().unwrap_or_default()))
+                        .collect(),
+                    changes: public
+                        .iter()
+                        .map(|(id, change)| patch_line(*id, change, !patch.leave_out.contains(id)))
+                        .collect(),
+                });
                 ReleaseReview {
                     title: format!("{} · {}", row.name(), status(list, row)),
                     summary: summary(class_name(&row.class), &row.reasons),
@@ -401,6 +497,7 @@ impl Review {
                         String::new()
                     },
                     can_drop: list.can_release && open,
+                    patch,
                 }
             }
         }
@@ -432,7 +529,7 @@ impl Review {
                     built,
                 })
             }
-            Review::Dev { .. } | Review::View { .. } => None,
+            Review::Dev { .. } | Review::View { .. } | Review::Open { .. } => None,
         }
     }
 }
@@ -463,6 +560,7 @@ fn made(
         new_types: None,
         confirm: String::new(),
         can_drop: false,
+        patch: None,
     }
 }
 
@@ -485,7 +583,8 @@ fn next_step(list: &ReleaseList, row: &ReleaseRow) -> Action {
 pub trait ReleasesWindow: slint::ComponentHandle + 'static {
     fn show_state(&self, state: LoadState);
     fn show_error(&self, text: &str);
-    fn show_releases(&self, rows: Vec<ReleaseLine>, can_build: bool, can_make: bool, note: &str);
+    /// `can` is whether the person can build dev, make a release and open the wiki now.
+    fn show_releases(&self, rows: Vec<ReleaseLine>, can: [bool; 3], note: &str);
     /// Opens the dialog, or fills it again. None closes it.
     fn show_review(&self, review: Option<ReleaseReview>);
     fn show_busy(&self, busy: bool);
@@ -498,6 +597,12 @@ pub trait ReleasesWindow: slint::ComponentHandle + 'static {
     fn on_major(&self, f: impl Fn(bool) + 'static);
     fn on_new_types(&self, f: impl Fn(bool) + 'static);
     fn on_act(&self, f: impl Fn() + 'static);
+    fn on_open_wiki(&self, f: impl Fn() + 'static);
+    /// Gets a language and what the patch notes say in it now.
+    fn on_patch_text(&self, f: impl Fn(String, String) + 'static);
+    /// Gets a record and whether the patch notes tell its changes.
+    fn on_patch_change(&self, f: impl Fn(String, bool) + 'static);
+    fn on_save_patch(&self, f: impl Fn() + 'static);
     fn on_drop_release(&self, f: impl Fn() + 'static);
     fn on_cancel(&self, f: impl Fn() + 'static);
 }
@@ -553,7 +658,7 @@ pub fn wire<W: ReleasesWindow>(ui: &W, data: DataCell) -> Releases<W> {
     });
     let p = page.clone();
     ui.on_new_types(move |on| {
-        p.change_new(|review| {
+        p.change_review(|review| {
             if let Review::New { live_types, .. } = review {
                 *live_types = !on;
             }
@@ -561,6 +666,33 @@ pub fn wire<W: ReleasesWindow>(ui: &W, data: DataCell) -> Releases<W> {
     });
     let p = page.clone();
     ui.on_act(move || p.act());
+    let p = page.clone();
+    ui.on_open_wiki(move || p.show_public());
+    let p = page.clone();
+    ui.on_patch_text(move |language, text| {
+        if let Some(Review::View { patch, .. }) = &mut lock(&p.shared).review {
+            if text.trim().is_empty() {
+                patch.text.remove(&language);
+            } else {
+                patch.text.insert(language, text);
+            }
+        }
+    });
+    let p = page.clone();
+    ui.on_patch_change(move |id, included| {
+        let Ok(id) = Uuid::parse_str(&id) else { return };
+        p.change_review(|review| {
+            if let Review::View { patch, .. } = review {
+                if included {
+                    patch.leave_out.remove(&id);
+                } else {
+                    patch.leave_out.insert(id);
+                }
+            }
+        });
+    });
+    let p = page.clone();
+    ui.on_save_patch(move || p.save_patch());
     let p = page.clone();
     ui.on_drop_release(move || p.step("drop"));
     let p = page.clone();
@@ -575,7 +707,9 @@ fn show_list<W: ReleasesWindow>(ui: &W, list: &ReleaseList) {
         LoadState::Loaded
     });
     let note = format!("{} {}", dev_note(list), backup_note(list, today()));
-    ui.show_releases(lines(list), list.can_build, list.can_make, note.trim());
+    let can_open = list.can_release && list.live.is_some() && list.opened.is_none();
+    let can = [list.can_build, list.can_make, can_open];
+    ui.show_releases(lines(list), can, note.trim());
 }
 
 /// Fetches the list, and the release `id` with what it was made on.
@@ -593,7 +727,18 @@ async fn view(
         Some(base) => Some(api.game_release(token, base).await?),
         None => None,
     };
-    Ok((list, Some(Review::View { row, before, after })))
+    let public = match &before {
+        Some(before) if row.status == "candidate" => public_changes(before, &after),
+        _ => Vec::new(),
+    };
+    let review = Review::View {
+        patch: row.notes.clone(),
+        row,
+        before,
+        after,
+        public,
+    };
+    Ok((list, Some(review)))
 }
 
 impl<W: ReleasesWindow> Releases<W> {
@@ -692,7 +837,7 @@ impl<W: ReleasesWindow> Releases<W> {
 
     fn include(&self, id: &str, included: bool) {
         let Ok(id) = Uuid::parse_str(id) else { return };
-        self.change_new(|review| {
+        self.change_review(|review| {
             if let Review::New { leave_out, .. } = review {
                 if included {
                     leave_out.remove(&id);
@@ -704,7 +849,7 @@ impl<W: ReleasesWindow> Releases<W> {
     }
 
     /// Changes the release on screen, and shows what it holds now.
-    fn change_new(&self, f: impl FnOnce(&mut Review)) {
+    fn change_review(&self, f: impl FnOnce(&mut Review)) {
         let Some(ui) = self.ui.upgrade() else { return };
         let shown = {
             let mut guard = lock(&self.shared);
@@ -723,6 +868,7 @@ impl<W: ReleasesWindow> Releases<W> {
             match s.review.as_ref().filter(|_| !s.busy) {
                 None => return,
                 Some(Review::View { row, .. }) => (next_step(&s.list, row), None),
+                Some(Review::Open { .. }) => (Action::Open, None),
                 Some(review) => (Action::Make, review.making()),
             }
         };
@@ -742,7 +888,57 @@ impl<W: ReleasesWindow> Releases<W> {
             Action::Test => self.step("test"),
             Action::Live => self.step("live"),
             Action::Restore => self.bring_back(),
+            Action::Open => self.open_wiki(),
         }
+    }
+
+    /// Shows everything that opening the wiki makes public.
+    fn show_public(&self) {
+        self.run(|api, token| async move {
+            let list = api.game_releases(&token).await?;
+            let Some(row) = list.live.and_then(|id| list.get(id)) else {
+                return Ok((list, None));
+            };
+            let (id, version) = (row.id, row.version.clone());
+            let release = api.game_release(&token, id).await?;
+            let names = release.public_names().into_iter();
+            let names = names.map(|(kind, names)| {
+                let label = format!("{kind} ({})", names.len());
+                (label, names.join(", "))
+            });
+            let names = names.collect();
+            Ok((list, Some(Review::Open { id, version, names })))
+        });
+    }
+
+    fn open_wiki(&self) {
+        let (id, version) = match &lock(&self.shared).review {
+            Some(Review::Open { id, version, .. }) => (*id, version.clone()),
+            _ => return,
+        };
+        self.run(move |api, token| async move {
+            api.copy_game_files(&token, id).await?;
+            api.open_game_wiki(&token, &version).await?;
+            Ok((api.game_releases(&token).await?, None))
+        });
+    }
+
+    /// The patch notes on screen, when they aren't saved yet.
+    fn new_patch(&self) -> Option<Notes> {
+        match &lock(&self.shared).review {
+            Some(Review::View { row, patch, .. }) if *patch != row.notes => Some(patch.clone()),
+            _ => None,
+        }
+    }
+
+    fn save_patch(&self) {
+        let (Some(row), Some(patch)) = (self.row(), self.new_patch()) else {
+            return;
+        };
+        self.run(move |api, token| async move {
+            api.save_game_notes(&token, row.id, &patch).await?;
+            view(&api, &token, row.id).await
+        });
     }
 
     fn row(&self) -> Option<ReleaseRow> {
@@ -757,7 +953,16 @@ impl<W: ReleasesWindow> Releases<W> {
         let Some(row) = self.row() else { return };
         // Going live asks for the version. The dialog enables its button only once the person typed it.
         let body = json!({ "version": row.version, "slot": row.slot() });
+        // The patch notes are approved with the release, so they are saved first.
+        let patch = self.new_patch().filter(|_| step == "approve");
+        let copies = step == "live" && lock(&self.shared).list.opened.is_some();
         self.run(move |api, token| async move {
+            if let Some(patch) = patch {
+                api.save_game_notes(&token, row.id, &patch).await?;
+            }
+            if copies {
+                api.copy_game_files(&token, row.id).await?;
+            }
             api.step_game_release(&token, row.id, step, body).await?;
             view(&api, &token, row.id).await
         });
@@ -795,7 +1000,7 @@ mod tests {
     fn row(id: i64, version: &str, status: &str, class: &str) -> ReleaseRow {
         serde_json::from_value(json!({
             "id": id, "version": version, "rc": 1, "status": status, "class": class, "reasons": [], "base_id": null,
-            "restores": null, "records": 1, "outdated": false, "created_at": "2026-12-23T10:00:00.000Z", "created_by": "Ada",
+            "restores": null, "records": 1, "outdated": false, "created_at": "2026-12-23T10:00:00.000Z", "created_by": "Ada", "notes": {},
         }))
         .unwrap()
     }
@@ -831,6 +1036,19 @@ mod tests {
         assert_eq!(
             step(&list, &row(4, "0.1.2", "approved", "text")),
             Action::Live
+        );
+    }
+
+    #[test]
+    fn a_patch_note_reads_plainly() {
+        let change = json!({ "type": "Item", "en": { "name": "Apple", "kind": "changed", "text": true, "facts": [
+            ["Cap", "42", "43"], ["Rarity", null, "Rare"], ["Found in", "Orchard", null],
+        ] } });
+        let line = patch_line(Uuid::nil(), &change, true);
+        assert_eq!((line.kind, line.title.as_str()), ("Changed", "Apple"));
+        assert_eq!(
+            line.details,
+            "Cap: 42 → 43\nRarity: Rare (was empty)\nFound in: empty (was Orchard)\nIts text or picture changed."
         );
     }
 

@@ -108,6 +108,7 @@ fn value_type(owner: &str, field: &FieldDef) -> (String, String) {
         FieldKind::Colour => ("FColor".into(), " = FColor::White".into()),
         FieldKind::Ref => plain(&ref_type(field)),
         FieldKind::Item => plain("FGTContentItemRef"),
+        FieldKind::Formula => plain("FGTContentFormula"),
         // Only pages have them, and the game doesn't read those.
         FieldKind::Blocks => plain("FString"),
         FieldKind::Struct | FieldKind::Variant => plain(&format!(
@@ -361,6 +362,7 @@ fn read_call(owner: &str, field: &FieldDef, reader: &str, key: &str, target: &st
         FieldKind::Colour => "Colour",
         FieldKind::Ref => "Reference",
         FieldKind::Item => "Item",
+        FieldKind::Formula => "Formula",
         FieldKind::Blocks => "String",
         FieldKind::Struct | FieldKind::Variant => "Inside",
         FieldKind::Enum => {
@@ -431,6 +433,21 @@ fn tables_header(types: &[&TypeDef]) -> String {
     out.push_str(
         "\t/** Calls Visit with every record of every type. */\n\tvoid ForEach(TFunctionRef<void(const FGTContentData&)> Visit) const;\n\n",
     );
+    out.push_str(
+        "\t/** Calls Visit with every record that has a name, a kind and a player code, as its own type. */\n\ttemplate <typename TVisit>\n\tvoid ForEachEntity(TVisit&& Visit) const\n\t{\n",
+    );
+    let named = |t: &&&TypeDef| {
+        let client = |name| t.field(name).is_some_and(|f| f.needed(Need::Client));
+        t.class == Class::Entity && t.codes.is_some() && client("display_name") && client("kind")
+    };
+    for ty in types.iter().filter(named) {
+        let _ = writeln!(
+            out,
+            "\t\tfor (const TPair<FGuid, FGT{0}Data>& Pair : {0})\n\t\t{{\n\t\t\tVisit(Pair.Value);\n\t\t}}",
+            ty.name
+        );
+    }
+    out.push_str("\t}\n\n");
     for ty in types {
         let _ = writeln!(
             out,

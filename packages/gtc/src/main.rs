@@ -35,6 +35,8 @@ gtc: game content tool
                           Put a release live. Type the version number to confirm
   gtc restore <version>   Make a release that brings back an older version
   gtc drop <release>      Give up a candidate
+  gtc open [<version>]    List everything the wiki would make public. With the live version, open it
+  gtc close               Close the wiki
   gtc backup <folder>     Save a full export in a new folder
 
 The server and folders are set in gtc.toml. GTC_SERVER overrides the server, and GTC_TOKEN is your Space session.
@@ -74,6 +76,9 @@ fn run() -> Result<()> {
         }
         ["live", name, version] => release::live(&Project::find()?, name, version)?,
         ["restore", version] => release::restore(&Project::find()?, version)?,
+        ["open"] => release::open(&Project::find()?, None)?,
+        ["open", version] => release::open(&Project::find()?, Some(version))?,
+        ["close"] => release::close(&Project::find()?)?,
         ["backup", folder] => release::backup(&Project::find()?, folder)?,
         ["check"] => pull::check(&Project::find()?)?,
         [] | ["help" | "--help" | "-h"] => print!("{HELP}"),

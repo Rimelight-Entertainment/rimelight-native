@@ -196,6 +196,8 @@ space_area_content::wire_game_releases!(
     AppWindow,
     GameReleasesState,
     ReleaseChangeItem,
+    PatchTextItem,
+    GameSuggestionsState,
     TableDataRow
 );
 

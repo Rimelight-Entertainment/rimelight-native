@@ -3,12 +3,13 @@
 use crate::canonical::{self, sha256};
 use crate::check::{check, value_fits};
 use crate::compile::leaks;
+use crate::review::public_changes;
 use crate::types::shapes_within;
 use crate::{
     Compiled, Mark, Need, PackKind, Problem, Record, Release, ReleaseClass, Severity, TypeDef,
     classify, compile,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
@@ -85,6 +86,18 @@ pub struct ReleaseRow {
     pub outdated: bool,
     pub created_at: String,
     pub created_by: Option<String>,
+    pub notes: Notes,
+}
+
+/// What people wrote for the patch notes of a release. The changes themselves come from the compiler.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Notes {
+    /// An introduction, by language.
+    #[serde(default)]
+    pub text: BTreeMap<String, String>,
+    /// The records whose changes the patch notes leave out. The history of their own pages still has them.
+    #[serde(default)]
+    pub leave_out: BTreeSet<Uuid>,
 }
 
 impl ReleaseRow {
@@ -141,6 +154,8 @@ pub struct ReleaseList {
     pub can_release: bool,
     pub can_make: bool,
     pub last_backup: Option<String>,
+    /// The version the wiki was opened with. None while it is closed.
+    pub opened: Option<String>,
     pub releases: Vec<ReleaseRow>,
 }
 
@@ -605,8 +620,10 @@ pub struct Built {
     pub compiled: Compiled,
     /// The hash of every image in the release. They must be uploaded too.
     pub images: BTreeSet<String>,
-    /// In the order of [`PackKind::ALL`].
+    /// In the order of [`PackKind::ALL`], with the parts of the website's files after their list.
     pub packs: Vec<Packed>,
+    /// What readers of the website notice, by record. Empty for the first release.
+    pub public_changes: Vec<(Uuid, Value)>,
     pub class: ReleaseClass,
     pub reasons: Vec<String>,
     pub warnings: Vec<Problem>,
@@ -675,6 +692,7 @@ pub fn build(
         compiled,
         images: next.images(),
         packs,
+        public_changes: live.map_or(vec![], |live| public_changes(live, next)),
         class,
         reasons,
         warnings,
@@ -702,7 +720,7 @@ fn hashes(compiled: &Compiled, packs: &[Packed]) -> Value {
         "server_fingerprint": compiled.server_fingerprint,
         "client_fingerprint": compiled.client_fingerprint,
     });
-    for pack in packs {
+    for pack in packs.iter().filter(|p| p.kind != PackKind::WebPart) {
         out[format!("{}_pack", pack.kind.name())] = json!(pack.hash);
     }
     out
@@ -758,6 +776,12 @@ impl Built {
         out["reasons"] = json!(self.reasons);
         out["compiler"] = json!(env!("CARGO_PKG_VERSION"));
         out["images"] = json!(self.images);
+        let parts = self.packs.iter().filter(|p| p.kind == PackKind::WebPart);
+        out["web_parts"] = parts.map(|p| json!(p.hash)).collect();
+        let changes = self.public_changes.iter();
+        out["public_changes"] = changes
+            .map(|(id, body)| json!({ "id": id, "body": body.to_string() }))
+            .collect();
         out
     }
 }

@@ -1,5 +1,5 @@
 //! Game releases (`/p/:key/content/releases`), over a server kept in memory: a candidate from a ready draft, its approval, the
-//! test slot and going live.
+//! test slot and going live. Then its patch notes, opening the wiki and what players suggest about it.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -11,7 +11,7 @@ use space_client::api::{ApiClient, BoxFuture, HttpRequest, HttpResponse, Method,
 use space_client::error::ClientError;
 use space_client::session_store::{MemorySessionStore, SessionStore as _, StoredSession};
 use space_page_kit::page_data::DataSource;
-use space_ui::slint_ui::{AppWindow, GameReleasesState, app_shell};
+use space_ui::slint_ui::{AppWindow, GameReleasesState, GameSuggestionsState, app_shell};
 use space_ui::theme::ThemeMode;
 
 const FRUIT: &str = "00000000-0000-4000-8000-000000000001";
@@ -31,6 +31,11 @@ fn types() -> Value {
 struct Server {
     status: Mutex<String>,
     in_test: Mutex<bool>,
+    /// The patch notes that were saved.
+    notes: Mutex<Value>,
+    opened: Mutex<bool>,
+    /// The status of the one suggestion there is.
+    suggestion: Mutex<String>,
 }
 
 fn apple() -> Value {
@@ -51,6 +56,17 @@ impl Server {
         let Some((_, path)) = request.url.split_once("grand-tale") else {
             return json!({});
         };
+        let mut notes = self.notes.lock().unwrap();
+        let mut opened = self.opened.lock().unwrap();
+        let mut suggestion = self.suggestion.lock().unwrap();
+        if request.method == Method::Put && path == "/releases/1/notes" {
+            assert_eq!(*status, "candidate");
+            *notes = serde_json::from_str(request.json_body.as_ref().unwrap()).unwrap();
+            return notes.clone();
+        }
+        if path == "/releases/1/files" {
+            return json!({ "left": 0 });
+        }
         if request.method == Method::Put {
             assert!(path.starts_with("/packs/"));
             return json!({});
@@ -75,6 +91,14 @@ impl Server {
                     assert_eq!(sent["version"], "0.1.0");
                     (*status, *in_test) = ("live".into(), false);
                 }
+                "/public" => {
+                    assert_eq!(sent["version"], "0.1.0");
+                    *opened = true;
+                }
+                "/suggestions/s1" => {
+                    assert_eq!(sent["draft"], "fruit.apple");
+                    *suggestion = sent["status"].as_str().unwrap().into();
+                }
                 other => panic!("nothing is at {other}"),
             }
             return json!({ "id": 1, "release": "0.1.0-rc.1" });
@@ -86,14 +110,29 @@ impl Server {
                 } else {
                     json!([{ "id": 1, "version": "0.1.0", "rc": 1, "status": *status, "class": "game",
                         "reasons": ["it is the first release"], "base_id": null, "restores": null, "records": 1,
-                        "outdated": false, "created_at": "2026-12-23T10:00:00.000Z", "created_by": "Ada" }])
+                        "outdated": false, "created_at": "2026-12-23T10:00:00.000Z", "created_by": "Ada",
+                        "notes": if notes.is_null() { json!({}) } else { notes.clone() } }])
                 };
                 json!({ "live": (*status == "live").then_some(1), "hotfix": null, "next": in_test.then_some(1), "dev": null,
                     "can_build": true, "can_approve": true, "can_release": true, "can_make": true,
-                    "last_backup": null, "releases": rows })
+                    "last_backup": null, "opened": opened.then_some("0.1.0"), "releases": rows })
             }
             "/releases/1/contents" => {
                 json!({ "types": types(), "languages": [], "records": [apple()], "unseen": [], "next": null })
+            }
+            _ if path.starts_with("/suggestions?") => {
+                let now = if suggestion.is_empty() {
+                    "new"
+                } else {
+                    suggestion.as_str()
+                };
+                let one = json!({ "id": "s1", "key": "fruit.apple", "name": "Apple", "version": "0.1.0", "language": "en",
+                    "part": "Name", "seen": "Apple", "text": "It is a pear.", "status": now, "reason": null,
+                    "released_in": null, "created_at": "2026-12-23T10:00:00.000Z", "draft": null, "player": "Bo",
+                    "decided_by": null });
+                let listed = path == format!("/suggestions?status={now}&skip=0");
+                json!({ "can_decide": true, "counts": { now: 1 }, "next": null,
+                    "suggestions": if listed { json!([one]) } else { json!([]) } })
             }
             "/contents" => {
                 let mut draft = apple();
@@ -121,11 +160,17 @@ impl Transport for Server {
     }
 }
 
-/// Runs the window's event loop until the page is idle and `done`.
+/// Runs the window's event loop until the releases page is idle and `done`.
 fn wait_for(ui: &AppWindow, done: impl Fn(&GameReleasesState) -> bool) {
+    wait_until(|| {
+        let state = ui.global::<GameReleasesState>();
+        !state.get_busy() && done(&state)
+    });
+}
+
+fn wait_until(done: impl Fn() -> bool) {
     let start = Instant::now();
-    let idle = |s: &GameReleasesState| !s.get_busy() && done(s);
-    while !idle(&ui.global::<GameReleasesState>()) {
+    while !done() {
         assert!(start.elapsed() < Duration::from_secs(10), "it never came");
         std::thread::spawn(|| {
             std::thread::sleep(Duration::from_millis(20));
@@ -139,7 +184,8 @@ fn wait_for(ui: &AppWindow, done: impl Fn(&GameReleasesState) -> bool) {
 pub fn a_draft_goes_live_step_by_step() {
     crate::support::init();
     let app = app_shell::build("/home", ThemeMode::Light).expect("window builds");
-    let api = ApiClient::with_transport("http://test", "/v1", Arc::new(Server::default()));
+    let server = Arc::new(Server::default());
+    let api = ApiClient::with_transport("http://test", "/v1", server.clone());
     let store = MemorySessionStore::new();
     let session = StoredSession {
         session_token: "token".into(),
@@ -186,6 +232,13 @@ pub fn a_draft_goes_live_step_by_step() {
             state.get_confirm_version(),
             if label == "Put live" { "0.1.0" } else { "" }
         );
+        // Only a candidate's patch notes can be written. Approving saves them.
+        assert_eq!(state.get_patching(), label == "Approve");
+        if label == "Approve" {
+            assert_eq!(state.get_patch_texts().row_data(0).unwrap().language, "en");
+            state.invoke_patch_text("en".into(), "The first fruit.".into());
+        }
+        assert!(!state.get_can_open());
         state.invoke_act();
         assert!(state.get_busy());
         wait_for(ui, |s| s.get_review_title() == title);
@@ -195,4 +248,38 @@ pub fn a_draft_goes_live_step_by_step() {
     let row = state.get_table_rows().row_data(0).unwrap();
     assert_eq!(row.cells.row_data(2).unwrap(), "Live");
     assert!(state.get_note().starts_with("There is no full backup yet."));
+    assert_eq!(
+        *server.notes.lock().unwrap(),
+        json!({ "text": { "en": "The first fruit." }, "leave_out": [] })
+    );
+
+    // Opening the wiki lists what becomes public first.
+    assert!(state.get_can_open());
+    state.invoke_open_wiki();
+    wait_for(ui, |s| s.get_review_title() == "Open the wiki");
+    let listed = state.get_changes().row_data(0).unwrap();
+    assert_eq!(
+        (listed.title.as_str(), listed.details.as_str()),
+        ("Fruits (1)", "Apple")
+    );
+    assert_eq!(state.get_confirm_version(), "0.1.0");
+    state.invoke_act();
+    wait_for(ui, |s| !s.get_can_open());
+    assert!(!state.get_review_open());
+
+    // A player's suggestion is accepted with the record whose draft has the fix.
+    ui.invoke_content_opened("/p/GAME/content/suggestions".into());
+    let queue = ui.global::<GameSuggestionsState>();
+    wait_until(|| !queue.get_busy() && queue.get_table_rows().row_count() == 1);
+    assert_eq!(queue.get_statuses().row_data(0).unwrap().label, "New (1)");
+    queue.invoke_open("s1".into());
+    assert_eq!(queue.get_text(), "It is a pear.");
+    assert!(queue.get_can_accept() && queue.get_can_decline() && queue.get_can_review());
+    queue.invoke_accept(queue.get_draft_key());
+    wait_until(|| !queue.get_busy() && queue.get_table_rows().row_count() == 0);
+    assert!(!queue.get_dialog_open());
+    assert_eq!(
+        queue.get_statuses().row_data(2).unwrap().label,
+        "Accepted (1)"
+    );
 }

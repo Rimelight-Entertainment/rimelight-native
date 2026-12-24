@@ -2,6 +2,7 @@
 // takes its next step. The same dialog builds a new release and a restore. Rust fills it.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Size, PageLoadState, CheckState, UiPalette, ButtonVariant, TableAggregation } from "@rimelight_design/generated/enums.slint";
+import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
 import { FormField } from "@rimelight_ui/components/field.slint";
@@ -9,6 +10,7 @@ import { Input } from "@rimelight_ui/components/input.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
+import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 
 // One changed record. `details` has a line per changed value.
@@ -20,11 +22,18 @@ export struct ReleaseChangeItem {
     included: bool,
 }
 
+// What the patch notes say in one language.
+export struct PatchTextItem {
+    language: string,
+    text: string,
+}
+
 export global GameReleasesState {
     in-out property <PageLoadState> state: PageLoadState.loading;
     in-out property <string> error;
     in-out property <bool> can-build;
     in-out property <bool> can-make;
+    in-out property <bool> can-open;
     // What dev holds, and a warning about an old backup.
     in-out property <string> note;
     in-out property <[TableDataRow]> table-rows;
@@ -49,6 +58,10 @@ export global GameReleasesState {
     in-out property <string> confirm-version;
     in-out property <bool> can-drop;
     in-out property <string> review-error;
+    // The patch notes, while they can be written: the text in each language, and the changes that readers notice.
+    in-out property <bool> patching;
+    in-out property <[PatchTextItem]> patch-texts;
+    in-out property <[ReleaseChangeItem]> patch-changes;
 
     callback reload();
     callback open(string);
@@ -59,6 +72,10 @@ export global GameReleasesState {
     callback new-types-changed(bool);
     callback act();
     callback drop-release();
+    callback open-wiki();
+    callback patch-text(string, string);
+    callback patch-change(string, bool);
+    callback save-patch();
     callback cancel();
 }
 
@@ -100,6 +117,12 @@ export component GameReleasesPage inherits Rectangle {
                 label: "Try again";
                 variant: ButtonVariant.ghost;
                 click => { GameReleasesState.reload(); }
+            }
+            if GameReleasesState.can-open : Button {
+                label: "Open the wiki";
+                variant: ButtonVariant.outline;
+                disabled: GameReleasesState.busy;
+                click => { GameReleasesState.open-wiki(); }
             }
             if GameReleasesState.can-build : Button {
                 label: "Build dev";
@@ -189,6 +212,50 @@ export component GameReleasesPage inherits Rectangle {
                             alignment: start;
                             spacing: Tokens.space-1;
                             Text {
+                                text: change.kind == "" ? change.title : change.kind + ": " + change.title;
+                                color: change.included ? Tokens.text-primary : Tokens.text-muted;
+                                font-weight: 600;
+                                wrap: word-wrap;
+                            }
+                            if change.details != "" : Text {
+                                text: change.details;
+                                color: Tokens.text-muted;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    if GameReleasesState.patching : Text {
+                        text: "Patch notes";
+                        color: Tokens.text-primary;
+                        font-size: Type.heading.size;
+                    }
+                    for note in GameReleasesState.patching ? GameReleasesState.patch-texts : [] : FormField {
+                        label: "Introduction (" + note.language + ")";
+                        Textarea {
+                            value: note.text;
+                            aria-label: "Introduction (" + note.language + ")";
+                            rows: 3;
+                            disabled: GameReleasesState.busy;
+                            update-value(t) => { GameReleasesState.patch-text(note.language, t); }
+                        }
+                    }
+                    for change in GameReleasesState.patching ? GameReleasesState.patch-changes : [] : HorizontalLayout {
+                        spacing: Tokens.space-3;
+                        VerticalLayout {
+                            alignment: start;
+                            Checkbox {
+                                checked: change.included ? CheckState.checked : CheckState.unchecked;
+                                aria-label: change.title + " in the patch notes";
+                                disabled: GameReleasesState.busy;
+                                update-checked(s) => { GameReleasesState.patch-change(change.id, s == CheckState.checked); }
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: start;
+                            spacing: Tokens.space-1;
+                            Text {
                                 text: change.kind + ": " + change.title;
                                 color: change.included ? Tokens.text-primary : Tokens.text-muted;
                                 font-weight: 600;
@@ -199,6 +266,15 @@ export component GameReleasesPage inherits Rectangle {
                                 color: Tokens.text-muted;
                                 wrap: word-wrap;
                             }
+                        }
+                    }
+                    if GameReleasesState.patching : HorizontalLayout {
+                        alignment: start;
+                        Button {
+                            label: "Save patch notes";
+                            variant: ButtonVariant.outline;
+                            disabled: GameReleasesState.busy;
+                            click => { GameReleasesState.save-patch(); }
                         }
                     }
 
@@ -225,7 +301,7 @@ export component GameReleasesPage inherits Rectangle {
                         }
                     }
                     if GameReleasesState.confirm-version != "" : FormField {
-                        label: "Type " + GameReleasesState.confirm-version + " to put it live";
+                        label: "Type " + GameReleasesState.confirm-version + " to confirm";
                         Input {
                             value: root.typed-version;
                             aria-label: "Version";

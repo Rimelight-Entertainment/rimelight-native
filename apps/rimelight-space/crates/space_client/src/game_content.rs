@@ -2,12 +2,12 @@
 //! their drafts. The website's `apps/rimelight.com/src/space/game-content.ts` has the routes.
 
 use game_content::{
-    Packed, Record, Release, ReleaseList, ReleasePage, Stage, StageError, StagePage, TypeDef,
-    canonical,
+    Notes, Packed, Record, Release, ReleaseList, ReleasePage, Stage, StageError, StagePage,
+    TypeDef, canonical,
 };
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use crate::api::{ApiClient, Method, RawBody, encode_query_value, parse};
@@ -94,6 +94,42 @@ pub struct GameVersion {
     pub made_by: Option<String>,
     /// The record's contents in it.
     pub body: String,
+}
+
+/// What a player says about a page of the wiki.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct GameSuggestion {
+    pub id: String,
+    /// The key of the record the page is about, and its name on the wiki.
+    pub key: String,
+    pub name: String,
+    /// The version and language of the page they read, the part of it they mean and what that said.
+    pub version: String,
+    pub language: String,
+    pub part: Option<String>,
+    pub seen: Option<String>,
+    pub text: String,
+    /// `new`, `in_review`, `accepted`, `declined` or `released`.
+    pub status: String,
+    /// Why it was declined. The player reads it.
+    pub reason: Option<String>,
+    pub released_in: Option<String>,
+    pub created_at: String,
+    /// The key of the record whose draft has the fix.
+    pub draft: Option<String>,
+    pub player: Option<String>,
+    pub decided_by: Option<String>,
+}
+
+/// The suggestions of one status, oldest first.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+pub struct GameSuggestions {
+    pub can_decide: bool,
+    /// How many there are, by status.
+    pub counts: BTreeMap<String, u32>,
+    pub suggestions: Vec<GameSuggestion>,
+    /// How many to skip for the next page, when there are more.
+    next: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -327,6 +363,73 @@ impl ApiClient {
         body: Value,
     ) -> Result<(), ClientError> {
         let path = format!("{BASE}/releases/{id}/{step}");
+        self.send(Method::Post, &path, Some(token), Some(body.to_string()))
+            .await?;
+        Ok(())
+    }
+
+    /// Copies a release's public files, which has to be done before it goes live while the wiki is open.
+    pub async fn copy_game_files(&self, token: &str, id: i64) -> Result<(), ClientError> {
+        let path = format!("{BASE}/releases/{id}/files");
+        loop {
+            let reply = self.send(Method::Post, &path, Some(token), None).await?;
+            let copied: Value = parse(&reply.body)?;
+            if copied["left"].as_u64() == Some(0) {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Opens the wiki to everyone with the live release, whose version the person typed.
+    pub async fn open_game_wiki(&self, token: &str, version: &str) -> Result<(), ClientError> {
+        let body = json!({ "version": version }).to_string();
+        let path = format!("{BASE}/public");
+        self.send(Method::Post, &path, Some(token), Some(body))
+            .await?;
+        Ok(())
+    }
+
+    /// Saves what the patch notes of a candidate say.
+    pub async fn save_game_notes(
+        &self,
+        token: &str,
+        id: i64,
+        notes: &Notes,
+    ) -> Result<(), ClientError> {
+        let body = json!(notes).to_string();
+        let path = format!("{BASE}/releases/{id}/notes");
+        self.send(Method::Put, &path, Some(token), Some(body))
+            .await?;
+        Ok(())
+    }
+
+    /// Every suggestion with a status.
+    pub async fn game_suggestions(
+        &self,
+        token: &str,
+        status: &str,
+    ) -> Result<GameSuggestions, ClientError> {
+        let mut all = GameSuggestions::default();
+        loop {
+            let skip = all.suggestions.len();
+            let path = format!("/suggestions?status={status}&skip={skip}");
+            let page: GameSuggestions = self.game_page(token, &path, None).await?;
+            (all.can_decide, all.counts) = (page.can_decide, page.counts);
+            all.suggestions.extend(page.suggestions);
+            if page.next.is_none() {
+                return Ok(all);
+            }
+        }
+    }
+
+    /// Moves a suggestion to another status: `{ status, reason, draft }`.
+    pub async fn decide_game_suggestion(
+        &self,
+        token: &str,
+        id: &str,
+        body: Value,
+    ) -> Result<(), ClientError> {
+        let path = format!("{BASE}/suggestions/{id}");
         self.send(Method::Post, &path, Some(token), Some(body.to_string()))
             .await?;
         Ok(())

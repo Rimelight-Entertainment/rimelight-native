@@ -68,6 +68,7 @@ pub fn project_tree_lists_each_project_page_for_the_current_key() {
         "/p/:key/roadmap",
         "/p/:key/content",
         "/p/:key/content/releases",
+        "/p/:key/content/suggestions",
         "/p/:key/wiki",
         "/p/:key/blog",
         "/p/:key/docs",

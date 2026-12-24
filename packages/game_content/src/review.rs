@@ -4,7 +4,7 @@ use crate::check::{
     Translated, block_limit, case_of, each_block, each_link, each_value, elements, item_mark,
     item_roles, members, number_text, translated, uuid_of, value_of,
 };
-use crate::compile::{in_one, seen};
+use crate::compile::{in_one, languages, seen};
 use crate::{
     Class, FieldDef, FieldKind, Mark, Need, Record, Release, Repeat, Roles, SOURCE_LANGUAGE, Text,
     TypeDef,
@@ -58,31 +58,103 @@ pub struct View {
     pub text: Vec<String>,
 }
 
+/// Goes around the id of a record that a text of [`Release::linked`] names.
+const EDGE: char = '\u{e000}';
+
+/// A text of [`Release::linked`] as a list of strings, with what `link` makes of the records it names between them.
+pub(crate) fn words(text: &str, link: &dyn Fn(&str) -> Value) -> Value {
+    let parts = text.split(EDGE).enumerate();
+    parts
+        .filter(|(_, part)| !part.is_empty())
+        .map(|(n, part)| match n % 2 {
+            0 => json!(part),
+            _ => link(part),
+        })
+        .collect()
+}
+
+/// Adds facts to the section with this name.
+fn add(
+    sections: &mut Vec<(String, Vec<(String, String)>)>,
+    name: &str,
+    facts: impl IntoIterator<Item = (String, String)>,
+) {
+    match sections.iter_mut().find(|(n, _)| n == name) {
+        Some((_, all)) => all.extend(facts),
+        None => sections.push((name.to_string(), facts.into_iter().collect())),
+    }
+}
+
 impl Release {
     /// What players see of a record on the wiki, or in the game when `game` is set. None when no list, search or page has it.
     pub fn view(&self, record: &Record, language: &str, game: bool) -> Option<View> {
+        if language == SOURCE_LANGUAGE {
+            return self.view_with(self, record, language, game);
+        }
+        // The names of the records it links to are in that language too.
+        let named = self.named(|other| in_one(self, other, language));
+        self.view_with(&named, record, language, game)
+    }
+
+    /// A copy in which every record that has a name has another one.
+    fn named(&self, name: impl Fn(&Record) -> String) -> Release {
+        let mut out = self.clone();
+        for (id, other) in &self.records {
+            if let Some(field) = self.name_field(other)
+                && let Some(copy) = out.records.get_mut(id)
+                && copy.values.contains_key(&field.id)
+            {
+                copy.values.insert(
+                    field.id,
+                    json!({ "text": { SOURCE_LANGUAGE: name(other) } }),
+                );
+            }
+        }
+        out
+    }
+
+    /// A copy in which the name of every record is its id between two marks, so [`words`] finds the links in a text.
+    pub(crate) fn linked(&self) -> Release {
+        self.named(|other| format!("{EDGE}{}{EDGE}", other.id))
+    }
+
+    /// The pages the game shows, by language and then record: the texts under its name, and its facts as `[label, words]`.
+    /// The words are a list of strings, and of the ids of the records it links to.
+    pub(crate) fn pages(&self, languages: &[&str]) -> Value {
+        let linked = self.linked();
+        let words = |text: &str| words(text, &|id| json!({ "id": id }));
+        let pages = languages.iter().map(|language| {
+            let of_language = self.records.values().filter_map(|record| {
+                self.name_field(record)?;
+                let ty = self.type_by_id(record.type_id)?;
+                if ty.class == Class::Page || !record.roles.is_empty() {
+                    return None;
+                }
+                let view = self.view_with(&linked, record, language, true)?;
+                let facts = view.sections.iter().flat_map(|(_, facts)| facts);
+                let facts: Vec<Value> = facts
+                    .map(|(label, text)| json!([label, words(text)]))
+                    .collect();
+                let page = json!({ "type": ty.plural, "text": view.intro, "facts": facts });
+                Some((record.id.to_string(), page))
+            });
+            (language.to_string(), Value::Object(of_language.collect()))
+        });
+        Value::Object(pages.collect())
+    }
+
+    /// The view of a record. `here` is this release, with the names that links show.
+    pub(crate) fn view_with(
+        &self,
+        here: &Release,
+        record: &Record,
+        language: &str,
+        game: bool,
+    ) -> Option<View> {
         if record.mark.is_some() {
             return None;
         }
         let ty = self.type_by_id(record.type_id)?;
-        let mut names;
-        let here = if language == SOURCE_LANGUAGE {
-            self
-        } else {
-            // The names of the records it links to are in that language too.
-            names = self.clone();
-            for (id, other) in &self.records {
-                if let Some(field) = self.name_field(other)
-                    && let Some(copy) = names.records.get_mut(id)
-                    && copy.values.contains_key(&field.id)
-                {
-                    let name = in_one(self, other, language);
-                    copy.values
-                        .insert(field.id, json!({ "text": { SOURCE_LANGUAGE: name } }));
-                }
-            }
-            &names
-        };
         let mut out = View {
             name: in_one(self, record, language),
             kind: ty.label.clone(),
@@ -91,7 +163,8 @@ impl Release {
         };
         let name = self.name_field(record);
         for field in &ty.fields {
-            let shows = record.mark_of(field.id).is_none()
+            let shows = !field.unshown
+                && record.mark_of(field.id).is_none()
                 && (!game || field.needed(Need::Client))
                 && name.is_none_or(|n| n.id != field.id);
             let value = value_of(record, field).filter(|_| shows);
@@ -111,6 +184,20 @@ impl Release {
                 }
                 _ => {}
             }
+            // A record that has no name of its own is only a part of this one, so its facts are too.
+            if field.kind == FieldKind::Ref
+                && field.repeat.is_none()
+                && let Some(part) = uuid_of(&value).and_then(|id| self.records.get(&id))
+                && self.name_field(part).is_none()
+                && self
+                    .type_by_id(part.type_id)
+                    .is_some_and(|t| t.class == Class::Entity)
+                && let Some(part) = self.view_with(here, part, language, game)
+            {
+                let facts = part.sections.into_iter().flat_map(|(_, facts)| facts);
+                add(&mut out.sections, &field.group, facts);
+                continue;
+            }
             let text = here.shown(field, &value);
             if text.trim().is_empty() {
                 continue;
@@ -122,11 +209,11 @@ impl Release {
                 out.intro.push(text);
                 continue;
             }
-            let fact = (field.label.clone(), text);
-            match out.sections.iter_mut().find(|(g, _)| *g == field.group) {
-                Some((_, facts)) => facts.push(fact),
-                None => out.sections.push((field.group.clone(), vec![fact])),
-            }
+            add(
+                &mut out.sections,
+                &field.group,
+                [(field.label.clone(), text)],
+            );
         }
         if !game {
             for page in self.records.values().filter(|r| r.mark.is_none()) {
@@ -135,8 +222,13 @@ impl Release {
                     continue;
                 };
                 let about = ty.field("entity").and_then(|f| page.values.get(&f.id));
-                if about.and_then(uuid_of) == Some(record.id)
-                    && let Some(field) = ty.blocks()
+                if about.and_then(uuid_of) != Some(record.id) {
+                    continue;
+                }
+                if let Some(view) = self.view_with(here, page, language, game) {
+                    out.intro.extend(view.intro);
+                }
+                if let Some(field) = ty.blocks()
                     && page.mark_of(field.id).is_none()
                     && let Some(blocks) = page.values.get(&field.id)
                     && let Some(blocks) = seen(here, game, language, field, blocks)
@@ -229,17 +321,39 @@ impl Release {
                 Some(lines.join("\n"))
             }
             FieldKind::Struct | FieldKind::Variant => {
-                let case = case_of(&self.types, field, value).map(|c| c.label.clone());
-                let parts: Vec<String> = members(&self.types, field, value)
+                let case = case_of(&self.types, field, value);
+                let reads = match (field.kind, case) {
+                    (FieldKind::Variant, Some(case)) => case.reads.as_str(),
+                    _ => field.shape_in(&self.types).map_or("", |s| &s.reads),
+                };
+                let holds = members(&self.types, field, value);
+                let mut text = reads.to_string();
+                for (member, value) in &holds {
+                    let place = format!("{{{}}}", member.name);
+                    if text.contains(&place) {
+                        let shown = self.shown(member, value).replace('\n', ", ");
+                        text = text.replace(&place, &shown);
+                    }
+                }
+                let parts: Vec<String> = holds
                     .into_iter()
+                    .filter(|(member, _)| !reads.contains(&format!("{{{}}}", member.name)))
                     .map(|(member, value)| {
                         let shown = self.shown(member, value).replace('\n', ", ");
-                        format!("{} {shown}", member.label)
+                        (&member.label, shown)
                     })
+                    .filter(|(_, shown)| reads.is_empty() || !shown.is_empty())
+                    .map(|(label, shown)| format!("{label} {shown}"))
                     .collect();
                 let parts = parts.join("; ");
-                Some(match case {
-                    Some(case) if parts.is_empty() => case,
+                if !reads.is_empty() {
+                    if !parts.is_empty() {
+                        text = format!("{text}; {parts}");
+                    }
+                    return text;
+                }
+                Some(match case.map(|c| &c.label) {
+                    Some(case) if parts.is_empty() => case.clone(),
                     Some(case) => format!("{case}: {parts}"),
                     None => parts,
                 })
@@ -627,6 +741,81 @@ pub fn changes(before: Option<&Release>, after: &Release) -> Vec<Change> {
         .collect();
     out.sort_by(|a, b| a.key.cmp(&b.key));
     out
+}
+
+/// What readers of the website notice of one record in a release, for the patch notes and the history of its page:
+/// `{ type, address, en: { name, kind, text, facts: [[label, before, after]] } }`. It compares only what is public on both
+/// sides, so something that was hidden before is new, and nothing tells that it was there. None when they notice nothing.
+fn public_change(
+    (before, before_linked): (&Release, &Release),
+    (after, after_linked): (&Release, &Release),
+    id: Uuid,
+) -> Option<Value> {
+    let next = after.records.get(&id).filter(|r| after.has_page(r))?;
+    let old = before.records.get(&id).filter(|r| before.has_page(r));
+    let ty = after.type_by_id(next.type_id)?;
+    let mut out = json!({ "type": ty.label, "address": after.address(next) });
+    let mut noticed = false;
+    for language in languages(after) {
+        let now = after.view_with(after_linked, next, language, false)?;
+        let was = old.and_then(|r| before.view_with(before_linked, r, language, false));
+        let kind = match &was {
+            None => "new",
+            Some(was) if now.retired && !was.retired => "retired",
+            Some(was) if !now.retired && was.retired => "returned",
+            Some(_) => "changed",
+        };
+        let plain = |release: &Release, text: &str| -> String {
+            let name = |id: &str| {
+                let found = Uuid::parse_str(id).ok();
+                let found = found.and_then(|id| release.records.get(&id));
+                json!(found.map(|r| in_one(release, r, language)))
+            };
+            let parts = words(text, &name);
+            let parts = elements(&parts).iter().filter_map(Value::as_str);
+            parts.collect()
+        };
+        let facts = |view: &View| -> Vec<(String, String)> {
+            let facts = view.sections.iter().flat_map(|(_, facts)| facts);
+            facts.cloned().collect()
+        };
+        let (new_facts, mut old_facts) = (facts(&now), was.as_ref().map_or(vec![], facts));
+        let mut rows = Vec::new();
+        for (label, text) in &new_facts {
+            // A name can come twice, so each one is used up.
+            let at = old_facts.iter().position(|(l, _)| l == label);
+            let old = at.map(|at| old_facts.remove(at).1);
+            // They are compared with ids for names, so another name of a record changes only that record.
+            if was.is_some() && old.as_ref() != Some(text) {
+                let old = old.map(|old| plain(before, &old));
+                rows.push(json!([label, old, plain(after, text)]));
+            }
+        }
+        for (label, text) in old_facts {
+            rows.push(json!([label, plain(before, &text), null]));
+        }
+        if let Some(was) = was.as_ref().filter(|was| was.name != now.name) {
+            rows.insert(0, json!(["Name", was.name, now.name]));
+        }
+        let texts = |release: &Release, view: &View| -> Vec<String> {
+            let texts = view.intro.iter().chain(&view.text);
+            texts.map(|text| plain(release, text)).collect()
+        };
+        let text = was
+            .as_ref()
+            .is_some_and(|was| texts(before, was) != texts(after, &now) || was.image != now.image);
+        noticed |= kind != "changed" || text || !rows.is_empty();
+        out[language] = json!({ "name": now.name, "kind": kind, "text": text, "facts": rows });
+    }
+    noticed.then_some(out)
+}
+
+/// What readers of the website notice of a release, by record. `before` is the release that is live.
+pub fn public_changes(before: &Release, after: &Release) -> Vec<(Uuid, Value)> {
+    let (old, new) = (before.linked(), after.linked());
+    let ids = after.records.keys();
+    ids.filter_map(|id| Some((*id, public_change((before, &old), (after, &new), *id)?)))
+        .collect()
 }
 
 /// The names of the types that are new, changed or gone.

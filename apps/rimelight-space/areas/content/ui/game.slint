@@ -113,6 +113,13 @@ export global GameContentState {
     in-out property <[SelectItem]> places;
     in-out property <[GamePreviewItem]> preview;
     in-out property <image> preview-picture;
+    // The inputs of a formula that is being tried: a name, and the text typed for it.
+    in-out property <[GamePreviewItem]> trial;
+    // The numbers of a curve while its chart is shown, the level of the first one, and the range the chart covers.
+    in-out property <[float]> chart;
+    in-out property <int> chart-first;
+    in-out property <float> chart-top;
+    in-out property <float> chart-bottom;
     // Every record of the type at once.
     in-out property <bool> grid-open;
     in-out property <[DataGridColumn]> grid-columns;
@@ -159,6 +166,9 @@ export global GameContentState {
     // Goes to the text of the page in the form.
     callback open-page();
     callback select-place(string);
+    callback trial-changed(int, string);
+    // The number at a place of the curve was dragged to another one.
+    callback chart-put(int, float);
 
     callback open-grid();
     callback close-grid();
@@ -577,6 +587,100 @@ component BulkEdit inherits VerticalLayout {
     }
 }
 
+// The numbers of a curve as bars. Dragging over them changes them.
+component CurveChart inherits VerticalLayout {
+    property <int> count: GameContentState.chart.length;
+    property <int> at: -1;
+    property <int> shown-every: ceil(root.count / 10);
+    spacing: Tokens.space-1;
+
+    Text {
+        text: root.at >= 0 && root.at < root.count
+            ? "Level " + (GameContentState.chart-first + root.at) + ": " + GameContentState.chart[root.at]
+            : GameContentState.can-edit ? "Drag a bar to change its number." : "Point at a bar to see its number.";
+        color: Tokens.text-muted;
+        font-size: Tokens.type-body-size;
+    }
+    plot := Rectangle {
+        // The range stays the same during a drag, so the bar stays under the pointer.
+        property <float> held-top;
+        property <float> top: touch.pressed ? self.held-top : GameContentState.chart-top;
+        property <float> span: self.top - GameContentState.chart-bottom;
+        property <length> slot: self.width / max(1, root.count);
+        height: 260px;
+        background: Tokens.surface-sunken;
+        border-radius: Tokens.radius-control;
+        clip: true;
+        accessible-role: image;
+        accessible-label: "Chart of " + root.count + " numbers";
+
+
+        for value[i] in GameContentState.chart : Rectangle {
+            property <float> part: plot.span > 0 ? clamp((value - GameContentState.chart-bottom) / plot.span, 0, 1) : 0;
+            x: i * plot.slot + min(1px, plot.slot * 0.1);
+            y: plot.height - self.height;
+            width: max(1px, plot.slot - 2 * min(1px, plot.slot * 0.1));
+            height: max(2px, plot.height * self.part);
+            background: i == root.at ? Tokens.accent-hover : Tokens.accent-default;
+        }
+        touch := TouchArea {
+            function follow() {
+                root.at = clamp(floor(self.mouse-x / plot.slot), 0, root.count - 1);
+            }
+            function put() {
+                if (root.count > 0 && GameContentState.can-edit) {
+                    GameContentState.chart-put(root.at, plot.held-top - clamp(self.mouse-y / plot.height, 0, 1) * (plot.held-top - GameContentState.chart-bottom));
+                }
+            }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                    plot.held-top = GameContentState.chart-top;
+                    self.follow();
+                    self.put();
+                }
+            }
+            moved => {
+                self.follow();
+                self.put();
+            }
+            changed mouse-x => {
+                if (!self.pressed) {
+                    self.follow();
+                }
+            }
+            changed has-hover => {
+                if (!self.has-hover && !self.pressed) {
+                    root.at = -1;
+                }
+            }
+        }
+    }
+    Rectangle {
+        height: Tokens.type-caption-size * 1.5;
+        for value[i] in GameContentState.chart : Text {
+            x: i * plot.slot;
+            text: mod(i, root.shown-every) == 0 ? GameContentState.chart-first + i : "";
+            font-size: Tokens.type-caption-size;
+            color: Tokens.text-muted;
+            horizontal-alignment: left;
+        }
+    }
+}
+
+// The inputs of a formula, to try it.
+component FormulaTrial inherits VerticalLayout {
+    spacing: Tokens.space-3;
+    for input[i] in GameContentState.trial : FormField {
+        label: input.label;
+        Input {
+            value: input.text;
+            placeholder: "0";
+            aria-label: input.label;
+            update-value(t) => { GameContentState.trial-changed(i, t); }
+        }
+    }
+}
+
 // The record in the form as players see it.
 component RecordPreview inherits VerticalLayout {
     spacing: Tokens.space-2;
@@ -822,6 +926,8 @@ export component GameContentPage inherits Rectangle {
                         }
                     }
 
+                    if GameContentState.place == "try" : FormulaTrial { }
+                    if GameContentState.place == "chart" : CurveChart { }
                     if !root.edits : RecordPreview { }
 
                     if root.english : FormField {

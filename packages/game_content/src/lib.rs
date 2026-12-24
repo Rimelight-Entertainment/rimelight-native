@@ -9,6 +9,7 @@ mod check;
 mod compile;
 mod convert;
 pub mod cpp;
+mod formula;
 mod record;
 mod review;
 mod stage;
@@ -18,13 +19,19 @@ pub use check::{
     Link, MENTIONS, Problem, Severity, case_of, check, elements, link_of, number_digits,
     number_typed,
 };
-pub use compile::{Classified, Compiled, PACK_FORMAT, PackKind, ReleaseClass, classify, compile};
+pub use compile::{
+    Classified, Compiled, PACK_FORMAT, PackKind, ReleaseClass, classify, compile, languages,
+    web_parts,
+};
 pub use convert::{converted, type_changes};
+pub use formula::{CaseResult, Curve, Formula, Ready};
 pub use record::{Mark, Record, Roles, Text};
-pub use review::{Change, ChangeKind, FieldChange, View, change, changed_types, changes};
+pub use review::{
+    Change, ChangeKind, FieldChange, View, change, changed_types, changes, public_changes,
+};
 pub use stage::{
-    Built, Candidate, DevBuild, Draft, Packed, ReleaseList, ReleasePage, ReleaseRow, Restored,
-    Stage, StageError, StagePage, Stored, build, dev_request, moved, pack_up,
+    Built, Candidate, DevBuild, Draft, Notes, Packed, ReleaseList, ReleasePage, ReleaseRow,
+    Restored, Stage, StageError, StagePage, Stored, build, dev_request, moved, pack_up,
 };
 pub use types::{
     CaseDef, Class, CodeRange, Convert, EnumOption, FieldDef, FieldKind, Levels, Need, Origin,

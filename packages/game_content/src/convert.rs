@@ -220,7 +220,9 @@ fn one(
         (FieldKind::Struct | FieldKind::Variant, _) => {
             was.kind == field.kind && was.shape == field.shape
         }
-        (DateTime | Duration | FieldKind::Boolean | FieldKind::Colour, _) => was.kind == field.kind,
+        (DateTime | Duration | FieldKind::Boolean | FieldKind::Colour | FieldKind::Formula, _) => {
+            was.kind == field.kind
+        }
         (FieldKind::Image | FieldKind::Ref | FieldKind::Item | FieldKind::Blocks, _) => {
             was.kind == field.kind
         }

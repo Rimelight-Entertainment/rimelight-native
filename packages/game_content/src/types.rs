@@ -31,6 +31,10 @@ pub struct TypeDef {
     /// The player codes the server hands out for this type. None for records players never look up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub codes: Option<CodeRange>,
+    /// Structs only: how one reads, such as `{item} x{amount}`. The other values it has follow with their labels. Without
+    /// it, every value has its label.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub reads: String,
     #[serde(rename = "field", default)]
     pub fields: Vec<FieldDef>,
     /// Variants only: the shapes a value can have.
@@ -48,6 +52,9 @@ pub struct CaseDef {
     pub label: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub help: String,
+    /// How a value of this shape reads. See [`TypeDef::reads`].
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub reads: String,
     #[serde(rename = "field", default, skip_serializing_if = "Vec::is_empty")]
     pub fields: Vec<FieldDef>,
 }
@@ -88,6 +95,8 @@ pub enum Class {
     Entity,
     /// A table of a value per level, used by other records.
     Curve,
+    /// A calculation, with its inputs and worked examples.
+    Formula,
     /// Values there is only one of, such as the limits of the estate. The type has a single record.
     Settings,
     /// A text made of blocks, about the record in its `entity` field or on its own. The game never reads it.
@@ -149,6 +158,8 @@ pub enum FieldKind {
     Variant,
     /// The blocks of a page, as Space's editor writes them. One can be internal, by itself.
     Blocks,
+    /// The text of a calculation. Only formulas have one.
+    Formula,
 }
 
 /// How a field holds more than one value.
@@ -247,6 +258,9 @@ pub struct FieldDef {
     /// sum of the hidden ones, so the chances it can work out are right.
     #[serde(default, skip_serializing_if = "is_false")]
     pub share: bool,
+    /// Whether it only arranges things, such as a place in a list. Pages about the record leave it out.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub unshown: bool,
     /// References only: the names of the types it may point to.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub to: Vec<String>,
@@ -403,6 +417,18 @@ pub(crate) fn type_problems(types: &[TypeDef]) -> Vec<(Option<Uuid>, String)> {
                 say("the entity of a page is a reference".into());
             }
         }
+        if !ty.reads.is_empty() && ty.class != Class::Struct {
+            say("only a struct or a case says how it reads".into());
+        }
+        if let Some(name) = unknown_part(&ty.reads, &ty.fields) {
+            say(format!("it reads \"{{{name}}}\", which it doesn't have"));
+        }
+        if let Err(text) = crate::formula::type_fits(types, ty) {
+            say(text);
+        }
+        if ty.class != Class::Formula && ty.all_fields().any(|f| f.kind == FieldKind::Formula) {
+            say("only formulas have the text of one".into());
+        }
         fields_problems(types, ty, &ty.fields, &mut ids, &mut say);
         let mut case_names = BTreeSet::new();
         for case in &ty.cases {
@@ -413,10 +439,22 @@ pub(crate) fn type_problems(types: &[TypeDef]) -> Vec<(Option<Uuid>, String)> {
             if !ids.insert(case.id) {
                 say("its id is used twice".into());
             }
+            if let Some(name) = unknown_part(&case.reads, &case.fields) {
+                say(format!("it reads \"{{{name}}}\", which it doesn't have"));
+            }
             fields_problems(types, ty, &case.fields, &mut ids, &mut say);
         }
     }
     out
+}
+
+/// The first `{name}` in how a part reads that isn't one of its fields.
+fn unknown_part<'a>(reads: &'a str, fields: &[FieldDef]) -> Option<&'a str> {
+    reads
+        .split('{')
+        .skip(1)
+        .map(|rest| rest.split('}').next().unwrap_or_default())
+        .find(|name| fields.iter().all(|f| f.name != *name))
 }
 
 fn fields_problems(
@@ -599,7 +637,7 @@ fn is_pascal(name: &str) -> bool {
         && name.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
-fn is_snake(name: &str) -> bool {
+pub(crate) fn is_snake(name: &str) -> bool {
     name.starts_with(|c: char| c.is_ascii_lowercase())
         && !name.ends_with('_')
         && !name.contains("__")

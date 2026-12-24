@@ -97,6 +97,7 @@ import { ContentPageView } from "@space_area_content/page.slint";
 import { ContentCollectionsPage } from "@space_area_content/collections.slint";
 import { GameContentPage } from "@space_area_content/game.slint";
 import { GameReleasesPage } from "@space_area_content/game-releases.slint";
+import { GameSuggestionsPage } from "@space_area_content/game-suggestions.slint";
 import { ContentReviewsPage } from "@space_area_content/reviews.slint";
 import { BlockEditor } from "@rimelight_editor/block-editor.slint";
 import { SelectItem, BreadcrumbItem } from "@rimelight_design/generated/structs.slint";
@@ -1997,6 +1998,13 @@ export component AppWindow inherits Window {
                                             route: tile.route;
                                             host-width: root.width;
                                             host-height: root.height;
+                                            opened(r) => { root.content-opened(r); }
+                                        }
+                                        if root.content-kind(tile.route) == "game-suggestions" : GameSuggestionsPage {
+                                            height: parent.body-height;
+                                            vertical-stretch: 1;
+                                            width: parent.body-width;
+                                            route: tile.route;
                                             opened(r) => { root.content-opened(r); }
                                         }
                                         if root.content-kind(tile.route) == "reviews" : ContentReviewsPage {

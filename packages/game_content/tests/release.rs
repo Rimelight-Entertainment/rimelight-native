@@ -2,6 +2,7 @@
 
 use game_content::*;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use uuid::Uuid;
 
 fn id(n: u128) -> Uuid {
@@ -514,7 +515,8 @@ fn hidden_items_count_as_other() {
     assert_eq!(eggs(PackKind::Server).as_array().unwrap().len(), 3);
     // It also passes the check that hidden values change nothing the public sees.
     let built = build(None, &release, false, None).unwrap();
-    assert_eq!(built.packs.len(), PackKind::ALL.len());
+    // The website's files are in a pack of their own.
+    assert_eq!(built.packs.len(), PackKind::ALL.len() + 1);
 }
 
 #[test]
@@ -808,6 +810,7 @@ fn a_large_release_compiles_in_time() {
         to: 20_000,
     });
     fruit.fields[0].max_length = Some(400);
+    fruit.fields[0].name = "display_name".into();
     live.records.remove(&id(APPLE));
     for n in 0..10_000_u32 {
         let name = json!({ "text": { "en": format!("{words} {n}"), "es": words, "pt-BR": words } });
@@ -1214,10 +1217,35 @@ fn paragraph(n: u128, nodes: Vec<Value>) -> Value {
     json!({ "id": id(n), "type": "ParagraphBlock", "props": { "text": { "en": nodes } } })
 }
 
+/// The website's files by path. Each one is what its hash says.
+fn website(packs: &Compiled) -> BTreeMap<String, Value> {
+    let list = packs.pack(PackKind::Web);
+    let part = packs.pack(PackKind::WebPart);
+    let paths = list["parts"][0]["files"].as_object().unwrap();
+    let read = |hash: &Value| {
+        let text = part["files"][hash.as_str().unwrap()]["text"]
+            .as_str()
+            .unwrap();
+        assert_eq!(canonical::sha256(text.as_bytes()), *hash);
+        serde_json::from_str(text).unwrap()
+    };
+    paths
+        .iter()
+        .map(|(p, hash)| (p.clone(), read(hash)))
+        .collect()
+}
+
 /// The release with a public page about the apple. One of its blocks is internal.
 fn paged(change: impl FnOnce(&mut Record)) -> Release {
     let mut release = release();
     release.languages.clear();
+    // Only a type with this field, or a title, has pages.
+    let fruit = release
+        .types
+        .iter_mut()
+        .find(|t| t.name == "Fruit")
+        .unwrap();
+    fruit.fields[0].name = "display_name".into();
     let page: TypeDef = serde_json::from_value(json!({
         "id": id(PAGE), "name": "Page", "class": "page", "label": "Page", "plural": "Pages", "key": "page", "field": [
             { "id": id(TITLE), "name": "title", "label": "Title", "kind": "text", "translated": true, "required": true },
@@ -1278,25 +1306,31 @@ fn a_page_is_for_the_website_and_not_for_the_game() {
     let staff = &packs.pack(PackKind::Staff)["types"]["Page"][id(APPLE_PAGE).to_string()]["text"];
     assert_eq!(staff[1]["visibility"], "internal");
 
-    let web = packs.pack(PackKind::Web);
-    let apple = &web["files"][format!("en/{}", id(APPLE))];
-    assert_eq!(apple["name"], "fruit.apple");
-    assert_eq!(apple["page"]["title"], "All about apples");
-    let blocks = apple["page"]["text"].as_array().unwrap();
+    let web = website(&packs);
+    let apple = &web["en/fruits/apple"];
+    assert_eq!(apple["name"], "Apple");
+    let blocks = apple["blocks"].as_array().unwrap();
     assert_eq!(blocks.len(), 2);
     assert_eq!(blocks[0]["props"]["text"][1]["text"], "50");
     assert_eq!(
         blocks[1]["children"][0]["props"]["text"][0]["text"],
         "Inside"
     );
-    assert!(!web.to_string().contains("Secret"));
+    assert!(!packs.pack(PackKind::WebPart).to_string().contains("Secret"));
     // The page is found through what it is about.
+    assert!(!web.contains_key("en/pages/apple"));
+    assert!(!web.contains_key("en/pages"));
+    // The index names the list by its hash, and the list the page.
+    let fruits = &web["en/index"]["types"][0];
     assert_eq!(
-        web["files"]["en/index"]["records"]
-            .as_array()
-            .unwrap()
-            .len(),
-        3
+        fruits["file"],
+        canonical::sha256(canonical::to_string(&web["en/fruits"]).unwrap().as_bytes())
+    );
+    let row = &web["en/fruits"]["records"][0];
+    assert_eq!(row["address"], "fruits/apple");
+    assert_eq!(
+        row["file"],
+        canonical::sha256(canonical::to_string(apple).unwrap().as_bytes())
     );
     build(None, &release, false, None).unwrap();
 }
@@ -1305,9 +1339,82 @@ fn a_page_is_for_the_website_and_not_for_the_game() {
 fn an_internal_page_leaves_the_facts_of_its_entity() {
     let release = paged(|page| page.mark = Some(Mark::Internal));
     let packs = all_packs(&release);
-    let apple = &packs.pack(PackKind::Web)["files"][format!("en/{}", id(APPLE))];
-    assert_eq!(apple["cap"], 50);
-    assert!(apple.get("page").is_none());
+    let apple = &website(&packs)["en/fruits/apple"];
+    assert!(apple["sections"].to_string().contains("50"));
+    assert!(apple.get("blocks").is_none());
+}
+
+/// Lore, with an address of its own unless there is none.
+fn lore(address: Option<&str>) -> Release {
+    const ADDRESS: u128 = 64;
+    let mut release = paged(|page| {
+        page.values.remove(&id(ENTITY));
+        if let Some(address) = address {
+            page.values.insert(id(ADDRESS), json!(address));
+        }
+    });
+    let ty = release.types.iter_mut().find(|t| t.name == "Page").unwrap();
+    let field = json!({ "id": id(ADDRESS), "name": "address", "label": "Address", "kind": "text" });
+    ty.fields.push(serde_json::from_value(field).unwrap());
+    release
+}
+
+#[test]
+fn a_page_can_have_an_address_of_its_own() {
+    let web = website(&all_packs(&lore(None)));
+    assert_eq!(web["en/pages/apple"]["name"], "All about apples");
+    let mut other = lore(Some("The First Apple!"));
+    let web = website(&all_packs(&other));
+    assert!(web.contains_key("en/pages/the-first-apple"));
+    assert!(!web.contains_key("en/pages/apple"));
+
+    let mut twin = other.records[&id(APPLE_PAGE)].clone();
+    (twin.id, twin.key) = (id(602), "page.twin".into());
+    twin.values.remove(&id(TEXT));
+    other.records.insert(twin.id, twin);
+    assert_eq!(
+        errors(&other),
+        [
+            "page.twin, Address: its address on the wiki, pages/the-first-apple, already belongs to page.apple"
+        ]
+    );
+}
+
+#[test]
+fn patch_notes_tell_what_readers_notice() {
+    let before = paged(|_| {});
+    let mut after = before.clone();
+    let apple = after.records.get_mut(&id(APPLE)).unwrap();
+    apple.values.insert(id(CAP), json!(60));
+    let changes = public_changes(&before, &after);
+    let (record, change) = &changes[0];
+    assert_eq!((changes.len(), *record), (1, id(APPLE)));
+    assert_eq!(change["address"], "fruits/apple");
+    assert_eq!(change["en"]["kind"], "changed");
+    let facts = change["en"]["facts"].as_array().unwrap();
+    assert_eq!(facts.len(), 1);
+    assert_eq!(
+        facts[0].as_array().unwrap()[1..],
+        [json!("50"), json!("60")]
+    );
+
+    // What was hidden is new, and nothing tells that it was there. What becomes hidden is left out.
+    let mut hidden = after.clone();
+    hidden.records.get_mut(&id(APPLE)).unwrap().mark = Some(Mark::Internal);
+    hidden.records.remove(&id(APPLE_PAGE));
+    let apple_in = |changes: Vec<(Uuid, Value)>| changes.into_iter().find(|(r, _)| *r == id(APPLE));
+    let (_, change) = apple_in(public_changes(&hidden, &after)).unwrap();
+    assert_eq!(change["en"]["kind"], "new");
+    assert_eq!(change["en"]["facts"], json!([]));
+    assert!(apple_in(public_changes(&after, &hidden)).is_none());
+
+    // The value of a field that was hidden isn't told either.
+    let mut unlisted = before.clone();
+    unlisted.records.remove(&id(APPLE_PAGE));
+    let apple = unlisted.records.get_mut(&id(APPLE)).unwrap();
+    apple.marks.insert(id(CAP), Mark::NotListed);
+    let (_, change) = apple_in(public_changes(&unlisted, &after)).unwrap();
+    assert_eq!(change["en"]["facts"][0][1], Value::Null);
 }
 
 #[test]
@@ -1435,4 +1542,320 @@ fn a_view_has_only_what_players_see() {
     assert_eq!(view.unwrap().sections[0].1, [cap, taste]);
     let hidden = &release.records[&id(TREE_FRUIT)];
     assert_eq!(release.view(hidden, "en", false), None);
+}
+
+#[test]
+fn the_game_packs_have_the_pages_it_shows() {
+    let mut release = nest();
+    release.types[1].fields[0].name = "display_name".into();
+    release.types[1].fields[2].unshown = true;
+    // A tree has a nest, which has no name, so its eggs are facts of the tree.
+    let tree: TypeDef = serde_json::from_value(json!(
+        { "id": id(7), "name": "Tree", "class": "entity", "label": "Tree", "plural": "Trees", "key": "tree", "field": [
+            { "id": id(80), "name": "display_name", "label": "Name", "kind": "text", "translated": true, "needed_by": ["client"] },
+            { "id": id(81), "name": "nest", "label": "Nest", "kind": "ref", "to": ["Nest"], "needed_by": ["server", "client"] } ]}
+    ))
+    .unwrap();
+    release.types.push(tree);
+    let name = json!({ "text": { "en": "Old tree", "pt-BR": "Árvore velha" } });
+    let tree = record(
+        600,
+        7,
+        "tree.old",
+        None,
+        &[(80, name), (81, json!(id(500)))],
+    );
+    release.records.insert(tree.id, tree);
+    let eggs = &mut release.records.get_mut(&id(500)).unwrap().values;
+    eggs.get_mut(&id(51)).unwrap()[2]["mark"] = json!("not_listed");
+    release.types[2].fields[0].needed_by.push(Need::Client);
+    release.types[3].fields[0].needed_by.push(Need::Client);
+    release.types[3].reads = "{fruit}, fresh".into();
+    assert_eq!(errors(&release), Vec::<String>::new());
+
+    let packs = all_packs(&release);
+    let pages = &packs.pack(PackKind::Client)["pages"];
+    assert_eq!(pages, &packs.pack(PackKind::Server)["pages"]);
+    assert_eq!(
+        pages["en"][id(600).to_string()],
+        json!({ "type": "Trees", "text": [], "facts": [["Eggs", [{ "id": id(APPLE) }, ", fresh"]]] })
+    );
+    let apple = &pages["en"][id(APPLE).to_string()];
+    assert_eq!(apple["facts"][1], json!(["Taste", ["Very sweet"]]));
+    assert_eq!(packs.pack(PackKind::Public).get("pages"), None);
+
+    // What a part doesn't say in its own words follows with its label.
+    let nest = &release.records[&id(500)];
+    let text = release.shown(&release.types[2].fields[0], &nest.values[&id(51)]);
+    assert!(text.starts_with("Apple, fresh; Weight 70\n"), "{text}");
+    release.types[3].reads = "{colour}".into();
+    assert_eq!(
+        errors(&release),
+        [r#"Egg: it reads "{colour}", which it doesn't have"#]
+    );
+}
+
+#[test]
+fn formulas_calculate_as_written() {
+    let curves = [Curve {
+        first: 1.0,
+        values: vec![10.0, 25.0, 60.0],
+    }];
+    let run = |text: &str, places: u32, level: f64, force: f64| {
+        Formula::parse(text, &["level", "force"], &["growth"])
+            .unwrap()
+            .run(&[level, force], &curves, places)
+    };
+    for (text, places, level, force, wanted) in [
+        ("force * 100 / (100 + level)", 0, 50.0, 150.0, Some(100)),
+        ("force * (1 + level)", 1, 0.15, 42.0, Some(483)),
+        ("round(0 - force / 2)", 0, 0.0, 5.0, Some(-3)),
+        ("-force + 3", 0, 0.0, 5.0, Some(-2)),
+        ("--force", 0, 0.0, 5.0, Some(5)),
+        ("10 - 4 - 3", 0, 0.0, 0.0, Some(3)),
+        ("2 ^ 10 - 24", 0, 0.0, 0.0, Some(1000)),
+        ("clamp(level, 1, 100)", 0, 250.0, 0.0, Some(100)),
+        ("growth(level)", 0, 2.9, 0.0, Some(25)),
+        ("growth(level)", 0, -4.0, 0.0, Some(10)),
+        ("growth(level)", 0, 99.0, 0.0, Some(60)),
+        (
+            "min(level, force) + max(level, force)",
+            0,
+            2.0,
+            3.0,
+            Some(5),
+        ),
+        ("floor(force) * 10 + ceil(force)", 0, 0.0, 1.5, Some(12)),
+        // The branch that isn't taken can't spoil the result.
+        (
+            "choose(level == 0, force, force / level)",
+            2,
+            0.0,
+            7.0,
+            Some(700),
+        ),
+        ("force / level", 0, 0.0, 7.0, None),
+        ("force ^ 16", 0, 0.0, 1e30, None),
+    ] {
+        assert_eq!(run(text, places, level, force), wanted, "{text}");
+    }
+    for (text, reason) in [
+        ("force +", "ends where a value should be"),
+        ("force ^ 0.5", "use a curve"),
+        ("log(force)", "isn't one of its curves"),
+        ("power", "isn't an input"),
+        ("min(1)", "\",\" should be"),
+        ("1 2", "where it should end"),
+        ("1.2.3", "isn't a number"),
+        ("force $ 2", "where it should end"),
+        ("level = 2", "where it should end"),
+        (&"(".repeat(50), "inside each other"),
+        (&"-".repeat(50), "inside each other"),
+    ] {
+        let error = Formula::parse(text, &["level", "force"], &["growth"]).unwrap_err();
+        assert!(error.contains(reason), "{text}: {error}");
+    }
+}
+
+/// A curve and a formula that uses it, worked out by hand: 30 * 25 / 100 = 7.5.
+fn calculations() -> Release {
+    let of = |n: u128, shape: &str| json!({ "id": id(n), "name": shape.to_lowercase(), "label": shape, "kind": "struct" });
+    let list = |n: u128, name: &str, shape: &str, needed: Value| {
+        let mut out = of(n, shape);
+        out["name"] = json!(name);
+        out["shape"] = json!(shape);
+        out["repeat"] = json!("list");
+        out["needed_by"] = needed;
+        out
+    };
+    let both = json!(["server", "client"]);
+    let number = |n: u128, name: &str| json!({ "id": id(n), "name": name, "label": name, "kind": "decimal", "places": 6, "required": true });
+    let name = |n: u128| json!({ "id": id(n), "name": "name", "label": "Name", "kind": "text", "required": true });
+    let types = json!([
+        { "id": id(900), "name": "Curve", "class": "curve", "label": "Curve", "plural": "Curves", "key": "curve", "field": [
+            { "id": id(901), "name": "first_level", "label": "First level", "kind": "integer", "default": 1, "needed_by": both },
+            { "id": id(902), "name": "direction", "label": "Direction", "kind": "enum", "option": [
+                { "id": id(903), "name": "rises", "label": "Rises" }, { "id": id(904), "name": "falls", "label": "Falls" },
+            ]},
+            { "id": id(905), "name": "values", "label": "Numbers", "kind": "decimal", "places": 2, "repeat": "list", "needed_by": both },
+        ]},
+        { "id": id(910), "name": "Formula", "class": "formula", "label": "Formula", "plural": "Formulas", "key": "formula", "field": [
+            { "id": id(911), "name": "expression", "label": "Calculation", "kind": "formula", "required": true, "needed_by": both },
+            { "id": id(912), "name": "places", "label": "Decimal places", "kind": "integer", "min": 0, "max": 6, "default": 0, "needed_by": both },
+            list(913, "inputs", "FormulaInput", both.clone()),
+            list(914, "curves", "FormulaCurve", both.clone()),
+            list(915, "cases", "FormulaCase", json!(["server"])),
+        ]},
+        { "id": id(920), "name": "FormulaInput", "class": "struct", "label": "Input", "field": [name(921)] },
+        { "id": id(930), "name": "FormulaCurve", "class": "struct", "label": "Curve", "field": [
+            name(931),
+            { "id": id(932), "name": "curve", "label": "Curve", "kind": "ref", "to": ["Curve"], "required": true },
+        ]},
+        { "id": id(940), "name": "FormulaCase", "class": "struct", "label": "Case", "field": [
+            { "id": id(941), "name": "values", "label": "Inputs", "kind": "struct", "shape": "FormulaValue", "repeat": "list" },
+            number(942, "expected"),
+        ]},
+        { "id": id(950), "name": "FormulaValue", "class": "struct", "label": "Value", "field": [
+            { "id": id(951), "name": "input", "label": "Input", "kind": "item", "items_of": "inputs", "required": true },
+            number(952, "value"),
+        ]},
+    ]);
+    let item = |n: u128, value: Value| json!({ "id": id(n), "value": value });
+    let part = |values: &[(u128, Value)]| -> Value {
+        let named = values.iter().map(|(f, v)| (id(*f).to_string(), v.clone()));
+        Value::Object(named.collect())
+    };
+    let values = [1000, 2500, 6000].into_iter().zip(990..);
+    let curve = record(
+        960,
+        900,
+        "curve.growth",
+        None,
+        &[
+            (902, json!(id(903))),
+            (905, values.map(|(v, n)| item(n, json!(v))).collect()),
+        ],
+    );
+    let given = |n: u128, input: u128, value: i64| {
+        item(n, part(&[(951, json!(id(input))), (952, json!(value))]))
+    };
+    let formula = record(
+        970,
+        910,
+        "formula.hit",
+        None,
+        &[
+            (911, json!("force * growth(level) / 100")),
+            (912, json!(1)),
+            (
+                913,
+                json!([
+                    item(971, part(&[(921, json!("level"))])),
+                    item(972, part(&[(921, json!("force"))]))
+                ]),
+            ),
+            (
+                914,
+                json!([item(
+                    973,
+                    part(&[(931, json!("growth")), (932, json!(id(960)))])
+                )]),
+            ),
+            (
+                915,
+                json!([item(
+                    974,
+                    part(&[
+                        (
+                            941,
+                            json!([given(975, 972, 30_000_000), given(976, 971, 2_000_000)])
+                        ),
+                        (942, json!(7_500_000)),
+                    ])
+                )]),
+            ),
+        ],
+    );
+    Release {
+        types: serde_json::from_value(types).unwrap(),
+        records: [curve, formula].into_iter().map(|r| (r.id, r)).collect(),
+        ..Release::default()
+    }
+}
+
+#[test]
+fn a_formula_is_checked_against_its_cases() {
+    let good = calculations();
+    assert_eq!(errors(&good), Vec::<String>::new());
+    let ready = good.formula(&good.records[&id(970)]).unwrap().unwrap();
+    assert_eq!(ready.result(&[3.0, 10.0]).as_deref(), Some("6"));
+    let broken = |change: &dyn Fn(&mut Release)| {
+        let mut release = calculations();
+        change(&mut release);
+        errors(&release).join("\n")
+    };
+    let set = |release: &mut Release, record: u128, field: u128, value: Value| {
+        let record = release.records.get_mut(&id(record)).unwrap();
+        record.values.insert(id(field), value);
+    };
+    let text = |text: &'static str| broken(&move |r| set(r, 970, 911, json!(text)));
+    assert_eq!(
+        text("force"),
+        "formula.hit: case 1 should give 7.5, and gives 30"
+    );
+    assert_eq!(
+        text("force / (level - 2)"),
+        "formula.hit: case 1 should give 7.5, and gives nothing"
+    );
+    assert_eq!(
+        text("force * luck"),
+        "formula.hit: the formula uses \"luck\", which isn't an input"
+    );
+    // A changed curve shows in the formulas that use it.
+    let changed = broken(&|r| {
+        r.records
+            .get_mut(&id(960))
+            .unwrap()
+            .values
+            .get_mut(&id(905))
+            .unwrap()[1]["value"] = json!(900)
+    });
+    assert!(
+        changed
+            .contains("curve.growth: its numbers must rise with every level, and level 2 doesn't")
+    );
+    assert!(changed.contains("case 1 should give 7.5, and gives 2.7"));
+    let hidden = broken(&|r| r.records.get_mut(&id(960)).unwrap().mark = Some(Mark::Internal));
+    assert!(hidden.contains("which is internal"), "{hidden}");
+}
+
+#[test]
+fn the_game_gets_the_steps_of_a_formula() {
+    let release = calculations();
+    let packs = all_packs(&release);
+    let expression =
+        |kind| packs.pack(kind)["types"]["Formula"][id(970).to_string()]["expression"].clone();
+    let steps = json!([
+        "input 1",
+        "input 0",
+        "curve 0",
+        "multiply",
+        "number 4059000000000000",
+        "divide"
+    ]);
+    assert_eq!(expression(PackKind::Client), steps);
+    assert_eq!(expression(PackKind::Server), steps);
+    assert_eq!(
+        expression(PackKind::Public),
+        json!("force * growth(level) / 100")
+    );
+    assert!(
+        cpp::generate(&release).unwrap()["GTFormulaContent.h"]
+            .contains("FGTContentFormula Expression;")
+    );
+
+    // Both can be internal together, and then only the server has them.
+    let mut internal = calculations();
+    internal
+        .records
+        .values_mut()
+        .for_each(|r| r.mark = Some(Mark::Internal));
+    assert_eq!(errors(&internal), Vec::<String>::new());
+    let packs = all_packs(&internal);
+    assert_eq!(packs.pack(PackKind::Client)["types"]["Formula"], json!({}));
+    assert_ne!(packs.pack(PackKind::Server)["types"]["Formula"], json!({}));
+
+    // A new calculation is data, and new inputs of one that code runs need new code.
+    let mut code = calculations();
+    code.records.get_mut(&id(970)).unwrap().used_by_code = true;
+    let mut next = code.clone();
+    let record = next.records.get_mut(&id(970)).unwrap();
+    record
+        .values
+        .insert(id(911), json!("growth(level) * force / 100"));
+    let class = |next: &Release| classify(&code, next, false).unwrap().unwrap().class;
+    assert_eq!(class(&next), ReleaseClass::Data);
+    let record = next.records.get_mut(&id(970)).unwrap();
+    record.values.get_mut(&id(913)).unwrap()[1]["value"][id(921).to_string()] = json!("strength");
+    assert_eq!(class(&next), ReleaseClass::Game);
 }

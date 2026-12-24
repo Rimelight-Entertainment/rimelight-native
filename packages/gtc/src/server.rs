@@ -179,6 +179,30 @@ impl Server {
         Ok(())
     }
 
+    /// Copies some of a release's public files. Returns how many are left.
+    pub fn copy_files(&self, id: i64) -> Result<u64> {
+        let path = format!("/releases/{id}/files");
+        let answer: Value = self.send("copying the public files", "POST", &path, &json!({}))?;
+        answer["left"].as_u64().context("unexpected answer")
+    }
+
+    /// Opens the wiki with the live release, or writes all it shows again when it is open.
+    pub fn open(&self, version: &str) -> Result<()> {
+        let body = json!({ "version": version });
+        let _: Value = self.send("opening the wiki", "POST", "/public", &body)?;
+        Ok(())
+    }
+
+    pub fn close(&self) -> Result<()> {
+        let answer = self
+            .agent
+            .delete(format!("{}/public", self.base))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .call();
+        let _: Value = self.read("closing the wiki", answer)?;
+        Ok(())
+    }
+
     /// The tables of a full export, in the order to fetch them.
     pub fn export_tables(&self) -> Result<Vec<String>> {
         let answer: Value = self.get("starting the backup", "/backup")?;

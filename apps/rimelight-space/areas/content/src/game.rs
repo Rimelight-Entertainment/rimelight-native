@@ -10,8 +10,8 @@ use crate::game_form::{
 use crate::game_releases::{day_text, shown};
 use crate::routes::game_page_route;
 use game_content::{
-    Class, FieldDef, FieldKind, Mark, Need, Record, Release, Repeat, SOURCE_LANGUAGE, Severity,
-    TypeDef, change, check, number_digits,
+    Class, Curve, FieldDef, FieldKind, Mark, Need, Record, Release, Repeat, SOURCE_LANGUAGE,
+    Severity, TypeDef, change, check, number_digits,
 };
 use serde_json::Value;
 use slint::{Rgba8Pixel, SharedPixelBuffer};
@@ -425,6 +425,78 @@ impl Shared {
             .then(|| format!("Fix these before marking them ready: {}", few(problems)))
     }
 
+    /// The form's record with what is typed, and the release with it in it.
+    fn typed_record(&self) -> Option<(Record, Release)> {
+        let form = self.form.as_ref()?;
+        let ty = self.release.type_by_id(form.type_id)?;
+        let base = form.record.as_ref();
+        let record = form.filled(base.map_or_else(|| blank(ty), |(record, _)| record.clone()));
+        let mut release = self.release.clone();
+        release.records.insert(record.id, record.clone());
+        Some((record, release))
+    }
+
+    /// The inputs of the formula in the form with what is typed for them, and what comes out. Nothing unless it is being tried.
+    fn trial(&self) -> (Vec<PreviewLine>, Vec<PreviewLine>) {
+        let line = |style, label: String, text: String| PreviewLine { style, label, text };
+        let form = self.form.as_ref().filter(|f| f.place == "try");
+        let Some((form, (record, release))) = form.zip(self.typed_record()) else {
+            return Default::default();
+        };
+        let ready = match release.formula(&record) {
+            Some(Ok(ready)) => ready,
+            Some(Err(text)) => {
+                let text = format!("The formula {text}.");
+                return (Vec::new(), vec![line("note", String::new(), text)]);
+            }
+            None => return Default::default(),
+        };
+        let typed = |n: usize| form.trial.get(n).map_or("", |t| t.trim());
+        let inputs = ready.inputs.iter().enumerate();
+        let inputs = inputs
+            .map(|(n, name)| line("input", name.clone(), typed(n).to_string()))
+            .collect();
+        let numbers: Result<Vec<f64>, &str> = (0..ready.inputs.len())
+            .map(|n| match typed(n) {
+                "" => Ok(0.0),
+                text => text
+                    .parse()
+                    .ok()
+                    .filter(|n: &f64| n.is_finite())
+                    .ok_or(text),
+            })
+            .collect();
+        let nothing = "nothing, so the game uses 0";
+        let result = match numbers {
+            Ok(numbers) => ready.result(&numbers).unwrap_or_else(|| nothing.into()),
+            Err(text) => format!("\"{text}\" isn't a number"),
+        };
+        let mut out = vec![line("title", String::new(), result)];
+        if !ready.cases.is_empty() {
+            out.push(line("section", String::new(), "Cases".into()));
+        }
+        let shown = |n: Option<i64>| n.map_or(nothing.to_string(), |n| ready.shown(n));
+        out.extend(ready.cases.iter().enumerate().map(|(n, case)| {
+            let found = shown(case.found);
+            let text = match case.passes() {
+                true => format!("Right: {found}"),
+                false => format!(
+                    "Wrong: gives {found}, and should give {}",
+                    shown(case.expected)
+                ),
+            };
+            line("fact", format!("Case {}", n + 1), text)
+        }));
+        (inputs, out)
+    }
+
+    /// The curve in the form, while its chart is shown.
+    fn chart(&self) -> Option<Curve> {
+        self.form.as_ref().filter(|f| f.place == "chart")?;
+        let (record, release) = self.typed_record()?;
+        release.curve(&record)
+    }
+
     /// The form's record as players see it, and the hash of its picture. Nothing while it is being edited.
     fn preview(&self) -> (Vec<PreviewLine>, Option<String>) {
         let line = |style, label: &str, text: &str| PreviewLine {
@@ -432,13 +504,26 @@ impl Shared {
             label: label.into(),
             text: text.into(),
         };
+        let place = self.form.as_ref().map_or("", |f| f.place);
+        if place == "try" {
+            return (self.trial().1, None);
+        }
+        if place == "chart" {
+            let problems = self.typed_record().map(|(record, release)| {
+                let of = release.calculation_problems(&record);
+                of.iter().map(|text| line("note", "", text)).collect()
+            });
+            return (problems.unwrap_or_default(), None);
+        }
         let shown = self.form.as_ref().filter(|f| !f.place.is_empty());
         let Some((form, ty)) = shown.and_then(|f| Some((f, self.release.type_by_id(f.type_id)?)))
         else {
             return Default::default();
         };
-        let base = form.record.as_ref();
-        let record = form.filled(base.map_or_else(|| blank(ty), |(record, _)| record.clone()));
+        // A page can show a value of the record that is being edited.
+        let Some((record, release)) = self.typed_record() else {
+            return Default::default();
+        };
         let game = form.place == "game";
         let why = match record.mark {
             Some(Mark::Internal) => "Players don't see this. It is for staff only.",
@@ -448,9 +533,6 @@ impl Shared {
             None if game && ty.class == Class::Page => "Pages are only on the web.",
             None => "",
         };
-        // A page can show a value of the record that is being edited.
-        let mut release = self.release.clone();
-        release.records.insert(record.id, record.clone());
         let view = release.view(&record, &form.language, game);
         let Some(view) = view.filter(|_| why.is_empty()) else {
             return (vec![line("note", "", why)], None);
@@ -519,7 +601,10 @@ impl Shared {
             },
             language: form.language.clone(),
             place: form.place,
+            places: places(ty),
             preview: self.preview().0,
+            trial: self.trial().0,
+            chart: self.chart(),
             discard: match row {
                 _ if !form.hidden.is_empty() => "",
                 Some(row) if row.draft && can_edit && row.live => "Discard draft",
@@ -611,6 +696,17 @@ fn blank(ty: &TypeDef) -> Record {
     }
 }
 
+/// What the form of a record of this type can show.
+fn places(ty: &TypeDef) -> Vec<(&'static str, &'static str)> {
+    let all = PLACES.into_iter();
+    all.filter(|(place, _)| match *place {
+        "try" => ty.class == Class::Formula,
+        "chart" => ty.class == Class::Curve,
+        _ => true,
+    })
+    .collect()
+}
+
 /// The place of the preview's picture among the pictures of a form.
 pub const PREVIEW: usize = usize::MAX;
 
@@ -642,7 +738,13 @@ pub struct GameForm {
     pub language: String,
     /// One of [`PLACES`], and what the record looks like there.
     pub place: &'static str,
+    /// The ones this record has.
+    pub places: Vec<(&'static str, &'static str)>,
     pub preview: Vec<PreviewLine>,
+    /// The inputs of a formula that is being tried.
+    pub trial: Vec<PreviewLine>,
+    /// The curve whose chart is shown.
+    pub chart: Option<Curve>,
     /// The label of the button that discards the draft. Empty when there is none.
     pub discard: &'static str,
     pub note: &'static str,
@@ -701,6 +803,13 @@ pub trait GameWindow: slint::ComponentHandle + 'static {
     fn navigate(&self, route: &str);
     /// Edit, or one of the previews.
     fn on_select_place(&self, f: impl Fn(String) + 'static);
+    /// Shows other lines in the preview, and leaves the rest of the form alone.
+    fn show_preview(&self, lines: Vec<PreviewLine>);
+    fn show_chart(&self, curve: &Curve);
+    /// A number was typed for an input of a formula that is being tried.
+    fn on_trial_changed(&self, f: impl Fn(i32, String) + 'static);
+    /// The number at a place of the curve was dragged to another one.
+    fn on_chart_put(&self, f: impl Fn(i32, f32) + 'static);
     /// Opens the grid. None closes it.
     fn show_grid(&self, grid: Option<(Vec<GridColumn>, Vec<GridRow>)>);
     fn show_grid_row(&self, index: usize, row: GridRow);
@@ -817,6 +926,10 @@ pub fn wire<W: GameWindow>(ui: &W, data: DataCell, project: String) -> Game<W> {
         p.change(|form| form.place = place.map_or("", |(value, _)| value));
         p.show_again();
     });
+    let p = page.clone();
+    ui.on_trial_changed(move |index, text| p.try_input(index, text));
+    let p = page.clone();
+    ui.on_chart_put(move |index, value| p.put_on_chart(index, value));
     let p = page.clone();
     ui.on_open_grid(move || p.open_grid());
     let p = page.clone();
@@ -1259,6 +1372,45 @@ impl<W: GameWindow> Game<W> {
         }
     }
 
+    fn try_input(&self, index: i32, text: String) {
+        let (Some(ui), Ok(index)) = (self.ui.upgrade(), usize::try_from(index)) else {
+            return;
+        };
+        self.change(|form| {
+            if form.trial.len() <= index {
+                form.trial.resize(index + 1, String::new());
+            }
+            form.trial[index] = text;
+        });
+        let lines = lock(&self.shared).preview().0;
+        ui.show_preview(lines);
+    }
+
+    fn put_on_chart(&self, index: i32, value: f32) {
+        let (Some(ui), Ok(index)) = (self.ui.upgrade(), usize::try_from(index)) else {
+            return;
+        };
+        let (lines, curve) = {
+            let mut s = lock(&self.shared);
+            let s = &mut *s;
+            let ty = s
+                .form
+                .as_ref()
+                .and_then(|f| s.release.type_by_id(f.type_id));
+            let (Some(ty), true) = (ty.filter(|t| !t.preview), s.can_edit) else {
+                return;
+            };
+            if let (Some(form), Some(field)) = (s.form.as_mut(), ty.field("values")) {
+                form.put_number(field, index, value.into());
+            }
+            (s.preview().0, s.chart())
+        };
+        ui.show_preview(lines);
+        if let Some(curve) = curve {
+            ui.show_chart(&curve);
+        }
+    }
+
     fn discard(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
         let (id, revision) = {
@@ -1526,6 +1678,7 @@ fn holds(field: &FieldDef) -> String {
         FieldKind::Text => "Text".into(),
         FieldKind::RichText => "Formatted text".into(),
         FieldKind::Blocks => "The text of a page".into(),
+        FieldKind::Formula => "A calculation".into(),
         FieldKind::Integer => "Whole number".into(),
         FieldKind::Decimal => "Number".into(),
         FieldKind::Percent => "Percent".into(),
@@ -2258,5 +2411,93 @@ mod tests {
             "the game doesn't get the cap"
         );
         assert_eq!(lines("wiki", Some(Mark::Internal)).len(), 1);
+    }
+
+    #[test]
+    fn a_formula_is_tried_and_a_curve_is_drawn() {
+        let mut shared = shared();
+        let part = |n: u128, name: &str, fields: Value| json!({ "id": id(n), "name": name, "class": "struct", "label": name, "field": fields });
+        let list = |n: u128, name: &str, shape: &str| json!({ "id": id(n), "name": name, "label": name, "kind": "struct", "shape": shape, "repeat": "list" });
+        let number = |n: u128, name: &str| json!({ "id": id(n), "name": name, "label": name, "kind": "decimal", "places": 2 });
+        let name =
+            |n: u128| json!({ "id": id(n), "name": "name", "label": "Name", "kind": "text" });
+        let types: Vec<TypeDef> = serde_json::from_value(json!([
+            { "id": id(900), "name": "Curve", "class": "curve", "label": "Curve", "plural": "Curves", "key": "curve", "field": [
+                { "id": id(901), "name": "first_level", "label": "First", "kind": "integer", "default": 1 },
+                { "id": id(902), "name": "values", "label": "Numbers", "kind": "decimal", "places": 1, "min": 0, "repeat": "list" },
+            ]},
+            { "id": id(910), "name": "Formula", "class": "formula", "label": "Formula", "plural": "Formulas", "key": "formula", "field": [
+                { "id": id(911), "name": "expression", "label": "Calculation", "kind": "formula" },
+                { "id": id(912), "name": "places", "label": "Places", "kind": "integer", "default": 1 },
+                list(913, "inputs", "Input"), list(914, "curves", "Used"), list(915, "cases", "Case"),
+            ]},
+            part(920, "Input", json!([name(921)])),
+            part(930, "Used", json!([name(931), { "id": id(932), "name": "curve", "label": "Curve", "kind": "ref", "to": ["Curve"] }])),
+            part(940, "Case", json!([list(941, "values", "Given"), number(942, "expected")])),
+            part(950, "Given", json!([{ "id": id(951), "name": "input", "label": "Input", "kind": "item", "items_of": "inputs" }, number(952, "value")])),
+        ]))
+        .unwrap();
+        shared.release.types.extend(types);
+        let item = |n: u128, value: Value| json!({ "id": id(n), "value": value });
+        let mut record = blank(shared.release.type_by_id(id(910)).unwrap());
+        record.id = id(960);
+        record.values = BTreeMap::from([
+            (id(911), json!("force / 4")),
+            (
+                id(913),
+                json!([item(961, json!({ id(921).to_string(): "force" }))]),
+            ),
+            (
+                id(915),
+                json!([item(962, json!({ id(942).to_string(): 200 }))]),
+            ),
+        ]);
+        let edit = |shared: &mut Shared, record: Record, place| {
+            let ty = shared.release.type_by_id(record.type_id).unwrap();
+            let mut form = Form::new(ty, None);
+            (form.values, form.place) = (record.values, place);
+            shared.form = Some(form);
+        };
+        edit(&mut shared, record, "try");
+        let texts = |shared: &Shared| -> Vec<String> {
+            let form = shared.view(false).unwrap();
+            assert_eq!(
+                (form.trial.len(), form.trial[0].label.as_str()),
+                (1, "force")
+            );
+            form.preview.into_iter().map(|l| l.text).collect()
+        };
+        let wrong = "Wrong: gives 0, and should give 2";
+        assert_eq!(texts(&shared), ["0", "Cases", wrong]);
+        shared.form.as_mut().unwrap().trial = vec!["10".into()];
+        assert_eq!(texts(&shared), ["2.5", "Cases", wrong]);
+        shared.form.as_mut().unwrap().trial = vec!["ten".into()];
+        assert_eq!(texts(&shared)[0], "\"ten\" isn't a number");
+        assert!(
+            shared
+                .view(false)
+                .unwrap()
+                .places
+                .iter()
+                .any(|p| p.0 == "try")
+        );
+
+        let mut curve = blank(shared.release.type_by_id(id(900)).unwrap());
+        curve.values =
+            BTreeMap::from([(id(902), json!([item(971, json!(10)), item(972, json!(20))]))]);
+        edit(&mut shared, curve, "chart");
+        let field = shared
+            .release
+            .types
+            .iter()
+            .find_map(|t| t.field("values"))
+            .unwrap()
+            .clone();
+        let form = shared.form.as_mut().unwrap();
+        form.put_number(&field, 1, 3.26);
+        form.put_number(&field, 0, -5.0);
+        form.put_number(&field, 9, 1.0);
+        let chart = shared.view(false).unwrap().chart.unwrap();
+        assert_eq!((chart.first, chart.values), (1.0, vec![0.0, 3.3]));
     }
 }

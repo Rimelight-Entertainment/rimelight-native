@@ -15,6 +15,7 @@
 //! Every user-visible string is an English literal for now. The area has no `space_i18n` calls yet, the same as the company
 //! area; `space_i18n` is still a placeholder (UNSURE, see WIRING.md).
 
+pub use game_content;
 pub use rimelight_editor;
 pub use rimelight_ui_kit;
 pub use space_page_kit;
@@ -23,6 +24,7 @@ pub mod collections;
 pub mod game;
 pub mod game_form;
 pub mod game_releases;
+pub mod game_suggestions;
 pub mod home;
 pub mod page;
 pub mod presence;
@@ -681,7 +683,7 @@ macro_rules! wire_game_content {
     ) => {
         const _: () = {
             use $crate::game::{GameForm, GameRow, GameWindow, MARKS, PREVIEW};
-            use $crate::game_form::{Control, GridColumn, GridRow, LANGUAGES, PLACES, RoleChoice};
+            use $crate::game_form::{Control, GridColumn, GridRow, LANGUAGES, RoleChoice};
             use $crate::space_page_kit::__slint::{ComponentHandle, Model as _};
             use $crate::space_page_kit::load::LoadState;
 
@@ -708,6 +710,16 @@ macro_rules! wire_game_content {
                 }
             }
 
+            fn lines(
+                all: Vec<$crate::game::PreviewLine>,
+            ) -> $crate::space_page_kit::__slint::ModelRc<$GamePreviewItem> {
+                let line = |l: $crate::game::PreviewLine| $GamePreviewItem {
+                    style: l.style.into(),
+                    label: l.label.into(),
+                    text: l.text.into(),
+                };
+                content_glue::model(all.into_iter().map(line).collect())
+            }
             /// A place in the grid, or the size of a block of it.
             fn cells(row: i32, column: i32) -> (usize, usize) {
                 (row.max(0) as usize, column.max(0) as usize)
@@ -770,15 +782,15 @@ macro_rules! wire_game_content {
                     g.set_roles(role_items(form.roles));
                     g.set_languages(content_glue::pairs(&LANGUAGES));
                     g.set_language(form.language.into());
-                    g.set_places(content_glue::pairs(&PLACES));
+                    g.set_places(content_glue::pairs(&form.places));
                     g.set_place(form.place.into());
-                    let line = |l: $crate::game::PreviewLine| $GamePreviewItem {
-                        style: l.style.into(),
-                        label: l.label.into(),
-                        text: l.text.into(),
-                    };
-                    let preview = form.preview.into_iter().map(line).collect();
-                    g.set_preview(content_glue::model(preview));
+                    g.set_preview(lines(form.preview));
+                    g.set_trial(lines(form.trial));
+                    let chart = form.chart.unwrap_or($crate::game_content::Curve {
+                        first: 0.0,
+                        values: Vec::new(),
+                    });
+                    self.show_chart(&chart);
                     g.set_preview_picture(Default::default());
                     g.set_discard_label(form.discard.into());
                     g.set_note(form.note.into());
@@ -884,6 +896,31 @@ macro_rules! wire_game_content {
                 fn on_select_place(&self, f: impl Fn(String) + 'static) {
                     ComponentHandle::global::<$GameState>(self)
                         .on_select_place(move |place| f(place.to_string()));
+                }
+                fn show_preview(&self, all: Vec<$crate::game::PreviewLine>) {
+                    ComponentHandle::global::<$GameState>(self).set_preview(lines(all));
+                }
+                fn show_chart(&self, curve: &$crate::game_content::Curve) {
+                    let g = ComponentHandle::global::<$GameState>(self);
+                    let values: Vec<f32> = curve.values.iter().map(|n| *n as f32).collect();
+                    let most = values.iter().copied().fold(0.0, f32::max);
+                    let least = values.iter().copied().fold(0.0, f32::min);
+                    // Room above the highest number, so it can be dragged up.
+                    g.set_chart_top(if most > least {
+                        most + (most - least) * 0.1
+                    } else {
+                        1.0
+                    });
+                    g.set_chart_bottom(least);
+                    g.set_chart_first(curve.first as i32);
+                    g.set_chart(content_glue::model(values));
+                }
+                fn on_trial_changed(&self, f: impl Fn(i32, String) + 'static) {
+                    ComponentHandle::global::<$GameState>(self)
+                        .on_trial_changed(move |index, text| f(index, text.to_string()));
+                }
+                fn on_chart_put(&self, f: impl Fn(i32, f32) + 'static) {
+                    ComponentHandle::global::<$GameState>(self).on_chart_put(f);
                 }
                 fn on_open_grid(&self, f: impl Fn() + 'static) {
                     ComponentHandle::global::<$GameState>(self).on_open_grid(f);
@@ -1011,15 +1048,34 @@ macro_rules! wire_game_content {
     };
 }
 
-/// The releases page of game content ([`game_releases`]): its state global and structs from
-/// `@space_area_content/game-releases.slint`. Call it next to [`wire_content!`], whose glue it uses.
+/// The releases and suggestions pages of game content ([`game_releases`], [`game_suggestions`]): their state globals and structs
+/// from `@space_area_content/game-releases.slint` and `game-suggestions.slint`. Call it next to [`wire_content!`], whose glue it uses.
 #[macro_export]
 macro_rules! wire_game_releases {
-    ($AppWindow:ident, $ReleasesState:ident, $ReleaseChangeItem:ident, $TableDataRow:ident $(,)?) => {
+    (
+        $AppWindow:ident, $ReleasesState:ident, $ReleaseChangeItem:ident, $PatchTextItem:ident,
+        $SuggestionsState:ident, $TableDataRow:ident $(,)?
+    ) => {
         const _: () = {
-            use $crate::game_releases::{ReleaseLine, ReleaseReview, ReleasesWindow};
+            use $crate::game_releases::{
+                ReleaseChange, ReleaseLine, ReleaseReview, ReleasesWindow,
+            };
+            use $crate::game_suggestions::{SuggestionLine, SuggestionView, SuggestionsWindow};
             use $crate::space_page_kit::__slint::ComponentHandle;
             use $crate::space_page_kit::load::LoadState;
+
+            fn change_items(
+                changes: Vec<ReleaseChange>,
+            ) -> $crate::space_page_kit::__slint::ModelRc<$ReleaseChangeItem> {
+                let items = changes.into_iter().map(|c| $ReleaseChangeItem {
+                    id: c.id.into(),
+                    title: c.title.into(),
+                    kind: c.kind.into(),
+                    details: c.details.into(),
+                    included: c.included,
+                });
+                content_glue::model(items.collect())
+            }
 
             impl ReleasesWindow for $AppWindow {
                 fn show_state(&self, state: LoadState) {
@@ -1029,16 +1085,12 @@ macro_rules! wire_game_releases {
                 fn show_error(&self, text: &str) {
                     ComponentHandle::global::<$ReleasesState>(self).set_error(text.into());
                 }
-                fn show_releases(
-                    &self,
-                    rows: Vec<ReleaseLine>,
-                    can_build: bool,
-                    can_make: bool,
-                    note: &str,
-                ) {
+                fn show_releases(&self, rows: Vec<ReleaseLine>, can: [bool; 3], note: &str) {
+                    let [can_build, can_make, can_open] = can;
                     let g = ComponentHandle::global::<$ReleasesState>(self);
                     g.set_can_build(can_build);
                     g.set_can_make(can_make);
+                    g.set_can_open(can_open);
                     g.set_note(note.into());
                     let rows = rows
                         .into_iter()
@@ -1070,18 +1122,16 @@ macro_rules! wire_game_releases {
                     g.set_action_ready(review.action_ready);
                     g.set_confirm_version(review.confirm.into());
                     g.set_can_drop(review.can_drop);
-                    let changes = review
-                        .changes
-                        .into_iter()
-                        .map(|c| $ReleaseChangeItem {
-                            id: c.id.into(),
-                            title: c.title.into(),
-                            kind: c.kind.into(),
-                            details: c.details.into(),
-                            included: c.included,
-                        })
-                        .collect();
-                    g.set_changes(content_glue::model(changes));
+                    g.set_changes(change_items(review.changes));
+                    g.set_patching(review.patch.is_some());
+                    let patch = review.patch.unwrap_or_default();
+                    let texts = patch.texts.into_iter();
+                    let texts = texts.map(|(language, text)| $PatchTextItem {
+                        language: language.into(),
+                        text: text.into(),
+                    });
+                    g.set_patch_texts(content_glue::model(texts.collect()));
+                    g.set_patch_changes(change_items(patch.changes));
                     g.set_review_open(true);
                 }
                 fn show_busy(&self, busy: bool) {
@@ -1116,11 +1166,97 @@ macro_rules! wire_game_releases {
                 fn on_act(&self, f: impl Fn() + 'static) {
                     ComponentHandle::global::<$ReleasesState>(self).on_act(f);
                 }
+                fn on_open_wiki(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$ReleasesState>(self).on_open_wiki(f);
+                }
+                fn on_patch_text(&self, f: impl Fn(String, String) + 'static) {
+                    ComponentHandle::global::<$ReleasesState>(self)
+                        .on_patch_text(move |l, text| f(l.to_string(), text.to_string()));
+                }
+                fn on_patch_change(&self, f: impl Fn(String, bool) + 'static) {
+                    ComponentHandle::global::<$ReleasesState>(self)
+                        .on_patch_change(move |id, included| f(id.to_string(), included));
+                }
+                fn on_save_patch(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$ReleasesState>(self).on_save_patch(f);
+                }
                 fn on_drop_release(&self, f: impl Fn() + 'static) {
                     ComponentHandle::global::<$ReleasesState>(self).on_drop_release(f);
                 }
                 fn on_cancel(&self, f: impl Fn() + 'static) {
                     ComponentHandle::global::<$ReleasesState>(self).on_cancel(f);
+                }
+            }
+
+            impl SuggestionsWindow for $AppWindow {
+                fn show_state(&self, state: LoadState) {
+                    ComponentHandle::global::<$SuggestionsState>(self)
+                        .set_state(content_glue::load_state(state));
+                }
+                fn show_error(&self, text: &str) {
+                    ComponentHandle::global::<$SuggestionsState>(self).set_error(text.into());
+                }
+                fn show_suggestions(
+                    &self,
+                    statuses: Vec<(String, String)>,
+                    rows: Vec<SuggestionLine>,
+                ) {
+                    let g = ComponentHandle::global::<$SuggestionsState>(self);
+                    g.set_statuses(content_glue::select_options(statuses));
+                    let rows = rows.into_iter().map(|r| $TableDataRow {
+                        id: r.id.into(),
+                        cells: content_glue::strings(vec![r.page, r.text, r.player, r.sent]),
+                        ..Default::default()
+                    });
+                    g.set_table_rows(content_glue::model(rows.collect()));
+                }
+                fn show_suggestion(&self, suggestion: Option<SuggestionView>) {
+                    let g = ComponentHandle::global::<$SuggestionsState>(self);
+                    let Some(s) = suggestion else {
+                        g.set_dialog_open(false);
+                        return;
+                    };
+                    g.set_title(s.title.into());
+                    g.set_text(s.text.into());
+                    g.set_facts(s.facts.into());
+                    g.set_draft_key(s.key.into());
+                    g.set_reason(Default::default());
+                    g.set_can_review(s.can_review);
+                    g.set_can_accept(s.can_accept);
+                    g.set_can_decline(s.can_decline);
+                    g.set_dialog_open(true);
+                }
+                fn show_busy(&self, busy: bool) {
+                    ComponentHandle::global::<$SuggestionsState>(self).set_busy(busy);
+                }
+                fn show_dialog_error(&self, text: &str) {
+                    ComponentHandle::global::<$SuggestionsState>(self)
+                        .set_dialog_error(text.into());
+                }
+                fn on_reload(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$SuggestionsState>(self).on_reload(f);
+                }
+                fn on_status(&self, f: impl Fn(String) + 'static) {
+                    ComponentHandle::global::<$SuggestionsState>(self)
+                        .on_status_changed(move |status| f(status.to_string()));
+                }
+                fn on_open(&self, f: impl Fn(String) + 'static) {
+                    ComponentHandle::global::<$SuggestionsState>(self)
+                        .on_open(move |id| f(id.to_string()));
+                }
+                fn on_review(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$SuggestionsState>(self).on_review(f);
+                }
+                fn on_accept(&self, f: impl Fn(String) + 'static) {
+                    ComponentHandle::global::<$SuggestionsState>(self)
+                        .on_accept(move |key| f(key.to_string()));
+                }
+                fn on_decline(&self, f: impl Fn(String) + 'static) {
+                    ComponentHandle::global::<$SuggestionsState>(self)
+                        .on_decline(move |reason| f(reason.to_string()));
+                }
+                fn on_cancel(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$SuggestionsState>(self).on_cancel(f);
                 }
             }
         };

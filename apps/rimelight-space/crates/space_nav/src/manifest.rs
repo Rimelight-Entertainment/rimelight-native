@@ -379,6 +379,13 @@ const PROJECT_DOCUMENTS: &[Row] = &[
         "rocket",
     ),
     (
+        "/p/:key/content/suggestions",
+        "Game suggestions",
+        &[T::List],
+        6,
+        "message-square",
+    ),
+    (
         "/p/:key/content/pages/:page",
         "Game page",
         &[T::Doc],

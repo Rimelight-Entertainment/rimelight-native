@@ -43,6 +43,7 @@ pub fn check(release: &Release, live: Option<&Release>) -> Vec<Problem> {
     let mut codes: BTreeMap<u32, &str> = BTreeMap::new();
     let mut settings: BTreeSet<Uuid> = BTreeSet::new();
     let mut pages: BTreeSet<Uuid> = BTreeSet::new();
+    let mut addresses: BTreeMap<String, &str> = BTreeMap::new();
     for (id, record) in &release.records {
         let mut say = |field: Option<&FieldDef>, severity, text: String| {
             let place = field.map_or(record.key.clone(), |f| {
@@ -72,6 +73,14 @@ pub fn check(release: &Release, live: Option<&Release>) -> Vec<Problem> {
             && let Err(text) = page_fits(release, record, ty, &mut pages)
         {
             say(ty.field("entity"), Severity::Error, text);
+        }
+        if release.has_page(record)
+            && let Some(address) = release.address(record)
+            && let Some(other) = addresses.insert(address.clone(), &record.key)
+            && other != record.key
+        {
+            let text = format!("its address on the wiki, {address}, already belongs to {other}");
+            say(ty.field("address"), Severity::Error, text);
         }
         if ty.class == Class::Settings && !settings.insert(ty.id) {
             let text = format!("there is already a record of {}", ty.label);
@@ -114,7 +123,11 @@ pub fn check(release: &Release, live: Option<&Release>) -> Vec<Problem> {
             let shown = Shown::of(record, field.id);
             let mark = shown.mark;
             let game_needs = !field.needed_by.is_empty();
-            if mark == Some(Mark::Internal) && field.needed(Need::Client) && value.is_some() {
+            // An internal formula or curve runs only on the server, so its client doesn't need it.
+            let server_only = record.mark == Some(Mark::Internal)
+                && matches!(ty.class, Class::Formula | Class::Curve);
+            let client_needs = field.needed(Need::Client) && !server_only;
+            if mark == Some(Mark::Internal) && client_needs && value.is_some() {
                 say(
                     Some(field),
                     Severity::Error,
@@ -148,7 +161,7 @@ pub fn check(release: &Release, live: Option<&Release>) -> Vec<Problem> {
                 release,
                 live,
                 record,
-                needed_by_client: field.needed(Need::Client),
+                needed_by_client: client_needs,
                 game_needs,
                 found: Vec::new(),
             };
@@ -156,6 +169,9 @@ pub fn check(release: &Release, live: Option<&Release>) -> Vec<Problem> {
             for (severity, text) in inside.found {
                 say(Some(field), severity, text);
             }
+        }
+        for text in crate::formula::problems(release, record) {
+            say(None, Severity::Error, text);
         }
     }
     for (id, record) in live.iter().flat_map(|l| &l.records) {
@@ -796,6 +812,9 @@ fn one_fits(
                 }
             }
         }
+        FieldKind::Formula => {
+            string()?;
+        }
         FieldKind::Integer | FieldKind::Decimal | FieldKind::Percent | FieldKind::Duration => {
             let number = value
                 .as_i64()
@@ -913,7 +932,11 @@ pub(crate) fn number_text(field: &FieldDef, number: i64) -> String {
 
 /// A stored number as people type it, without its unit. A duration is in seconds.
 pub fn number_digits(field: &FieldDef, number: i64) -> String {
-    let places = places_of(field);
+    digits(number, places_of(field))
+}
+
+/// A whole number of the last of `places` decimal places, written out.
+pub(crate) fn digits(number: i64, places: usize) -> String {
     let unit = 10_u64.pow(places as u32);
     let (whole, part) = (number.unsigned_abs() / unit, number.unsigned_abs() % unit);
     let sign = if number < 0 { "-" } else { "" };

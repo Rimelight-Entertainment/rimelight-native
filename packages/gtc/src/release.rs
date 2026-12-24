@@ -7,7 +7,7 @@ use crate::server::Server;
 use anyhow::{Context, Result, bail};
 use game_content::{
     Built, ChangeKind, Record, Release, ReleaseClass, ReleaseList, ReleaseRow, StageError, build,
-    changed_types, changes,
+    changed_types, changes, web_parts,
 };
 use serde_json::json;
 use std::collections::BTreeSet;
@@ -159,8 +159,48 @@ pub fn live(project: &Project, name: &str, version: &str) -> Result<()> {
     let server = Server::new(project)?;
     let releases = server.releases()?;
     let release = find(&releases, name)?;
+    if releases.opened.is_some() {
+        copy_files(&server, release.id)?;
+    }
     server.step(release.id, "live", &json!({ "version": version }))?;
     println!("{version} is live");
+    Ok(())
+}
+
+/// Copies the public files of a release that aren't public yet, some at a time.
+fn copy_files(server: &Server, id: i64) -> Result<()> {
+    loop {
+        match server.copy_files(id)? {
+            0 => return Ok(()),
+            left => println!("{left} public files left"),
+        }
+    }
+}
+
+/// Lists everything anyone could read, and opens the wiki once the live version is typed.
+pub fn open(project: &Project, version: Option<&str>) -> Result<()> {
+    let server = Server::new(project)?;
+    let releases = server.releases()?;
+    let live = releases.live.context("nothing is live yet")?;
+    let release = server.release(live)?;
+    for (kind, names) in release.public_names() {
+        println!("{kind} ({}): {}", names.len(), names.join(", "));
+    }
+    let Some(version) = version else {
+        println!(
+            "nothing is opened yet. Read the list, then give the live version to open the wiki"
+        );
+        return Ok(());
+    };
+    copy_files(&server, live)?;
+    server.open(version)?;
+    println!("the wiki is open, with {version}");
+    Ok(())
+}
+
+pub fn close(project: &Project) -> Result<()> {
+    Server::new(project)?.close()?;
+    println!("the wiki is closed");
     Ok(())
 }
 
@@ -230,11 +270,13 @@ pub fn backup(project: &Project, folder: &str) -> Result<()> {
             &serde_json::to_string_pretty(&rows)?,
         )?;
     }
-    for hash in &packs {
-        write(
-            &folder.join("packs").join(format!("{hash}.json")),
-            &server.pack(hash)?,
-        )?;
+    let mut left: Vec<String> = packs.iter().cloned().collect();
+    while let Some(hash) = left.pop() {
+        let text = server.pack(&hash)?;
+        // The list of the website's files names the parts they are in.
+        let parts = web_parts(&text)?.into_iter();
+        left.extend(parts.filter(|part| packs.insert(part.clone())));
+        write(&folder.join("packs").join(format!("{hash}.json")), &text)?;
     }
     for record in &records {
         // An image can belong to a field of an older version of the type.

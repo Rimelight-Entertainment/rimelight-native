@@ -370,6 +370,14 @@ const PROJECT_PAGES: &[Row] = &[
 
 /// Projects > Documents: one scope home per collection, then one page row per collection.
 const PROJECT_DOCUMENTS: &[Row] = &[
+    ("/p/:key/content", "Game content", &[T::List], 6, "database"),
+    (
+        "/p/:key/content/releases",
+        "Game releases",
+        &[T::List],
+        6,
+        "rocket",
+    ),
     ("/p/:key/wiki", "Wiki", &[T::Doc], 6, "book-open"),
     ("/p/:key/blog", "Blog", &[T::Doc], 6, "newspaper"),
     ("/p/:key/docs", "Docs", &[T::Doc], 6, "file-text"),

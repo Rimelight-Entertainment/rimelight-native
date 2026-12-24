@@ -1,7 +1,6 @@
 /**
  * Verifies a Cloudflare Access JWT on a request. The Access application gates the path at the edge; this checks the
- * token again in the Worker (defence in depth). Replaces `cfAccessIdentifier` from `@rimelight/cms`, which the installed
- * version does not export.
+ * token again in the Worker (defence in depth).
  *
  * The token comes from the `Cf-Access-Jwt-Assertion` header, or from the `CF_Authorization` cookie. It must be RS256,
  * signed by a key in the team's certificates, issued by the team, meant for this application (AUD), and not expired.

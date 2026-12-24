@@ -1,0 +1,954 @@
+//! The form of one game content record: the values someone is editing, and the rows the window draws for them.
+//!
+//! The form keeps the values as they are stored and changes them in place, so a part of a part is no different from a plain
+//! field. Each row knows its [`Path`]. Something typed that doesn't fit, such as letters in a number, stays as it is, and the
+//! same checks as everywhere else say what is wrong with it.
+//!
+//! It shows one language at a time: English with every field, or a translation with the translated texts only.
+
+use game_content::{
+    FieldDef, FieldKind, Mark, Record, Release, Repeat, SOURCE_LANGUAGE, Text, TypeDef, case_of,
+    elements, number_digits, number_typed,
+};
+use serde_json::{Value, json};
+use space_client::game_content::GameRecord;
+use std::collections::{BTreeMap, BTreeSet};
+use uuid::Uuid;
+
+/// Texts longer than this get a box with several lines.
+const LONG_TEXT: u32 = 100;
+/// The most characters of an item's summary.
+const SUMMARY: usize = 90;
+
+/// The languages texts can be written in, English first.
+pub const LANGUAGES: [(&str, &str); 3] = [
+    (SOURCE_LANGUAGE, "English"),
+    ("pt-BR", "Portuguese (Brazil)"),
+    ("es", "Spanish"),
+];
+
+/// One step from a record to a value inside it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Step {
+    Field(Uuid),
+    /// An item of a list, by its id.
+    Item(Uuid),
+    /// A row of a table, counted from 0.
+    Row(usize),
+}
+
+pub type Path = Vec<Step>;
+type Values = BTreeMap<Uuid, Value>;
+
+fn id_of(item: &Value) -> Option<Uuid> {
+    Uuid::parse_str(item.get("id")?.as_str()?).ok()
+}
+
+/// The value at `path`.
+fn get<'a>(values: &'a Values, path: &[Step]) -> Option<&'a Value> {
+    let [Step::Field(first), rest @ ..] = path else {
+        return None;
+    };
+    let mut at = values.get(first)?;
+    for step in rest {
+        at = match step {
+            Step::Field(id) => at.get("values").unwrap_or(at).get(id.to_string())?,
+            Step::Item(id) => &elements(at).iter().find(|i| id_of(i) == Some(*id))?["value"],
+            Step::Row(n) => at.get(n)?,
+        };
+    }
+    Some(at).filter(|v| !v.is_null())
+}
+
+/// The place of the value at `path`. Parts on the way that don't exist yet are made.
+fn slot<'a>(values: &'a mut Values, path: &[Step]) -> Option<&'a mut Value> {
+    let [Step::Field(first), rest @ ..] = path else {
+        return None;
+    };
+    let mut at = values.entry(*first).or_insert(Value::Null);
+    for step in rest {
+        at = match step {
+            Step::Field(id) => {
+                let part = if at.get("case").is_some() {
+                    &mut at["values"]
+                } else {
+                    at
+                };
+                if part.is_null() {
+                    *part = json!({});
+                }
+                part.as_object_mut()?
+                    .entry(id.to_string())
+                    .or_insert(Value::Null)
+            }
+            Step::Item(id) => {
+                let mut items = at.as_array_mut()?.iter_mut();
+                items.find(|i| id_of(i) == Some(*id))?.get_mut("value")?
+            }
+            Step::Row(n) => at.as_array_mut()?.get_mut(*n)?,
+        };
+    }
+    Some(at)
+}
+
+fn put(values: &mut Values, path: &[Step], value: Option<Value>) {
+    if let Some(value) = value {
+        if let Some(place) = slot(values, path) {
+            *place = value;
+        }
+        return;
+    }
+    match path {
+        [] => {}
+        [Step::Field(only)] => drop(values.remove(only)),
+        [outer @ .., Step::Field(id)] if get(values, outer).is_some() => {
+            if let Some(part) = slot(values, outer) {
+                let part = if part.get("case").is_some() {
+                    &mut part["values"]
+                } else {
+                    part
+                };
+                if let Some(part) = part.as_object_mut() {
+                    part.remove(&id.to_string());
+                }
+            }
+        }
+        [.., Step::Field(_)] => {}
+        _ => {
+            if let Some(place) = slot(values, path) {
+                *place = Value::Null;
+            }
+        }
+    }
+}
+
+/// How the form draws a row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Control {
+    /// A heading with rows of its own below it.
+    Group,
+    Line,
+    Lines,
+    Switch,
+    Colour,
+    Choice,
+    Image,
+}
+
+/// What the buttons of a row can do.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Actions {
+    pub add: bool,
+    pub remove: bool,
+    pub up: bool,
+    pub down: bool,
+    pub retire: bool,
+    /// Whether who it is shown to can be set for it alone.
+    pub mark: bool,
+}
+
+/// One row of the form.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GameField {
+    pub label: String,
+    pub help: String,
+    pub control: Control,
+    pub value: String,
+    pub required: bool,
+    /// The choices of a [`Control::Choice`], as (value, label).
+    pub options: Vec<(String, String)>,
+    pub error: String,
+    /// The English changed since this was translated, so someone has to look at it.
+    pub check: bool,
+    /// How many groups it sits in.
+    pub depth: usize,
+    /// Whether a group shows its rows. None when it can't be folded.
+    pub open: Option<bool>,
+    pub retired: bool,
+    /// One of [`crate::game::MARKS`].
+    pub mark: &'static str,
+    pub actions: Actions,
+}
+
+impl GameField {
+    fn new(label: String, control: Control, depth: usize) -> Self {
+        Self {
+            label,
+            help: String::new(),
+            control,
+            value: String::new(),
+            required: false,
+            options: Vec::new(),
+            error: String::new(),
+            check: false,
+            depth,
+            open: None,
+            retired: false,
+            mark: "",
+            actions: Actions::default(),
+        }
+    }
+}
+
+/// A row and what it edits.
+#[derive(Debug, Clone)]
+pub(crate) struct Row<'a> {
+    pub path: Path,
+    /// The field its value is for. None for the heading of an item.
+    pub field: &'a FieldDef,
+    pub kind: RowKind,
+    pub shown: GameField,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RowKind {
+    Value,
+    /// Every number of a list or table, one per line.
+    Numbers,
+    /// Which case a variant has.
+    Case,
+    /// The heading of a list, a table or a struct.
+    Heading,
+    /// The heading of an item that is a part.
+    Item,
+}
+
+/// The open form.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Form {
+    pub type_id: Uuid,
+    /// The record as it was opened, and the number of its last save. None while the record is new: the server hasn't given it
+    /// an id yet.
+    pub record: Option<(Record, i64)>,
+    /// Whether players have a version of it.
+    pub live: bool,
+    pub key: String,
+    pub ready: bool,
+    pub needs_build: bool,
+    pub retired: bool,
+    pub used_by_code: bool,
+    pub mark: Option<Mark>,
+    pub marks: BTreeMap<Uuid, Mark>,
+    /// The language on screen.
+    pub language: String,
+    pub values: Values,
+    /// The translations someone looked at and kept as they are.
+    confirmed: BTreeSet<(Path, String)>,
+    /// The items whose rows show.
+    unfolded: BTreeSet<Path>,
+}
+
+/// What a row's button does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Action {
+    Fold,
+    Add,
+    Remove,
+    Up,
+    Down,
+    Retire,
+    /// The next one of everyone, not listed and staff only.
+    Mark,
+}
+
+impl Action {
+    pub fn from_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "fold" => Self::Fold,
+            "add" => Self::Add,
+            "remove" => Self::Remove,
+            "up" => Self::Up,
+            "down" => Self::Down,
+            "retire" => Self::Retire,
+            "mark" => Self::Mark,
+            _ => return None,
+        })
+    }
+}
+
+fn next_mark(mark: Option<Mark>) -> Option<Mark> {
+    match mark {
+        None => Some(Mark::NotListed),
+        Some(Mark::NotListed) => Some(Mark::Internal),
+        Some(Mark::Internal) => None,
+    }
+}
+
+fn item_mark(item: &Value) -> Option<Mark> {
+    serde_json::from_value(item.get("mark")?.clone()).ok()
+}
+
+/// Whether a field has translated text, itself or in its parts.
+fn has_text(types: &[TypeDef], field: &FieldDef, seen: &mut Vec<Uuid>) -> bool {
+    let Some(shape) = field.shape_in(types).filter(|_| field.is_shape()) else {
+        return field.translated;
+    };
+    if seen.contains(&shape.id) {
+        return false;
+    }
+    seen.push(shape.id);
+    shape.all_fields().any(|f| has_text(types, f, seen))
+}
+
+/// A single value as the form shows it.
+fn shown(field: &FieldDef, value: Option<&Value>, language: &str) -> String {
+    match value.or(field.default.as_ref()) {
+        None | Some(Value::Null) => String::new(),
+        Some(value) if field.translated => Text::from_value(value)
+            .and_then(|t| t.text.get(language).cloned())
+            .unwrap_or_default(),
+        Some(Value::String(text)) => text.clone(),
+        Some(value) if field.is_number() => value
+            .as_i64()
+            .map_or_else(|| value.to_string(), |n| number_digits(field, n)),
+        // An item of another record.
+        Some(Value::Object(link)) => {
+            let part = |name: &str| link.get(name).and_then(Value::as_str).unwrap_or_default();
+            format!("{} {}", part("record"), part("item"))
+        }
+        Some(value) => value.to_string(),
+    }
+}
+
+/// What is typed or chosen, as the value to store. Text that isn't a number stays text, so the check names it.
+fn stored(field: &FieldDef, typed: &str) -> Option<Value> {
+    let typed = typed.trim();
+    if typed.is_empty() {
+        return None;
+    }
+    Some(match field.kind {
+        _ if field.is_number() => {
+            number_typed(field, typed).map_or_else(|| json!(typed), |n| json!(n))
+        }
+        FieldKind::Boolean => json!(typed == "true"),
+        FieldKind::Colour => json!(typed.to_lowercase()),
+        FieldKind::Item if !field.to.is_empty() => match typed.split_once(' ') {
+            Some((record, item)) => json!({ "record": record, "item": item }),
+            None => json!(typed),
+        },
+        _ => json!(typed),
+    })
+}
+
+fn new_item(value: Value) -> Value {
+    json!({ "id": Uuid::new_v4(), "value": value })
+}
+
+/// The numbers of a box with one on each line. The items of a list keep their ids, in order.
+fn stored_numbers(field: &FieldDef, typed: &str, old: Option<&Value>) -> Option<Value> {
+    let numbers = typed
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter_map(|word| stored(field, word));
+    let rows: Vec<Value> = if field.is_list() {
+        let mut old = old.map_or(&[][..], elements).iter();
+        numbers
+            .map(|number| {
+                let mut item = old.next().cloned().unwrap_or_else(|| new_item(Value::Null));
+                item["value"] = number;
+                item
+            })
+            .collect()
+    } else {
+        numbers.collect()
+    };
+    (!rows.is_empty()).then_some(Value::Array(rows))
+}
+
+fn label_of(field: &FieldDef) -> String {
+    let unit = match field.kind {
+        FieldKind::Duration => "seconds",
+        FieldKind::Percent => "%",
+        _ => &field.unit,
+    };
+    if unit.is_empty() {
+        field.label.clone()
+    } else {
+        format!("{} ({unit})", field.label)
+    }
+}
+
+impl Form {
+    pub fn new(ty: &TypeDef, stored: Option<(Record, &GameRecord)>) -> Self {
+        let row = stored.as_ref().map(|(_, row)| *row);
+        let record = stored.as_ref().map(|(record, _)| record);
+        Self {
+            type_id: ty.id,
+            key: record.map_or(format!("{}.", ty.key), |r| r.key.clone()),
+            live: row.is_some_and(|r| r.live),
+            ready: row.is_some_and(|r| r.ready),
+            needs_build: row.is_some_and(|r| r.needs_build),
+            retired: record.is_some_and(|r| r.retired),
+            used_by_code: record.is_some_and(|r| r.used_by_code),
+            mark: record.and_then(|r| r.mark),
+            marks: record.map(|r| r.marks.clone()).unwrap_or_default(),
+            values: record.map(|r| r.values.clone()).unwrap_or_default(),
+            language: SOURCE_LANGUAGE.to_string(),
+            confirmed: BTreeSet::new(),
+            unfolded: BTreeSet::new(),
+            record: stored.map(|(record, row)| (record, row.revision)),
+        }
+    }
+
+    /// The record with what is typed.
+    pub fn filled(&self, mut record: Record) -> Record {
+        record.key = self.key.trim().to_string();
+        record.retired = self.retired;
+        record.used_by_code = self.used_by_code;
+        record.mark = self.mark;
+        record.marks.clone_from(&self.marks);
+        record.values.clone_from(&self.values);
+        record
+    }
+
+    fn opened(&self, path: &[Step]) -> Option<&Value> {
+        get(&self.record.as_ref()?.0.values, path)
+    }
+
+    /// Stores what is typed or chosen in a row. Returns whether the form has other rows now.
+    pub fn set(&mut self, row: &RowAt, typed: &str) -> bool {
+        let old = get(&self.values, &row.path);
+        match row.kind {
+            RowKind::Heading | RowKind::Item => return false,
+            RowKind::Numbers => {
+                let value = stored_numbers(&row.field, typed, old);
+                put(&mut self.values, &row.path, value);
+            }
+            RowKind::Case => {
+                if old.and_then(|v| v["case"].as_str()).unwrap_or_default() == typed {
+                    return false;
+                }
+                let value = match typed {
+                    "" => None,
+                    case => Some(json!({ "case": case, "values": {} })),
+                };
+                // The item stays when its case is cleared.
+                put(&mut self.values, &row.path, value);
+                return true;
+            }
+            RowKind::Value if row.field.translated => {
+                let mut text = old
+                    .or(row.field.default.as_ref())
+                    .and_then(Text::from_value)
+                    .unwrap_or_default();
+                let typed = typed.trim_end().to_string();
+                text.text.insert(self.language.clone(), typed);
+                self.settle(&row.path, text);
+            }
+            RowKind::Value => {
+                // A value that still shows the field's default isn't stored, so a later change of the default reaches it.
+                if old.is_none() && typed == shown(&row.field, None, SOURCE_LANGUAGE) {
+                    return false;
+                }
+                let value = stored(&row.field, typed);
+                put(&mut self.values, &row.path, value);
+            }
+        }
+        false
+    }
+
+    /// Stores the texts of a translated field. English comes first: a change there marks the translations to be checked, and
+    /// those changed or confirmed since the form was opened are cleared again.
+    fn settle(&mut self, path: &Path, now: Text) {
+        let mut text = self
+            .opened(path)
+            .and_then(Text::from_value)
+            .unwrap_or_default();
+        for (language, _) in LANGUAGES {
+            let typed = now.text.get(language).map_or("", String::as_str);
+            let confirmed = self
+                .confirmed
+                .contains(&(path.clone(), language.to_string()));
+            if confirmed || typed != text.text.get(language).map_or("", String::as_str) {
+                text.set(language, typed);
+            }
+        }
+        let value = (!text.text.is_empty()).then(|| json!(text));
+        put(&mut self.values, path, value);
+    }
+
+    /// The person looked at a translation whose English changed, and it is still right.
+    pub fn confirm(&mut self, row: &RowAt) {
+        self.confirmed
+            .insert((row.path.clone(), self.language.clone()));
+        if let Some(text) = get(&self.values, &row.path).and_then(Text::from_value) {
+            self.settle(&row.path, text);
+        }
+    }
+
+    /// Does what a row's button says.
+    pub fn act(&mut self, row: &RowAt, action: Action) {
+        let last = row.path.last().copied();
+        match action {
+            Action::Fold => {
+                if !self.unfolded.remove(&row.path) {
+                    self.unfolded.insert(row.path.clone());
+                }
+            }
+            Action::Add if row.field.is_list() => {
+                let value = if row.field.is_shape() {
+                    json!({})
+                } else {
+                    Value::Null
+                };
+                let item = new_item(value);
+                let id = id_of(&item).unwrap_or_default();
+                if let Some(list) = slot(&mut self.values, &row.path) {
+                    if !list.is_array() {
+                        *list = json!([]);
+                    }
+                    if let Some(items) = list.as_array_mut() {
+                        items.push(item);
+                    }
+                }
+                let mut path = row.path.clone();
+                path.push(Step::Item(id));
+                self.unfolded.insert(path);
+            }
+            Action::Add => {
+                let value = match row.field.levels {
+                    Some(levels) => Value::Array(vec![json!({}); levels.count()]),
+                    None => json!({}),
+                };
+                put(&mut self.values, &row.path, Some(value));
+            }
+            Action::Remove => match last {
+                Some(Step::Item(id)) => {
+                    let list = slot(&mut self.values, &row.path[..row.path.len() - 1]);
+                    if let Some(items) = list.and_then(Value::as_array_mut) {
+                        items.retain(|i| id_of(i) != Some(id));
+                    }
+                }
+                _ => put(&mut self.values, &row.path, None),
+            },
+            Action::Up | Action::Down => {
+                let Some(Step::Item(id)) = last else { return };
+                let list = slot(&mut self.values, &row.path[..row.path.len() - 1]);
+                let Some(items) = list.and_then(Value::as_array_mut) else {
+                    return;
+                };
+                let Some(at) = items.iter().position(|i| id_of(i) == Some(id)) else {
+                    return;
+                };
+                let other = if action == Action::Up {
+                    at.checked_sub(1)
+                } else {
+                    Some(at + 1).filter(|n| *n < items.len())
+                };
+                if let Some(other) = other {
+                    items.swap(at, other);
+                }
+            }
+            Action::Retire => self.change_item(&row.path, |item| {
+                if item.remove("retired").is_none() {
+                    item.insert("retired".into(), json!(true));
+                }
+            }),
+            Action::Mark => match row.path.as_slice() {
+                [Step::Field(id)] => match next_mark(self.marks.get(id).copied()) {
+                    Some(mark) => drop(self.marks.insert(*id, mark)),
+                    None => drop(self.marks.remove(id)),
+                },
+                _ => self.change_item(&row.path, |item| {
+                    let old = item_mark(&Value::Object(item.clone()));
+                    match next_mark(old) {
+                        Some(mark) => drop(item.insert("mark".into(), json!(mark))),
+                        None => drop(item.remove("mark")),
+                    }
+                }),
+            },
+        }
+    }
+
+    fn change_item(
+        &mut self,
+        path: &[Step],
+        change: impl FnOnce(&mut serde_json::Map<String, Value>),
+    ) {
+        let [list @ .., Step::Item(id)] = path else {
+            return;
+        };
+        let items = slot(&mut self.values, list).and_then(Value::as_array_mut);
+        let item = items.and_then(|items| items.iter_mut().find(|i| id_of(i) == Some(*id)));
+        if let Some(item) = item.and_then(Value::as_object_mut) {
+            change(item);
+        }
+    }
+
+    /// The rows on screen. `errors` are by field of the record.
+    pub fn rows<'a>(
+        &self,
+        release: &'a Release,
+        ty: &'a TypeDef,
+        errors: &BTreeMap<Uuid, String>,
+    ) -> Vec<Row<'a>> {
+        let mut out = Drawing {
+            form: self,
+            release,
+            english: self.language == SOURCE_LANGUAGE,
+            rows: Vec::new(),
+        };
+        for field in &ty.fields {
+            let first = out.rows.len();
+            out.field(field, vec![Step::Field(field.id)], 0);
+            if let Some(row) = out.rows.get_mut(first) {
+                row.shown.error = errors.get(&field.id).cloned().unwrap_or_default();
+                row.shown.actions.mark = out.english;
+                row.shown.mark = crate::game::mark_value(self.marks.get(&field.id).copied());
+            }
+        }
+        out.rows
+    }
+
+    /// What the row at `index` edits.
+    pub fn row_at(&self, release: &Release, index: i32) -> Option<RowAt> {
+        let ty = release.type_by_id(self.type_id)?;
+        let mut rows = self.rows(release, ty, &BTreeMap::new());
+        let index = usize::try_from(index).ok().filter(|i| *i < rows.len())?;
+        let row = rows.swap_remove(index);
+        Some(RowAt {
+            path: row.path,
+            field: row.field.clone(),
+            kind: row.kind,
+        })
+    }
+
+    /// The image rows on screen that have an image, as (index, hash).
+    pub fn images(&self, release: &Release) -> Vec<(usize, String)> {
+        let Some(ty) = release.type_by_id(self.type_id) else {
+            return Vec::new();
+        };
+        let rows = self.rows(release, ty, &BTreeMap::new());
+        rows.into_iter()
+            .enumerate()
+            .filter(|(_, r)| r.shown.control == Control::Image && !r.shown.value.is_empty())
+            .map(|(i, r)| (i, r.shown.value))
+            .collect()
+    }
+
+    /// Puts an uploaded image in a row, wherever that row is by now.
+    pub fn set_image(&mut self, path: &Path, hash: &str) {
+        put(&mut self.values, path, Some(json!(hash)));
+    }
+}
+
+/// What one row edits, apart from the release it was drawn from.
+#[derive(Debug, Clone)]
+pub(crate) struct RowAt {
+    pub path: Path,
+    field: FieldDef,
+    kind: RowKind,
+}
+
+/// Collects the rows of a form.
+struct Drawing<'f, 'a> {
+    form: &'f Form,
+    release: &'a Release,
+    english: bool,
+    rows: Vec<Row<'a>>,
+}
+
+impl<'a> Drawing<'_, 'a> {
+    fn push(&mut self, path: &Path, field: &'a FieldDef, kind: RowKind, shown: GameField) {
+        self.rows.push(Row {
+            path: path.clone(),
+            field,
+            kind,
+            shown,
+        });
+    }
+
+    /// Everything a field holds.
+    fn field(&mut self, field: &'a FieldDef, path: Path, depth: usize) {
+        if !self.english && !has_text(&self.release.types, field, &mut Vec::new()) {
+            return;
+        }
+        let value = get(&self.form.values, &path).cloned();
+        let help = |row: &mut GameField| {
+            row.required = field.required && self.english;
+            row.help.clone_from(&field.help);
+        };
+        let Some(repeat) = field.repeat else {
+            let mut row = GameField::new(label_of(field), Control::Line, depth);
+            help(&mut row);
+            return self.one(field, path, row, depth);
+        };
+        if field.is_number() {
+            let mut row = GameField::new(label_of(field), Control::Lines, depth);
+            help(&mut row);
+            let lines: Vec<String> = value
+                .as_ref()
+                .map_or(&[][..], elements)
+                .iter()
+                .map(|row| match repeat {
+                    Repeat::Table => shown(field, Some(row), SOURCE_LANGUAGE),
+                    _ => shown(field, Some(&row["value"]), SOURCE_LANGUAGE),
+                })
+                .collect();
+            row.value = lines.join("\n");
+            let how = match field.levels {
+                Some(l) => format!("One number per line, for levels {} to {}.", l.from, l.to),
+                None => "One number per line.".to_string(),
+            };
+            row.help = format!("{} {how}", row.help).trim_start().to_string();
+            return self.push(&path, field, RowKind::Numbers, row);
+        }
+        let mut heading = GameField::new(label_of(field), Control::Group, depth);
+        help(&mut heading);
+        let rows = value.as_ref().map_or(&[][..], elements);
+        if repeat == Repeat::Table {
+            heading.actions.add = self.english && rows.is_empty();
+            heading.actions.remove = self.english && !rows.is_empty() && !field.required;
+            self.push(&path, field, RowKind::Heading, heading);
+            let from = field.levels.map_or(0, |l| l.from as usize);
+            for n in 0..rows.len() {
+                let mut path = path.clone();
+                path.push(Step::Row(n));
+                let row = GameField::new(format!("Level {}", from + n), Control::Line, depth + 1);
+                self.one(field, path, row, depth + 1);
+            }
+            return;
+        }
+        let room = field
+            .max_items
+            .is_none_or(|most| rows.len() < most as usize);
+        heading.actions.add = self.english && room;
+        if !rows.is_empty() {
+            heading.label = format!("{}: {}", heading.label, rows.len());
+        }
+        self.push(&path, field, RowKind::Heading, heading);
+        for (n, item) in rows.iter().enumerate() {
+            let Some(id) = id_of(item) else { continue };
+            let mut path = path.clone();
+            path.push(Step::Item(id));
+            // What players' progress may name can be retired, but not removed.
+            let kept =
+                repeat == Repeat::KeptList && self.form.live && self.form.opened(&path).is_some();
+            let actions = Actions {
+                add: false,
+                remove: self.english && !kept,
+                up: self.english && n > 0,
+                down: self.english && n + 1 < rows.len(),
+                retire: self.english && repeat == Repeat::KeptList,
+                mark: self.english && field.is_shape(),
+            };
+            if !field.is_shape() {
+                let mut row = GameField::new(format!("{}.", n + 1), Control::Line, depth + 1);
+                row.actions = actions;
+                self.one(field, path, row, depth + 1);
+                continue;
+            }
+            let open = self.form.unfolded.contains(&path);
+            let summary = self.summary(field, &item["value"]);
+            let mut row =
+                GameField::new(format!("{}. {summary}", n + 1), Control::Group, depth + 1);
+            row.open = Some(open);
+            row.actions = actions;
+            row.retired = item.get("retired").is_some();
+            row.mark = crate::game::mark_value(item_mark(item));
+            self.push(&path, field, RowKind::Item, row);
+            if open {
+                self.inside(field, path, depth + 2);
+            }
+        }
+    }
+
+    /// An item in a few words.
+    fn summary(&self, field: &FieldDef, value: &Value) -> String {
+        let mut single = field.clone();
+        single.repeat = None;
+        let text = match value.as_object() {
+            Some(empty) if empty.is_empty() => String::new(),
+            _ => self.release.shown(&single, value).replace('\n', ", "),
+        };
+        if text.is_empty() {
+            return "New".to_string();
+        }
+        let mut short: String = text.chars().take(SUMMARY).collect();
+        if short.len() < text.len() {
+            short.push('…');
+        }
+        short
+    }
+
+    /// One value: a row, or the rows of a part under its heading.
+    fn one(&mut self, field: &'a FieldDef, path: Path, mut row: GameField, depth: usize) {
+        let value = get(&self.form.values, &path);
+        match field.kind {
+            FieldKind::Struct => {
+                let there = value.is_some();
+                row.control = Control::Group;
+                row.actions.add = self.english && !there && !row.required;
+                row.actions.remove |= self.english
+                    && there
+                    && !row.required
+                    && matches!(path.last(), Some(Step::Field(_)));
+                let shows = there || row.required;
+                self.push(&path, field, RowKind::Heading, row);
+                if shows {
+                    self.inside(field, path, depth + 1);
+                }
+            }
+            FieldKind::Variant => {
+                if self.english {
+                    self.case(field, &path, row);
+                } else {
+                    row.control = Control::Group;
+                    self.push(&path, field, RowKind::Heading, row);
+                }
+                self.cases_fields(field, path, depth + 1);
+            }
+            _ => {
+                row.value = shown(field, value, &self.form.language);
+                row.control = match field.kind {
+                    FieldKind::Boolean => Control::Switch,
+                    FieldKind::Colour => Control::Colour,
+                    FieldKind::Enum | FieldKind::Ref | FieldKind::Item => Control::Choice,
+                    FieldKind::Image => Control::Image,
+                    FieldKind::RichText => Control::Lines,
+                    FieldKind::Text if field.max_length.is_none_or(|n| n > LONG_TEXT) => {
+                        Control::Lines
+                    }
+                    _ => Control::Line,
+                };
+                if !self.english {
+                    row.help = format!("English: {}", shown(field, value, SOURCE_LANGUAGE));
+                } else if field.kind == FieldKind::DateTime {
+                    row.help = format!("{} In UTC, such as 2026-12-24T10:00:00Z.", row.help)
+                        .trim_start()
+                        .to_string();
+                }
+                if !field.tokens.is_empty() && self.english {
+                    let names: Vec<String> = field
+                        .tokens
+                        .iter()
+                        .map(|t| format!("{{{}}}", t.name))
+                        .collect();
+                    row.help = format!("{} The game fills in {}.", row.help, names.join(", "))
+                        .trim_start()
+                        .to_string();
+                }
+                row.check = field.translated
+                    && value
+                        .and_then(Text::from_value)
+                        .is_some_and(|t| t.check.contains(&self.form.language));
+                row.options = self.options(field, row.required);
+                self.push(&path, field, RowKind::Value, row);
+            }
+        }
+    }
+
+    /// The rows inside a part whose heading is drawn.
+    fn inside(&mut self, field: &'a FieldDef, path: Path, depth: usize) {
+        if field.kind == FieldKind::Variant {
+            if self.english {
+                let label = field.shape_in(&self.release.types).map(|s| s.label.clone());
+                let mut row = GameField::new(label.unwrap_or_default(), Control::Choice, depth);
+                row.required = true;
+                self.case(field, &path, row);
+            }
+            return self.cases_fields(field, path, depth);
+        }
+        let shape = field.shape_in(&self.release.types);
+        for member in shape.map_or(&[][..], |s| &s.fields) {
+            let mut path = path.clone();
+            path.push(Step::Field(member.id));
+            self.field(member, path, depth);
+        }
+    }
+
+    fn case(&mut self, field: &'a FieldDef, path: &Path, mut row: GameField) {
+        row.control = Control::Choice;
+        let value = get(&self.form.values, path);
+        row.value = value
+            .and_then(|v| v["case"].as_str())
+            .unwrap_or_default()
+            .to_string();
+        if let Some(case) = value.and_then(|v| case_of(&self.release.types, field, v))
+            && !case.help.is_empty()
+        {
+            row.help.clone_from(&case.help);
+        }
+        let cases = field.shape_in(&self.release.types).map(|s| &s.cases);
+        row.options = cases
+            .into_iter()
+            .flatten()
+            .map(|c| (c.id.to_string(), c.label.clone()))
+            .collect();
+        if !row.required {
+            row.options.insert(0, (String::new(), "None".to_string()));
+        }
+        self.push(path, field, RowKind::Case, row);
+    }
+
+    fn cases_fields(&mut self, field: &'a FieldDef, path: Path, depth: usize) {
+        let value = get(&self.form.values, &path);
+        let case = value.and_then(|v| case_of(&self.release.types, field, v));
+        for member in case.map_or(&[][..], |c| &c.fields) {
+            let mut path = path.clone();
+            path.push(Step::Field(member.id));
+            self.field(member, path, depth);
+        }
+    }
+
+    /// The choices of a field, as (value, label).
+    fn options(&self, field: &FieldDef, required: bool) -> Vec<(String, String)> {
+        let mut options: Vec<(String, String)> = match field.kind {
+            FieldKind::Enum => field
+                .options
+                .iter()
+                .map(|o| (o.id.to_string(), o.label.clone()))
+                .collect(),
+            FieldKind::Ref => self.sorted(
+                self.release
+                    .allowed_targets(field)
+                    .map(|r| (r.id.to_string(), self.release.name_of(r)))
+                    .collect(),
+            ),
+            // An item of this record, by what is on screen now.
+            FieldKind::Item if field.to.is_empty() => {
+                self.items_in(field, self.form.type_id, &self.form.values)
+            }
+            FieldKind::Item => {
+                let mut found = Vec::new();
+                for record in self.release.allowed_targets(field) {
+                    let name = self.release.name_of(record);
+                    for (id, label) in self.items_in(field, record.type_id, &record.values) {
+                        found.push((format!("{} {id}", record.id), format!("{name}: {label}")));
+                    }
+                }
+                found
+            }
+            _ => return Vec::new(),
+        };
+        if !required {
+            options.insert(0, (String::new(), "None".to_string()));
+        }
+        options
+    }
+
+    fn sorted(&self, mut options: Vec<(String, String)>) -> Vec<(String, String)> {
+        options.sort_by_key(|(_, name)| name.to_lowercase());
+        options
+    }
+
+    /// The items a link can point to in the values of one record, as (id, label).
+    fn items_in(&self, field: &FieldDef, type_id: Uuid, values: &Values) -> Vec<(String, String)> {
+        let list = field.items_of.as_ref().and_then(|name| {
+            let ty = self.release.type_by_id(type_id)?;
+            ty.field(name)
+        });
+        let Some(list) = list else {
+            return Vec::new();
+        };
+        values
+            .get(&list.id)
+            .map_or(&[][..], elements)
+            .iter()
+            .enumerate()
+            .filter_map(|(n, item)| {
+                let label = format!("{}. {}", n + 1, self.summary(list, &item["value"]));
+                Some((id_of(item)?.to_string(), label))
+            })
+            .collect()
+    }
+}

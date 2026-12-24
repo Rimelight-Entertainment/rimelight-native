@@ -554,14 +554,14 @@ fn ctrl_k_without_a_selection_says_so() {
 fn a_locale_without_text_shows_the_english_text_until_typed_in() {
     let mut c = page(&["hello"]);
     let offered = c.locale_choices();
-    assert!(offered.iter().any(|l| l.code == "pt" && !l.present));
+    assert!(offered.iter().any(|l| l.code == "pt-BR" && !l.present));
     assert!(
         offered
             .iter()
             .any(|l| l.code == "en" && l.present && l.active)
     );
 
-    c.locale_chosen("pt");
+    c.locale_chosen("pt-BR");
     let view = c.row_views().remove(0);
     assert!(view.fallback);
     assert_eq!(view.text, "hello");
@@ -575,7 +575,7 @@ fn a_locale_without_text_shows_the_english_text_until_typed_in() {
         },
     );
     assert!(result.handled);
-    assert_eq!(text_in(&c, 0, "pt"), "hellox");
+    assert_eq!(text_in(&c, 0, "pt-BR"), "hellox");
     assert!(!c.row_views()[0].fallback);
     assert_eq!(text_in(&c, 0, "en"), "hello");
 }

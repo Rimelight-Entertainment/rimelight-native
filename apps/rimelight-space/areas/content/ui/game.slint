@@ -1,0 +1,549 @@
+// Game content (/p/:key/content): the records of the chosen type on the shared Table, and a dialog that edits one record's
+// draft. The dialog draws the fields Rust gives it, which follow the type file, so no field is written here.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Size, PageLoadState, CheckState, UiPalette, ButtonVariant, TableAggregation } from "@rimelight_design/generated/enums.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
+import { ColorField, ColorHex, ColorMath } from "@rimelight_ui/components/color-picker.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
+import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
+import { Textarea } from "@rimelight_ui/components/textarea.slint";
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+
+// One row of the form. `control` is group, line, lines, switch, colour, choice or image. A group is a heading: the rows inside it
+// have a greater depth.
+export struct GameFieldItem {
+    label: string,
+    help: string,
+    control: string,
+    value: string,
+    required: bool,
+    options: [SelectItem],
+    error: string,
+    // The English changed since this was translated.
+    check: bool,
+    // Of an image, whose value is its hash.
+    picture: image,
+    depth: int,
+    // Whether its rows can be folded away, and whether they show.
+    folds: bool,
+    open: bool,
+    retired: bool,
+    // Who it is shown to, as in the form's marks.
+    mark: string,
+    can-add: bool,
+    can-remove: bool,
+    can-move-up: bool,
+    can-move-down: bool,
+    can-retire: bool,
+    can-mark: bool,
+}
+
+export global GameContentState {
+    in-out property <PageLoadState> state: PageLoadState.loading;
+    in-out property <string> error;
+    in-out property <[SelectItem]> types;
+    in-out property <string> chosen-type;
+    // Whether the list on screen can get a new record.
+    in-out property <bool> can-add;
+    in-out property <bool> can-edit;
+    in-out property <[TableDataRow]> table-rows;
+
+    in-out property <bool> form-open;
+    in-out property <string> form-title;
+    in-out property <string> code;
+    in-out property <string> key;
+    in-out property <bool> ready;
+    in-out property <bool> needs-build;
+    in-out property <bool> retired;
+    in-out property <bool> used-by-code;
+    in-out property <string> mark;
+    in-out property <[SelectItem]> marks;
+    in-out property <string> language;
+    in-out property <[SelectItem]> languages;
+    // The label of the button that discards the draft. Empty when there is none.
+    in-out property <string> discard-label;
+    in-out property <string> note;
+    // The records that point to this one.
+    in-out property <string> used-by;
+    // The versions of this one, newest first.
+    in-out property <string> history;
+    in-out property <[GameFieldItem]> fields;
+    in-out property <string> form-error;
+    in-out property <bool> saving;
+    // Rust closes the dialog when the form closes.
+    callback close-dialog();
+
+    callback reload();
+    callback select-type(string);
+    callback new-item();
+    callback edit(string);
+    callback cancel();
+    callback save();
+    callback field-changed(int, string);
+    callback key-changed(string);
+    callback ready-changed(bool);
+    callback needs-build-changed(bool);
+    callback retired-changed(bool);
+    callback used-by-code-changed(bool);
+    callback mark-changed(string);
+    callback select-language(string);
+    callback confirm-text(int);
+    callback choose-image(int);
+    // A button of a row: fold, add, remove, up, down, retire or mark.
+    callback row-action(int, string);
+    callback discard();
+}
+
+component RowButton inherits VerticalLayout {
+    in property <string> icon <=> button.icon;
+    in property <string> text;
+    in property <int> index;
+    in property <string> action;
+    in property <bool> disabled <=> button.disabled;
+    alignment: center;
+    button := Button {
+        aria-label: root.text;
+        tooltip: root.text;
+        size: Size.sm;
+        variant: ButtonVariant.ghost;
+        click => { GameContentState.row-action(root.index, root.action); }
+    }
+}
+
+// The buttons of a row that change the list it is in, or who it is shown to.
+component RowActions inherits HorizontalLayout {
+    in property <GameFieldItem> field;
+    in property <int> index;
+    spacing: Tokens.space-1;
+    alignment: end;
+    if root.field.can-mark : RowButton {
+        icon: root.field.mark == "" ? "eye" : root.field.mark == "internal" ? "lock" : "eye-off";
+        text: root.field.mark == "" ? "Shown to everyone" : root.field.mark == "internal" ? "Staff only" : "Not listed";
+        index: root.index;
+        action: "mark";
+    }
+    if root.field.can-move-up || root.field.can-move-down : RowButton { icon: "arrow-up"; text: "Move up"; index: root.index; action: "up"; disabled: !root.field.can-move-up; }
+    if root.field.can-move-up || root.field.can-move-down : RowButton { icon: "arrow-down"; text: "Move down"; index: root.index; action: "down"; disabled: !root.field.can-move-down; }
+    if root.field.can-retire : RowButton { icon: root.field.retired ? "undo-2" : "archive"; text: root.field.retired ? "Bring back" : "Retire"; index: root.index; action: "retire"; }
+    if root.field.can-remove : RowButton { icon: "x"; text: "Remove"; index: root.index; action: "remove"; }
+    if root.field.can-add : RowButton { icon: "plus"; text: "Add"; index: root.index; action: "add"; }
+}
+
+export component GameContentPage inherits Rectangle {
+    background: Tokens.surface-base;
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
+    in property <string> route;
+    callback opened(string);
+    init => { root.opened(root.route); }
+    changed route => { root.opened(root.route); }
+
+    property <bool> english: GameContentState.language == "en";
+    // The discard button was pressed once; the second press does it.
+    property <bool> discard-asked;
+
+    function open-form(id: string) {
+        if id == "" {
+            GameContentState.new-item();
+        } else {
+            GameContentState.edit(id);
+        }
+        if GameContentState.form-open {
+            root.discard-asked = false;
+            form-dlg.show();
+        }
+    }
+
+    // The Name column takes the width the others leave.
+    property <[TableColumn]> columns: [
+        { id: "0", header: "Name", field: "", width: max(200px, root.width - 2 * Tokens.space-4 - 760px), sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "1", header: "Key", field: "", width: 260px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "2", header: "Code", field: "", width: 100px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "3", header: "Status", field: "", width: 220px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "4", header: "Changed by", field: "", width: 180px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+    ];
+
+    VerticalLayout {
+        padding: Tokens.space-4;
+        spacing: Tokens.space-3;
+
+        HorizontalLayout {
+            spacing: Tokens.space-3;
+            alignment: end;
+            Select {
+                width: 260px;
+                aria-label: "Shown";
+                value: GameContentState.chosen-type;
+                items: GameContentState.types;
+                update-value(id) => { GameContentState.select-type(id); }
+            }
+            if GameContentState.can-add : Button {
+                label: "New";
+                color: UiPalette.primary;
+                click => { root.open-form(""); }
+            }
+        }
+        if GameContentState.error != "" : HorizontalLayout {
+            spacing: Tokens.space-3;
+            alignment: start;
+            Text { text: GameContentState.error; color: Tokens.text-muted; vertical-alignment: center; }
+            Button { label: "Try again"; variant: ButtonVariant.ghost; click => { GameContentState.reload(); } }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+            if GameContentState.table-rows.length > 0 : Table {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                caption: "Game content";
+                columns: root.columns;
+                data: GameContentState.table-rows;
+                row-activate(id) => { root.open-form(id); }
+            }
+            if GameContentState.table-rows.length == 0 && GameContentState.error == "" : Text {
+                text: GameContentState.state == PageLoadState.loading ? "Loading…"
+                    : GameContentState.types.length == 0 ? "No types yet. Upload them with gtc types push."
+                    : "Nothing here yet.";
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                color: Tokens.text-muted;
+            }
+        }
+    }
+
+    form-dlg := Modal {
+        size: Size.lg;
+        closed => {
+            if GameContentState.form-open {
+                GameContentState.cancel();
+            }
+        }
+
+        ModalHeader {
+            title: GameContentState.form-title + (GameContentState.code == "" ? "" : "  " + GameContentState.code);
+        }
+
+        ModalBody {
+            ScrollView {
+                height: min(TooltipBounds.height * 0.7, 620px);
+
+                VerticalLayout {
+                    spacing: Tokens.space-4;
+                    // Room for the scroll bar.
+                    padding-right: Tokens.space-4;
+
+                    if GameContentState.note != "" : Text {
+                        text: GameContentState.note;
+                        color: Tokens.text-muted;
+                        wrap: word-wrap;
+                    }
+
+                    FormField {
+                        label: "Language";
+                        Select {
+                            value: GameContentState.language;
+                            items: GameContentState.languages;
+                            aria-label: "Language";
+                            update-value(v) => { GameContentState.select-language(v); }
+                        }
+                    }
+
+                    if root.english : FormField {
+                        label: "Key";
+                        required: true;
+                        description: "The name staff and tools use, such as item.ore.copper.";
+                        Input {
+                            value: GameContentState.key;
+                            aria-label: "Key";
+                            readonly: !GameContentState.can-edit;
+                            update-value(t) => { GameContentState.key-changed(t); }
+                        }
+                    }
+
+                    for field[i] in GameContentState.fields : VerticalLayout {
+                        padding-left: field.depth * Tokens.space-5;
+                        if field.control == "group" : VerticalLayout {
+                            spacing: Tokens.space-1;
+                            HorizontalLayout {
+                                spacing: Tokens.space-2;
+                                if field.folds : RowButton { icon: field.open ? "chevron-down" : "chevron-right"; text: field.open ? "Fold" : "Unfold"; index: i; action: "fold"; }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: field.label + (field.required ? " *" : "") + (field.retired ? " (retired)" : "");
+                                    color: field.retired ? Tokens.text-muted : Tokens.text-primary;
+                                    font-weight: field.folds ? 400 : 600;
+                                    vertical-alignment: center;
+                                    wrap: word-wrap;
+                                }
+                                if GameContentState.can-edit : RowActions { field: field; index: i; }
+                            }
+                            if field.error != "" || field.help != "" : Text {
+                                text: field.error != "" ? field.error : field.help;
+                                color: field.error != "" ? Tokens.status-danger-text-on-surface : Tokens.text-muted;
+                                wrap: word-wrap;
+                            }
+                        }
+                        if field.control != "group" : HorizontalLayout {
+                            spacing: Tokens.space-2;
+                            FormField {
+                                horizontal-stretch: 1;
+                                label: field.label;
+                                description: field.help;
+                                required: field.required;
+                                error: field.error;
+                                if field.check : HorizontalLayout {
+                                    spacing: Tokens.space-2;
+                                    alignment: start;
+                                    Text {
+                                        text: "The English changed. Check this text.";
+                                        color: Tokens.text-muted;
+                                        vertical-alignment: center;
+                                    }
+                                    if GameContentState.can-edit : Button {
+                                        label: "Still right";
+                                        variant: ButtonVariant.ghost;
+                                        click => { GameContentState.confirm-text(i); }
+                                    }
+                                }
+                                if field.control == "line" : Input {
+                                    value: field.value;
+                                    aria-label: field.label;
+                                    invalid: field.error != "";
+                                    readonly: !GameContentState.can-edit;
+                                    update-value(t) => { GameContentState.field-changed(i, t); }
+                                }
+                                if field.control == "lines" : Textarea {
+                                    value: field.value;
+                                    aria-label: field.label;
+                                    rows: 3;
+                                    invalid: field.error != "";
+                                    readonly: !GameContentState.can-edit;
+                                    update-value(t) => { GameContentState.field-changed(i, t); }
+                                }
+                                if field.control == "switch" : Checkbox {
+                                    checked: field.value == "true" ? CheckState.checked : CheckState.unchecked;
+                                    aria-label: field.label;
+                                    disabled: !GameContentState.can-edit;
+                                    update-checked(s) => { GameContentState.field-changed(i, s == CheckState.checked ? "true" : "false"); }
+                                }
+                                if field.control == "choice" : Select {
+                                    value: field.value;
+                                    items: field.options;
+                                    placeholder: "Choose one";
+                                    aria-label: field.label;
+                                    invalid: field.error != "";
+                                    disabled: !GameContentState.can-edit;
+                                    update-value(v) => { GameContentState.field-changed(i, v); }
+                                }
+                                if field.control == "image" : HorizontalLayout {
+                                    spacing: Tokens.space-2;
+                                    alignment: start;
+                                    if field.value != "" : Rectangle {
+                                        width: 64px;
+                                        height: 64px;
+                                        background: Tokens.surface-sunken;
+                                        border-radius: Tokens.radius-control;
+                                        clip: true;
+                                        Image {
+                                            width: 100%;
+                                            height: 100%;
+                                            source: field.picture;
+                                            image-fit: contain;
+                                            accessible-role: image;
+                                            accessible-label: field.label;
+                                        }
+                                    }
+                                    if GameContentState.can-edit : VerticalLayout {
+                                        alignment: center;
+                                        Button {
+                                            label: field.value == "" ? "Choose image" : "Replace";
+                                            variant: ButtonVariant.ghost;
+                                            click => { GameContentState.choose-image(i); }
+                                        }
+                                    }
+                                    if field.value != "" && GameContentState.can-edit : VerticalLayout {
+                                        alignment: center;
+                                        Button {
+                                            icon: "x";
+                                            aria-label: "Remove image";
+                                            tooltip: "Remove image";
+                                            variant: ButtonVariant.ghost;
+                                            click => { GameContentState.field-changed(i, ""); }
+                                        }
+                                    }
+                                    if field.value == "" && !GameContentState.can-edit : Text {
+                                        text: "No image";
+                                        color: Tokens.text-muted;
+                                    }
+                                }
+                                if field.control == "colour" : HorizontalLayout {
+                                    spacing: Tokens.space-2;
+                                    alignment: start;
+                                    if field.value == "" : Button {
+                                        label: "Set colour";
+                                        variant: ButtonVariant.ghost;
+                                        disabled: !GameContentState.can-edit;
+                                        click => { GameContentState.field-changed(i, ColorMath.color-to-hex(Tokens.accent-fill)); }
+                                    }
+                                    if field.value != "" : ColorField {
+                                        value: field.value;
+                                        aria-label: field.label;
+                                        update-value(c) => { GameContentState.field-changed(i, ColorMath.color-to-hex(ColorHex.parse-hex(c))); }
+                                    }
+                                    if field.value != "" && GameContentState.can-edit : Button {
+                                        icon: "x";
+                                        aria-label: "Clear colour";
+                                        tooltip: "Clear colour";
+                                        variant: ButtonVariant.ghost;
+                                        click => { GameContentState.field-changed(i, ""); }
+                                    }
+                                }
+                            }
+                            if GameContentState.can-edit : VerticalLayout {
+                                alignment: start;
+                                RowActions { field: field; index: i; }
+                            }
+                        }
+                    }
+
+                    if root.english : FormField {
+                        label: "Shown to";
+                        description: "Not listed: players can meet it in the game, but no list, search or wiki page has it.";
+                        Select {
+                            value: GameContentState.mark;
+                            items: GameContentState.marks;
+                            aria-label: "Shown to";
+                            disabled: !GameContentState.can-edit;
+                            update-value(v) => {
+                                GameContentState.mark = v;
+                                GameContentState.mark-changed(v);
+                            }
+                        }
+                    }
+
+                    if root.english : FormField {
+                        label: "Retired";
+                        description: "Players who have it keep it, and nothing gives it any more.";
+                        Checkbox {
+                            checked: GameContentState.retired ? CheckState.checked : CheckState.unchecked;
+                            aria-label: "Retired";
+                            disabled: !GameContentState.can-edit;
+                            update-checked(s) => {
+                                GameContentState.retired = s == CheckState.checked;
+                                GameContentState.retired-changed(GameContentState.retired);
+                            }
+                        }
+                    }
+
+                    if root.english : FormField {
+                        label: "Used by code";
+                        description: "The game's code names it, so it gets a constant.";
+                        Checkbox {
+                            checked: GameContentState.used-by-code ? CheckState.checked : CheckState.unchecked;
+                            aria-label: "Used by code";
+                            disabled: !GameContentState.can-edit;
+                            update-checked(s) => {
+                                GameContentState.used-by-code = s == CheckState.checked;
+                                GameContentState.used-by-code-changed(GameContentState.used-by-code);
+                            }
+                        }
+                    }
+
+                    if GameContentState.used-by != "" : FormField {
+                        label: "Used by";
+                        Text {
+                            text: GameContentState.used-by;
+                            color: Tokens.text-muted;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    if GameContentState.history != "" : FormField {
+                        label: "History";
+                        Text {
+                            text: GameContentState.history;
+                            color: Tokens.text-muted;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    FormField {
+                        label: "Ready";
+                        description: "It can go in the next release. Until then it stays a draft.";
+                        Checkbox {
+                            checked: GameContentState.ready ? CheckState.checked : CheckState.unchecked;
+                            aria-label: "Ready";
+                            disabled: !GameContentState.can-edit;
+                            update-checked(s) => {
+                                GameContentState.ready = s == CheckState.checked;
+                                GameContentState.ready-changed(GameContentState.ready);
+                            }
+                        }
+                    }
+
+                    FormField {
+                        label: "Needs a new build";
+                        description: "Tick it when the change only works with new code or art in the game.";
+                        Checkbox {
+                            checked: GameContentState.needs-build ? CheckState.checked : CheckState.unchecked;
+                            aria-label: "Needs a new build";
+                            disabled: !GameContentState.can-edit;
+                            update-checked(s) => {
+                                GameContentState.needs-build = s == CheckState.checked;
+                                GameContentState.needs-build-changed(GameContentState.needs-build);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        ModalFooter {
+            if GameContentState.form-error != "" : Text {
+                text: GameContentState.form-error;
+                color: Tokens.status-danger-text-on-surface;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            if GameContentState.discard-label != "" : Button {
+                label: root.discard-asked ? "Press again to confirm" : GameContentState.discard-label;
+                variant: ButtonVariant.ghost;
+                color: UiPalette.error;
+                disabled: GameContentState.saving;
+                click => {
+                    if root.discard-asked {
+                        root.discard-asked = false;
+                        GameContentState.discard();
+                    } else {
+                        root.discard-asked = true;
+                    }
+                }
+            }
+            Button { label: GameContentState.can-edit ? "Cancel" : "Close"; variant: ButtonVariant.ghost; click => { form-dlg.close(); } }
+            if GameContentState.can-edit : Button {
+                label: "Save";
+                color: UiPalette.primary;
+                disabled: GameContentState.saving;
+                click => { GameContentState.save(); }
+            }
+        }
+    }
+
+    // The dialog follows the form: Rust closes it after a save.
+    property <bool> form-open: GameContentState.form-open;
+    changed form-open => {
+        if !root.form-open {
+            form-dlg.close();
+        }
+    }
+}

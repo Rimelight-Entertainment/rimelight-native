@@ -30,7 +30,7 @@ Templates (ST5.4, the page templates in `rimelight_shell/ui/templates/`): `templ
 
 ```
 cargo run -p rimelight_gallery
-cargo run -p rimelight_gallery -- --story foundations/type#weights --theme dark --locale pt
+cargo run -p rimelight_gallery -- --story foundations/type#weights --theme dark --locale pt-BR
 cargo run -p rimelight_gallery -- --list-stories
 cargo run -p rimelight_gallery -- --foundations --theme dark
 cargo run -p rimelight_gallery -- --stories path/to/app/stories
@@ -40,7 +40,7 @@ Flags:
 
 - `--stories <dir>`: an app's story folder (below). Without it only the built-in stories show.
 - `--story <id[#variant]>`: the start story, for example `foundations/type#mono`. App stories are accepted too.
-- `--theme <light|dark|system>` (default `system`), `--locale <en|pt>` (default `en`).
+- `--theme <light|dark|system>` (default `system`), `--locale <en|pt-BR>` (default `en`).
 - `--viewport <desktop|tablet|phone>` (default `desktop`): the story frame is full width, 768 px or 390 px.
 - `--text-scale <100|125|150|200>` (default 100): scales type, line heights, icons and spacing bars.
 - `--reduced-motion <on|off>` (default `off`): every motion duration becomes 0.
@@ -71,7 +71,7 @@ components/review-card|Review card
 ```
 export component AppStories inherits Rectangle {
     in property <int> story;     // 0 for the first line of stories.txt, 1 for the second, ...
-    in property <bool> pt;       // true when the toolbar's locale is pt
+    in property <bool> pt;       // true when the toolbar's locale is pt-BR
     in property <int> variant;   // the selected variant of that story (0 is the default)
 }
 ```
@@ -86,7 +86,7 @@ folder is given, so there is one window either way. The slot sits in the story f
 ## Keyboard
 
 - Up and Down move the sidebar selection between stories (the sidebar has focus after a click, ).
-- Tab moves through the toolbar chips in order: theme (Light, Dark, System), locale (en, pt), viewport, text scale, motion.
+- Tab moves through the toolbar chips in order: theme (Light, Dark, System), locale (en, pt-BR), viewport, text scale, motion.
 - Space or Return chooses the focused chip. The focus ring is drawn from `Tokens.focus-ring`.
 
 The keyboard path is tested in `src/harness.rs` (`cargo test -p rimelight_gallery -- gallery_compiles`) with real key events.

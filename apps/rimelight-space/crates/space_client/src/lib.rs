@@ -12,6 +12,7 @@ pub mod content;
 pub mod content_live;
 pub mod drive;
 pub mod error;
+pub mod game_content;
 pub mod mail_live;
 pub mod people;
 pub mod pkce;

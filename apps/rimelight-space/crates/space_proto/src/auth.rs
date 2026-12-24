@@ -23,7 +23,7 @@ pub struct SessionResponse {
 }
 
 /// The signed-in employee.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CurrentUser {
     /// UUID in canonical text form.
     pub id: String,

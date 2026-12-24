@@ -20,6 +20,8 @@ mod copy_link;
 mod date_b6;
 mod departments;
 mod employees;
+mod game_content;
+mod game_releases;
 mod home;
 mod issue;
 mod issues;
@@ -550,6 +552,14 @@ const TESTS: &[(&str, fn())] = &[
     (
         "departments::departments_page_body_fills_the_group",
         departments::departments_page_body_fills_the_group,
+    ),
+    (
+        "game_content::an_item_is_edited_and_saved",
+        game_content::an_item_is_edited_and_saved,
+    ),
+    (
+        "game_releases::a_draft_goes_live_step_by_step",
+        game_releases::a_draft_goes_live_step_by_step,
     ),
     (
         "locations::locations_table_rows_and_states",

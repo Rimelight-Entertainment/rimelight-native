@@ -9,7 +9,7 @@ use crate::scope::{Access, parse_access};
 /// The locale the interface falls back to when a localized value has no text in the wanted one.
 pub const FALLBACK_LOCALE: &str = "en";
 
-/// The text of a localized value (`{"en": "..", "pt": ".."}`) in `locale`, else in English, else the first text there is.
+/// The text of a localized value (`{"en": "..", "pt-BR": ".."}`) in `locale`, else in English, else the first text there is.
 /// A plain string is returned as it is.
 pub fn localized(value: &Value, locale: &str) -> String {
     match value {
@@ -167,10 +167,10 @@ mod tests {
 
     #[test]
     fn localized_falls_back_to_english_then_anything() {
-        let v = json!({"en": "Hello", "pt": "Olá"});
-        assert_eq!(localized(&v, "pt"), "Olá");
+        let v = json!({"en": "Hello", "pt-BR": "Olá"});
+        assert_eq!(localized(&v, "pt-BR"), "Olá");
         assert_eq!(localized(&v, "es"), "Hello");
-        assert_eq!(localized(&json!({"pt": "Olá"}), "en"), "Olá");
+        assert_eq!(localized(&json!({"pt-BR": "Olá"}), "en"), "Olá");
         assert_eq!(localized(&json!("plain"), "en"), "plain");
         assert_eq!(localized(&json!(null), "en"), "");
     }

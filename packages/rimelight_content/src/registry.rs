@@ -1,7 +1,7 @@
 //! Block registry, parsed once from `registry/blocks.json` (the single source; the TypeScript side copies it).
 //!
 //! Rules that decide how props are stored in Loro (`text_kind`) and which blocks may nest (`allowed_child`) follow
-//! MAPPING sections 2 and the `BlockRegistry` semantics in `@rimelight/cms`.
+//! MAPPING section 2.
 
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -22,7 +22,7 @@ pub struct RegistryFile {
 pub struct BlockDef {
     #[serde(rename = "type")]
     pub block_type: String,
-    /// Keys `en`, `pt`, `es`.
+    /// Keys `en`, `pt-BR`, `es`.
     pub label: BTreeMap<String, String>,
     pub icon: Option<String>,
     pub category: Option<String>,

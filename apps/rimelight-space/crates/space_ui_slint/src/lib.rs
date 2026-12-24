@@ -180,6 +180,13 @@ space_area_content::wire_content!(
     ContentListRow,
     crate::clipboard::write_link
 );
+space_area_content::wire_game_content!(AppWindow, GameContentState, GameFieldItem, TableDataRow);
+space_area_content::wire_game_releases!(
+    AppWindow,
+    GameReleasesState,
+    ReleaseChangeItem,
+    TableDataRow
+);
 
 /// The shared block editor (CMS.5, rimelight-rs `rimelight_editor`) on the generated `AppWindow` and its `EditorBridge` global:
 /// `bind_block_editor` (the page's controller and host callback) and `BlockEditorBinding` (`refresh`, `set_remote_cursors`,

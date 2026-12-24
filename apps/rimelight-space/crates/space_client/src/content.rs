@@ -73,7 +73,7 @@ pub struct PageType {
     pub routable_path: Option<String>,
 }
 
-/// A label stored per locale (`{"en": "...", "pt": "..."}`) or as a plain string: the English text, else the first.
+/// A label stored per locale (`{"en": "...", "pt-BR": "..."}`) or as a plain string: the English text, else the first.
 fn localized_value(value: &Value) -> Option<String> {
     match value {
         Value::String(s) => Some(s.clone()),
@@ -1474,7 +1474,7 @@ mod tests {
     /// a per-locale name, the CMS field schema object, and a route pattern for `routable`.
     #[test]
     fn page_type_parses_the_live_server_shape() {
-        let body = r##"{"collection":"wiki","slug":"wiki","name":{"en":"Wiki","pt":"Wiki"},"description":{"en":"Lore"},"icon":"book","color":"#0af","mode":"document","features":{"routable":"/wiki/{slug}"},"fields":{"groups":{},"fields":{"era":{"type":"text","label":"Era"}}},"labelPlural":"Wiki","routable":"/wiki/{slug}","routablePath":"/wiki/{slug}"}"##;
+        let body = r##"{"collection":"wiki","slug":"wiki","name":{"en":"Wiki","pt-BR":"Wiki"},"description":{"en":"Lore"},"icon":"book","color":"#0af","mode":"document","features":{"routable":"/wiki/{slug}"},"fields":{"groups":{},"fields":{"era":{"type":"text","label":"Era"}}},"labelPlural":"Wiki","routable":"/wiki/{slug}","routablePath":"/wiki/{slug}"}"##;
         let c: PageType = serde_json::from_str(body).expect("parses");
         assert_eq!(c.collection, "wiki");
         assert_eq!(c.name, "Wiki");

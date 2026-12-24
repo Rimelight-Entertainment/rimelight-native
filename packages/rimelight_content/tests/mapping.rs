@@ -97,8 +97,8 @@ fn fixtures_are_already_normal() {
 fn check_blocks(name: &str, blocks: &Value, parent: Option<&str>) {
     for block in blocks.as_array().expect("blocks is an array") {
         let block_type = block["type"].as_str().expect("block type");
-        // Unknown types are kept as they are, with their whole subtree.
-        if block_type == "FutureBlock" {
+        // Unknown types (one from a newer version, one since removed) are kept as they are, with their whole subtree.
+        if matches!(block_type, "FutureBlock" | "ApiDocumentationBlock") {
             continue;
         }
         assert!(
@@ -213,7 +213,20 @@ fn registry_parses_and_lists_site_blocks() {
         .filter(|b| b.web_only)
         .map(|b| b.block_type.as_str())
         .collect();
-    assert_eq!(web_only, vec!["LivePreviewBlock", "ApiDocumentationBlock"]);
+    assert_eq!(
+        web_only,
+        vec![
+            "LivePreviewBlock",
+            "ComponentHeader",
+            "ComponentApi",
+            "ComponentExamples",
+            "ComponentAnatomy",
+            "ComponentA11y",
+            "ComponentGuidance",
+            "TokenTable",
+            "IconBrowser",
+        ]
+    );
 }
 
 #[test]
@@ -300,7 +313,7 @@ fn editor_page() -> Value {
         "meta": {
             "slug": "editor-test",
             "type": "docs",
-            "title": { "en": "Title", "pt": "Título" }
+            "title": { "en": "Title", "pt-BR": "Título" }
         },
         "content": {
             "properties": {},
@@ -316,7 +329,7 @@ fn editor_page() -> Value {
                                 { "type": "mention", "entryId": "e1", "collection": "docs", "slug": "intro", "title": "Intro" },
                                 { "type": "text", "text": " end" }
                             ],
-                            "pt": [{ "type": "text", "text": "Olá" }]
+                            "pt-BR": [{ "type": "text", "text": "Olá" }]
                         }
                     }
                 },
@@ -525,7 +538,7 @@ fn editor_table_cell_edit() {
 #[test]
 fn editor_locales_lists_en_first() {
     let ed = editor_from(&editor_page());
-    assert_eq!(ed.locales(), vec!["en".to_string(), "pt".to_string()]);
+    assert_eq!(ed.locales(), vec!["en".to_string(), "pt-BR".to_string()]);
 }
 
 #[test]

@@ -118,7 +118,7 @@ not read from this crate; keep it in step with the keys here.
 
 ## Locales
 
-`EditorDoc::locales()` lists the locales with text, and the switcher also offers `pt`, `es` and `pt-BR`. Switching
+`EditorDoc::locales()` lists the locales with text, and the switcher also offers `pt-BR` and `es`. Switching
 re-renders the rows in that locale. A row with no text in the locale shows the `en` text greyed and read-only; the first
 character typed creates the locale's text (the `en` text is copied in first).
 

@@ -96,6 +96,8 @@ import { ProjectMembersPage } from "@space_area_management/members.slint";
 import { ContentHomePage } from "@space_area_content/home.slint";
 import { ContentPageView } from "@space_area_content/page.slint";
 import { ContentCollectionsPage } from "@space_area_content/collections.slint";
+import { GameContentPage } from "@space_area_content/game.slint";
+import { GameReleasesPage } from "@space_area_content/game-releases.slint";
 import { ContentReviewsPage } from "@space_area_content/reviews.slint";
 import { BlockEditor } from "@rimelight_editor/block-editor.slint";
 import { SelectItem, BreadcrumbItem } from "@rimelight_design/generated/structs.slint";
@@ -1972,6 +1974,24 @@ export component AppWindow inherits Window {
                                             BlockEditor { }
                                         }
                                         if root.content-kind(tile.route) == "page-types" : ContentCollectionsPage {
+                                            height: parent.body-height;
+                                            vertical-stretch: 1;
+                                            width: parent.body-width;
+                                            route: tile.route;
+                                            host-width: root.width;
+                                            host-height: root.height;
+                                            opened(r) => { root.content-opened(r); }
+                                        }
+                                        if root.content-kind(tile.route) == "game" : GameContentPage {
+                                            height: parent.body-height;
+                                            vertical-stretch: 1;
+                                            width: parent.body-width;
+                                            route: tile.route;
+                                            host-width: root.width;
+                                            host-height: root.height;
+                                            opened(r) => { root.content-opened(r); }
+                                        }
+                                        if root.content-kind(tile.route) == "game-releases" : GameReleasesPage {
                                             height: parent.body-height;
                                             vertical-stretch: 1;
                                             width: parent.body-width;

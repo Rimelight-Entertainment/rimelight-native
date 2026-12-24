@@ -1,0 +1,274 @@
+// Game releases (/p/:key/content/releases): the releases on the shared Table, and a dialog that shows what one changes and
+// takes its next step. The same dialog builds a new release and a restore. Rust fills it.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Size, PageLoadState, CheckState, UiPalette, ButtonVariant, TableAggregation } from "@rimelight_design/generated/enums.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
+import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
+import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+
+// One changed record. `details` has a line per changed value.
+export struct ReleaseChangeItem {
+    id: string,
+    title: string,
+    kind: string,
+    details: string,
+    included: bool,
+}
+
+export global GameReleasesState {
+    in-out property <PageLoadState> state: PageLoadState.loading;
+    in-out property <string> error;
+    in-out property <bool> can-build;
+    in-out property <bool> can-release;
+    // What dev holds, and a warning about an old backup.
+    in-out property <string> note;
+    in-out property <[TableDataRow]> table-rows;
+    // A request is on its way.
+    in-out property <bool> busy;
+
+    in-out property <bool> review-open;
+    in-out property <string> review-title;
+    in-out property <string> summary;
+    in-out property <string> problems;
+    in-out property <string> notes;
+    in-out property <[ReleaseChangeItem]> changes;
+    // A new release: changes can be left out, and the version can be a major one.
+    in-out property <bool> choosing;
+    in-out property <bool> major;
+    // Whether the uploaded types differ from the live ones, and whether the release takes them.
+    in-out property <bool> types-changed;
+    in-out property <bool> new-types;
+    in-out property <string> action-label;
+    in-out property <bool> action-ready;
+    // The version to type before the action works. Empty when there is nothing to type.
+    in-out property <string> confirm-version;
+    in-out property <bool> can-drop;
+    in-out property <string> review-error;
+
+    callback reload();
+    callback open(string);
+    callback new-release();
+    callback build-dev();
+    callback include(string, bool);
+    callback major-changed(bool);
+    callback new-types-changed(bool);
+    callback act();
+    callback drop-release();
+    callback cancel();
+}
+
+export component GameReleasesPage inherits Rectangle {
+    background: Tokens.surface-base;
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
+    in property <string> route;
+    callback opened(string);
+    init => { root.opened(root.route); }
+    changed route => { root.opened(root.route); }
+
+    property <string> typed-version;
+
+    // The Version column takes the width the others leave.
+    property <[TableColumn]> columns: [
+        { id: "0", header: "Version", field: "", width: max(160px, root.width - 2 * Tokens.space-4 - 720px), sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "1", header: "Class", field: "", width: 140px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "2", header: "Status", field: "", width: 120px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "3", header: "Records", field: "", width: 100px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "4", header: "Made by", field: "", width: 180px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "5", header: "Made on", field: "", width: 180px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+    ];
+
+    VerticalLayout {
+        padding: Tokens.space-4;
+        spacing: Tokens.space-3;
+
+        HorizontalLayout {
+            spacing: Tokens.space-3;
+            Text {
+                text: GameReleasesState.error != "" ? GameReleasesState.error : GameReleasesState.note;
+                color: Tokens.text-muted;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            if GameReleasesState.error != "" : Button {
+                label: "Try again";
+                variant: ButtonVariant.ghost;
+                click => { GameReleasesState.reload(); }
+            }
+            if GameReleasesState.can-build : Button {
+                label: "Build dev";
+                variant: ButtonVariant.outline;
+                disabled: GameReleasesState.busy;
+                click => { GameReleasesState.build-dev(); }
+            }
+            if GameReleasesState.can-release : Button {
+                label: "New release";
+                color: UiPalette.primary;
+                disabled: GameReleasesState.busy;
+                click => { GameReleasesState.new-release(); }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+            if GameReleasesState.table-rows.length > 0 : Table {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                caption: "Game releases";
+                columns: root.columns;
+                data: GameReleasesState.table-rows;
+                row-activate(id) => { GameReleasesState.open(id); }
+            }
+            if GameReleasesState.table-rows.length == 0 && GameReleasesState.error == "" : Text {
+                text: GameReleasesState.state == PageLoadState.loading ? "Loading…" : "No releases yet.";
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                color: Tokens.text-muted;
+            }
+        }
+    }
+
+    review-dlg := Modal {
+        size: Size.lg;
+        closed => {
+            if GameReleasesState.review-open {
+                GameReleasesState.cancel();
+            }
+        }
+
+        ModalHeader { title: GameReleasesState.review-title; }
+
+        ModalBody {
+            ScrollView {
+                height: min(TooltipBounds.height * 0.7, 560px);
+
+                VerticalLayout {
+                    alignment: start;
+                    spacing: Tokens.space-4;
+                    // Room for the scroll bar.
+                    padding-right: Tokens.space-4;
+
+                    if GameReleasesState.problems != "" : Text {
+                        text: GameReleasesState.problems;
+                        color: Tokens.status-danger-text-on-surface;
+                        wrap: word-wrap;
+                    }
+                    if GameReleasesState.summary != "" : Text {
+                        text: GameReleasesState.summary;
+                        color: Tokens.text-primary;
+                        wrap: word-wrap;
+                    }
+                    if GameReleasesState.notes != "" : Text {
+                        text: GameReleasesState.notes;
+                        color: Tokens.text-muted;
+                        wrap: word-wrap;
+                    }
+
+                    for change in GameReleasesState.changes : HorizontalLayout {
+                        spacing: Tokens.space-3;
+                        if GameReleasesState.choosing : VerticalLayout {
+                            alignment: start;
+                            Checkbox {
+                                checked: change.included ? CheckState.checked : CheckState.unchecked;
+                                aria-label: change.title;
+                                disabled: GameReleasesState.busy;
+                                update-checked(s) => { GameReleasesState.include(change.id, s == CheckState.checked); }
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: start;
+                            spacing: Tokens.space-1;
+                            Text {
+                                text: change.kind + ": " + change.title;
+                                color: change.included ? Tokens.text-primary : Tokens.text-muted;
+                                font-weight: 600;
+                                wrap: word-wrap;
+                            }
+                            if change.details != "" : Text {
+                                text: change.details;
+                                color: Tokens.text-muted;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    if GameReleasesState.choosing && GameReleasesState.types-changed : FormField {
+                        label: "Take the changed types";
+                        description: "Without them, a fix can go out before the build that needs them.";
+                        Checkbox {
+                            checked: GameReleasesState.new-types ? CheckState.checked : CheckState.unchecked;
+                            aria-label: "Take the changed types";
+                            disabled: GameReleasesState.busy;
+                            update-checked(s) => { GameReleasesState.new-types-changed(s == CheckState.checked); }
+                        }
+                    }
+                    if GameReleasesState.choosing : FormField {
+                        label: "Major version";
+                        description: "Raises the first number, such as 0.4.2 to 1.0.0.";
+                        Checkbox {
+                            checked: GameReleasesState.major ? CheckState.checked : CheckState.unchecked;
+                            aria-label: "Major version";
+                            update-checked(s) => {
+                                GameReleasesState.major = s == CheckState.checked;
+                                GameReleasesState.major-changed(GameReleasesState.major);
+                            }
+                        }
+                    }
+                    if GameReleasesState.confirm-version != "" : FormField {
+                        label: "Type " + GameReleasesState.confirm-version + " to put it live";
+                        Input {
+                            value: root.typed-version;
+                            aria-label: "Version";
+                            update-value(t) => { root.typed-version = t; }
+                        }
+                    }
+                }
+            }
+        }
+
+        ModalFooter {
+            if GameReleasesState.review-error != "" : Text {
+                text: GameReleasesState.review-error;
+                color: Tokens.status-danger-text-on-surface;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            if GameReleasesState.can-drop : Button {
+                label: "Drop";
+                variant: ButtonVariant.ghost;
+                disabled: GameReleasesState.busy;
+                click => { GameReleasesState.drop-release(); }
+            }
+            Button { label: "Close"; variant: ButtonVariant.ghost; click => { review-dlg.close(); } }
+            if GameReleasesState.action-label != "" : Button {
+                label: GameReleasesState.action-label;
+                color: UiPalette.primary;
+                disabled: GameReleasesState.busy || !GameReleasesState.action-ready
+                    || (GameReleasesState.confirm-version != "" && root.typed-version != GameReleasesState.confirm-version);
+                click => { GameReleasesState.act(); }
+            }
+        }
+    }
+
+    // The dialog follows the review: Rust opens it once the review is loaded.
+    property <bool> review-open: GameReleasesState.review-open;
+    changed review-open => {
+        root.typed-version = "";
+        if root.review-open {
+            review-dlg.show();
+        } else {
+            review-dlg.close();
+        }
+    }
+}

@@ -36,7 +36,7 @@ fn about_check() -> Option<std::sync::Arc<dyn Fn() -> String + Send + Sync>> {
 use slint::ComponentHandle as _;
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use space_client::api::ApiClient;
-use space_client::session_store::{KeyringStore, SessionStore};
+use space_client::session_store::{KeyringStore, MemorySessionStore, SessionStore, StoredSession};
 use space_nav::parse;
 use space_ui::slint_ui::SessionPhase;
 use space_ui::slint_ui::app_shell;
@@ -46,6 +46,21 @@ use space_ui::slint_ui::workspace::{APP_FOLDER, FileStore, MemoryStore, Store};
 use space_ui::theme::ThemeMode;
 
 const TOOL: &str = "space_desktop";
+
+/// Where the session is kept: the system's credential store, or only in memory when `RIMELIGHT_SESSION` gives one. The website's
+/// local copy makes such a session, and using it leaves the real sign-in alone.
+fn session_store() -> Arc<dyn SessionStore> {
+    let Ok(session_token) = std::env::var("RIMELIGHT_SESSION") else {
+        return Arc::new(KeyringStore);
+    };
+    let store = MemorySessionStore::new();
+    // The start-up check fills in who it belongs to.
+    let _ = store.save(&StoredSession {
+        session_token,
+        ..StoredSession::default()
+    });
+    Arc::new(store)
+}
 
 /// The Rimelight Space API. `RIMELIGHT_API_URL` overrides it (for a local or staging backend).
 const DEFAULT_API_URL: &str = "https://rimelight.com";
@@ -274,7 +289,7 @@ fn main() -> ExitCode {
     let _popout_hotkey = popout::start_hotkey();
     let base = std::env::var("RIMELIGHT_API_URL").unwrap_or_else(|_| DEFAULT_API_URL.to_string());
     let api = Arc::new(ApiClient::new(base, "/v1"));
-    let sessions: Arc<dyn SessionStore> = Arc::new(KeyringStore);
+    let sessions = session_store();
     // Kept until the loop ends: dropping it stops the periodic server check.
     let _session = session_driver::attach(&app, api, sessions);
     rimelight_platform::center_window(&app.ui);

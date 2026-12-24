@@ -9,7 +9,7 @@ use crate::lock;
 
 /// What is kept between launches: the bearer token, its expiry and the user
 /// it belongs to, so an offline start can show who is signed in.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoredSession {
     pub session_token: String,
     /// RFC 3339 timestamp, as sent by the backend.

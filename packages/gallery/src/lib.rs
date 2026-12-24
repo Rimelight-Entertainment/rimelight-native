@@ -19,7 +19,7 @@
 //! export component AppStories inherits Rectangle {
 //!     in property <int> story;      // the app story's index: 0 for the first line of stories.txt
 //!     in property <int> variant;    // the selected variant of that story, 0 for the default
-//!     in property <bool> pt;        // true when the toolbar's locale is pt
+//!     in property <bool> pt;        // true when the toolbar's locale is pt-BR
 //! }
 //! ```
 //!
@@ -40,7 +40,7 @@
 //!
 //! - `--stories <dir>`: the app's story folder (see above). Without it, `default_stories` is used.
 //! - `--story <id[#variant]>`: start on a story, for example `foundations/type#weights` (default: the first).
-//! - `--theme <light|dark|system>` (default system), `--locale <en|pt>` (default en),
+//! - `--theme <light|dark|system>` (default system), `--locale <en|pt-BR>` (default en),
 //!   `--viewport <desktop|tablet|phone>` (default desktop), `--text-scale <100|125|150|200>` (default 100),
 //!   `--reduced-motion <on|off>` (default off).
 //! - `--size <WxH>` window size in logical pixels (default 1280x800).
@@ -66,7 +66,7 @@ use rimelight_ui_kit::theme::{Mode, TextScale};
 
 /// The usage line, printed after a bad argument.
 pub const USAGE: &str = "usage: rimelight_gallery [--stories <dir>] [--story <id[#variant]>] [--theme light|dark|system] \
-[--locale en|pt] [--viewport desktop|tablet|phone] [--text-scale 100|125|150|200] [--reduced-motion on|off] \
+[--locale en|pt-BR] [--viewport desktop|tablet|phone] [--text-scale 100|125|150|200] [--reduced-motion on|off] \
 [--size WxH] [--list-stories] [--foundations]";
 
 /// A parsed command line. `story` is resolved once the app stories are known, so `--story` may come before `--stories`.
@@ -118,7 +118,7 @@ pub fn parse(args: &[String]) -> Result<Cli, String> {
             "--locale" => {
                 cli.options.portuguese = match value {
                     "en" => false,
-                    "pt" => true,
+                    "pt-BR" => true,
                     other => return Err(format!("unknown locale {other:?}")),
                 };
             }

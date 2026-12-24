@@ -93,7 +93,7 @@
 
 ## Grand Tale content platform
 
-Status: **approved by the owner on 2026-12-23**. Nothing here has been built yet; P0 comes first.
+Status: **approved by the owner on 2026-12-23**. P0 is finished; nothing else has been built yet.
 
 Section numbers in this part, such as 6.4 or "section 10", mean the numbered headings inside this part, not the rest of this document.
 
@@ -152,11 +152,11 @@ One source of truth for all Grand Tale content: numbers, names, codex text, lore
 | D24 | A value can't be both internal and needed by the game client. Content the client needs but players shouldn't read about is marked **not listed**: the client gets it, and the wiki, companion, search, patch notes and Compendium leave it out. Its name never becomes a chat link (5.4). |
 | D25 | A role limit is a simple gate on showing content. Restricted content isn't stored separately. |
 | D26 | From P1 on, new game content types wait for the platform. No new Unreal definition classes are made for them. Work on code, UI and existing types continues. The first new types are `Ability`, `Stat` and `Equipment`, right after P3a and before the remaining existing types move. |
-| D27 | The wiki is edited in Space and read on rimelight.com through a block renderer. `packages/cms` is removed entirely before P1. The `astro-dot-rimelight-dot-com` repository is unrelated. |
+| D27 | The wiki is edited in Space and read on rimelight.com through a block renderer. The old `packages/cms` is gone (removed 2026-12-23). The `astro-dot-rimelight-dot-com` repository is unrelated. |
 | D28 | Some parts are built only when needed, and their designs stay in this plan. Revoke, block and the maintenance switch come before the first public playtest. Automatic dev builds and the approver's second compile come when there is a use for them. |
 | D29 | Small invited tests with people outside the team may run any time after P1. They use the content in the build and the test database, and servers are stopped by hand. Test progress may be wiped at any time. A public playtest is one on the live database. |
 | D30 | Restoring a version brings it back exactly as it was, including its internal and not-listed marks and which pages were public. The one exception is an internal value that the game client needs today: it comes back as not listed, and the review shows it (6.6). |
-| D31 | There is one test slot in P1. P3b adds a second, giving `hotfix` and `next`. |
+| D31 | There are two test slots, `hotfix` and `next`. |
 | D32 | Portuguese is `pt-BR` everywhere, including the website. Old `/pt` addresses don't redirect. |
 | D33 | Everything Space stores in the public site bucket, except its installers, moves to a private bucket together with the cms removal, before P1: Drive, canvases, project pictures and avatars. There are only two buckets for this: the public site bucket, and one private bucket (`rimelight-private`), where each kind of file, mail included, has its own folder. It replaces the empty `rimelight-space-mail`. |
 | D34 | The Compendium shows every public value, including those only the game server uses, such as drop chances. |
@@ -166,6 +166,8 @@ One source of truth for all Grand Tale content: numbers, names, codex text, lore
 | D38 | Until a type moves to Space, its copy there is a read-only preview. It can't be edited or marked ready, and is never in a dev build or release. |
 | D39 | The wiki, the public API and the public files open when P5 is built. Until then they are staff only. |
 | D40 | The release system is rehearsed on a local copy with invented content, never on live. |
+| D41 | There is no separate round of proofs in Unreal. What depends on the engine is checked as it is built, by running the game normally. Unreal is built from source when a dedicated server is first needed, at the latest in P6, because the launcher version can't build one. |
+| D42 | Every currency's first cap is the one the game has now, not the lower one the API enforces. The API switches to it at the cutover, with the first release. |
 
 #### 2.2 Made in this plan, accepted by the owner
 
@@ -207,11 +209,11 @@ Checked in code unless marked otherwise.
 | Block access | Blocks already have `visibility`, `allowedRoles` and `requiredPermission`. The last two only hide a block on output; its contents are inside the shared page document. |
 | Direct client calls | Game clients read currencies, items, proficiencies, heroes, estate and mail, and save settings and presets, with the player's own login. |
 | Existing bug | Spending is refused when a balance is above its cap (`title-ledger.ts`), so lowering a cap would lock players out of their own balance. |
-| Existing risk | Unreal uses fast floating-point maths in shipped builds and precise maths in the editor, so formula tests in the editor alone prove little. |
+| Existing risk | Unreal uses fast floating-point maths in shipped builds and precise maths in the editor, so formulas go through the evaluator, which gives the same results with both (9.5). |
 | Database compute | A job that polled every 5 minutes used up a month of Neon compute (commit `c4e248d5`). It now runs once a day. |
 | Repositories | `rimelight` and `rimelight-native` are public on GitHub. `Grand-Tale` is private. |
-| Use of `packages/cms` | Space's content backend uses its tables (pages, drafts, versions) and Markdown output. The blog, legal, docs and wiki pages use its renderer and other parts. |
-| Portuguese code | Mixed. The website, the shared `i18n`, `design` and `ui` packages, the gallery app and Space's block registry use `pt`, Space's shared page fixtures use `pt-BR`, and its editor offers both. |
+| Former `packages/cms` | Removed from the code on 2026-12-23. Its tables are in the website's schema (`src/db/schema/content.ts`), and its Markdown, docs and renderer code in the website's `src/content`. |
+| Portuguese code | `pt-BR` in the code since 2026-12-23. Stored content changes with the `content_tables` migration. Personal's own language setting still stores `pt`. |
 | Planned game systems | `PROJECT.md` still plans vendors, quests, achievements, reputation, talents and dialogue. |
 | Owned equipment | The game and API store only a count per item or currency. Nothing stores worn gear, slot enhancement or talents. GrandTale's `PROJECT.md` puts enhancement on the slot, not the item. |
 
@@ -251,13 +253,24 @@ Checked in code unless marked otherwise.
 | Point entities, player character entry | `Point` and `Character` entities | Assets |
 | `UGTLootTableDefinition`, pity rules | `LootTable` records | Class, assets |
 | `UGTRecipeDefinition` | `Recipe` records | Class, assets |
-| `DT_SparksBundles` | `SparksBundle` entities, without price | Table |
+| `DT_SparksBundles` | `SparksBundle` entities, without price | Table, `UGTSparksSettings` |
+| Currency type tags (`Currency.Type.*`: Storytime, Premium, Expedition) | An enum field on `Currency` | Tag declarations |
+| Tale C opening hand size and the gathering range, hard-coded in C++ | `settings` records | The constants |
 | Curves in `DefaultGame.ini` | `curve` records | Ini entries, `RUNESCAPE_TABLE` in the API |
 | Loading-screen tips in ini | `Tip` entities | Ini entries |
 | `IssuedRanges` in ini | Server-side code allocation | `UGTEntityIdSettings` |
 | Design documentation in `PROJECT.md` | Internal pages and entities | Those sections; the file itself stays (D14) |
 
-`DA_TaleC_Layout_*` and maps stay in Unreal. P0 confirms this table against the asset registry, so nothing is missed. Items and Currencies move in P1; heroes, points and curves move with the Crusade combat work after P3a; the rest move in P4.
+`DA_TaleC_Layout_*` and maps stay in Unreal. P0 checked this table against the asset registry on 2026-12-23:
+
+- The project has 96 content assets, and every class is in the table. Their 94 UUIDs and 62 player codes have no duplicates. The team relations and the Sparks table have no UUID, so the import gives them one.
+- The check added the rows for currency type tags and for the two hard-coded values. Other numbers in C++ are camera, input, chat, layout, save format or safety limits, and stay in code.
+- Few placed references need converting: two travel points, one monster and the five cards used by `L_TaleC`. The two placed gathering nodes already use UUIDs.
+- Loot tables and recipes name items by gameplay tag, so the import must turn those tags into UUID references.
+- The five placeholder zones (60003 to 60007) are imported as they are.
+- The export is in `Saved/ContentExport/export.json` in the game project, which Git ignores.
+
+Items and Currencies move in P1; heroes, points and curves move with the Crusade combat work after P3a; the rest move in P4.
 
 #### 4.2 What stays out of the public repositories
 
@@ -293,11 +306,20 @@ Everything versioned is a **record** with a permanent UUID. One mechanism handle
 | Group | Field kinds |
 |---|---|
 | Text | text, rich text, translated text, translated rich text |
-| Numbers | integer, decimal (declared number of places), percent, duration |
+| Numbers | integer, decimal (declared number of places), percent, duration, date and time (UTC) |
 | Simple | boolean, enum, colour, image |
-| Links | reference with allowed types, curve, formula, local reference (to another list item in the same record, for quest steps and dialogue) |
+| Links | reference with allowed types (or to a kind, meaning everything in it and its sub-kinds), curve, formula, local reference (to another list item in the same record, for quest steps and dialogue), part reference (to a list item in another record, such as one step of a quest) |
 | Structure | list, struct, variant (one of several shapes, for gates and card effects), per-level table |
 | Unreal | binding slot: declared here, filled in Unreal |
+
+Writing a quest, a dialogue, a vendor and an achievement on paper in P0 added these rules:
+
+- **Shared shapes:** a struct or variant used by several types, such as a gate, a cost or a reward, has its own file. A variant may contain itself, so gates can say "all of" and "any of". Checks limit how deep values nest.
+- **Kept list items:** a list can be marked as kept, when players' progress stores its item ids: quest steps, achievement tiers, vendor stock. Once live, such an item can be retired but not deleted, like a record.
+- **Bindings in lists:** a binding slot can sit inside a list item, such as the voice of one dialogue line, and can have one value per language.
+- **Runtime tokens and plurals:** a translated text can declare tokens filled in while playing, such as `{count}` or `{player_name}`, and has plural forms for each language. Rust and Unreal use the same syntax. Where only live data is known, such as the wiki, a declared example value is shown.
+
+- **Shares:** a whole number in a list's parts can be marked as a share: how often the item is picked, compared with the others, such as a drop's weight. The `public` pack shows the sum of the hidden items' shares as "other", so the chances people work out from it are right.
 
 Each field has a label, help text, unit, limits, group, whether it is required or translated, and **where the game needs it**: server, client, or neither.
 
@@ -401,7 +423,7 @@ Updating an open page, for example from an MCP tool, never replaces the whole do
 | Channel | Contents | Who sees it |
 |---|---|---|
 | **dev** | Live plus every draft that passes the checks, built with a button in Space or `gtc build dev` (automatic later, 7.3) | Staff builds |
-| **test** | One candidate per slot. P1 has one slot; from P3b there are two, `hotfix` and `next` (D31) | Staff and testers |
+| **test** | One candidate per slot. There are two, `hotfix` and `next` (D31). A candidate that needs a new build goes to `next`, any other to `hotfix` | Staff and testers |
 | **live** | The current release | Everyone |
 
 - Two slots let a 0.4.4 data update be tested while 0.5 is also in test. Once 0.4.4 is live, 0.5 is rebuilt on top of it and tested again (6.4). Both slots use the test database.
@@ -424,7 +446,7 @@ Any change not listed counts as a data update. For a text fix, the compiler also
 
 Steps:
 
-1. **Candidate:** start from the ready drafts (6.1). Space checks and compiles `0.5.0-rc.1`, and shows its class.
+1. **Candidate:** start from the ready drafts (6.1). When the uploaded types differ from the live ones, the candidate either takes them or keeps the live types. Keeping them lets a fix go out while new fields wait for their build. A draft that uses a new field waits too, and is listed. Space checks and compiles `0.5.0-rc.1`, and shows its class.
 2. **Approve:** a reviewer sees the diff, generated patch notes, warnings, the class, and what becomes public for the first time.
 3. **Test:** the candidate goes to a slot. A text fix skips this step.
 4. **Live:** a release manager types the version number. The same stored bytes go live as `0.5.0`; nothing is recompiled. A game update follows 6.5.
@@ -488,7 +510,7 @@ Separately, the release page shows the release's **class** (6.4) with the reason
 
 Approving a candidate that changes types, formulas or settings also needs the schema role. AI agents connected through MCP can edit drafts and internal docs, but can never approve, promote, restore, revoke or block. All actions go to the existing audit log.
 
-P1 has only two of these roles: **Editor**, and **Release manager**, who can also upload types, upload candidates and approve. The others arrive in P2 with the role gate. Nothing is role-limited before then, so "See everything" isn't needed in P1.
+In the code the roles are `game_editor`, `game_schema_editor`, `game_reviewer` and `release_manager`. Admins have every right. Every staff member can read. Nothing is role-limited yet, so "See everything" and the role gate don't exist yet either; they come before the first role-limited content.
 
 ---
 
@@ -517,9 +539,9 @@ Downloads are incremental: Space already has unchanged revisions and fetches onl
 **The server checks, without opening a pack:**
 
 1. The uploader's permissions.
-2. When a revision is saved, its SHA-256 matches the submitted bytes. Bodies have a size limit, set in P0.
+2. When a revision is saved, its SHA-256 matches the submitted bytes. Bodies have a size limit, set in P1.
 3. The live record list with the candidate's frozen drafts applied gives the candidate's content hash. This is done in SQL.
-4. Each file is stored with its SHA-256 as the integrity check. P0 confirms that storage refuses a mismatch.
+4. Each file is stored with its SHA-256 as the integrity check. P1 confirms that storage refuses a mismatch.
 5. Every file named in the manifest exists. This runs in batches and saves its progress.
 6. Once the second compile is in use, the approver's hashes equal the candidate's, from the same compiler version.
 
@@ -533,7 +555,7 @@ The server can't confirm that pack contents are right. That depends on trusted s
 - After 10 seconds without edits, one open Space desktop app with "See everything" asks for the build lease. The lease lasts 60 seconds, is renewed while building, and carries a number that rises each time.
 - The build starts from a server-made list with a sequence number: the live release id, plus the exact revision or saved contents of each changed item. It never lists unchanged records. Dev moves only if the lease number is current and the sequence is higher than the one dev has now. Otherwise the result is discarded.
 - The list and the changed contents are kept for 7 days as one file in the private bucket, with a single database row per build. An edit made during a build starts another one.
-- **Pulled builds.** `gtc pull` from the current drafts registers its result as a dev build, so the API knows it, without moving the dev channel. It uploads only the `server`, `client` and `rules` packs. The build is pinned to the Git branch it was pulled on and kept beyond 7 days, because a `content.lock` uses it. The next pull on that branch moves the pin, and `gtc pins` lists and removes old ones.
+- **Pulled builds.** `gtc pull` from the current drafts registers its result as a dev build, so the API knows it, without moving the dev channel. It uploads only the `server`, `client` and `rules` packs. The build is pinned to the Git branch it was pulled on and kept beyond 7 days, because a `content.lock` uses it. The next pull on that branch moves the pin, and `gtc pins` lists and removes old ones. A build that is no longer the newest of its branch or of dev is forgotten after 7 days. Its files stay in the bucket for now, because they are small (P1).
 - **Pulling without "See everything".** The server leaves out what the person can't see and marks those records as filtered. Their revision hash can't match the shortened contents, so the server also sends a hash of what it sent, and `gtc` checks the download against that. The content hash still uses the original revision hashes, and the cache treats a filtered record as a different input. The game packs come out the same, because they never contain role-limited values (A7, D24).
 - If nobody eligible has Space open, automatic builds wait. The button and `gtc build dev` still work.
 - Edits from phones, the Space web app or MCP are picked up the same way.
@@ -549,9 +571,20 @@ Space's release workflow currently runs in GitHub Actions. Space and `gtc` must 
 - No request parses or validates a whole release. Large files are streamed from storage.
 - Lists are paged. Saves touch only the records edited.
 - The wiki reads one prebuilt object per page.
-- The API's `rules` data is split into small files by record id. A request loads only the ones it needs and keeps recent ones in memory. P0 measures a cold request.
+- The API's `rules` data is split into small files by record id. A request loads only the ones it needs and keeps recent ones in memory. P1 measures a cold request.
 - **Nothing polls Postgres.** Neon bills compute while the database is awake, and a 5-minute poll already used up a month's allowance. Server heartbeats, the build lease and "is there a newer release" checks are answered from a Durable Object or cache. Postgres is touched only when something changes.
-- P0 measures CPU time, request counts, database size, database compute hours (live and test databases together) and storage operations against current free limits. Limits change, so they are checked then and not assumed here.
+- P1 measures CPU time, request counts, database size, database compute hours (live and test databases together) and storage operations against current free limits. Limits change, so they are checked then and not assumed here.
+- **Free limits, read from the official pages on 2026-12-23:**
+
+| Service | Free limit | What it means here |
+|---|---|---|
+| Neon | 100 compute hours a month, 1 GB of data, 5 GB of outgoing traffic, all per project | The smallest database uses 0.25 an hour, so it can be awake 400 hours a month, about 13 hours a day. Awake all day needs about 180. When the allowance runs out, the database stops until the next month. It sleeps after 5 minutes without use. That is enough for development; how often to save player progress is decided when there are players. |
+| Workers | 100,000 requests a day, 10 ms of CPU per request, 50 outside and 1,000 internal calls per request | Batches must be small, as 8.3 says |
+| Request body | 100 MB | Larger packs need an upload in parts |
+| Hyperdrive | 100,000 database queries a day | Shared by the whole site |
+| Durable Objects | 100,000 requests and 13,000 GB-seconds a day, 1 GB per object, 5 GB in total | One object awake all day uses about 10,800 GB-seconds |
+| R2 | 10 GB, 1 million writes and 10 million reads a month | The files moved to the private bucket already take about 4.9 GB |
+
 
 ---
 
@@ -571,6 +604,8 @@ They live in the existing Postgres and are created by the website's normal migra
 | `gc_release_items` | Only the records that differ from the parent release, with their revisions. The full list is one file in the private bucket. |
 | `gc_live_items` | The full record and revision list of the live release, updated when a release goes live |
 | `gc_public_changes` | Which public records changed in each release, written by the compiler from public output only |
+| `gc_type_sets` | The type files a release was made with |
+| `gc_backups` | When each full export was made |
 | `gc_dev_builds` | One row per dev build: sequence, hashes, list file, time, and the branch it is pinned to, if any |
 | `gc_channels`, `gc_channel_history` | Current release per channel, and per test slot |
 | `gc_refs` | Where each record is used |
@@ -600,9 +635,10 @@ Readers get the pack hash from the authenticated API and check the download agai
 | `staff` | Everything in the release, including internal content | Private |
 
 - The private bucket (D33) holds all packs, under `game-content/`. Only `public` and `web` files and their images are ever copied to the public bucket, and none before P5 (D39).
-- Images are copied by hash when a draft is frozen, so later Drive edits can't change a release.
+- Images are uploaded straight into a record and stored by their hash, so no later edit can change a release.
 - **Going live has two steps**, because it can't fit in one request on the free plan. The release manager's app first copies missing public files in small batches that can be resumed. When all are present, the server moves the live pointer in one transaction. Before P5 there is nothing to copy, so only the second step runs.
-- Files are named by hash and contain no version number; pages read the version from the live release. Only changed files are written. P0 measures storage writes for a normal release and for a type-wide change.
+- **Leak check:** the core compiles each release a second time with every hidden value changed. If the `public` pack differs, apart from the "other" shares, the release can't be made.
+- Files are named by hash and contain no version number; pages read the version from the live release. Only changed files are written. P1 measures storage writes for a normal release and for a type-wide change.
 - Drive, canvases, project pictures and avatars used to share the public site bucket. They moved to the private bucket on 2026-12-23 (D33).
 
 #### 8.4 API
@@ -645,17 +681,18 @@ A shipping build cooks only bindings whose entity is in its locked release. To s
 
 - Content text registers with Unreal's localization as its own text source, keyed by record and field. This lets each player see their own language even when the server sends the message.
 - Messages such as notices send record ids and amounts, not finished sentences. `Client_Log` and `FGTNotice` are rewritten this way.
-- P0 must prove it: English server, Portuguese client, and changing language while playing.
+- P1 checks it as it is built: English server, Portuguese client, and changing language while playing.
 
 #### 9.5 Abilities, stats and formulas
 
 - An `Ability` type holds cost, cooldown, ranges, scaling, unlock level, text and the formulas it uses. The ability class comes from the binding.
 - A shared base ability reads its record and passes damage, cost and cooldown into GAS using SetByCaller, as the hero attack already does.
-- **One stat order**, stored as data: base, flat, additive percent, multiplicative percent, limits, rounding. The game calculates permanent stats with the shared evaluator and gives GAS the result as the base value. Temporary effects use the same order in GAS.
+- **One stat order**, stored as data: base, flat, additive percent, multiplicative percent, limits, rounding. The game calculates every stat with the shared evaluator, temporary effects included, and gives GAS the rounded result. GAS keeps track of which effects are active and for how long, but doesn't do the stat maths: P0 found that its 32-bit maths rounds differently.
 - **Formula language:** `+ - * /`, min, max, clamp, floor, ceil, round, comparisons, choose, curve lookup and whole-number powers. No logarithms or fractional powers; use curves. Rust parses it, and C++ only runs the compiled form.
 - Division by zero and overflow are errors when provable. Otherwise the result is 0 and a log entry.
-- **Numbers:** formulas calculate in 64-bit floating point in both languages. Every formula and stat declares its decimal places, and rounding happens once, at the end, by the same rule. Unreal's ability system stores attributes as 32-bit floats, which are exact only for whole numbers up to 16,777,216. So stats have a limit below that, or stay outside GAS. Values are compared after rounding, including those with temporary effects. P0 tests this.
-- The module forces precise maths in every build type. Formula cases also run in a packaged server build.
+- **Numbers:** formulas calculate in 64-bit floating point in both languages. Every formula and stat declares its decimal places, and rounding happens once, at the end, by the same rule. Unreal's ability system stores attributes as 32-bit floats, so a stat in GAS must stay below 8,388,608 after multiplying by 10 for each decimal place: 8,388,607 for whole numbers, 838,860.7 with one place, 83,886.07 with two. Larger stats stay outside GAS. Values are compared after rounding, including those with temporary effects.
+- The module forces precise maths in every build type. The formula cases also run in the game's automated tests.
+- **P0 results (2026-12-23), outside Unreal:** 200,000 random cases gave the same results in Rust, WebAssembly (run in Node) and C++ built with precise and with fast maths. Formulas written directly in C++ did change with fast maths, so shared rules must go through the evaluator. A result that falls exactly on a half can round differently from hand arithmetic, in about 1 of 8,000 random stat cases, but every language gives the same answer. Unreal's own stat order in 32-bit maths was off by one in 0.06% of whole-number stats up to 1,000 and 4.6% up to 1,000,000.
 
 #### 9.6 Starting up and joining
 
@@ -694,8 +731,8 @@ Matchmaking and zone orchestration don't exist yet, so P6 proves this with a ded
 - **Caps:** a change is over the cap only if it adds and the result exceeds the cap. Spending always works, and the game shows the real balance. Fix the same rule in `GTInventoryMath`.
 - **Hero gear and talents:** new tables store what each hero wears, each slot's enhancement level and, later, talents. Only game servers write them, and enhancement costs go through the ledger. If the Crusade design chooses unique pieces (D35), owned pieces also need their own table and rules for the ledger, loot and mail. Gear is built with the Crusade combat work, and talents in P7.
 - **Expeditions and research** store cost, currencies, reward and release at the start. Claims and refunds use those stored values.
-- **Environments:** the live database holds accounts, content and live player state. A second database holds test player state and a minimal `users` row, created when a tester first joins with their normal account. The server credential selects the database, and dev servers use the test one. A client's own calls must name the environment in an `X-Game-Environment` header, set by the build or launch option. The API requires the header, checks that the player has a tester or staff role before using the test database, and never falls back to the other one. A server refuses a client from a different environment. This covers every player route, including settings and presets. A credential accepts any release that is or was current on its channel, and refuses all others. On the test database, dev servers and staff clients may also use a pinned pulled build (7.3). Nothing is copied from test to live.
-- **Local copy (D40):** the website, Space and `gtc` can also run against a local Postgres and local storage, filled with invented content. The whole release path, including live and restore, is rehearsed there. Release history, keys and codes on the live database are permanent, so no trial release is made there.
+- **Environments:** the live database holds accounts, content and live player state. A second database holds test player state and a minimal `users` row with only the id and no personal data, created when a tester first joins with their normal account. Each database has its own server credentials, and dev servers use the test one. Servers and clients both name the environment in an `X-Game-Environment` header, set by the build or launch option. The API requires the header, checks that the player has a tester or staff role before using the test database, and never falls back to the other one. A server refuses a client from a different environment. This covers every player route, including settings and presets. A credential accepts any release that is or was current on its channel, and refuses all others. On the test database, dev servers and staff clients may also use a pinned pulled build (7.3). Nothing is copied from test to live.
+- **Local copy (D40):** the website, Space and `gtc` can also run against a local Postgres and local storage, filled with invented content. The whole release path, including live and restore, is rehearsed there. Release history, keys and codes on the live database are permanent, so no trial release is made there. `pnpm run local` in `apps/rimelight.com` starts it at `http://localhost:4330` and writes its session to `.cache/local-copy/session`. `gtc` uses it with `GTC_SERVER` and `GTC_TOKEN`, and Space with `RIMELIGHT_API_URL` and `RIMELIGHT_SESSION`, which leaves the normal sign-in alone.
 
 ---
 
@@ -729,7 +766,7 @@ These must be added together to `MAPPING.md`, both registries, both mappings, fi
 
 ### 12. Website wiki
 
-- Content is edited only in Space. rimelight.com shows it through a block renderer (D27). The renderer lives in the website, moved there when `packages/cms` is removed before P1.
+- Content is edited only in Space. rimelight.com shows it through a block renderer (D27). The renderer lives in the website, in `src/content`.
 - Pages for entities, type lists, lore and guides, with search, all from the live release.
 - Each page shows its version and a "changed in" history. Both come from the API, because page files contain no version numbers. Patch notes are generated from the diff and can be edited before approval.
 - Retired entities keep their page, with a notice.
@@ -798,20 +835,29 @@ The work is built as a thin slice first, then widened (D21).
 
 #### P0. Proofs
 
-- Export every asset, table and ini value to JSON, and confirm the list in 4.1.
-- Prove: localized text (9.4), reference structs and picker, converting one placed actor, loading a pack in a packaged build, Rust in the browser.
-- Prove that a set of formula cases gives the same results in Rust and in a packaged C++ server and client.
-- Measure free plan limits (sections 7 and 8) with a synthetic title of 10,000 entities and 3 languages, including a week of dev builds made by button at 20 a day, and database compute with game servers running, including a full day with a hub server saving player progress, because those saves also keep the database awake. Target: full compile under 2 minutes on the owner's PC.
-- Write type files on paper for a quest, a dialogue, a vendor and an achievement, to confirm that the field kinds in 5.2 can hold them.
-- Test stat rounding through GAS (9.5).
-- List existing Grand Tale pages in production.
+- Export every asset, table and ini value to JSON, and confirm the list in 4.1. **Done 2026-12-23.**
+- Prove that a set of formula cases gives the same results in Rust and C++. **Done 2026-12-23** (9.5).
+- Look up the current free plan limits. **Done 2026-12-23** (7.5).
+- Write type files on paper for a quest, a dialogue, a vendor and an achievement, to confirm that the field kinds in 5.2 can hold them. **Done 2026-12-23:** they couldn't at first, and 5.2 now has what was missing.
+- Test stat rounding through GAS (9.5). **Done 2026-12-23:** GAS maths failed, using Unreal's calculation outside the engine, so 9.5 now calculates stats in the shared evaluator.
 
-**Done when** every proof passes or this plan is amended.
+**Finished 2026-12-23.** What depends on the engine or on the real compiler is checked in P1 (D41).
 
 #### Before P1: cms removal, `pt-BR` and private files
 
-Can run alongside P0. It touches the live website: pushing `rimelight` deploys it at once, and database migrations are applied by hand after a backup.
+It touches the live website: pushing `rimelight` deploys it at once, and database migrations are applied by hand after a backup.
 
+**Code deployed 2026-12-23, database steps still to do.** The production database is over its monthly compute quota until 2027-01-01, so what needs it is still to do:
+
+1. Compare production's content tables with `src/db/schema/content.ts`, and correct the schema and the migration if they differ.
+2. List existing Grand Tale pages, and check for open drafts and live documents that hold `pt` text or old media links. The migration stops if a page it would change has one, because editing rooms keep their own copy that SQL can't reach.
+3. Make a backup branch and apply `20261223120000_content_tables`, then the two that add the tables of P1: `20261224001920_game_content` and `20261224021215_game_releases`. The first also changes stored `pt` to `pt-BR` and points old media links to the CDN.
+4. Index the published pages for search again. Pages published in Space were never indexed, because only the old package did that. Publishing does it now.
+5. Check blog, legal, docs, search and Space content editing on the live site.
+
+What the step covers:
+
+- List existing Grand Tale pages in production.
 - Move what is still used out of `packages/cms` into the website: the content tables, Markdown and docs code, middleware, and the block renderer with its blocks.
 - Replace the package's two build-time parts. Its migrator creates and alters the content tables and keeps its own bookkeeping table, so those tables move to the website's normal Drizzle migrations, starting from the tables as they are in production, without recreating them or losing data. Its Vite plugin, which runs that migrator, is removed, and anything else it provides moves into the website.
 - Then delete the package. Blog, legal, docs and company wiki pages are edited in Space. Also remove the unused `@rimelight/cms` entry from Personal's worker in `rimelight-native`, and the mentions of the package in `rimelight_content` and Space. `idantity.me` still imports a published version. It is outside this plan and keeps that version.
@@ -822,7 +868,7 @@ Can run alongside P0. It touches the live website: pushing `rimelight` deploys i
 
 #### Before the formula work: Grand Crusade design
 
-On paper, alongside P0 and P1 (D35): the hero roster (Agni is the Magician, D36), equipment slots, how players own equipment and what enhancing a slot does, stats, talents, stacking, and the full ability lists of two heroes. Its worked examples become the cases that P2's formula and stat work is built against. They contain real values, so they stay in GrandTale (4.2).
+On paper, alongside P1 (D35): the hero roster (Agni is the Magician, D36), equipment slots, how players own equipment and what enhancing a slot does, stats, talents, stacking, and the full ability lists of two heroes. Its worked examples become the cases that P2's formula and stat work is built against. They contain real values, so they stay in GrandTale (4.2).
 
 If the design is late, the rest of P2 goes ahead. The formula work, formula editing in P3a and the Crusade combat work wait for it, and P3b goes first.
 
@@ -838,12 +884,35 @@ Build it in this order, so the whole path is proven early. The scope doesn't cha
 2. Drafts, approval, the test slot, live, restore and backup, still on the local copy.
 3. The rest of both types, then the cutover.
 
+**Step 1 finished 2026-12-23.** A cap changed in Space went through `gtc pull` into the running game and the API, on the local copy. The form got translations and images in step 3, and the game now sends its release and environment to the API.
+
+**Step 2 built 2026-12-23**, and rehearsed on the local copy with invented content: first draft, candidate, approval, test slot, live, a data update, a text fix, a restore of the first version, and a full backup put back into an emptied database, which gave an identical backup. What it settled:
+
+- The **Game releases** page in Space and `gtc` do the same steps with the same core. `gtc` has `release`, `approve`, `test`, `live`, `restore`, `drop`, `releases`, `backup`, and `pull` with a release name.
+- Ready drafts can be left out of a candidate.
+- A candidate that is no longer on top of live can only be dropped. While a candidate is open, the keys of its records can't change.
+- The API accepts a release that is or was live. It accepts candidates and dev builds only on the local copy, until the separate test database exists.
+
+**Step 3 started 2026-12-23.** Done so far:
+
+- **Import rehearsed on the local copy:** all 23 real kinds, items and currencies went from the Unreal export through `gtc import`, a candidate and `gtc pull`. Every field came back the same. Icons aren't part of it: they are Unreal textures and stay with the bindings. The converter is `Saved/P0/items_and_currencies.py` in the game project, which Git ignores.
+- **Form in Space:** translations, with a mark when the English changed, who a record is shown to, retired, and used by code. Marks on single values come in P3a.
+- **Compile time:** a full release with 10,000 entities and 3 languages took 0.75 seconds on the owner's PC, against a target of 2 minutes.
+
+- **Images:** chosen in the desktop app, stored by hash, and fetched by `gtc pull` and `gtc backup`. A backup with an image was restored into an emptied database and gave an identical backup.
+- **Test environment:** built, with the header on every player route. Production still needs its second database, with the tables, the catalogue rows of the title and a server credential of its own.
+- **Game:** inventory, loot, recipes, mail, estate and the Compendium read the pulled records. The build is clean and all 225 automation tests pass.
+- **Free plan:** today a dev build stores three packs, together under 50 KB. A week at 20 a day is 140 builds: 420 writes and under 7 MB of storage, against 1 million writes a month and 10 GB. Compute hours of the database can only be measured on Neon.
+
+Still to do: the cutover, once the production database works again on 2027-01-01.
+
 - **Rust core:** model, canonical JSON, hashing, checks, compiler, release classes, C++ generation, `gtc`. Types are files, uploaded with `gtc types push`.
-- **Backend:** tables, drafts, approval, one test slot, live, restore, private bucket, build registration, `server`, `client` and `rules` packs, separate test environment for server and client calls (section 10), pulled builds (7.3), and the two P1 roles (6.8). Also the local copy for rehearsals (section 10).
+- **Backend:** tables, drafts, approval, the test slots, live, restore, private bucket, build registration, `server`, `client` and `rules` packs, separate test environment for server and client calls (section 10), pulled builds (7.3), and the two P1 roles (6.8). Also the local copy for rehearsals (section 10).
 - **Space:** list and form for both types, drafts with ready marks, diff, approve, promote, restore.
 - **Game:** the `GrandTaleContent` module, snapshot, bindings, text source, UUIDs in inventory, loot, recipes and every other place that names an item or currency, and the Compendium view for both types.
 - **API:** caps from the `rules` pack, the release header, and the cap rule fix.
-- **Backup:** each saved revision, draft, page and release is also written to a separate private bucket as it is saved. `gtc backup` makes a full export and saves it outside the Cloudflare account, at least on a staff computer, so losing the account doesn't lose the content. Space shows the age of the last full export and warns after 7 days.
+- **Measure:** free plan use (7.5) and compile time with a synthetic title of 10,000 entities and 3 languages, including a week of dev builds made by button at 20 a day. Player saves are left out: there are no players yet. Target: full compile under 2 minutes on the owner's PC.
+- **Backup:** each saved draft, type set and release is also written to `game-content/backup/` in the private bucket as it is saved, because there are only two buckets. Pages join in P2. `gtc backup <folder>` makes a full export and saves it outside the Cloudflare account, at least on a staff computer, so losing the account doesn't lose the content. Space warns when the last full export is more than 7 days old or missing. `scripts/restore-game-content.ts` in the website's repository puts an export into an empty database.
 
 Then cut over:
 
@@ -873,12 +942,21 @@ From here on, small invited tests may run (D29). Testers are told that their pro
 
 **Done when**, on the local copy, the whole P0 export compiles into packs, compiling twice, with and without the cache, gives identical bytes, and a change made through MCP or `gtc` reaches dev, test and live with invented content (D40).
 
+**Progress 2026-12-24.** Built and rehearsed on the local copy:
+
+- Structs, variants, lists, kept lists and per-level tables, in the core, the C++ and Space's form. The remaining 86 records are imported as read-only previews. All 35 type files exist.
+- `public` and `staff` packs with the leak check, the four roles, dev builds, record history, and MCP tools to list types, search, read, create and update. They can't mark a draft ready or release it.
+
+Still to do: formulas, which wait for the Crusade design; page rooms and the `web` pack, which need entity pages; the role gate; search text per audience; the compile cache; checks between drafts of different people.
+
 #### P3. Space editing
 
 - **P3a:** entity list and form for every type, pages with co-editing, history, and basic editing of formulas, cases and curves: a text field for the formula, a table for a curve, and a button that runs the cases. *Every imported entity can be viewed. Items, Currencies and invented records of every other type can be edited, and the result compiles.*
 - **P3b:** the full drafts screen, what blocks a draft, leaving ready drafts out, dev, and the second test slot. *A fix, including a balance change, is released while a bigger version is in test, all in Space.*
 - **P3c:** types view, the full curve and formula screens (draggable chart, test inputs), translations, preview. *A new type goes from its file to compiled C++ and a working form in Space.*
 - **P3d:** bulk editing. *Rebalance 40 items in one paste.* May run alongside P4.
+
+**Progress 2026-12-24.** Built: the form for every kind of field except formulas, with nested lists; where a record is used; its history; lists of all drafts and of texts to translate; what blocks a draft; leaving ready drafts out; "Build dev"; and both test slots. The goal of P3b was reached with `gtc` on the local copy: a data update and a text fix went live while `0.2.0` was in test, and its approval and test carried over as 6.4 says. Still to do: pages, formulas and curves, the types view, the preview, bulk editing, and choosing images on phones and the web.
 
 Design documentation moves here, once P3a works. The entity link, value node, internal blocks, internal docs (5.7) and the role gate are part of P3a.
 
@@ -892,7 +970,7 @@ Design documentation moves here, once P3a works. The entity link, value node, in
 - Add the API tables for worn gear and slot enhancement (section 10), following the design's answer on ownership (D35).
 - Monsters stay in Unreal until P4, and heroes fight them as they are.
 
-**Done when** the two heroes are playable with their designed abilities, equipment changes their stats, worn gear and slot enhancement are still there after a restart, every number comes from Space, the design's cases give the same results in Rust and in a packaged server, and no hero, point or curve asset, tag or constant remains.
+**Done when** the two heroes are playable with their designed abilities, equipment changes their stats, worn gear and slot enhancement are still there after a restart, every number comes from Space, the design's cases give the same results in Rust and in the game, and no hero, point or curve asset, tag or constant remains.
 
 #### P4. Remaining types
 
@@ -944,7 +1022,7 @@ Revoke, block and the maintenance switch (6.5, 6.6). This isn't tied to a phase 
 
 **Builds on the Crusade combat work after P3a and the agreed design (D35).** This is game design and gameplay work as well as data. Add the `Talent` type and its player data in the API (section 10), and complete the equipment data, including enhancement to +15.
 
-**Done when** two heroes are playable with full ability, gear and talent data, and full-build cases give the same stats in Rust and in a packaged server.
+**Done when** two heroes are playable with full ability, gear and talent data, and full-build cases give the same stats in Rust and in the game.
 
 #### P8. Companion launch
 
@@ -966,7 +1044,7 @@ P0 → cms → P1 → P2 → P3a → Crusade → P3b → P3c → P4 → P5 → P
                                                 P7 (after P4) ─────────────────┴→ P8 planner → P9
 ```
 
-The Grand Crusade design runs on paper alongside P0 and P1. Only the formula and stat work, and the Crusade combat work, wait for it (D35).
+The Grand Crusade design runs on paper alongside P1. Only the formula and stat work, and the Crusade combat work, wait for it (D35).
 
 The work before the first public playtest follows P6, whenever that playtest is planned.
 
@@ -977,7 +1055,7 @@ The work before the first public playtest follows P6, whenever that playtest is 
 | What | How |
 |---|---|
 | Type changes, drafts, compiler | Rust tests with shared fixtures made of invented content (4.2) |
-| C++ and Rust agree | The same formula, stat and number-format cases in both, including a packaged server |
+| C++ and Rust agree | The same formula, stat and number-format cases in both |
 | Page format | Existing shared fixtures, extended for new nodes |
 | Leaks | The two-build comparison in 6.7, for internal and not-listed content, plus a scan of public files for internal ids and image hashes. A not-listed name or `#code` typed in chat behaves like one that doesn't exist |
 | Role gate | A reader without the role gets no trace of the content through pages, records, search, history or MCP, and can't open the page for editing |
@@ -999,7 +1077,7 @@ Checks run locally and only for the parts touched. Heavy builds run once per mil
 | Risk | Response |
 |---|---|
 | Space is the only source, so losing it loses the content | Every save is copied to a separate bucket, plus a full export outside Cloudflare at least weekly; each game build also contains its baked pack; restore rehearsed in P1 |
-| Free plan limits are reached, including Neon compute | Measured in P0; nothing polls Postgres; heavy work stays on staff computers; the same tool can move to a server |
+| Free plan limits are reached, including Neon compute | Measured in P1; nothing polls Postgres; heavy work stays on staff computers; the same tool can move to a server |
 | Two content sources exist between P1 and P4 | Each type has one source at any time (section 14); previews are read-only (D38); the shared lookup is deleted in P4 |
 | Dev is stale because nobody built it | Its age is shown clearly in Space; one button or `gtc build dev` |
 | One person builds and approves | Diff, typed version number and a full compile; add a second reviewer, with their own compile, when there is one |
@@ -1017,7 +1095,7 @@ Checks run locally and only for the parts touched. Heavy builds run once per mil
 
 ### 17. Open items
 
-None blocks P0.
+None blocks P1.
 
 | Needed before | Question | Suggested answer |
 |---|---|---|
@@ -1036,7 +1114,7 @@ The plan was first debated over three rounds with a separate Opus reviewer that 
 1. **First review**, against the three repositories. The owner made decisions D21 to D24, changed D9 and D13, and accepted A1 to A7 as written above (they were numbered P1 to P7 during the review). It also corrected: entity tags in code (9.1), the leak check for results marked public (6.7), the environment of direct client calls (section 10), the game update switch (6.5), existing block access fields (section 11), the size of release and dev lists (7.3, 8.1), and the outdated reason for a separate Cargo workspace (13.1).
 2. **Second review**, against the repositories again. The owner changed D3, D6 and D10, and added D25 to D28, to match the size of the game and team today. It also corrected: when a changed cap reaches the API (section 10, P1), database compute (7.5), public repositories (4.2), the Drive bucket (8.3), builds staying valid when a fix is released during testing (6.4), changes that had no release class (6.4), number types and rounding (9.5), local references for quests and dialogue (5.2), and backups outside Cloudflare (P1).
 3. **Third review.** It led to D29 to D32 and changes to D14, D24, D27 and D28. It also corrected: when Drive moves (8.3), API access for content pulled from drafts and how long it is kept (7.3), what `gtc check` compares (9.7), and who can download dev packs (8.4).
-4. **Fourth review.** It led to D33 to D35 and changes to D3, D24, D29 and D32. It also corrected: generated Rust and TypeScript types (4.2), public values in the client pack (6.7, 8.3), who can download old client packs (8.4), roles in P1 (6.8), where `pt` is used (section 3), and the dev build load measured in P0.
+4. **Fourth review.** It led to D33 to D35 and changes to D3, D24, D29 and D32. It also corrected: generated Rust and TypeScript types (4.2), public values in the client pack (6.7, 8.3), who can download old client packs (8.4), roles in P1 (6.8), where `pt` is used (section 3), and the dev build load measured in P1.
 5. **Fifth review.** It led to D36 and D37 and changes to D26, D30 and D35. It also corrected: the order of the P1 cutover (section 14), marks that change the game data (6.4), drafts with values in fields that aren't live yet (6.1), pulling without "See everything" (7.3), the migrator and Vite plugin in the cms removal (section 14), and basic formula editing in P3a.
 6. **Sixth review.** It led to D38 to D40 and changes to D12, D20, D33, D35 and D37. It also corrected: Unreal assets that use retired or missing entities (9.7), player data for gear and talents (section 10), public files before P5 (8.3, 8.4), where `@rimelight/cms` is still used (section 14), the version number of a restore (6.6), and when translations can start (section 14).
 
@@ -1049,15 +1127,14 @@ Defaults chosen while amending, which the owner can still change:
 - Type changes are uploaded as drafts (5.3).
 - A hidden field shows that it exists (5.4).
 - The two P1 roles (6.8).
-- 20 dev builds a day as the P0 test load.
+- 20 dev builds a day as the P1 test load.
 - The P4 groups.
 - Heroes, points and curves move with the Crusade combat work, the hero curve is extended there, and `Talent` stays in P7.
 - A restore always takes the next patch number (6.6).
 - Public history starts at the release that opens the wiki in P5.
 - The build order inside P1.
-- P0 measures a full day of database compute with a hub server running.
 
-Claims about Unreal localization, cooking, reference structs and floating-point maths come from engine knowledge. P0 proves them; they are not yet tested.
+Claims about Unreal localization, cooking, reference structs and floating-point maths come from engine knowledge. P0 tested the maths; the rest is checked as it is built (D41).
 
 ## 3. Status
 
@@ -1066,7 +1143,7 @@ Claims about Unreal localization, cooking, reference structs and floating-point 
 | ID | Slice | Status | Summary |
 |---|---|---|---|
 | CMS | Content (wiki, docs, blog, franchise) moves from the rimelight.com CMS into Space | **next (main track)** | Per-scope content with a Slint block editor in `rimelight-rs`, CRDT co-editing and phone parity; rimelight.com renders published content at today's URLs. Owner review 1 done 2026-11-24. Steps CMS.0–CMS.8 in decision 0049 |
-| GC | Grand Tale content platform | approved, not started | Game content edited in Space and published as versioned releases to the game, wiki, companion app and API. Plan and phases P0 to P9 in "Grand Tale content platform" above |
+| GC | Grand Tale content platform | P0 done, P1 step 2 of 3 done | Game content edited in Space and published as versioned releases to the game, wiki, companion app and API. Plan and phases P0 to P9 in "Grand Tale content platform" above |
 | S0 | Shell baseline | done | Rail, sidebar, tabs, splits, status bar, quick action, palette, phone shell. Milestone gate passed 2026-11-12 |
 | SA | Sign-in (Auth0) | in progress | Backend-brokered sign-in via the shared rimelight.com app (decision 0014). Desktop, web and Android built; online only with a full-window "Connection lost" overlay (decision 0035). Not yet run against Auth0 or on a device |
 | SP | People: profiles, directory, org chart, user admin | in progress | Schema, 300-person fixture seed, People API, Employees, Profile, Teams / org chart, Departments and Admin pages (decisions 0019–0025). Owner review pending |

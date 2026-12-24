@@ -2,8 +2,8 @@
 //! (wiki, blog, docs or legal; the selector is at the top). List, create, edit (label, plural label, icon, colour, routable
 //! path pattern, taxonomies feature, and the field list), delete (the 409 "pages still use it" error is shown as a sentence).
 //!
-//! Field types are the CMS's `FieldType` (`rimelight/packages/cms/src/core/collections/types.ts`), the ones that suit page
-//! types. The form offers those; a stored field of another type (json, reference, ...) keeps its type string and shows as
+//! Field types are the stored `field_schema` types, the ones that suit page types.
+//! The form offers those; a stored field of another type (json, reference, ...) keeps its type string and shows as
 //! an extra choice in its Type picker, so saving never converts it (see `FieldDraft`).
 //!
 //! The fields go to the server as the CMS field schema: `{"fields": {"<name>": {type, label, required, options?}}, "groups":
@@ -1242,7 +1242,7 @@ mod tests {
             "type": "select",
             "label": "Tone",
             "options": [
-                { "value": "warm", "label": { "en": "Warm", "pt": "Quente" } },
+                { "value": "warm", "label": { "en": "Warm", "pt-BR": "Quente" } },
                 { "value": "cool", "label": { "en": "Cool" } },
             ],
         })));
@@ -1251,7 +1251,7 @@ mod tests {
         let options = &sent["fields"]["tone"]["options"];
         assert_eq!(
             options[0],
-            json!({ "value": "warm", "label": { "en": "Warm", "pt": "Quente" } })
+            json!({ "value": "warm", "label": { "en": "Warm", "pt-BR": "Quente" } })
         );
         assert_eq!(
             options[1],
@@ -1270,7 +1270,7 @@ mod tests {
         let groups = json!({ "meta": { "label": { "en": "Meta" } } });
         let era = json!({
             "type": "text",
-            "label": { "en": "Era", "pt": "Era (pt)" },
+            "label": { "en": "Era", "pt-BR": "Era (pt-BR)" },
             "required": true,
             "group": "meta",
             "description": { "en": "When it happened" },
@@ -1279,7 +1279,7 @@ mod tests {
         let mut d = draft();
         d.editing = Some("guide".into());
         d.groups = groups.clone();
-        d.fields.push(loaded(json!({ "name": "era", "type": "text", "label": { "en": "Era", "pt": "Era (pt)" }, "required": true, "group": "meta", "description": { "en": "When it happened" } })));
+        d.fields.push(loaded(json!({ "name": "era", "type": "text", "label": { "en": "Era", "pt-BR": "Era (pt-BR)" }, "required": true, "group": "meta", "description": { "en": "When it happened" } })));
         d.fields.push(loaded(
             json!({ "name": "canon", "type": "boolean", "label": "Canon" }),
         ));

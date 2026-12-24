@@ -20,6 +20,9 @@ pub use rimelight_ui_kit;
 pub use space_page_kit;
 
 pub mod collections;
+pub mod game;
+pub mod game_form;
+pub mod game_releases;
 pub mod home;
 pub mod page;
 pub mod presence;
@@ -99,6 +102,15 @@ macro_rules! wire_content {
                             value: value.into(),
                             label: label.into(),
                         })
+                        .collect(),
+                )
+            }
+
+            pub fn pairs(pairs: &[(&str, &str)]) -> ModelRc<$SelectItem> {
+                select_options(
+                    pairs
+                        .iter()
+                        .map(|(value, label)| (value.to_string(), label.to_string()))
                         .collect(),
                 )
             }
@@ -656,5 +668,322 @@ macro_rules! wire_content {
                 }
             }
         }
+    };
+}
+
+/// The window glue of the game content page (`game`). Expand it next to [`wire_content!`], whose `content_glue` it uses.
+#[macro_export]
+macro_rules! wire_game_content {
+    ($AppWindow:ident, $GameState:ident, $GameFieldItem:ident, $TableDataRow:ident $(,)?) => {
+        const _: () = {
+            use $crate::game::{GameForm, GameRow, GameWindow, MARKS};
+            use $crate::game_form::{Control, LANGUAGES};
+            use $crate::space_page_kit::__slint::{ComponentHandle, Model as _};
+            use $crate::space_page_kit::load::LoadState;
+
+            impl GameWindow for $AppWindow {
+                fn show_state(&self, state: LoadState) {
+                    ComponentHandle::global::<$GameState>(self)
+                        .set_state(content_glue::load_state(state));
+                }
+                fn show_error(&self, text: &str) {
+                    ComponentHandle::global::<$GameState>(self).set_error(text.into());
+                }
+                fn show_types(&self, types: Vec<(String, String)>, chosen: &str, can_add: bool) {
+                    let g = ComponentHandle::global::<$GameState>(self);
+                    g.set_types(content_glue::select_options(types));
+                    g.set_chosen_type(chosen.into());
+                    g.set_can_add(can_add);
+                }
+                fn show_rows(&self, rows: Vec<GameRow>) {
+                    let rows = rows
+                        .into_iter()
+                        .map(|r| $TableDataRow {
+                            id: r.id.into(),
+                            cells: content_glue::strings(vec![
+                                r.name,
+                                r.key,
+                                r.code,
+                                r.status,
+                                r.updated_by,
+                            ]),
+                            ..Default::default()
+                        })
+                        .collect();
+                    ComponentHandle::global::<$GameState>(self)
+                        .set_table_rows(content_glue::model(rows));
+                }
+                fn show_form(&self, form: Option<GameForm>) {
+                    let g = ComponentHandle::global::<$GameState>(self);
+                    let Some(form) = form else {
+                        g.set_form_open(false);
+                        g.invoke_close_dialog();
+                        return;
+                    };
+                    g.set_form_title(form.title.into());
+                    g.set_code(form.code.into());
+                    g.set_key(form.key.into());
+                    g.set_ready(form.ready);
+                    g.set_needs_build(form.needs_build);
+                    g.set_retired(form.retired);
+                    g.set_used_by_code(form.used_by_code);
+                    g.set_marks(content_glue::pairs(&MARKS));
+                    g.set_mark(form.mark.into());
+                    g.set_languages(content_glue::pairs(&LANGUAGES));
+                    g.set_language(form.language.into());
+                    g.set_discard_label(form.discard.into());
+                    g.set_note(form.note.into());
+                    g.set_can_edit(form.can_edit);
+                    g.set_used_by(form.used_by.into());
+                    g.set_form_error(form.error.into());
+                    let fields = form
+                        .fields
+                        .into_iter()
+                        .map(|f| $GameFieldItem {
+                            label: f.label.into(),
+                            help: f.help.into(),
+                            control: match f.control {
+                                Control::Group => "group",
+                                Control::Line => "line",
+                                Control::Lines => "lines",
+                                Control::Switch => "switch",
+                                Control::Colour => "colour",
+                                Control::Choice => "choice",
+                                Control::Image => "image",
+                            }
+                            .into(),
+                            value: f.value.into(),
+                            required: f.required,
+                            options: content_glue::select_options(f.options),
+                            error: f.error.into(),
+                            check: f.check,
+                            depth: f.depth as i32,
+                            folds: f.open.is_some(),
+                            open: f.open.unwrap_or_default(),
+                            retired: f.retired,
+                            mark: f.mark.into(),
+                            can_add: f.actions.add,
+                            can_remove: f.actions.remove,
+                            can_move_up: f.actions.up,
+                            can_move_down: f.actions.down,
+                            can_retire: f.actions.retire,
+                            can_mark: f.actions.mark,
+                            picture: Default::default(),
+                        })
+                        .collect();
+                    g.set_fields(content_glue::model(fields));
+                    g.set_form_open(true);
+                }
+                fn show_value(&self, index: usize, value: &str) {
+                    let fields = ComponentHandle::global::<$GameState>(self).get_fields();
+                    if let Some(mut field) = fields.row_data(index) {
+                        field.value = value.into();
+                        fields.set_row_data(index, field);
+                    }
+                }
+                fn show_picture(
+                    &self,
+                    index: usize,
+                    picture: &$crate::space_page_kit::__slint::SharedPixelBuffer<
+                        $crate::space_page_kit::__slint::Rgba8Pixel,
+                    >,
+                ) {
+                    let fields = ComponentHandle::global::<$GameState>(self).get_fields();
+                    if let Some(mut field) = fields.row_data(index) {
+                        field.picture = $crate::space_page_kit::page_data::picture(picture);
+                        fields.set_row_data(index, field);
+                    }
+                }
+                fn show_history(&self, text: &str) {
+                    ComponentHandle::global::<$GameState>(self).set_history(text.into());
+                }
+                fn on_choose_image(&self, f: impl Fn(i32) + 'static) {
+                    ComponentHandle::global::<$GameState>(self).on_choose_image(f);
+                }
+                fn show_form_error(&self, text: &str) {
+                    ComponentHandle::global::<$GameState>(self).set_form_error(text.into());
+                }
+                fn show_saving(&self, saving: bool) {
+                    ComponentHandle::global::<$GameState>(self).set_saving(saving);
+                }
+                fn ask_reload(&self) {
+                    ComponentHandle::global::<$GameState>(self).invoke_reload();
+                }
+                fn on_reload(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$GameState>(self).on_reload(f);
+                }
+                fn on_select_type(&self, f: impl Fn(String) + 'static) {
+                    ComponentHandle::global::<$GameState>(self)
+                        .on_select_type(move |id| f(id.to_string()));
+                }
+                fn on_new(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$GameState>(self).on_new_item(f);
+                }
+                fn on_edit(&self, f: impl Fn(String) + 'static) {
+                    ComponentHandle::global::<$GameState>(self)
+                        .on_edit(move |id| f(id.to_string()));
+                }
+                fn on_cancel(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$GameState>(self).on_cancel(f);
+                }
+                fn on_save(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$GameState>(self).on_save(f);
+                }
+                fn on_field_changed(&self, f: impl Fn(i32, String) + 'static) {
+                    ComponentHandle::global::<$GameState>(self)
+                        .on_field_changed(move |i, value| f(i, value.to_string()));
+                }
+                fn on_retired_changed(&self, f: impl Fn(bool) + 'static) {
+                    ComponentHandle::global::<$GameState>(self).on_retired_changed(f);
+                }
+                fn on_used_by_code_changed(&self, f: impl Fn(bool) + 'static) {
+                    ComponentHandle::global::<$GameState>(self).on_used_by_code_changed(f);
+                }
+                fn on_mark_changed(&self, f: impl Fn(String) + 'static) {
+                    ComponentHandle::global::<$GameState>(self)
+                        .on_mark_changed(move |mark| f(mark.to_string()));
+                }
+                fn on_select_language(&self, f: impl Fn(String) + 'static) {
+                    ComponentHandle::global::<$GameState>(self)
+                        .on_select_language(move |language| f(language.to_string()));
+                }
+                fn on_confirm_text(&self, f: impl Fn(i32) + 'static) {
+                    ComponentHandle::global::<$GameState>(self).on_confirm_text(f);
+                }
+                fn on_row_action(&self, f: impl Fn(i32, String) + 'static) {
+                    ComponentHandle::global::<$GameState>(self)
+                        .on_row_action(move |i, action| f(i, action.to_string()));
+                }
+                fn on_key_changed(&self, f: impl Fn(String) + 'static) {
+                    ComponentHandle::global::<$GameState>(self)
+                        .on_key_changed(move |key| f(key.to_string()));
+                }
+                fn on_ready_changed(&self, f: impl Fn(bool) + 'static) {
+                    ComponentHandle::global::<$GameState>(self).on_ready_changed(f);
+                }
+                fn on_needs_build_changed(&self, f: impl Fn(bool) + 'static) {
+                    ComponentHandle::global::<$GameState>(self).on_needs_build_changed(f);
+                }
+                fn on_discard(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$GameState>(self).on_discard(f);
+                }
+            }
+        };
+    };
+}
+
+/// The releases page of game content ([`game_releases`]): its state global and structs from
+/// `@space_area_content/game-releases.slint`. Call it next to [`wire_content!`], whose glue it uses.
+#[macro_export]
+macro_rules! wire_game_releases {
+    ($AppWindow:ident, $ReleasesState:ident, $ReleaseChangeItem:ident, $TableDataRow:ident $(,)?) => {
+        const _: () = {
+            use $crate::game_releases::{ReleaseLine, ReleaseReview, ReleasesWindow};
+            use $crate::space_page_kit::__slint::ComponentHandle;
+            use $crate::space_page_kit::load::LoadState;
+
+            impl ReleasesWindow for $AppWindow {
+                fn show_state(&self, state: LoadState) {
+                    ComponentHandle::global::<$ReleasesState>(self)
+                        .set_state(content_glue::load_state(state));
+                }
+                fn show_error(&self, text: &str) {
+                    ComponentHandle::global::<$ReleasesState>(self).set_error(text.into());
+                }
+                fn show_releases(
+                    &self,
+                    rows: Vec<ReleaseLine>,
+                    can_build: bool,
+                    can_release: bool,
+                    note: &str,
+                ) {
+                    let g = ComponentHandle::global::<$ReleasesState>(self);
+                    g.set_can_build(can_build);
+                    g.set_can_release(can_release);
+                    g.set_note(note.into());
+                    let rows = rows
+                        .into_iter()
+                        .map(|r| $TableDataRow {
+                            id: r.id.into(),
+                            cells: content_glue::strings(vec![
+                                r.name, r.class, r.status, r.records, r.made_by, r.made_on,
+                            ]),
+                            ..Default::default()
+                        })
+                        .collect();
+                    g.set_table_rows(content_glue::model(rows));
+                }
+                fn show_review(&self, review: Option<ReleaseReview>) {
+                    let g = ComponentHandle::global::<$ReleasesState>(self);
+                    let Some(review) = review else {
+                        g.set_review_open(false);
+                        return;
+                    };
+                    g.set_review_title(review.title.into());
+                    g.set_summary(review.summary.into());
+                    g.set_problems(review.problems.join("\n").into());
+                    g.set_notes(review.notes.join("\n").into());
+                    g.set_choosing(review.choosing);
+                    g.set_major(review.major);
+                    g.set_types_changed(review.new_types.is_some());
+                    g.set_new_types(review.new_types.unwrap_or_default());
+                    g.set_action_label(review.action.label().into());
+                    g.set_action_ready(review.action_ready);
+                    g.set_confirm_version(review.confirm.into());
+                    g.set_can_drop(review.can_drop);
+                    let changes = review
+                        .changes
+                        .into_iter()
+                        .map(|c| $ReleaseChangeItem {
+                            id: c.id.into(),
+                            title: c.title.into(),
+                            kind: c.kind.into(),
+                            details: c.details.into(),
+                            included: c.included,
+                        })
+                        .collect();
+                    g.set_changes(content_glue::model(changes));
+                    g.set_review_open(true);
+                }
+                fn show_busy(&self, busy: bool) {
+                    ComponentHandle::global::<$ReleasesState>(self).set_busy(busy);
+                }
+                fn show_review_error(&self, text: &str) {
+                    ComponentHandle::global::<$ReleasesState>(self).set_review_error(text.into());
+                }
+                fn on_reload(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$ReleasesState>(self).on_reload(f);
+                }
+                fn on_open(&self, f: impl Fn(String) + 'static) {
+                    ComponentHandle::global::<$ReleasesState>(self)
+                        .on_open(move |id| f(id.to_string()));
+                }
+                fn on_new_types(&self, f: impl Fn(bool) + 'static) {
+                    ComponentHandle::global::<$ReleasesState>(self).on_new_types_changed(f);
+                }
+                fn on_build_dev(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$ReleasesState>(self).on_build_dev(f);
+                }
+                fn on_new(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$ReleasesState>(self).on_new_release(f);
+                }
+                fn on_include(&self, f: impl Fn(String, bool) + 'static) {
+                    ComponentHandle::global::<$ReleasesState>(self)
+                        .on_include(move |id, included| f(id.to_string(), included));
+                }
+                fn on_major(&self, f: impl Fn(bool) + 'static) {
+                    ComponentHandle::global::<$ReleasesState>(self).on_major_changed(f);
+                }
+                fn on_act(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$ReleasesState>(self).on_act(f);
+                }
+                fn on_drop_release(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$ReleasesState>(self).on_drop_release(f);
+                }
+                fn on_cancel(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$ReleasesState>(self).on_cancel(f);
+                }
+            }
+        };
     };
 }

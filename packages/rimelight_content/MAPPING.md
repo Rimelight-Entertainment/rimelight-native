@@ -9,7 +9,7 @@ Libraries: `loro` (Rust) and `loro-crdt` (JS), same major version. All Loro keys
 
 ## 1. Published form (block JSON)
 
-Unchanged from `@rimelight/cms` `core/types`:
+The stored page format (`src/content/types` in the website app):
 
 ```ts
 interface Block {

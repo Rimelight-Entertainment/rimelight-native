@@ -37,12 +37,8 @@ const CODE: &str = "CodeBlock";
 const DIVIDER: &str = "DividerBlock";
 
 /// The locales the locale switcher offers, with their names. A locale appears in the switcher once it has text.
-const OFFERED_LOCALES: [(&str, &str); 4] = [
-    ("en", "English"),
-    ("pt", "Português"),
-    ("es", "Español"),
-    ("pt-BR", "Português (Brasil)"),
-];
+const OFFERED_LOCALES: [(&str, &str); 3] =
+    [("en", "English"), ("pt-BR", "Português"), ("es", "Español")];
 
 /// Search words for the add-block dialog, by block type (beyond the registry label and category).
 const KEYWORDS: &[(&str, &[&str])] = &[
@@ -73,7 +69,7 @@ const KEYWORDS: &[(&str, &[&str])] = &[
     ("SceneBlock", &["scene", "slugline", "location"]),
     ("DialogueBlock", &["dialogue", "character", "line"]),
     (
-        "ApiDocumentationBlock",
+        "ComponentApi",
         &["api", "docs", "props", "component", "web"],
     ),
 ];

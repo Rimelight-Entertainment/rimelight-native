@@ -345,7 +345,7 @@ impl ApiClient {
         role: &str,
         granted: bool,
     ) -> Result<Profile, ClientError> {
-        if !ROLES.contains(&role) {
+        if !ROLES.iter().any(|r| r.key == role) {
             return Err(ClientError::Protocol(format!("not a role: {role}")));
         }
         let path = format!("/admin/users/{}/roles/{role}", segment(id)?);

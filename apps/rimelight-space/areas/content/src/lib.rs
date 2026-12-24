@@ -525,6 +525,7 @@ macro_rules! wire_content {
                         can_edit: h.can_edit,
                         can_manage: h.can_manage,
                         has_draft: h.has_draft,
+                        game: h.game,
                     });
                 }
                 fn show_mode(&self, edit: bool) {
@@ -674,12 +675,43 @@ macro_rules! wire_content {
 /// The window glue of the game content page (`game`). Expand it next to [`wire_content!`], whose `content_glue` it uses.
 #[macro_export]
 macro_rules! wire_game_content {
-    ($AppWindow:ident, $GameState:ident, $GameFieldItem:ident, $TableDataRow:ident $(,)?) => {
+    (
+        $AppWindow:ident, $GameState:ident, $GameFieldItem:ident, $GameRoleItem:ident, $GamePreviewItem:ident,
+        $GridColumn:ident, $GridRow:ident, $GridCell:ident, $TableDataRow:ident, $copy:path $(,)?
+    ) => {
         const _: () = {
-            use $crate::game::{GameForm, GameRow, GameWindow, MARKS};
-            use $crate::game_form::{Control, LANGUAGES};
+            use $crate::game::{GameForm, GameRow, GameWindow, MARKS, PREVIEW};
+            use $crate::game_form::{Control, GridColumn, GridRow, LANGUAGES, PLACES, RoleChoice};
             use $crate::space_page_kit::__slint::{ComponentHandle, Model as _};
             use $crate::space_page_kit::load::LoadState;
+
+            fn role_items(
+                roles: Vec<RoleChoice>,
+            ) -> $crate::space_page_kit::__slint::ModelRc<$GameRoleItem> {
+                let item = |r: RoleChoice| $GameRoleItem {
+                    key: r.key.into(),
+                    name: r.name.into(),
+                    chosen: r.chosen,
+                };
+                content_glue::model(roles.into_iter().map(item).collect())
+            }
+
+            fn grid_row(row: GridRow) -> $GridRow {
+                let cell = |c: $crate::game_form::GridCell| $GridCell {
+                    text: c.text.into(),
+                    changed: c.changed,
+                    error: c.error.into(),
+                };
+                $GridRow {
+                    key: row.key.into(),
+                    cells: content_glue::model(row.cells.into_iter().map(cell).collect()),
+                }
+            }
+
+            /// A place in the grid, or the size of a block of it.
+            fn cells(row: i32, column: i32) -> (usize, usize) {
+                (row.max(0) as usize, column.max(0) as usize)
+            }
 
             impl GameWindow for $AppWindow {
                 fn show_state(&self, state: LoadState) {
@@ -735,8 +767,19 @@ macro_rules! wire_game_content {
                     g.set_used_by_code(form.used_by_code);
                     g.set_marks(content_glue::pairs(&MARKS));
                     g.set_mark(form.mark.into());
+                    g.set_roles(role_items(form.roles));
                     g.set_languages(content_glue::pairs(&LANGUAGES));
                     g.set_language(form.language.into());
+                    g.set_places(content_glue::pairs(&PLACES));
+                    g.set_place(form.place.into());
+                    let line = |l: $crate::game::PreviewLine| $GamePreviewItem {
+                        style: l.style.into(),
+                        label: l.label.into(),
+                        text: l.text.into(),
+                    };
+                    let preview = form.preview.into_iter().map(line).collect();
+                    g.set_preview(content_glue::model(preview));
+                    g.set_preview_picture(Default::default());
                     g.set_discard_label(form.discard.into());
                     g.set_note(form.note.into());
                     g.set_can_edit(form.can_edit);
@@ -756,6 +799,7 @@ macro_rules! wire_game_content {
                                 Control::Colour => "colour",
                                 Control::Choice => "choice",
                                 Control::Image => "image",
+                                Control::Page => "page",
                             }
                             .into(),
                             value: f.value.into(),
@@ -774,6 +818,9 @@ macro_rules! wire_game_content {
                             can_move_down: f.actions.down,
                             can_retire: f.actions.retire,
                             can_mark: f.actions.mark,
+                            can_limit: f.actions.roles,
+                            limited: f.limited.into(),
+                            roles: role_items(f.roles),
                             picture: Default::default(),
                         })
                         .collect();
@@ -794,7 +841,12 @@ macro_rules! wire_game_content {
                         $crate::space_page_kit::__slint::Rgba8Pixel,
                     >,
                 ) {
-                    let fields = ComponentHandle::global::<$GameState>(self).get_fields();
+                    let g = ComponentHandle::global::<$GameState>(self);
+                    if index == PREVIEW {
+                        let picture = $crate::space_page_kit::page_data::picture(picture);
+                        return g.set_preview_picture(picture);
+                    }
+                    let fields = g.get_fields();
                     if let Some(mut field) = fields.row_data(index) {
                         field.picture = $crate::space_page_kit::page_data::picture(picture);
                         fields.set_row_data(index, field);
@@ -802,6 +854,73 @@ macro_rules! wire_game_content {
                 }
                 fn show_history(&self, text: &str) {
                     ComponentHandle::global::<$GameState>(self).set_history(text.into());
+                }
+                fn show_grid(&self, grid: Option<(Vec<GridColumn>, Vec<GridRow>)>) {
+                    let g = ComponentHandle::global::<$GameState>(self);
+                    g.set_grid_open(grid.is_some());
+                    let (columns, rows) = grid.unwrap_or_default();
+                    let column = |c: GridColumn| $GridColumn {
+                        label: c.label.into(),
+                        help: c.help.into(),
+                    };
+                    let columns = columns.into_iter().map(column).collect();
+                    g.set_grid_columns(content_glue::model(columns));
+                    let rows = rows.into_iter().map(grid_row).collect();
+                    g.set_grid_rows(content_glue::model(rows));
+                }
+                fn show_grid_row(&self, index: usize, row: GridRow) {
+                    let rows = ComponentHandle::global::<$GameState>(self).get_grid_rows();
+                    rows.set_row_data(index, grid_row(row));
+                }
+                fn show_grid_state(&self, changed: usize, can_undo: bool, error: &str) {
+                    let g = ComponentHandle::global::<$GameState>(self);
+                    g.set_grid_changed(changed as i32);
+                    g.set_grid_can_undo(can_undo);
+                    g.set_grid_error(error.into());
+                }
+                fn copy_text(&self, text: &str) {
+                    $copy(self, text, |_ok| {});
+                }
+                fn on_select_place(&self, f: impl Fn(String) + 'static) {
+                    ComponentHandle::global::<$GameState>(self)
+                        .on_select_place(move |place| f(place.to_string()));
+                }
+                fn on_open_grid(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$GameState>(self).on_open_grid(f);
+                }
+                fn on_close_grid(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$GameState>(self).on_close_grid(f);
+                }
+                fn on_grid_put(
+                    &self,
+                    f: impl Fn((usize, usize), (usize, usize), String, bool) + 'static,
+                ) {
+                    ComponentHandle::global::<$GameState>(self).on_grid_put(
+                        move |row, column, rows, columns, text, pasted| {
+                            f(
+                                cells(row, column),
+                                cells(rows, columns),
+                                text.to_string(),
+                                pasted,
+                            );
+                        },
+                    );
+                }
+                fn on_grid_copy(&self, f: impl Fn((usize, usize), (usize, usize)) + 'static) {
+                    ComponentHandle::global::<$GameState>(self).on_grid_copy(
+                        move |row, column, rows, columns| {
+                            f(cells(row, column), cells(rows, columns));
+                        },
+                    );
+                }
+                fn on_grid_undo(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$GameState>(self).on_grid_undo(f);
+                }
+                fn on_grid_ready(&self, f: impl Fn(bool) + 'static) {
+                    ComponentHandle::global::<$GameState>(self).on_grid_ready_changed(f);
+                }
+                fn on_grid_save(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$GameState>(self).on_grid_save(f);
                 }
                 fn on_choose_image(&self, f: impl Fn(i32) + 'static) {
                     ComponentHandle::global::<$GameState>(self).on_choose_image(f);
@@ -821,6 +940,10 @@ macro_rules! wire_game_content {
                 fn on_select_type(&self, f: impl Fn(String) + 'static) {
                     ComponentHandle::global::<$GameState>(self)
                         .on_select_type(move |id| f(id.to_string()));
+                }
+                fn on_find(&self, f: impl Fn(String) + 'static) {
+                    ComponentHandle::global::<$GameState>(self)
+                        .on_find(move |text| f(text.to_string()));
                 }
                 fn on_new(&self, f: impl Fn() + 'static) {
                     ComponentHandle::global::<$GameState>(self).on_new_item(f);
@@ -849,6 +972,10 @@ macro_rules! wire_game_content {
                     ComponentHandle::global::<$GameState>(self)
                         .on_mark_changed(move |mark| f(mark.to_string()));
                 }
+                fn on_role_toggled(&self, f: impl Fn(i32, String) + 'static) {
+                    ComponentHandle::global::<$GameState>(self)
+                        .on_role_toggled(move |i, role| f(i, role.to_string()));
+                }
                 fn on_select_language(&self, f: impl Fn(String) + 'static) {
                     ComponentHandle::global::<$GameState>(self)
                         .on_select_language(move |language| f(language.to_string()));
@@ -872,6 +999,12 @@ macro_rules! wire_game_content {
                 }
                 fn on_discard(&self, f: impl Fn() + 'static) {
                     ComponentHandle::global::<$GameState>(self).on_discard(f);
+                }
+                fn on_open_page(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$GameState>(self).on_open_page(f);
+                }
+                fn navigate(&self, route: &str) {
+                    self.invoke_navigate_requested(route.into());
                 }
             }
         };
@@ -900,12 +1033,12 @@ macro_rules! wire_game_releases {
                     &self,
                     rows: Vec<ReleaseLine>,
                     can_build: bool,
-                    can_release: bool,
+                    can_make: bool,
                     note: &str,
                 ) {
                     let g = ComponentHandle::global::<$ReleasesState>(self);
                     g.set_can_build(can_build);
-                    g.set_can_release(can_release);
+                    g.set_can_make(can_make);
                     g.set_note(note.into());
                     let rows = rows
                         .into_iter()

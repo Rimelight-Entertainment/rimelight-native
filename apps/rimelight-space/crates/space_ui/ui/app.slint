@@ -44,7 +44,6 @@ import { Tooltip, TooltipBounds, TooltipHub, TooltipOverlay } from "@rimelight_u
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { QuickAction } from "@rimelight_ui/components/quick-action.slint";
 import { QuickCategory, TreeItem } from "@rimelight_design/generated/structs.slint";
-import { InputFocus } from "@rimelight_ui/components/input-focus.slint";
 import { ConnectionState } from "@rimelight_shell/components/connection-state.slint";
 import { Spinner } from "@rimelight_ui/components/spinner.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
@@ -833,8 +832,8 @@ export component AppWindow inherits Window {
     callback sidebar-opened-in-new-tab(int);
     // True on macOS: the menu shortcut uses Cmd+Option+N there, Ctrl+Alt+N elsewhere (set from Rust).
     in property <bool> mac-keys: false;
-    // True while a text field (Input, Textarea, InputNumber) has keyboard focus (components/input-focus.slint).
-    in-out property <bool> input-focused: InputFocus.focused-count > 0;
+    // True while anything that takes text has the keyboard: a field, the page editor or a grid.
+    in-out property <bool> input-focused: TextInputInterface.text-input-focused;
     // Raised by Ctrl+Alt+N (Cmd+Option+N on macOS); the quick action opens its menu on each change (OQ17).
     property <int> quick-menu-request: 0;
     // Modifier keys held down, set from the key events of the modifier keys themselves (capture-key-pressed and

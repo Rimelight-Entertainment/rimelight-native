@@ -11,7 +11,7 @@ use std::rc::Rc;
 use rimelight_editor::{EditorController, HostEvent, RemoteCursor};
 use space_area_content::home::HomeWindow;
 use space_area_content::page::PageWindow;
-use space_area_content::page::{self, EditorBinder, EditorHandle, PageDeps};
+use space_area_content::page::{self, EditorBinder, EditorHandle, PageDeps, Target};
 use space_area_content::presence;
 use space_area_content::routes::{self, Route};
 use space_area_content::scope::{Scope, ScopeReady, ready_scope};
@@ -69,10 +69,10 @@ fn editor_binder(window: slint::Weak<AppWindow>) -> EditorBinder {
 pub fn kind(route: &str) -> &'static str {
     match routes::parse(route) {
         Some(Route::ScopeHome(..)) => "home",
-        Some(Route::Page { .. }) => "page",
+        Some(Route::Page { .. } | Route::GamePage { .. }) => "page",
         Some(Route::PageTypes) => "page-types",
         Some(Route::Reviews) => "reviews",
-        Some(Route::Game) => "game",
+        Some(Route::Game(_)) => "game",
         Some(Route::GameReleases) => "game-releases",
         None => "",
     }
@@ -205,6 +205,18 @@ pub fn projects_loaded(ui: &AppWindow) {
     }
 }
 
+/// What a page needs from this window.
+fn page_deps(ui: &AppWindow, cx: &Context) -> PageDeps {
+    let web = cx.web.clone();
+    PageDeps {
+        binder: editor_binder(ui.as_weak()),
+        on_web: Box::new(move |event| web.borrow_mut().on_editor_event(event)),
+        name: ui.get_user_name().to_string(),
+        // The caller's stable presence colour: the hash of their user id (`presence::colour_for`).
+        color: presence::colour_hex(ui.get_user_id().as_str()),
+    }
+}
+
 /// Wires the content page the route names onto the window, and loads it. The shell calls it when a content page reports
 /// `content-opened`. Routes that are not content pages do nothing.
 pub fn open(ui: &AppWindow, cx: &Context, route: &str) {
@@ -231,19 +243,21 @@ pub fn open(ui: &AppWindow, cx: &Context, route: &str) {
             let Some(scope) = gate(ui, cx, route, scope) else {
                 return;
             };
-            let web = cx.web.clone();
-            let deps = PageDeps {
-                binder: editor_binder(ui.as_weak()),
-                on_web: Box::new(move |event| web.borrow_mut().on_editor_event(event)),
-                name: ui.get_user_name().to_string(),
-                // The caller's stable presence colour: the hash of their user id (`presence::colour_for`).
-                color: presence::colour_hex(ui.get_user_id().as_str()),
+            let target = Target::Page(collection);
+            let deps = page_deps(ui, cx);
+            page::wire(ui, cx.data.clone(), scope, target, &page_id, edit, deps).load();
+        }
+        Route::GamePage { key, page: id } => {
+            let scope = Scope::Project {
+                key,
+                id: String::new(),
             };
-            let view = page::wire(ui, cx.data.clone(), scope, collection, &page_id, edit, deps);
-            view.load();
+            let (target, page_id) = (Target::Game(id), id.to_string());
+            let deps = page_deps(ui, cx);
+            page::wire(ui, cx.data.clone(), scope, target, &page_id, true, deps).load();
         }
         Route::PageTypes => collections::wire(ui, cx.data.clone()).load(),
-        Route::Game => game::wire(ui, cx.data.clone()).load(),
+        Route::Game(key) => game::wire(ui, cx.data.clone(), key).load(),
         Route::GameReleases => game_releases::wire(ui, cx.data.clone()).load(),
         Route::Reviews => {
             let view = review::wire_reviews(ui, cx.data.clone());

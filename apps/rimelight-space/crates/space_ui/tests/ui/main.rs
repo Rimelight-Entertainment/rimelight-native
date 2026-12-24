@@ -558,6 +558,14 @@ const TESTS: &[(&str, fn())] = &[
         game_content::an_item_is_edited_and_saved,
     ),
     (
+        "game_content::a_grid_is_typed_in_and_saved",
+        game_content::a_grid_is_typed_in_and_saved,
+    ),
+    (
+        "game_content::a_page_opens_from_its_form_and_can_be_read",
+        game_content::a_page_opens_from_its_form_and_can_be_read,
+    ),
+    (
         "game_releases::a_draft_goes_live_step_by_step",
         game_releases::a_draft_goes_live_step_by_step,
     ),

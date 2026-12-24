@@ -122,13 +122,13 @@ fn rail_click_selects_the_area_once() {
 }
 
 fn sidebar_click_selects_the_page_once_and_a_new_list_clears_it() {
-    let ui = show(Area::Projects);
+    let ui = show(Area::Company);
 
-    let rows = rows_of(Area::Projects);
+    let rows = rows_of(Area::Company);
     let index = rows
         .iter()
         .position(|row| !matches!(row.kind, SidebarItemKind::Heading))
-        .expect("Projects has a page row");
+        .expect("Company has a page row");
 
     let picks = Rc::new(RefCell::new(Vec::new()));
     {
@@ -159,7 +159,7 @@ fn sidebar_click_selects_the_page_once_and_a_new_list_clears_it() {
 
 fn sidebar_scrolls_when_rows_overflow_and_stops_at_the_end() {
     let ui = show(Area::Projects);
-    // The manifest gives Projects only six parameter-free rows, which fit the window. Add 30 pages so the list overflows.
+    // Projects has no pages of its own until a project is open. Add 30 pages so the list overflows.
     let mut rows: Vec<SidebarItem> = rows_of(Area::Projects);
     for n in 0..30 {
         rows.push(SidebarItem {

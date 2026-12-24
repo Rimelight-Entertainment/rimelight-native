@@ -17,6 +17,7 @@ game_content = { workspace = true }
 uuid = { version = "1", features = ["v4"] }
 space_client = { path = "../../crates/space_client" }
 space_page_kit = { path = "../../crates/space_page_kit" }
+space_proto = { path = "../../crates/space_proto" }
 # The shared toast queue and select rules (rimelight-rs rimelight_ui_kit).
 rimelight_ui_kit = { workspace = true }
 # The shared block editor (rimelight-rs rimelight_editor): the controller, the view rows and the wire macro.
@@ -28,10 +29,13 @@ rimelight_content = { workspace = true }
 # The drive controller and upload queue behind the editor's drive file picker (rimelight-rs drive_ui).
 drive_ui = { workspace = true }
 
-# The native file dialog for the picker's upload (the same dialog the other areas use). Desktop only: Android, iOS and the
-# web have no dialog here.
+# The native file dialog for the picker's upload (the same dialog the other areas use). Desktop only.
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))'.dependencies]
 rfd = "0.15"
+
+# The browser's and the phone's own picker, for the images of game content.
+[target.'cfg(any(target_arch = "wasm32", target_os = "android"))'.dependencies]
+rimelight_platform = { workspace = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # Date.now() for presence timestamps on the web.

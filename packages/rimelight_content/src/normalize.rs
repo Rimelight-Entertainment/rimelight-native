@@ -154,6 +154,11 @@ fn normalize_node(node: &Value) -> Option<Value> {
             }
             Some(Value::Object(out))
         }
+        "value" => {
+            // The text is delivery-only and is dropped here.
+            let part = |key: &str| obj.get(key).cloned().unwrap_or_else(|| json!(""));
+            Some(json!({ "type": "value", "record": part("record"), "field": part("field") }))
+        }
         _ => Some(node.clone()),
     }
 }

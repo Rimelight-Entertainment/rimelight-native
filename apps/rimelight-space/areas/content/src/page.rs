@@ -4,6 +4,9 @@
 //! Routes: `/p/:key/{wiki,blog,docs,legal}/:page`, `/company/{wiki,blog,docs,legal}/:page`, `/company/teams/:id/wiki/:page`, `/company/departments/:id/wiki/:page`,
 //! with `?mode=edit` to start in edit mode.
 //!
+//! It also shows the pages of game content, `/p/:key/content/pages/:page` ([`Target::Game`]). Those have no draft, publishing or
+//! comments here: the text is written into the draft of the page's record, and a game release publishes it.
+//!
 //! Threads. Everything that touches the editor (the Rc-based controller and the Slint page) runs on the UI thread. Worker results
 //! and room events arrive from other threads into an inbox; a UI-thread timer drains it (`pump`), so no closure that crosses
 //! a thread captures this page's state.
@@ -21,9 +24,11 @@ use std::rc::{Rc, Weak as RcWeak};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 use drive_ui::upload::{UploadQueue, UploadView};
 use drive_ui::{DownloadQueue, DriveController, DriveTransport, DriveView, TypeFilter};
-use rimelight_content::editor::EditorDoc;
+use game_content::{FieldDef, FieldKind, Link, MENTIONS, Record, Release, TypeDef};
+use rimelight_content::editor::{EditorDoc, VALUES};
 use rimelight_content::import_page;
 use rimelight_content::sync::{Frame, Received, SyncSession};
 use rimelight_editor::controller::{
@@ -46,12 +51,15 @@ use space_client::content_live::{
 };
 use space_client::drive::{SpaceDrive, TokenSource};
 use space_client::error::ClientError;
+use space_client::game_content::{GameRecord, GameTypes};
 use space_page_kit::load::LoadState;
 use space_page_kit::lock::lock;
 use space_page_kit::page_data::{DataCell, DataSource, decode_picture, error_text};
 use space_page_kit::projects;
+use uuid::Uuid;
 
-use crate::routes::{Collection, home_route};
+use crate::game::status;
+use crate::routes::{Collection, game_page_route, game_route, home_route};
 use crate::scope::{
     Scope, ScopeChoice, can_edit, can_manage, move_targets, parse_access, scope_choices,
 };
@@ -130,6 +138,145 @@ pub struct PageHeader {
     pub can_edit: bool,
     pub can_manage: bool,
     pub has_draft: bool,
+    /// A page of game content.
+    pub game: bool,
+}
+
+/// What the screen shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    Page(Collection),
+    /// A page of game content, by its record.
+    Game(Uuid),
+}
+
+/// A page of game content, with what its text can link to.
+struct GamePage {
+    release: Release,
+    record: Record,
+    status: &'static str,
+    can_edit: bool,
+    /// What each value in a text shows, by record and field.
+    values: HashMap<(String, String), String>,
+}
+
+/// The most choices when something is mentioned, and how many of them may be values.
+const CHOICES: usize = 8;
+const VALUE_CHOICES: usize = 4;
+/// Values longer than this aren't offered for a text.
+const VALUE_MAX: usize = 60;
+
+impl GamePage {
+    /// None when there is no such page.
+    fn new(answer: GameTypes, rows: Vec<GameRecord>, id: Uuid) -> Option<Self> {
+        let mut release = Release {
+            types: answer.types,
+            ..Release::default()
+        };
+        release.records = rows
+            .iter()
+            .filter_map(|row| Some((row.id, row.record()?)))
+            .collect();
+        let row = rows.iter().find(|row| row.id == id)?;
+        let record = release.records.get(&id)?.clone();
+        let ty = release.type_by_id(record.type_id)?;
+        ty.blocks()?;
+        let (status, can_edit) = (status(ty, &record, row), answer.can_edit && !ty.preview);
+        let mut values = HashMap::new();
+        for record in release.records.values() {
+            let fields = release.type_by_id(record.type_id).map(|t| &t.fields);
+            for field in fields.into_iter().flatten() {
+                let link = Link {
+                    record: Some(record.id),
+                    field: Some(field.id),
+                };
+                if field.kind != FieldKind::Blocks
+                    && let Some(text) = release.value_text(&link)
+                {
+                    values.insert((record.id.to_string(), field.id.to_string()), text);
+                }
+            }
+        }
+        Some(Self {
+            release,
+            record,
+            status,
+            can_edit,
+            values,
+        })
+    }
+
+    /// The page as `rimelight_content::import_page` reads it.
+    fn content(&self) -> Value {
+        let ty = self.release.type_by_id(self.record.type_id);
+        let value = |field: Option<&FieldDef>| self.record.values.get(&field?.id);
+        let words = |name: &str| {
+            value(ty.and_then(|t| t.field(name)))
+                .and_then(|v| v.get("text"))
+                .cloned()
+                .unwrap_or_else(|| json!({ FALLBACK_LOCALE: "" }))
+        };
+        let blocks = value(ty.and_then(TypeDef::blocks));
+        json!({
+            "meta": { "slug": self.record.key, "type": "page", "title": words("title"), "description": words("summary") },
+            "content": { "blocks": blocks.unwrap_or(&json!([])), "properties": {} },
+        })
+    }
+
+    /// The records and values that have every word of `query`. A value is found by its record's name and its field's label.
+    fn choices(&self, query: &str) -> Vec<MentionChoice> {
+        let query = query.to_lowercase();
+        let words: Vec<&str> = query.split_whitespace().collect();
+        let has = |text: &str| words.iter().all(|w| text.contains(w));
+        let mut records: Vec<(String, &Record)> = self
+            .release
+            .records
+            .values()
+            .filter(|r| r.id != self.record.id)
+            .map(|r| (self.release.name_of(r), r))
+            .collect();
+        records.sort_by_key(|(name, _)| (name.len(), name.to_lowercase()));
+        let mut values = Vec::new();
+        for (name, record) in &records {
+            let lower = name.to_lowercase();
+            // Without a word of the record's name, every record with such a field would be offered.
+            if !words.iter().any(|w| lower.contains(w)) {
+                continue;
+            }
+            let fields = self.release.type_by_id(record.type_id).map(|t| &t.fields);
+            for field in fields.into_iter().flatten() {
+                let at = (record.id.to_string(), field.id.to_string());
+                let Some(text) = self.values.get(&at) else {
+                    continue;
+                };
+                let fits = !text.is_empty() && !text.contains('\n') && text.len() <= VALUE_MAX;
+                if text != name && fits && has(&format!("{lower} {}", field.label.to_lowercase())) {
+                    values.push(MentionChoice {
+                        entry_id: at.0,
+                        collection: VALUES.into(),
+                        slug: at.1,
+                        title: format!("{name}, {}: {text}", field.label),
+                    });
+                }
+            }
+            if values.len() >= VALUE_CHOICES {
+                break;
+            }
+        }
+        values.truncate(VALUE_CHOICES);
+        let found = records
+            .into_iter()
+            .filter(|(name, r)| has(&format!("{} {}", name.to_lowercase(), r.key)))
+            .map(|(title, r)| MentionChoice {
+                entry_id: r.id.to_string(),
+                collection: MENTIONS.into(),
+                slug: r.key.clone(),
+                title,
+            });
+        let mut out: Vec<MentionChoice> = found.take(CHOICES - values.len()).collect();
+        out.append(&mut values);
+        out
+    }
 }
 
 /// One comment in the panel.
@@ -171,14 +318,16 @@ enum Inbox {
         /// The name of the page's team or department (None for other scopes, or when it is not listed).
         scope_name: Option<String>,
     },
+    GameLoaded(Box<GamePage>),
     LoadFailed(String),
     Comments(Vec<CommentView>),
-    Mentions(Vec<MentionResult>),
+    Mentions(Vec<MentionChoice>),
     DraftOpened(DraftView),
     Published(PublishResult),
     Discarded,
     DraftChanged(DraftView),
-    Live(ContentLiveEvent),
+    /// An event of a room, with the number of the session it came from (0 for the page's main room).
+    Live(u64, ContentLiveEvent),
     Notice(String),
     /// A change went through: reload the page.
     Reload,
@@ -198,6 +347,7 @@ enum Inbox {
     /// A drive's listing changed (the picker's controller of that drive reports it).
     DriveChanged(String),
     /// The upload queue changed: finished uploads refresh their drive's listing.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     UploadsChanged(UploadView),
     /// The picker's file dialog chose a file to upload into `folder` of `drive_id`.
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
@@ -215,6 +365,7 @@ const RESOLVE_BATCH: usize = 50;
 #[derive(Default)]
 struct DriveHost {
     controllers: HashMap<String, Arc<DriveController>>,
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     uploads: Option<Arc<UploadQueue>>,
 }
 
@@ -223,6 +374,8 @@ struct DriveHost {
 struct State {
     drive: DriveHost,
     detail: Option<PageDetail>,
+    /// The page of game content, when the screen shows one.
+    game: Option<GamePage>,
     /// The page types of the page's collection (the route's collection).
     page_types: Vec<PageType>,
     comments: Vec<CommentView>,
@@ -236,6 +389,8 @@ struct State {
     sync: Option<SyncSession>,
     editor: Option<Rc<dyn EditorHandle>>,
     session: Option<ContentLiveSession>,
+    /// Counts the sessions, so a late event of an earlier one is told apart.
+    sessions: u64,
     /// The page's main room, for its `published` event (the main line moved).
     main_session: Option<ContentLiveSession>,
     /// The read-only editor of the published page (read mode), and its handle.
@@ -249,10 +404,10 @@ struct Inner<W: PageWindow> {
     ui: Weak<W>,
     data: DataCell,
     scope: Scope,
-    /// The collection the page's route names.
-    route_collection: Collection,
+    target: Target,
     page_id: String,
-    /// Opens the draft on the first load when the route says `?mode=edit`; cleared after that.
+    /// Opens the draft on the first load when the route says `?mode=edit`; cleared after that. A page of game content is
+    /// written in as soon as it opens, until its room refuses.
     autostart: Cell<bool>,
     deps: PageDeps,
     locale: RefCell<String>,
@@ -274,13 +429,13 @@ impl<W: PageWindow> Clone for Page<W> {
     }
 }
 
-/// Wires the page's callbacks on `ui` for the page `page_id` in `scope`'s `collection`. `edit` starts in edit mode
+/// Wires the page's callbacks on `ui` for the page `page_id` of `scope`. `edit` starts in edit mode
 /// (`?mode=edit`).
 pub fn wire<W: PageWindow>(
     ui: &W,
     data: DataCell,
     scope: Scope,
-    collection: Collection,
+    target: Target,
     page_id: &str,
     edit: bool,
     deps: PageDeps,
@@ -289,7 +444,7 @@ pub fn wire<W: PageWindow>(
         ui: ui.as_weak(),
         data,
         scope,
-        route_collection: collection,
+        target,
         page_id: page_id.to_string(),
         autostart: Cell::new(edit),
         deps,
@@ -345,12 +500,12 @@ pub fn wire<W: PageWindow>(
 impl<W: PageWindow> Page<W> {
     /// The page's route (for copy link and navigation).
     fn route(&self) -> String {
-        crate::routes::page_route(
-            &self.inner.scope,
-            self.inner.route_collection,
-            &self.inner.page_id,
-            false,
-        )
+        match (self.inner.target, &self.inner.scope) {
+            (Target::Page(collection), scope) => {
+                crate::routes::page_route(scope, collection, &self.inner.page_id, false)
+            }
+            (Target::Game(id), scope) => game_page_route(project_key(scope), id),
+        }
     }
 
     /// Loads the page (its published content), its collection's page types, its comments and the caller's drafts; then
@@ -366,10 +521,13 @@ impl<W: PageWindow> Page<W> {
             s.edit = false;
         }
         ui.show_state(LoadState::Loading);
+        let collection = match self.inner.target {
+            Target::Page(collection) => collection.slug(),
+            Target::Game(id) => return self.load_game(id),
+        };
         let id = self.inner.page_id.clone();
         let inbox = self.inner.inbox.clone();
         let me = ui.user_id();
-        let collection = self.inner.route_collection.slug();
         self.run(
             move |api, token| async move {
                 let detail = api.content_page(&token, &id).await?;
@@ -409,6 +567,26 @@ impl<W: PageWindow> Page<W> {
                         drafts,
                         scope_name,
                     },
+                    Err(e) => Inbox::LoadFailed(error_text(&e)),
+                };
+                lock(&inbox).push_back(item);
+            },
+        );
+    }
+
+    /// Loads a page of game content, and every record its text can mention.
+    fn load_game(&self, id: Uuid) {
+        let inbox = self.inner.inbox.clone();
+        self.run(
+            move |api, token| async move {
+                let answer = api.game_types(&token).await?;
+                let rows = api.game_records(&token).await?;
+                Ok(GamePage::new(answer, rows, id))
+            },
+            move |_ui, result| {
+                let item = match result {
+                    Ok(Some(page)) => Inbox::GameLoaded(Box::new(page)),
+                    Ok(None) => Inbox::LoadFailed("There is no such page.".into()),
                     Err(e) => Inbox::LoadFailed(error_text(&e)),
                 };
                 lock(&inbox).push_back(item);
@@ -528,7 +706,10 @@ impl<W: PageWindow> Page<W> {
             .is_some_and(|d| matches!(d.page.visibility, Visibility::Public));
         if !public {
             ui.copy_text(&route);
-            ui.show_notice("Internal page: the link opens in Space");
+            ui.show_notice(match self.inner.target {
+                Target::Page(_) => "Internal page: the link opens in Space",
+                Target::Game(_) => "Link copied. It opens in Space.",
+            });
             return;
         }
         let base = self
@@ -547,8 +728,15 @@ impl<W: PageWindow> Page<W> {
         }
     }
 
-    /// Leaves edit mode: closes the draft room and shows the published page again.
+    /// Leaves edit mode: closes the draft room and shows the published page again. A page of game content goes back to the list.
     pub fn leave(&self) {
+        if let Target::Game(_) = self.inner.target {
+            self.close_session();
+            if let Some(ui) = self.inner.ui.upgrade() {
+                ui.navigate(&game_route(project_key(&self.inner.scope)));
+            }
+            return;
+        }
         self.close_draft_session();
         self.inner.state.borrow_mut().draft = None;
         self.load();
@@ -681,6 +869,9 @@ impl<W: PageWindow> Page<W> {
 
     /// Deletes the page (a soft delete), then opens the home of the scope the page is in. Manage only.
     pub fn delete(&self) {
+        let Target::Page(collection) = self.inner.target else {
+            return;
+        };
         let home = {
             let s = self.inner.state.borrow();
             let Some(detail) = s.detail.as_ref() else {
@@ -695,7 +886,7 @@ impl<W: PageWindow> Page<W> {
                     detail.page.scope_id.as_deref(),
                     &projects::list(),
                 ),
-                self.inner.route_collection,
+                collection,
             )
         };
         let id = self.inner.page_id.clone();
@@ -733,6 +924,9 @@ impl<W: PageWindow> Page<W> {
             return;
         };
         let s = self.inner.state.borrow();
+        if s.game.is_some() {
+            return ui.show_panel("", false, Vec::new());
+        }
         let Some(detail) = s.detail.as_ref() else {
             return;
         };
@@ -758,10 +952,11 @@ impl<W: PageWindow> Page<W> {
     fn bind_view(&self) {
         let published = {
             let s = self.inner.state.borrow();
-            let Some(detail) = s.detail.as_ref() else {
-                return;
-            };
-            published_page(detail)
+            match (&s.game, &s.detail) {
+                (Some(game), _) => Ok(game.content()),
+                (None, Some(detail)) => published_page(detail),
+                (None, None) => return,
+            }
         };
         let loro = match published
             .map_err(|e| e.to_string())
@@ -852,6 +1047,16 @@ impl<W: PageWindow> Page<W> {
                     }
                     self.open_main_room();
                 }
+                Inbox::GameLoaded(page) => {
+                    let live = page.can_edit && self.inner.autostart.get();
+                    let id = page.record.id;
+                    self.inner.state.borrow_mut().game = Some(*page);
+                    self.bind_view();
+                    self.show_page();
+                    if live {
+                        self.connect(ContentRoom::Game(id));
+                    }
+                }
                 Inbox::LoadFailed(text) => {
                     if let Some(ui) = self.inner.ui.upgrade() {
                         ui.show_state(LoadState::Error);
@@ -892,17 +1097,8 @@ impl<W: PageWindow> Page<W> {
                         ui.show_move(true, labels);
                     }
                 }
-                Inbox::Live(event) => self.on_live(event),
-                Inbox::Mentions(hits) => {
-                    let choices: Vec<MentionChoice> = hits
-                        .into_iter()
-                        .map(|h| MentionChoice {
-                            entry_id: h.entry_id,
-                            collection: h.collection,
-                            slug: h.slug,
-                            title: localized(&h.title, FALLBACK_LOCALE),
-                        })
-                        .collect();
+                Inbox::Live(from, event) => self.on_live(from, event),
+                Inbox::Mentions(choices) => {
                     let controller = self.inner.state.borrow().controller.clone();
                     if let Some(controller) = controller {
                         let effects = controller.borrow_mut().set_mention_results(choices);
@@ -928,6 +1124,7 @@ impl<W: PageWindow> Page<W> {
                     }
                 }
                 Inbox::DriveChanged(drive_id) => self.drive_listing_changed(&drive_id),
+                #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
                 Inbox::UploadsChanged(view) => self.uploads_changed(view),
                 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
                 Inbox::UploadPicked {
@@ -946,6 +1143,10 @@ impl<W: PageWindow> Page<W> {
     /// Runs a mention search for the editor's `@` picker. The answer comes back through the inbox (see `Inbox::Mentions`).
     fn search_mentions(&self, query: String) {
         let inbox = self.inner.inbox.clone();
+        if let Some(game) = &self.inner.state.borrow().game {
+            lock(&inbox).push_back(Inbox::Mentions(game.choices(&query)));
+            return;
+        }
         self.run(
             move |api, token| async move { api.content_mentions(&token, &query, Some(8)).await },
             move |_ui, result| {
@@ -956,7 +1157,14 @@ impl<W: PageWindow> Page<W> {
                         Vec::new()
                     }
                 };
-                lock(&inbox).push_back(Inbox::Mentions(hits));
+                let choice = |h: MentionResult| MentionChoice {
+                    entry_id: h.entry_id,
+                    collection: h.collection,
+                    slug: h.slug,
+                    title: localized(&h.title, FALLBACK_LOCALE),
+                };
+                let choices = hits.into_iter().map(choice).collect();
+                lock(&inbox).push_back(Inbox::Mentions(choices));
             },
         );
     }
@@ -965,18 +1173,22 @@ impl<W: PageWindow> Page<W> {
 
     /// The drives the page's picker offers: the organisation's, and the project's for a project page.
     fn drive_choices(&self) -> Vec<(String, String)> {
-        let project = self
-            .inner
-            .state
-            .borrow()
-            .detail
-            .as_ref()
-            .and_then(
-                |detail| match (detail.page.scope_kind, detail.page.scope_id.as_ref()) {
-                    (ScopeKind::Project, Some(id)) => Some(id.clone()),
-                    _ => None,
-                },
-            );
+        let project = match self.inner.target {
+            Target::Game(_) => {
+                let key = project_key(&self.inner.scope);
+                let found = projects::list().into_iter().find(|p| p.key == key);
+                found.map(|p| p.id)
+            }
+            Target::Page(_) => {
+                let s = self.inner.state.borrow();
+                s.detail.as_ref().and_then(|detail| {
+                    match (detail.page.scope_kind, detail.page.scope_id.as_ref()) {
+                        (ScopeKind::Project, Some(id)) => Some(id.clone()),
+                        _ => None,
+                    }
+                })
+            }
+        };
         let mut choices = vec![("org:org".to_string(), "Organization".to_string())];
         if let Some(id) = project {
             choices.push((format!("project:{id}"), "Project".to_string()));
@@ -991,7 +1203,11 @@ impl<W: PageWindow> Page<W> {
         let mut editor = controller.borrow_mut();
         editor.set_field_specs(rimelight_editor::registry_field_specs());
         editor.set_drive_choices(choices);
-        editor.resolve_drive_references()
+        let mut effects = editor.resolve_drive_references();
+        if let Some(game) = &self.inner.state.borrow().game {
+            effects.extend(editor.set_live_values(game.values.clone()));
+        }
+        effects
     }
 
     /// The editors the page shows: the draft's (in edit mode) and the read-only view's.
@@ -1056,6 +1272,7 @@ impl<W: PageWindow> Page<W> {
     }
 
     /// The upload queue of the picker, made on first use. Its changes come back through the inbox.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     fn upload_queue(&self) -> Option<Arc<UploadQueue>> {
         let known = self.inner.state.borrow().drive.uploads.clone();
         if known.is_some() {
@@ -1198,6 +1415,7 @@ impl<W: PageWindow> Page<W> {
     }
 
     /// The upload queue changed. Each finished upload refreshes its drive's listing, so the new file shows.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     fn uploads_changed(&self, view: UploadView) {
         for item in &view.finished {
             let controller = self
@@ -1325,6 +1543,11 @@ impl<W: PageWindow> Page<W> {
     /// Sends one comment change from the editor (submit, resolve or reopen) on the draft when the page is in edit mode, then
     /// reloads the page's comments. The comments come back through the inbox.
     fn send_comment(&self, request: CommentRequest) {
+        if let Target::Game(_) = self.inner.target {
+            let text = "Pages of game content don't have comments.";
+            lock(&self.inner.inbox).push_back(Inbox::Notice(text.into()));
+            return;
+        }
         let page_id = self.inner.page_id.clone();
         let draft_id = self
             .inner
@@ -1363,22 +1586,26 @@ impl<W: PageWindow> Page<W> {
         );
     }
 
-    /// Connects the editor to the draft's room (edit mode). The first frame is the snapshot the editor starts from.
     fn connect_draft(&self, draft: &DraftView) {
+        self.connect(ContentRoom::Draft(draft.id.clone()));
+    }
+
+    /// Connects the editor to a room it writes in (edit mode). The first frame is the snapshot the editor starts from.
+    fn connect(&self, room: ContentRoom) {
         let Some(source) = self.inner.data.borrow().clone() else {
             return;
         };
         let Some(token) = source.token() else { return };
         let inbox = self.inner.inbox.clone();
+        let number = {
+            let mut s = self.inner.state.borrow_mut();
+            s.sessions += 1;
+            s.sessions
+        };
         let sink: ContentEventSink = space_client::content_live::content_sink(move |event| {
-            lock(&inbox).push_back(Inbox::Live(event));
+            lock(&inbox).push_back(Inbox::Live(number, event));
         });
-        let session = ContentLiveSession::connect(
-            source.api(),
-            token,
-            ContentRoom::Draft(draft.id.clone()),
-            sink,
-        );
+        let session = ContentLiveSession::connect(source.api(), token, room, sink);
         let mut s = self.inner.state.borrow_mut();
         s.session = Some(session);
         s.edit = true;
@@ -1401,7 +1628,7 @@ impl<W: PageWindow> Page<W> {
         let Some(token) = source.token() else { return };
         let inbox = self.inner.inbox.clone();
         let sink: ContentEventSink = space_client::content_live::content_sink(move |event| {
-            lock(&inbox).push_back(Inbox::Live(event));
+            lock(&inbox).push_back(Inbox::Live(0, event));
         });
         let session = ContentLiveSession::connect(
             source.api(),
@@ -1413,10 +1640,17 @@ impl<W: PageWindow> Page<W> {
     }
 
     /// Handles a live event: a frame goes to the sync session, an event to the page.
-    fn on_live(&self, event: ContentLiveEvent) {
+    fn on_live(&self, from: u64, event: ContentLiveEvent) {
         let Some(ui) = self.inner.ui.upgrade() else {
             return;
         };
+        let over = {
+            let s = self.inner.state.borrow();
+            from != 0 && (from != s.sessions || s.session.is_none())
+        };
+        if over {
+            return;
+        }
         match event {
             ContentLiveEvent::Connected => ui.show_connection(""),
             ContentLiveEvent::Disconnected { reason, retry_in } => {
@@ -1424,6 +1658,22 @@ impl<W: PageWindow> Page<W> {
                     "{reason}, reconnecting in {} s",
                     retry_in.as_secs().max(1)
                 ));
+            }
+            // A main-room end is not the draft's: only the draft's session stops the editor.
+            ContentLiveEvent::Ended { .. } if from == 0 => {}
+            ContentLiveEvent::Ended { reason } if matches!(self.inner.target, Target::Game(_)) => {
+                let text = match reason.as_str() {
+                    "forbidden" | "unsupported" => {
+                        "You can read this page, but not change it here."
+                    }
+                    "not_found" => "This page was deleted.",
+                    "unauthorized" => "Sign in again to keep editing.",
+                    _ => "Editing stopped. Open the page again to go on.",
+                };
+                ui.show_connection("");
+                ui.show_notice(text);
+                self.inner.autostart.set(false);
+                self.load();
             }
             ContentLiveEvent::Ended { reason } => {
                 let text = match reason.as_str() {
@@ -1433,7 +1683,6 @@ impl<W: PageWindow> Page<W> {
                     "unauthorized" => "Sign in again to keep editing.".to_string(),
                     _ => format!("Editing stopped: {reason}"),
                 };
-                // A main-room end is not the draft's: only the draft's session stops the editor.
                 self.inner.state.borrow_mut().session = None;
                 if self.inner.state.borrow().edit {
                     self.inner.state.borrow_mut().edit = false;
@@ -1727,12 +1976,30 @@ impl<W: PageWindow> Page<W> {
             return;
         };
         let s = self.inner.state.borrow();
-        let Some(detail) = s.detail.as_ref() else {
+        if let Some(game) = &s.game {
+            ui.show_header(PageHeader {
+                title: game.release.name_of(&game.record),
+                collection: "Game content".into(),
+                scope_label: String::new(),
+                visibility: "",
+                status: game.status,
+                can_edit: false,
+                can_manage: false,
+                has_draft: false,
+                game: true,
+            });
+            self.show_panel();
+            ui.show_state(LoadState::Loaded);
+            ui.show_mode(s.edit);
+            return;
+        }
+        let (Some(detail), Target::Page(collection)) = (s.detail.as_ref(), self.inner.target)
+        else {
             return;
         };
         let locale = self.inner.locale.borrow().clone();
         let access = parse_access(&detail.page.my_access);
-        let collection = s
+        let page_type = s
             .page_types
             .iter()
             .find(|c| c.slug == detail.page.page_type)
@@ -1745,21 +2012,26 @@ impl<W: PageWindow> Page<W> {
         );
         ui.show_header(PageHeader {
             title: localized(&detail.page.title, &locale),
-            collection,
-            scope_label: crate::home::scope_label(
-                &scope,
-                self.inner.route_collection,
-                s.scope_name.as_deref(),
-            ),
+            collection: page_type,
+            scope_label: crate::home::scope_label(&scope, collection, s.scope_name.as_deref()),
             visibility: visibility_label(detail.page.visibility),
             status: status_label(&detail.page.status),
             can_edit: can_edit(access),
             can_manage: can_manage(access),
             has_draft: s.draft.is_some(),
+            game: false,
         });
         self.show_panel();
         ui.show_state(LoadState::Loaded);
         ui.show_mode(s.edit);
+    }
+}
+
+/// The key of the project a scope is.
+fn project_key(scope: &Scope) -> &str {
+    match scope {
+        Scope::Project { key, .. } => key,
+        _ => "",
     }
 }
 
@@ -1971,6 +2243,57 @@ mod tests {
         assert_eq!(rows[1].value, "x, y");
         assert_eq!(rows[2].value, "3.5");
         assert_eq!(rows[3].value, r#"{"k":1}"#);
+    }
+
+    #[test]
+    fn a_text_can_mention_records_and_their_values() {
+        let id = Uuid::from_u128;
+        let types: GameTypes = serde_json::from_value(json!({ "canEdit": true, "roles": [], "types": [
+            { "id": id(1), "name": "Fruit", "class": "entity", "label": "Fruit", "plural": "Fruits", "key": "fruit",
+              "codes": { "from": 1, "to": 9 }, "field": [
+                { "id": id(10), "name": "display_name", "label": "Name", "kind": "text", "translated": true, "needed_by": ["client"] },
+                { "id": id(11), "name": "cap", "label": "Cap", "kind": "integer", "default": 5, "needed_by": ["api"] } ]},
+            { "id": id(2), "name": "Page", "class": "page", "label": "Page", "plural": "Pages", "key": "page", "field": [
+                { "id": id(20), "name": "title", "label": "Title", "kind": "text", "translated": true },
+                { "id": id(21), "name": "text", "label": "Text", "kind": "blocks" } ]},
+        ]}))
+        .unwrap();
+        let row = |n: u128, ty: u128, key: &str, field: u128, name: &str| {
+            let mut row = GameRecord {
+                id: id(n),
+                type_id: id(ty),
+                key: key.into(),
+                ..GameRecord::default()
+            };
+            let mut record = row.record().unwrap();
+            let text = json!({ "text": { "en": name } });
+            record.values.insert(id(field), text);
+            row.body = Some(record.canonical().unwrap());
+            row
+        };
+        let rows = vec![
+            row(100, 1, "fruit.apple", 10, "Red apple"),
+            row(101, 1, "fruit.pear", 10, "Pear"),
+            row(200, 2, "page.apples", 20, "All about apples"),
+        ];
+        let page = GamePage::new(types.clone(), rows.clone(), id(200)).unwrap();
+        assert!(page.can_edit);
+        assert_eq!(page.content()["meta"]["title"]["en"], "All about apples");
+        assert!(import_page(&page.content()).is_ok());
+        let titles = |query: &str| -> Vec<String> {
+            page.choices(query).into_iter().map(|c| c.title).collect()
+        };
+        assert_eq!(titles("appl"), ["Red apple", "Red apple, Cap: 5"]);
+        assert_eq!(titles("apple cap"), ["Red apple, Cap: 5"]);
+        assert_eq!(titles("cap"), Vec::<String>::new());
+        assert_eq!(titles(""), ["Pear", "Red apple"]);
+        let value = page.choices("apple cap").remove(0);
+        assert_eq!(value.collection, VALUES);
+        assert_eq!(page.values[&(value.entry_id, value.slug)], "5");
+        assert!(
+            GamePage::new(types, rows, id(100)).is_none(),
+            "a fruit has no text"
+        );
     }
 
     #[test]

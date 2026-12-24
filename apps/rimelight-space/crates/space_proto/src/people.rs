@@ -11,8 +11,65 @@ use serde::{Deserialize, Serialize};
 pub const ROLE_ADMIN: &str = "admin";
 /// Built-in role: HR. Sees personal contact fields of everyone.
 pub const ROLE_HR: &str = "hr";
-/// The only role names the API accepts.
-pub const ROLES: &[&str] = &[ROLE_ADMIN, ROLE_HR];
+/// A role an admin can give, and what it allows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Role {
+    pub key: &'static str,
+    pub name: &'static str,
+    pub description: &'static str,
+}
+
+const fn role(key: &'static str, name: &'static str, description: &'static str) -> Role {
+    Role {
+        key,
+        name,
+        description,
+    }
+}
+
+/// The only roles the API accepts, in the order they are listed.
+pub const ROLES: &[Role] = &[
+    role(
+        ROLE_ADMIN,
+        "Admin",
+        "Full access, including users, the organisation and roles.",
+    ),
+    role(
+        ROLE_HR,
+        "HR",
+        "Sees the personal contact fields of everyone.",
+    ),
+    role(
+        "game_editor",
+        "Game editor",
+        "Changes drafts of game content.",
+    ),
+    role(
+        "game_schema_editor",
+        "Game type editor",
+        "Changes drafts of game content, and the types they follow.",
+    ),
+    role(
+        "game_reviewer",
+        "Game reviewer",
+        "Approves releases of game content.",
+    ),
+    role(
+        "release_manager",
+        "Release manager",
+        "Tests, publishes and drops releases of game content. Making one also needs a role that sees all of it.",
+    ),
+    role(
+        "game_see_all",
+        "Sees all game content",
+        "Sees game content that is limited to roles they don't have.",
+    ),
+];
+
+/// A role as people read it. One this app doesn't know keeps its key.
+pub fn role_name(key: &str) -> &str {
+    ROLES.iter().find(|r| r.key == key).map_or(key, |r| r.name)
+}
 
 /// Largest avatar upload accepted, in bytes (5 MB).
 pub const AVATAR_MAX_BYTES: usize = 5 * 1024 * 1024;

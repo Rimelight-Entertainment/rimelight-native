@@ -14,11 +14,14 @@ mod review;
 mod stage;
 mod types;
 
-pub use check::{Problem, Severity, case_of, check, elements, number_digits, number_typed};
+pub use check::{
+    Link, MENTIONS, Problem, Severity, case_of, check, elements, link_of, number_digits,
+    number_typed,
+};
 pub use compile::{Classified, Compiled, PACK_FORMAT, PackKind, ReleaseClass, classify, compile};
 pub use convert::{converted, type_changes};
-pub use record::{Mark, Record, Text};
-pub use review::{Change, ChangeKind, FieldChange, change, changed_types, changes};
+pub use record::{Mark, Record, Roles, Text};
+pub use review::{Change, ChangeKind, FieldChange, View, change, changed_types, changes};
 pub use stage::{
     Built, Candidate, DevBuild, Draft, Packed, ReleaseList, ReleasePage, ReleaseRow, Restored,
     Stage, StageError, StagePage, Stored, build, dev_request, moved, pack_up,
@@ -44,6 +47,9 @@ pub struct Release {
     pub records: BTreeMap<Uuid, Record>,
     /// The languages that are on, besides English.
     pub languages: Vec<String>,
+    /// The records that hold something this person can't see, with the hash of their whole contents. Such a record is here
+    /// without those parts, or missing.
+    pub filtered: BTreeMap<Uuid, String>,
 }
 
 impl Release {
@@ -53,6 +59,27 @@ impl Release {
 
     pub fn type_by_name(&self, name: &str) -> Option<&TypeDef> {
         self.types.iter().find(|t| t.name == name)
+    }
+
+    /// Whether a record is an internal page about nothing in the game, such as a design document. One that was never public
+    /// saves directly and is in no release.
+    pub fn is_doc(&self, record: &Record) -> bool {
+        let page = self
+            .type_by_id(record.type_id)
+            .filter(|t| t.class == Class::Page);
+        let about = |ty: &TypeDef| record.values.get(&ty.field("entity")?.id).cloned();
+        page.is_some_and(|ty| about(ty).is_none_or(|v| v.is_null()))
+            && record.mark == Some(Mark::Internal)
+    }
+
+    /// What a value in a text shows, such as the damage of a spell. None when the link leads nowhere.
+    pub fn value_text(&self, link: &Link) -> Option<String> {
+        let record = self.records.get(&link.record?)?;
+        let Some(id) = link.field else {
+            return Some(self.name_of(record));
+        };
+        let field = self.type_by_id(record.type_id)?.field_by_id(id)?;
+        Some(self.shown(field, check::value_of(record, field)?))
     }
 
     /// The hash of every image a record has.
@@ -82,10 +109,16 @@ impl Release {
 
     /// The hash of what the release contains: every record id with the hash of its contents, in id order.
     pub fn content_hash(&self) -> Result<String, canonical::Error> {
-        let mut lines = String::new();
+        let mut hashes = self.filtered.clone();
         for (id, record) in &self.records {
-            lines.push_str(&format!("{id} {}\n", record.hash()?));
+            if !hashes.contains_key(id) {
+                hashes.insert(*id, record.hash()?);
+            }
         }
+        let lines: String = hashes
+            .iter()
+            .map(|(id, hash)| format!("{id} {hash}\n"))
+            .collect();
         Ok(canonical::sha256(lines.as_bytes()))
     }
 }

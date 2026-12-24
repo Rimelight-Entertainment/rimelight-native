@@ -2079,9 +2079,12 @@ mod tests {
 
         c.toggle_archive("id-b");
         c.restore("id-d");
-        assert!(fake.calls().contains(
-            &"update:id-b:title=None:pinned=None:archived=Some(true):trashed=None".to_owned()
-        ));
+        assert!(
+            fake.calls().contains(
+                &"update:id-b:title=None:pinned=Some(false):archived=Some(true):trashed=None"
+                    .to_owned()
+            )
+        );
         assert!(fake.calls().contains(
             &"update:id-d:title=None:pinned=None:archived=None:trashed=Some(false)".to_owned()
         ));

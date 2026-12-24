@@ -11,6 +11,9 @@ use serde_json::{Map, Value, json};
 /// The character stored for an inline icon.
 pub const ICON_CHAR: char = '\u{FFFC}';
 
+/// The character stored for a live value of a game record. What it shows is looked up, never stored.
+pub const VALUE_CHAR: char = '\u{25C6}';
+
 /// Marks in canonical order (the order of the normal form and of exported `marks`).
 pub const CANON_MARKS: [&str; 5] = ["bold", "italic", "underline", "strikethrough", "code"];
 
@@ -50,7 +53,7 @@ pub fn is_rich_nodes(value: &Value) -> bool {
 fn is_known_node(node: &Value) -> bool {
     matches!(
         node.get("type").and_then(Value::as_str),
-        Some("text" | "link" | "mention" | "emoji" | "icon")
+        Some("text" | "link" | "mention" | "emoji" | "icon" | "value")
     )
 }
 
@@ -144,6 +147,12 @@ pub fn import_rich(text: &LoroText, nodes: &[Value]) -> Result<(), Error> {
                     json_to_loro(&Value::Object(value)),
                 ))?;
             }
+            "value" => {
+                let start = text.len_unicode();
+                map_loro(text.insert(start, &VALUE_CHAR.to_string()))?;
+                let value = json!({ "record": str_field(node, "record"), "field": str_field(node, "field") });
+                map_loro(text.mark(start..start + 1, "value", json_to_loro(&value)))?;
+            }
             other => return Err(Error::UnknownInline(other.to_string())),
         }
     }
@@ -197,6 +206,10 @@ pub(crate) fn runs_to_nodes(runs: Vec<TextDelta>) -> Value {
         } else if let Some(icon) = attr("icon") {
             for _ in insert.chars().filter(|c| *c == ICON_CHAR) {
                 raw.push(with_type(icon.clone(), "icon"));
+            }
+        } else if let Some(value) = attr("value") {
+            for _ in insert.chars().filter(|c| *c == VALUE_CHAR) {
+                raw.push(with_type(value.clone(), "value"));
             }
         } else if let Some(emoji) = attr("emoji") {
             let mut node = Map::new();

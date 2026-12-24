@@ -40,6 +40,8 @@ pub enum ContentRoom {
     Page(String),
     /// A draft id (`POST /v1/content/drafts/:id/live-ticket`). The socket may send updates.
     Draft(String),
+    /// A page of game content, by its record. The socket may send updates when the person may change content.
+    Game(uuid::Uuid),
 }
 
 /// A room event that does not end the session (the `closed` event does).
@@ -273,6 +275,7 @@ async fn run(
         let ticket = match &room {
             ContentRoom::Page(id) => api.content_page_live_ticket(&token, id).await,
             ContentRoom::Draft(id) => api.content_draft_live_ticket(&token, id).await,
+            ContentRoom::Game(id) => api.game_page_live_ticket(&token, *id).await,
         };
         let ticket = match ticket {
             Ok(ticket) => ticket,

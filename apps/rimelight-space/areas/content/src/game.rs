@@ -4,12 +4,16 @@
 //!
 //! The form itself is in [`crate::game_form`]. An image is uploaded as soon as it is chosen, and the draft holds its hash.
 
-use crate::game_form::{Action, Form, GameField, LANGUAGES, RowAt};
-use crate::game_releases::{day_text, shown};
-use game_content::{
-    FieldDef, FieldKind, Mark, Need, Record, Release, Repeat, SOURCE_LANGUAGE, Severity, TypeDef,
-    change, check, number_digits,
+use crate::game_form::{
+    Action, Form, GameField, Grid, GridColumn, GridRow, LANGUAGES, PLACES, RoleChoice, RowAt, few,
 };
+use crate::game_releases::{day_text, shown};
+use crate::routes::game_page_route;
+use game_content::{
+    Class, FieldDef, FieldKind, Mark, Need, Record, Release, Repeat, SOURCE_LANGUAGE, Severity,
+    TypeDef, change, check, number_digits,
+};
+use serde_json::Value;
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 use space_client::error::ClientError;
 use space_client::game_content::{GameRecord, GameVersion};
@@ -107,8 +111,16 @@ struct Shared {
     /// The server's rows, by record id.
     rows: BTreeMap<Uuid, GameRecord>,
     can_edit: bool,
+    /// The roles that content can be limited to.
+    roles: Vec<String>,
     listing: Listing,
+    /// What the list is searched for, in lowercase. A search covers every type.
+    find: String,
     form: Option<Form>,
+    /// Every record of the type at once, while someone edits them that way.
+    grid: Option<Grid>,
+    /// The grid as the window has it.
+    grid_rows: Vec<GridRow>,
     saving: bool,
     /// The images seen so far, by hash.
     pictures: HashMap<String, SharedPixelBuffer<Rgba8Pixel>>,
@@ -125,6 +137,7 @@ impl Shared {
 
     fn table(&self) -> Vec<GameRow> {
         match self.listing {
+            _ if !self.find.is_empty() => {}
             Listing::Types => return self.release.types.iter().map(type_row).collect(),
             Listing::Fields(id) => {
                 return self
@@ -147,6 +160,9 @@ impl Shared {
                 let row = self.rows.get(&record.id)?;
                 let ty = self.release.type_by_id(record.type_id)?;
                 let status = match &self.listing {
+                    _ if !self.find.is_empty() => {
+                        self.matches(record).then(|| status(ty, record, row).into())
+                    }
                     Listing::Nothing | Listing::Types | Listing::Fields(_) => return None,
                     Listing::Type(id) => (ty.id == *id).then(|| status(ty, record, row).into()),
                     Listing::Drafts => (row.draft && !ty.preview)
@@ -175,6 +191,31 @@ impl Shared {
             .collect();
         rows.sort_by(|a, b| a.key.cmp(&b.key));
         rows
+    }
+
+    /// Whether a record's name, key, player code or texts have what is searched for. Only what the person may see is here.
+    fn matches(&self, record: &Record) -> bool {
+        fn any_text(value: &Value, find: &str) -> bool {
+            match value {
+                // Ids and hashes of images aren't words.
+                Value::String(text) => {
+                    Uuid::parse_str(text).is_err()
+                        && text.len() != 64
+                        && text.to_lowercase().contains(find)
+                }
+                Value::Array(items) => items.iter().any(|v| any_text(v, find)),
+                Value::Object(parts) => parts.values().any(|v| any_text(v, find)),
+                _ => false,
+            }
+        }
+        record.key.contains(&self.find)
+            || record.code.is_some_and(|c| format!("#{c}") == self.find)
+            || self
+                .release
+                .name_of(record)
+                .to_lowercase()
+                .contains(&self.find)
+            || record.values.values().any(|v| any_text(v, &self.find))
     }
 
     /// How many errors each record has.
@@ -252,7 +293,10 @@ impl Shared {
             };
             let mut after = before.clone();
             after.records.insert(id, record);
-            let mut text = format!("{}, {}", version.version, day_text(&version.live_at));
+            let mut text = day_text(&version.live_at);
+            if !version.version.is_empty() {
+                text = format!("{}, {text}", version.version);
+            }
             if let Some(name) = &version.made_by {
                 text.push_str(&format!(", {name}"));
             }
@@ -309,6 +353,137 @@ impl Shared {
         (fields, others)
     }
 
+    /// What the form would break in other records that are live or ready, when it is released: retiring something that
+    /// another person's ready draft uses, for example.
+    fn breaks(&self) -> Vec<String> {
+        let form = self.form.as_ref();
+        let stored = form.and_then(|f| Some((f, &f.record.as_ref()?.0)));
+        stored.map_or_else(Vec::new, |(form, base)| {
+            self.broken_by(&[form.filled(base.clone())])
+        })
+    }
+
+    /// What changes to some records would break in others that are live or ready.
+    fn broken_by(&self, changed: &[Record]) -> Vec<String> {
+        let errors = |release: &Release| -> BTreeMap<(Uuid, String), Uuid> {
+            check(release, None)
+                .into_iter()
+                .filter(|p| p.severity == Severity::Error)
+                .filter_map(|p| {
+                    let id = p.subject.filter(|id| changed.iter().all(|r| r.id != *id))?;
+                    Some(((id, p.text), id))
+                })
+                .collect()
+        };
+        let before = errors(&self.release);
+        let mut release = self.release.clone();
+        let changed = changed.iter().map(|r| (r.id, r.clone()));
+        release.records.extend(changed);
+        errors(&release)
+            .into_iter()
+            .filter(|(problem, _)| !before.contains_key(problem))
+            .filter(|(_, id)| self.rows.get(id).is_some_and(|r| r.ready || !r.draft))
+            .map(|((_, text), _)| text)
+            .collect()
+    }
+
+    /// What is wrong in the grid, by record and field, and what is wrong with a changed record as a whole.
+    fn grid_problems(&self) -> (BTreeMap<(Uuid, Uuid), String>, Vec<String>) {
+        let (mut cells, mut changed) = (BTreeMap::new(), Vec::new());
+        let Some(grid) = &self.grid else {
+            return (cells, changed);
+        };
+        let records = grid.records();
+        let mut release = self.release.clone();
+        release
+            .records
+            .extend(records.iter().map(|r| (r.id, r.clone())));
+        for problem in check(&release, None) {
+            let Some(id) = problem
+                .subject
+                .filter(|_| problem.severity == Severity::Error)
+            else {
+                continue;
+            };
+            if let Some(field) = problem.field {
+                let text = problem.text.split_once(": ").map_or("", |(_, rest)| rest);
+                cells.entry((id, field)).or_insert_with(|| text.to_string());
+            }
+            if records.iter().any(|r| r.id == id) {
+                changed.push(problem.text);
+            }
+        }
+        (cells, changed)
+    }
+
+    /// Why the records changed in the grid can't be marked ready. None when they can, or aren't.
+    fn grid_not_ready(&self) -> Option<String> {
+        let grid = self.grid.as_ref().filter(|g| g.ready)?;
+        let (_, mut problems) = self.grid_problems();
+        problems.extend(self.broken_by(&grid.records()));
+        (!problems.is_empty())
+            .then(|| format!("Fix these before marking them ready: {}", few(problems)))
+    }
+
+    /// The form's record as players see it, and the hash of its picture. Nothing while it is being edited.
+    fn preview(&self) -> (Vec<PreviewLine>, Option<String>) {
+        let line = |style, label: &str, text: &str| PreviewLine {
+            style,
+            label: label.into(),
+            text: text.into(),
+        };
+        let shown = self.form.as_ref().filter(|f| !f.place.is_empty());
+        let Some((form, ty)) = shown.and_then(|f| Some((f, self.release.type_by_id(f.type_id)?)))
+        else {
+            return Default::default();
+        };
+        let base = form.record.as_ref();
+        let record = form.filled(base.map_or_else(|| blank(ty), |(record, _)| record.clone()));
+        let game = form.place == "game";
+        let why = match record.mark {
+            Some(Mark::Internal) => "Players don't see this. It is for staff only.",
+            Some(Mark::NotListed) => {
+                "Players can meet this in the game, but no list, search or page shows it."
+            }
+            None if game && ty.class == Class::Page => "Pages are only on the web.",
+            None => "",
+        };
+        // A page can show a value of the record that is being edited.
+        let mut release = self.release.clone();
+        release.records.insert(record.id, record.clone());
+        let view = release.view(&record, &form.language, game);
+        let Some(view) = view.filter(|_| why.is_empty()) else {
+            return (vec![line("note", "", why)], None);
+        };
+        let mut out = vec![line("title", "", &view.name)];
+        let gone = if view.retired { ", retired" } else { "" };
+        out.push(line("note", "", &format!("{}{gone}", view.kind)));
+        out.extend(view.intro.iter().map(|text| line("text", "", text)));
+        for (group, facts) in &view.sections {
+            if !group.is_empty() {
+                out.push(line("section", "", group));
+            }
+            out.extend(facts.iter().map(|(label, text)| line("fact", label, text)));
+        }
+        if !view.text.is_empty() {
+            out.push(line("section", "", "Page"));
+        }
+        out.extend(view.text.iter().map(|text| line("text", "", text)));
+        (out, view.image)
+    }
+
+    /// Why the form can't be marked ready. None when it can, or isn't marked.
+    fn not_ready(&self) -> Option<String> {
+        self.form.as_ref().filter(|form| form.ready)?;
+        let (fields, mut text) = self.problems();
+        text.extend(self.breaks());
+        if fields.is_empty() && text.is_empty() {
+            return None;
+        }
+        text.push("Fix these before marking it ready".to_string());
+        Some(text.join(". "))
+    }
+
     fn view(&self, with_errors: bool) -> Option<GameForm> {
         let form = self.form.as_ref()?;
         let ty = self.release.type_by_id(form.type_id)?;
@@ -338,8 +513,15 @@ impl Shared {
             retired: form.retired,
             used_by_code: form.used_by_code,
             mark: mark_value(form.mark),
+            roles: match form.mark {
+                Some(Mark::Internal) => form.role_choices(&form.roles),
+                _ => Vec::new(),
+            },
             language: form.language.clone(),
+            place: form.place,
+            preview: self.preview().0,
             discard: match row {
+                _ if !form.hidden.is_empty() => "",
                 Some(row) if row.draft && can_edit && row.live => "Discard draft",
                 Some(row) if row.draft && can_edit => "Delete",
                 _ => "",
@@ -349,6 +531,8 @@ impl Shared {
             } else if row.is_some_and(|r| r.moved) {
                 "The live version changed after this draft was started. Save to keep the draft, or discard it to start \
                  again from live."
+            } else if form.hidden.iter().any(|id| ty.field_by_id(*id).is_none()) {
+                "Some items in its lists are limited to roles you don't have, so they aren't shown. Saving keeps them."
             } else {
                 ""
             },
@@ -380,10 +564,17 @@ impl Shared {
         names.join(", ")
     }
 
+    fn grid_shown(&self) -> Vec<GridRow> {
+        let grid = self.grid.as_ref();
+        grid.map_or_else(Vec::new, |g| g.shown(&self.grid_problems().0))
+    }
+
     /// The images on screen, as (index, hash).
     fn images(&self) -> Vec<(usize, String)> {
         let form = self.form.as_ref();
-        form.map_or_else(Vec::new, |form| form.images(&self.release))
+        let mut out = form.map_or_else(Vec::new, |form| form.images(&self.release));
+        out.extend(self.preview().1.map(|hash| (PREVIEW, hash)));
+        out
     }
 
     /// What the row at `index` edits.
@@ -392,7 +583,7 @@ impl Shared {
     }
 }
 
-fn status(ty: &TypeDef, record: &Record, row: &GameRecord) -> &'static str {
+pub(crate) fn status(ty: &TypeDef, record: &Record, row: &GameRecord) -> &'static str {
     match row {
         _ if ty.preview => "Preview",
         r if !r.draft && record.retired => "Retired",
@@ -415,7 +606,22 @@ fn blank(ty: &TypeDef) -> Record {
         mark: None,
         values: BTreeMap::new(),
         marks: BTreeMap::new(),
+        roles: Default::default(),
+        limits: BTreeMap::new(),
     }
+}
+
+/// The place of the preview's picture among the pictures of a form.
+pub const PREVIEW: usize = usize::MAX;
+
+/// One line of a preview.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PreviewLine {
+    /// `title`, `note`, `text`, `section` or `fact`.
+    pub style: &'static str,
+    /// Of a fact.
+    pub label: String,
+    pub text: String,
 }
 
 /// The form as the window shows it.
@@ -430,8 +636,13 @@ pub struct GameForm {
     pub used_by_code: bool,
     /// One of [`MARKS`].
     pub mark: &'static str,
+    /// The roles it can be limited to. Empty when it isn't staff only.
+    pub roles: Vec<RoleChoice>,
     /// One of [`crate::game_form::LANGUAGES`].
     pub language: String,
+    /// One of [`PLACES`], and what the record looks like there.
+    pub place: &'static str,
+    pub preview: Vec<PreviewLine>,
     /// The label of the button that discards the draft. Empty when there is none.
     pub discard: &'static str,
     pub note: &'static str,
@@ -456,7 +667,7 @@ pub trait GameWindow: slint::ComponentHandle + 'static {
     fn show_form(&self, form: Option<GameForm>);
     /// A field's value changed: updates its row without rebuilding the others, so typing keeps the focus.
     fn show_value(&self, index: usize, value: &str);
-    /// Shows the picture of an image field.
+    /// Shows the picture of an image field, or of the preview at [`PREVIEW`].
     fn show_picture(&self, index: usize, picture: &SharedPixelBuffer<Rgba8Pixel>);
     /// Shows the versions of the record in the form.
     fn show_history(&self, text: &str);
@@ -465,6 +676,7 @@ pub trait GameWindow: slint::ComponentHandle + 'static {
     fn ask_reload(&self);
     fn on_reload(&self, f: impl Fn() + 'static);
     fn on_select_type(&self, f: impl Fn(String) + 'static);
+    fn on_find(&self, f: impl Fn(String) + 'static);
     fn on_new(&self, f: impl Fn() + 'static);
     fn on_edit(&self, f: impl Fn(String) + 'static);
     fn on_cancel(&self, f: impl Fn() + 'static);
@@ -476,18 +688,41 @@ pub trait GameWindow: slint::ComponentHandle + 'static {
     fn on_retired_changed(&self, f: impl Fn(bool) + 'static);
     fn on_used_by_code_changed(&self, f: impl Fn(bool) + 'static);
     fn on_mark_changed(&self, f: impl Fn(String) + 'static);
+    /// A role was ticked or unticked for a row, or for the whole record at -1.
+    fn on_role_toggled(&self, f: impl Fn(i32, String) + 'static);
     fn on_select_language(&self, f: impl Fn(String) + 'static);
     fn on_confirm_text(&self, f: impl Fn(i32) + 'static);
     /// A button of a row, by the row and the name of an [`Action`].
     fn on_row_action(&self, f: impl Fn(i32, String) + 'static);
     fn on_choose_image(&self, f: impl Fn(i32) + 'static);
     fn on_discard(&self, f: impl Fn() + 'static);
+    /// The text of the page in the form was asked for.
+    fn on_open_page(&self, f: impl Fn() + 'static);
+    fn navigate(&self, route: &str);
+    /// Edit, or one of the previews.
+    fn on_select_place(&self, f: impl Fn(String) + 'static);
+    /// Opens the grid. None closes it.
+    fn show_grid(&self, grid: Option<(Vec<GridColumn>, Vec<GridRow>)>);
+    fn show_grid_row(&self, index: usize, row: GridRow);
+    /// How many records are changed, whether a change can be undone, and what went wrong.
+    fn show_grid_state(&self, changed: usize, can_undo: bool, error: &str);
+    fn copy_text(&self, text: &str);
+    fn on_open_grid(&self, f: impl Fn() + 'static);
+    fn on_close_grid(&self, f: impl Fn() + 'static);
+    /// A text for the block of cells at (row, column) of (rows, columns), and whether it was pasted.
+    fn on_grid_put(&self, f: impl Fn((usize, usize), (usize, usize), String, bool) + 'static);
+    fn on_grid_copy(&self, f: impl Fn((usize, usize), (usize, usize)) + 'static);
+    fn on_grid_undo(&self, f: impl Fn() + 'static);
+    fn on_grid_ready(&self, f: impl Fn(bool) + 'static);
+    fn on_grid_save(&self, f: impl Fn() + 'static);
 }
 
 /// The game content page. Clones share the state.
 pub struct Game<W: GameWindow> {
     ui: slint::Weak<W>,
     data: DataCell,
+    /// The key of the project, for the routes of pages.
+    project: String,
     shared: Arc<Mutex<Shared>>,
 }
 
@@ -496,22 +731,31 @@ impl<W: GameWindow> Clone for Game<W> {
         Self {
             ui: self.ui.clone(),
             data: self.data.clone(),
+            project: self.project.clone(),
             shared: self.shared.clone(),
         }
     }
 }
 
 /// Wires the page's callbacks on `ui`. `data` is the session's slot, as the other pages use it.
-pub fn wire<W: GameWindow>(ui: &W, data: DataCell) -> Game<W> {
+pub fn wire<W: GameWindow>(ui: &W, data: DataCell, project: String) -> Game<W> {
     let page = Game {
         ui: ui.as_weak(),
         data,
+        project,
         shared: Arc::default(),
     };
     let p = page.clone();
     ui.on_reload(move || p.load());
     let p = page.clone();
     ui.on_select_type(move |id| p.select(&id));
+    let p = page.clone();
+    ui.on_find(move |text| {
+        let Some(ui) = p.ui.upgrade() else { return };
+        let mut s = lock(&p.shared);
+        s.find = text.trim().to_lowercase();
+        show_list(&ui, &s);
+    });
     let p = page.clone();
     ui.on_new(move || p.open(None));
     let p = page.clone();
@@ -535,12 +779,22 @@ pub fn wire<W: GameWindow>(ui: &W, data: DataCell) -> Game<W> {
     let p = page.clone();
     ui.on_mark_changed(move |mark| {
         p.change(|form| {
-            form.mark = match mark.as_str() {
+            form.set_mark(match mark.as_str() {
                 "not_listed" => Some(Mark::NotListed),
                 "internal" => Some(Mark::Internal),
                 _ => None,
-            }
+            });
         });
+        p.show_again();
+    });
+    let p = page.clone();
+    ui.on_role_toggled(move |index, role| {
+        if index < 0 {
+            p.change(|form| form.toggle_role(None, &role));
+        } else {
+            p.change_row(index, |form, row| form.toggle_role(Some(row), &role));
+        }
+        p.show_again();
     });
     let p = page.clone();
     ui.on_select_language(move |language| {
@@ -555,6 +809,44 @@ pub fn wire<W: GameWindow>(ui: &W, data: DataCell) -> Game<W> {
     ui.on_discard(move || p.discard());
     let p = page.clone();
     ui.on_choose_image(move |index| p.choose_image(index));
+    let p = page.clone();
+    ui.on_open_page(move || p.open_page());
+    let p = page.clone();
+    ui.on_select_place(move |place| {
+        let place = PLACES.iter().find(|(value, _)| *value == place);
+        p.change(|form| form.place = place.map_or("", |(value, _)| value));
+        p.show_again();
+    });
+    let p = page.clone();
+    ui.on_open_grid(move || p.open_grid());
+    let p = page.clone();
+    ui.on_close_grid(move || p.close_grid());
+    let p = page.clone();
+    ui.on_grid_put(move |at, size, text, pasted| {
+        p.change_grid(|grid| grid.put(at, size, &text, pasted));
+    });
+    let p = page.clone();
+    ui.on_grid_copy(move |at, size| {
+        let text = lock(&p.shared).grid.as_ref().map(|g| g.copy(at, size));
+        if let (Some(ui), Some(text)) = (p.ui.upgrade(), text) {
+            ui.copy_text(&text);
+        }
+    });
+    let p = page.clone();
+    ui.on_grid_undo(move || {
+        p.change_grid(|grid| {
+            grid.undo();
+            Ok(())
+        });
+    });
+    let p = page.clone();
+    ui.on_grid_ready(move |ready| {
+        if let Some(grid) = lock(&p.shared).grid.as_mut() {
+            grid.ready = ready;
+        }
+    });
+    let p = page.clone();
+    ui.on_grid_save(move || p.save_grid());
     page
 }
 
@@ -577,6 +869,10 @@ fn deliver(shared: &mut Shared, types: Vec<TypeDef>, can_edit: bool, records: Ve
     shared.can_edit = can_edit;
     for row in records {
         if let Some(record) = row.record() {
+            if !row.hidden.is_empty() {
+                // The checks then don't miss what is hidden.
+                shared.release.filtered.insert(record.id, String::new());
+            }
             shared.release.records.insert(record.id, record);
             shared.rows.insert(row.id, row);
         }
@@ -621,6 +917,7 @@ impl<W: GameWindow> Game<W> {
                 }
                 match result {
                     Ok((answer, records)) => {
+                        s.roles = answer.roles;
                         deliver(&mut s, answer.types, answer.can_edit, records);
                         show_list(ui, &s);
                     }
@@ -644,7 +941,7 @@ impl<W: GameWindow> Game<W> {
         let Some(ui) = self.ui.upgrade() else { return };
         {
             let mut s = lock(&self.shared);
-            if matches!(s.listing, Listing::Types | Listing::Fields(_)) {
+            if s.find.is_empty() && matches!(s.listing, Listing::Types | Listing::Fields(_)) {
                 // Types are edited as files, so a row only leads further.
                 if let Some(ty) = id.and_then(|id| s.type_behind(id)) {
                     s.listing = Listing::Fields(ty);
@@ -668,6 +965,9 @@ impl<W: GameWindow> Game<W> {
                 None => s.ty(),
             };
             let mut form = ty.map(|ty| Form::new(ty, stored));
+            if let Some(form) = &mut form {
+                form.known_roles.clone_from(&s.roles);
+            }
             if let (Some(form), Listing::Translate(language)) = (&mut form, &s.listing) {
                 form.language.clone_from(language);
             }
@@ -761,7 +1061,7 @@ impl<W: GameWindow> Game<W> {
         let state = Pictures(self.shared.clone());
         self.run(
             |api, token| async move {
-                let Some(bytes) = pick_image().await else {
+                let Some(bytes) = pick_image().await.map_err(|e| refused(&e))? else {
                     return Ok(None);
                 };
                 if bytes.len() > IMAGE_MAX {
@@ -783,6 +1083,152 @@ impl<W: GameWindow> Game<W> {
                 Err(e) => ui.show_form_error(&error_text(&e)),
             },
         );
+    }
+
+    /// Opens every record of the type on screen as a grid.
+    fn open_grid(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let mut s = lock(&self.shared);
+        let Some(ty) = s.ty().filter(|t| s.can_edit && !t.preview) else {
+            return;
+        };
+        let mut records: Vec<&Record> = s.release.records.values().collect();
+        records.retain(|r| r.type_id == ty.id);
+        records.sort_by(|a, b| a.key.cmp(&b.key));
+        let forms = records
+            .into_iter()
+            .filter_map(|r| Some(Form::new(ty, Some((r.clone(), s.rows.get(&r.id)?)))))
+            .collect();
+        let grid = Grid::new(&s.release, ty, forms);
+        let columns = (0..grid.fields.len()).map(|n| GridColumn {
+            label: grid.fields[n].label.clone(),
+            help: match grid.fields[n].kind {
+                FieldKind::Ref => format!("One of {}", grid.choices(n).join(", ")),
+                _ => holds(&grid.fields[n]),
+            },
+        });
+        let columns = columns.collect();
+        s.grid = Some(grid);
+        s.grid_rows = s.grid_shown();
+        ui.show_grid(Some((columns, s.grid_rows.clone())));
+        ui.show_grid_state(0, false, "");
+    }
+
+    fn close_grid(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let mut s = lock(&self.shared);
+        if s.saving {
+            return;
+        }
+        s.grid = None;
+        s.grid_rows.clear();
+        ui.show_grid(None);
+    }
+
+    fn change_grid(&self, f: impl FnOnce(&mut Grid) -> Result<(), String>) {
+        let mut s = lock(&self.shared);
+        if s.saving {
+            return;
+        }
+        let result = s.grid.as_mut().map_or(Ok(()), f);
+        if let Some(ui) = self.ui.upgrade() {
+            show_grid(&ui, &mut s, &result.err().unwrap_or_default());
+        }
+    }
+
+    /// Saves every changed record of the grid as a draft, one after another. When one is refused, the ones before it are saved
+    /// and the others stay in the grid.
+    fn save_grid(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let (ready, changed) = {
+            let mut s = lock(&self.shared);
+            let Some(grid) = s.grid.as_ref().filter(|_| !s.saving && s.can_edit) else {
+                return;
+            };
+            let changed: Vec<(usize, Record, i64, bool)> = grid
+                .changed()
+                .into_iter()
+                .filter_map(|n| {
+                    let form = &grid.rows[n];
+                    let revision = form.record.as_ref()?.1;
+                    Some((n, grid.record(n)?, revision, form.needs_build))
+                })
+                .collect();
+            let ready = grid.ready;
+            if changed.is_empty() {
+                return;
+            }
+            if let Some(text) = s.grid_not_ready() {
+                show_grid(&ui, &mut s, &text);
+                return;
+            }
+            s.saving = true;
+            (ready, changed)
+        };
+        ui.show_saving(true);
+        let (latest, shared) = (self.shared.clone(), self.shared.clone());
+        self.run(
+            move |api, token| async move {
+                if ready {
+                    let records = api.game_records(&token).await?;
+                    let mut s = lock(&latest);
+                    let (types, can_edit) = (s.release.types.clone(), s.can_edit);
+                    deliver(&mut s, types, can_edit, records);
+                    if let Some(text) = s.grid_not_ready() {
+                        return Ok(Some(text));
+                    }
+                }
+                for (row, record, revision, needs_build) in changed {
+                    let marks = (ready, needs_build);
+                    let revision = api
+                        .save_game_record(&token, &record, revision, marks)
+                        .await?;
+                    if let Some(grid) = lock(&latest).grid.as_mut() {
+                        grid.rows[row].record = Some((record, revision));
+                    }
+                }
+                Ok(None)
+            },
+            move |ui, result| {
+                ui.show_saving(false);
+                let mut s = lock(&shared);
+                s.saving = false;
+                let text = match result {
+                    Ok(None) => {
+                        s.grid = None;
+                        s.grid_rows.clear();
+                        drop(s);
+                        ui.show_grid(None);
+                        ui.ask_reload();
+                        return;
+                    }
+                    Ok(Some(text)) => text,
+                    Err(e) => {
+                        // The first one that is left is the one that was refused.
+                        let left = s.grid.as_ref().and_then(|g| g.records().into_iter().next());
+                        let name = left.map(|r| format!("{}: ", r.key)).unwrap_or_default();
+                        format!("{name}{}", error_text(&e))
+                    }
+                };
+                show_grid(ui, &mut s, &text);
+            },
+        );
+    }
+
+    /// Goes to the text of the page in the form. The form closes, so it must be saved first.
+    fn open_page(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let saved = {
+            let s = lock(&self.shared);
+            let form = s.form.as_ref().filter(|f| !f.changed());
+            form.and_then(|f| Some(f.record.as_ref()?.0.id))
+        };
+        let Some(id) = saved else {
+            ui.show_form_error("Save the page first, then open its text.");
+            return;
+        };
+        self.close();
+        ui.navigate(&game_page_route(&self.project, id));
     }
 
     fn confirm(&self, index: i32) {
@@ -849,7 +1295,8 @@ impl<W: GameWindow> Game<W> {
         );
     }
 
-    /// Saves the draft. A draft may have gaps, but one marked ready must pass every check.
+    /// Saves the draft. A draft may have gaps, but one marked ready must pass every check, together with what others have
+    /// saved by now.
     fn save(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
         let (ty, form) = {
@@ -860,14 +1307,9 @@ impl<W: GameWindow> Game<W> {
             let Some(ty) = s.release.type_by_id(form.type_id).cloned() else {
                 return;
             };
-            let (fields, others) = s.problems();
-            if form.ready && !(fields.is_empty() && others.is_empty()) {
+            if let Some(text) = s.not_ready() {
                 ui.show_form(s.view(true));
-                ui.show_form_error(&{
-                    let mut text = others;
-                    text.push("Fix these before marking it ready".to_string());
-                    text.join(". ")
-                });
+                ui.show_form_error(&text);
                 return;
             }
             s.saving = true;
@@ -878,8 +1320,18 @@ impl<W: GameWindow> Game<W> {
         let shared = self.shared.clone();
         let created = Arc::new(Mutex::new(None::<(Record, i64)>));
         let made = created.clone();
+        let latest = self.shared.clone();
         self.run(
             move |api, token| async move {
+                if form.ready {
+                    let records = api.game_records(&token).await?;
+                    let mut s = lock(&latest);
+                    let (types, can_edit) = (s.release.types.clone(), s.can_edit);
+                    deliver(&mut s, types, can_edit, records);
+                    if let Some(text) = s.not_ready() {
+                        return Ok(Some(text));
+                    }
+                }
                 let (base, revision) = match form.record.clone() {
                     Some(stored) => stored,
                     None => {
@@ -893,14 +1345,20 @@ impl<W: GameWindow> Game<W> {
                 };
                 let record = form.filled(base);
                 let marks = (form.ready, form.needs_build);
-                api.save_game_record(&token, &record, revision, marks).await
+                api.save_game_record(&token, &record, revision, marks)
+                    .await?;
+                Ok(None)
             },
             move |ui, result| {
                 ui.show_saving(false);
                 let mut s = lock(&shared);
                 s.saving = false;
                 match result {
-                    Ok(_) => {
+                    Ok(Some(text)) => {
+                        ui.show_form(s.view(true));
+                        ui.show_form_error(&text);
+                    }
+                    Ok(None) => {
                         s.form = None;
                         drop(s);
                         ui.show_form(None);
@@ -917,6 +1375,20 @@ impl<W: GameWindow> Game<W> {
                 }
             },
         );
+    }
+}
+
+/// Draws the rows of the grid that changed.
+fn show_grid<W: GameWindow>(ui: &W, s: &mut Shared, error: &str) {
+    let rows = s.grid_shown();
+    for (index, row) in rows.iter().enumerate() {
+        if s.grid_rows.get(index) != Some(row) {
+            ui.show_grid_row(index, row.clone());
+        }
+    }
+    s.grid_rows = rows;
+    if let Some(grid) = &s.grid {
+        ui.show_grid_state(grid.changed().len(), grid.can_undo(), error);
     }
 }
 
@@ -956,19 +1428,30 @@ fn refused(message: &str) -> ClientError {
 
 /// The bytes of an image file the person chooses. None when they cancel.
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-async fn pick_image() -> Option<Vec<u8>> {
+async fn pick_image() -> Result<Option<Vec<u8>>, String> {
     let file = rfd::AsyncFileDialog::new()
         .set_title("Choose an image")
         .add_filter("Images", &["png", "jpg", "jpeg", "webp"])
         .pick_file()
-        .await?;
-    Some(file.read().await)
+        .await;
+    Ok(match file {
+        Some(file) => Some(file.read().await),
+        None => None,
+    })
 }
 
-/// There is no file dialog here.
-#[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
-async fn pick_image() -> Option<Vec<u8>> {
-    None
+/// The browser's or the phone's own picker. One byte more than fits is enough to know that a file is too large.
+#[cfg(any(target_arch = "wasm32", target_os = "android"))]
+async fn pick_image() -> Result<Option<Vec<u8>>, String> {
+    #[cfg(target_arch = "wasm32")]
+    return rimelight_platform::web::pick_image(IMAGE_MAX + 1).await;
+    #[cfg(target_os = "android")]
+    return rimelight_platform::android::pick_image(IMAGE_MAX + 1);
+}
+
+#[cfg(target_os = "ios")]
+async fn pick_image() -> Result<Option<Vec<u8>>, String> {
+    Err("Images can't be chosen on this device yet.".into())
 }
 
 /// A type in the list of types.
@@ -1042,6 +1525,7 @@ fn holds(field: &FieldDef) -> String {
     let mut kind = match field.kind {
         FieldKind::Text => "Text".into(),
         FieldKind::RichText => "Formatted text".into(),
+        FieldKind::Blocks => "The text of a page".into(),
         FieldKind::Integer => "Whole number".into(),
         FieldKind::Decimal => "Number".into(),
         FieldKind::Percent => "Percent".into(),
@@ -1092,8 +1576,14 @@ fn holds(field: &FieldDef) -> String {
 fn show_list<W: GameWindow>(ui: &W, s: &Shared) {
     let can_add = s.can_edit && s.ty().is_some_and(|t| !t.preview);
     ui.show_types(s.listings(), &s.listing.value(), can_add);
-    let wide = matches!(s.listing, Listing::Types | Listing::Fields(_));
-    ui.show_columns(s.listing.headers(), wide);
+    let finding = !s.find.is_empty();
+    let wide = !finding && matches!(s.listing, Listing::Types | Listing::Fields(_));
+    let headers = if finding {
+        Listing::Nothing.headers()
+    } else {
+        s.listing.headers()
+    };
+    ui.show_columns(headers, wide);
     let rows = s.table();
     ui.show_state(if rows.is_empty() {
         LoadState::Empty
@@ -1107,7 +1597,8 @@ fn show_list<W: GameWindow>(ui: &W, s: &Shared) {
 mod tests {
     use super::*;
     use crate::game_form::Control;
-    use serde_json::{Value, json};
+    use serde_json::json;
+    use std::collections::BTreeSet;
 
     fn id(n: u128) -> Uuid {
         Uuid::from_u128(n)
@@ -1142,6 +1633,7 @@ mod tests {
             draft: true,
             moved: false,
             updated_by: None,
+            hidden: BTreeSet::new(),
         };
         let mut shared = Shared::default();
         deliver(
@@ -1350,6 +1842,61 @@ mod tests {
     }
 
     #[test]
+    fn staff_only_parts_can_be_limited_to_roles() {
+        let mut shared = quests();
+        shared.form.as_mut().unwrap().known_roles = vec!["game_editor".into(), "hr".into()];
+        let shown = |shared: &Shared, label: &str| {
+            let fields = shared.view(false).unwrap().fields;
+            fields
+                .into_iter()
+                .find(|f| f.label.starts_with(label))
+                .unwrap()
+        };
+        let give = |shared: &mut Shared, label: &str| {
+            let row = row(shared, label);
+            shared.form.as_mut().unwrap().toggle_role(Some(&row), "hr");
+        };
+        act(&mut shared, "Steps", "add");
+        for (label, field) in [("Gold", true), ("1. ", false)] {
+            assert!(!shown(&shared, label).actions.roles);
+            act(&mut shared, label, "mark");
+            act(&mut shared, label, "mark");
+            assert!(shown(&shared, label).actions.roles, "{label} is staff only");
+            act(&mut shared, label, "roles");
+            assert_eq!(shown(&shared, label).roles.len(), 2);
+            give(&mut shared, label);
+            assert_eq!(shown(&shared, label).limited, "Only for: HR");
+            let form = shared.form.as_ref().unwrap();
+            let record = form.filled(form.record.as_ref().unwrap().0.clone());
+            let saved = record.canonical().unwrap();
+            assert_eq!(saved.contains(r#""limits":{"#), field, "{saved}");
+            assert!(saved.contains(r#"["hr"]"#));
+            // Showing it to everyone again takes the roles away.
+            act(&mut shared, label, "mark");
+            assert_eq!(shown(&shared, label).limited, "");
+        }
+    }
+
+    #[test]
+    fn what_is_hidden_is_named_but_not_missed() {
+        let mut shared = shared();
+        let body = json!({ "id": id(200), "type": id(2), "key": "fruit.apple", "code": 1, "values": {},
+            "marks": { id(20).to_string(): "internal" }, "limits": { id(20).to_string(): ["hr"] } });
+        let row = shared.rows.get_mut(&id(200)).unwrap();
+        row.body = Some(body.to_string());
+        row.hidden.insert(id(20));
+        let (types, rows) = (shared.release.types.clone(), shared.rows.values().cloned());
+        let rows = rows.collect();
+        deliver(&mut shared, types, true, rows);
+        open(&mut shared, Some(200));
+        let form = shared.view(true).unwrap();
+        assert_eq!(form.fields[0].limited, "Only for: HR");
+        assert_eq!((form.fields[0].error.as_str(), form.discard), ("", ""));
+        assert!(!form.fields[0].actions.mark);
+        assert_eq!(form.note, "");
+    }
+
+    #[test]
     fn parts_are_edited_where_they_are() {
         let mut shared = quests();
         assert_eq!(labels(&shared), ["Steps", "Gold", "Reward"]);
@@ -1479,6 +2026,42 @@ mod tests {
     }
 
     #[test]
+    fn a_ready_draft_cannot_break_what_others_have_ready() {
+        let mut shared = shared();
+        let apple = shared.release.records.get_mut(&id(200)).unwrap();
+        let name = json!({ "text": { "en": "Apple" } });
+        apple.values.insert(id(20), name);
+        apple.values.insert(id(21), json!(id(100)));
+        open(&mut shared, Some(100));
+        assert_eq!(shared.breaks(), Vec::<String>::new());
+        shared.form.as_mut().unwrap().retired = true;
+        assert_eq!(shared.breaks(), Vec::<String>::new(), "it isn't ready yet");
+        shared.rows.get_mut(&id(200)).unwrap().ready = true;
+        let text = shared.breaks().join(". ");
+        assert!(
+            text.contains("fruit.apple") && text.contains("retired"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_search_covers_every_type() {
+        let mut shared = shared();
+        let apple = shared.release.records.get_mut(&id(200)).unwrap();
+        let name = json!({ "text": { "en": "Red Apple", "pt-BR": "Maçã" } });
+        apple.values.insert(id(20), name);
+        apple.values.insert(id(21), json!(id(100)));
+        let mut found = |text: &str| -> Vec<String> {
+            shared.find = text.into();
+            shared.table().into_iter().map(|r| r.key).collect()
+        };
+        assert_eq!(found("fruit"), ["fruit.apple", "kind.fruit"]);
+        assert_eq!(found("maçã"), ["fruit.apple"]);
+        assert_eq!(found("#1"), ["fruit.apple"]);
+        assert_eq!(found("0000"), Vec::<String>::new(), "ids aren't words");
+    }
+
+    #[test]
     fn types_can_be_looked_through() {
         let mut shared = shared();
         shared.listing = Listing::from_value("types");
@@ -1537,5 +2120,143 @@ mod tests {
             shared.history(id(200), &[version("0.1.1", 9), version("0.1.0", 5)]),
             "0.1.1, 24 December 2026, Ada\nCap: 5 → 9\n\n0.1.0, 24 December 2026, Ada\nFirst version"
         );
+    }
+
+    /// Three fruits in a grid, with caps of 10, 15 and the default 5.
+    fn grid() -> Shared {
+        let mut shared = shared();
+        for (n, key, cap) in [
+            (200, "fruit.apple", Some(10)),
+            (201, "fruit.pear", Some(15)),
+            (202, "fruit.plum", None),
+        ] {
+            let mut record = shared.release.records[&id(200)].clone();
+            (record.id, record.key) = (id(n), key.into());
+            record.code = Some(n as u32 - 199);
+            record
+                .values
+                .insert(id(20), json!({ "text": { "en": key } }));
+            record.values.insert(id(21), json!(id(100)));
+            record.values.remove(&id(22));
+            record
+                .values
+                .extend(cap.map(|cap: i64| (id(22), json!(cap))));
+            let mut row = shared.rows[&id(200)].clone();
+            row.id = record.id;
+            shared.rows.insert(row.id, row);
+            shared.release.records.insert(record.id, record);
+        }
+        let ty = shared.ty().unwrap();
+        let fruits = shared
+            .release
+            .records
+            .values()
+            .filter(|r| r.type_id == ty.id);
+        let forms = fruits.map(|r| Form::new(ty, Some((r.clone(), &shared.rows[&r.id]))));
+        let grid = Grid::new(&shared.release, ty, forms.collect());
+        shared.grid = Some(grid);
+        shared
+    }
+
+    fn caps(shared: &Shared) -> Vec<String> {
+        shared
+            .grid_shown()
+            .into_iter()
+            .map(|r| r.cells[2].text.clone())
+            .collect()
+    }
+
+    #[test]
+    fn a_grid_changes_many_records_at_once() {
+        let mut shared = grid();
+        let labels: Vec<_> = shared
+            .grid
+            .as_ref()
+            .unwrap()
+            .fields
+            .iter()
+            .map(|f| f.label.as_str())
+            .collect();
+        assert_eq!(
+            labels,
+            ["Name", "Kind", "Cap"],
+            "an image doesn't fit in a cell"
+        );
+        assert_eq!(caps(&shared), ["10", "15", "5"]);
+        let put = |shared: &mut Shared, at, size, text: &str, pasted| {
+            shared.grid.as_mut().unwrap().put(at, size, text, pasted)
+        };
+
+        // Half a step rounds up, and a default counts as a value.
+        put(&mut shared, (0, 2), (3, 1), "*1.1", false).unwrap();
+        assert_eq!(caps(&shared), ["11", "17", "6"]);
+        put(&mut shared, (0, 2), (2, 1), "+-1", false).unwrap();
+        assert_eq!(caps(&shared), ["10", "16", "6"]);
+        assert_eq!(shared.grid.as_ref().unwrap().changed(), [1, 2]);
+        shared.grid.as_mut().unwrap().undo();
+        shared.grid.as_mut().unwrap().undo();
+        assert!(shared.grid.as_ref().unwrap().changed().is_empty());
+
+        // A table from a spreadsheet, with a quoted cell. Copying gives the same table back.
+        let table = "\"A \"\"red\"\" one\"\tKIND.fruit\t20\r\nPear\tkind.fruit\t30\r\n";
+        put(&mut shared, (0, 0), (1, 1), table, true).unwrap();
+        assert_eq!(caps(&shared), ["20", "30", "5"]);
+        let grid = shared.grid.as_ref().unwrap();
+        assert_eq!(
+            grid.records()[0].values[&id(20)],
+            json!({ "text": { "en": "A \"red\" one" } })
+        );
+        assert_eq!(grid.records()[0].values[&id(21)], json!(id(100)));
+        let copied = grid.copy((0, 0), (2, 3));
+        assert_eq!(
+            copied,
+            "\"A \"\"red\"\" one\"\tkind.fruit\t20\nPear\tkind.fruit\t30"
+        );
+
+        // One bad cell, or a table that is too long, changes nothing.
+        let error = put(&mut shared, (0, 2), (1, 1), "1\nten\n3", true).unwrap_err();
+        assert!(
+            error.contains("fruit.pear, Cap: “ten” isn't a number"),
+            "{error}"
+        );
+        assert!(put(&mut shared, (1, 2), (1, 1), "1\n2\n3", true).is_err());
+        assert!(put(&mut shared, (0, 1), (1, 1), "kind.tool", false).is_err());
+        assert_eq!(caps(&shared), ["20", "30", "5"]);
+        // One value fills the block, and the checks say what is wrong with it.
+        put(&mut shared, (0, 2), (3, 1), "100", true).unwrap();
+        assert_eq!(caps(&shared), ["100", "100", "100"]);
+        assert_eq!(shared.grid_shown()[1].cells[2].error, "must be at most 99");
+        assert_eq!(shared.grid_not_ready(), None);
+        shared.grid.as_mut().unwrap().ready = true;
+        assert!(
+            shared
+                .grid_not_ready()
+                .unwrap()
+                .contains("must be at most 99")
+        );
+    }
+
+    #[test]
+    fn the_form_previews_what_players_see() {
+        let mut shared = shared();
+        open(&mut shared, Some(200));
+        typed(&mut shared, "Name", "Apple");
+        assert_eq!(shared.view(false).unwrap().preview, []);
+        let mut lines = |place: &'static str, mark| {
+            let form = shared.form.as_mut().unwrap();
+            (form.place, form.mark) = (place, mark);
+            let lines = shared.view(false).unwrap().preview;
+            lines
+                .into_iter()
+                .map(|l| format!("{}{}", l.label, l.text))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(lines("wiki", None), ["Apple", "Fruit", "Cap5"]);
+        assert_eq!(
+            lines("game", None),
+            ["Apple", "Fruit"],
+            "the game doesn't get the cap"
+        );
+        assert_eq!(lines("wiki", Some(Mark::Internal)).len(), 1);
     }
 }

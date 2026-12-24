@@ -93,7 +93,7 @@
 
 ## Grand Tale content platform
 
-Status: **approved by the owner on 2026-12-23**. P0 is finished; nothing else has been built yet.
+Status: **approved by the owner on 2026-12-23**. P0 is finished. P1 is built except the cutover, and P2 and P3 are partly built (section 14).
 
 Section numbers in this part, such as 6.4 or "section 10", mean the numbered headings inside this part, not the rest of this document.
 
@@ -168,6 +168,11 @@ One source of truth for all Grand Tale content: numbers, names, codex text, lore
 | D40 | The release system is rehearsed on a local copy with invented content, never on live. |
 | D41 | There is no separate round of proofs in Unreal. What depends on the engine is checked as it is built, by running the game normally. Unreal is built from source when a dedicated server is first needed, at the latest in P6, because the launcher version can't build one. |
 | D42 | Every currency's first cap is the one the game has now, not the lower one the API enforces. The API switches to it at the cutover, with the first release. |
+| D43 | Construction mode covers the website, not the game's API. |
+| D44 | Cards, proficiencies and the player character get new player codes when they move, because their numbers in Unreal are in the ranges of other types. |
+| D45 | The role gate is built now, although one person uses it today. |
+| D46 | There is no compile cache: 10,000 entities compile in under a second without one. |
+| D47 | The production database steps in January are approved: the backup branch, the migrations and the import. |
 
 #### 2.2 Made in this plan, accepted by the owner
 
@@ -510,7 +515,13 @@ Separately, the release page shows the release's **class** (6.4) with the reason
 
 Approving a candidate that changes types, formulas or settings also needs the schema role. AI agents connected through MCP can edit drafts and internal docs, but can never approve, promote, restore, revoke or block. All actions go to the existing audit log.
 
-In the code the roles are `game_editor`, `game_schema_editor`, `game_reviewer` and `release_manager`. Admins have every right. Every staff member can read. Nothing is role-limited yet, so "See everything" and the role gate don't exist yet either; they come before the first role-limited content.
+In the code the roles are `game_editor`, `game_schema_editor`, `game_reviewer`, `release_manager` and `game_see_all`. Admins have every right, and give the others on Space's Roles page. Every staff member can read.
+
+How the gate works:
+
+- Something internal can be limited to any of these roles, and whoever has one of them sees it. A limit in the draft or in the live version counts for both, and for older versions.
+- Making and restoring releases, backups and downloading packs of a release need "See everything" too. An approver who can't see everything can approve only a release that changes nothing hidden from them.
+- A save by someone who can't see a part keeps that part. The server refuses to remove or discard something with a hidden part in it, and refuses a limit that would shut out the person saving it.
 
 ---
 
@@ -524,16 +535,15 @@ The Rust core compiles on the computer of the person making the release, inside 
 2. **Link:** add names of linked records and back-links, remove internal content, build views and search entries.
 3. **Assemble:** write packs, one web object per page and language, and indexes.
 
-Results are cached by the hash of every input read, plus the compiler version. The compiler can only read another record through a function that logs the read, including reads that found nothing, so the cache can't silently go stale.
+Every build is a full compile. There is no cache (D46).
 
 Downloads are incremental: Space already has unchanged revisions and fetches only new ones. Uploads are too, because files are named by hash.
 
 #### 7.2 Trust
 
-- Only a reviewer or release manager who also has "See everything" may upload a candidate, because the `staff` pack includes role-limited content. In P1 a release manager is enough (6.8). `gtc pull` doesn't need it: it builds only game packs, which never contain any (A7, D24).
-- Every candidate is built by one full compile with the cache off, so a stale cache can't reach it.
-- **When there is a second reviewer (D28)**, the approver's app also does a full compile with the cache off before approval. Its hashes must match the upload. With one person, the same computer would do both, which isn't an independent check.
-- A mismatch blocks approval. There is no override; clear the cache and rebuild.
+- Only a reviewer or release manager who also has "See everything" may upload a candidate, because the `staff` pack includes role-limited content. `gtc pull` doesn't need it: it builds only game packs, which never contain any (A7, D24).
+- **When there is a second reviewer (D28)**, the approver's app also does a full compile before approval. Its hashes must match the upload. With one person, the same computer would do both, which isn't an independent check.
+- A mismatch blocks approval. There is no override; build the candidate again.
 - A candidate records its compiler version. If the approver's app has another version, it says which one to install, or runs the matching `gtc`. Each `gtc` version is kept in the private bucket until no open candidate uses it.
 
 **The server checks, without opening a pack:**
@@ -556,7 +566,7 @@ The server can't confirm that pack contents are right. That depends on trusted s
 - The build starts from a server-made list with a sequence number: the live release id, plus the exact revision or saved contents of each changed item. It never lists unchanged records. Dev moves only if the lease number is current and the sequence is higher than the one dev has now. Otherwise the result is discarded.
 - The list and the changed contents are kept for 7 days as one file in the private bucket, with a single database row per build. An edit made during a build starts another one.
 - **Pulled builds.** `gtc pull` from the current drafts registers its result as a dev build, so the API knows it, without moving the dev channel. It uploads only the `server`, `client` and `rules` packs. The build is pinned to the Git branch it was pulled on and kept beyond 7 days, because a `content.lock` uses it. The next pull on that branch moves the pin, and `gtc pins` lists and removes old ones. A build that is no longer the newest of its branch or of dev is forgotten after 7 days. Its files stay in the bucket for now, because they are small (P1).
-- **Pulling without "See everything".** The server leaves out what the person can't see and marks those records as filtered. Their revision hash can't match the shortened contents, so the server also sends a hash of what it sent, and `gtc` checks the download against that. The content hash still uses the original revision hashes, and the cache treats a filtered record as a different input. The game packs come out the same, because they never contain role-limited values (A7, D24).
+- **Pulling without "See everything".** The server leaves out what the person can't see and marks those records as filtered. Their revision hash can't match the shortened contents, so the server also sends a hash of what it sent, and `gtc` checks the download against that. The content hash still uses the original revision hashes. The game packs come out the same, because they never contain role-limited values (A7, D24).
 - If nobody eligible has Space open, automatic builds wait. The button and `gtc build dev` still work.
 - Edits from phones, the Space web app or MCP are picked up the same way.
 
@@ -613,7 +623,7 @@ They live in the existing Postgres and are created by the website's normal migra
 | `gc_game_builds` | Server and client fingerprint of each game build |
 | `gc_suggestions` | Player suggestions |
 | `gc_redirects` | Old page addresses |
-| `gc_search` | Search text per record, language and audience, uploaded by the compiler and changed only where its hash changed |
+| `gc_search` | Public search text per record and language, uploaded by the compiler and changed only where its hash changed |
 
 #### 8.2 Hashes
 
@@ -653,7 +663,7 @@ Readers get the pack hash from the authenticated API and check the download agai
 
 #### 8.5 Search
 
-Postgres full-text search on `gc_search` covers the website and Space. Public search reads only public rows of the live release. The game and companion use an index prebuilt in their pack, without not-listed content.
+Space searches the drafts and live content it already holds, and the MCP search reads the same records. The role gate has removed what the person can't see from both, so neither finds it. The website uses Postgres full-text search on `gc_search`, which holds only public text of the live release. The game and companion use an index prebuilt in their pack, without not-listed content.
 
 ---
 
@@ -743,9 +753,9 @@ A **Game content** area in the Grand Tale project.
 | Screen | Purpose | State today |
 |---|---|---|
 | Database | Entities by type, with filters, sorting and saved views | Table exists |
-| Bulk editing | Typed cells, ranges, paste from spreadsheets, "multiply by 1.1" | Build as a new `DataGrid` component |
+| Bulk editing | Typed cells, ranges, paste from spreadsheets, "multiply by 1.1" | Built: "Edit as a grid" on the list of a type, with a new `DataGrid` component |
 | Entity | Form with nested lists and variants, page, history, where used | Mostly new |
-| Preview | Wiki and Compendium view while editing | New |
+| Preview | Wiki and Compendium view while editing | Built, as a choice in the form. Both use the layout of the type file |
 | Types | Read-only view of the uploaded types, their fields and layout, and what differs from live. Edited as files (D3) | Small start exists |
 | Curves and formulas | Draggable chart, test inputs, cases | Chart display exists |
 | Drafts | Everything in draft, by person and type, with ready marks and what is missing | New |
@@ -891,7 +901,7 @@ Build it in this order, so the whole path is proven early. The scope doesn't cha
 - The **Game releases** page in Space and `gtc` do the same steps with the same core. `gtc` has `release`, `approve`, `test`, `live`, `restore`, `drop`, `releases`, `backup`, and `pull` with a release name.
 - Ready drafts can be left out of a candidate.
 - A candidate that is no longer on top of live can only be dropped. While a candidate is open, the keys of its records can't change.
-- The API accepts a release that is or was live. It accepts candidates and dev builds only on the local copy, until the separate test database exists.
+- The API accepts a release that is or was live. It accepts candidates and dev builds only in the test environment.
 
 **Step 3 started 2026-12-23.** Done so far:
 
@@ -900,7 +910,7 @@ Build it in this order, so the whole path is proven early. The scope doesn't cha
 - **Compile time:** a full release with 10,000 entities and 3 languages took 0.75 seconds on the owner's PC, against a target of 2 minutes.
 
 - **Images:** chosen in the desktop app, stored by hash, and fetched by `gtc pull` and `gtc backup`. A backup with an image was restored into an emptied database and gave an identical backup.
-- **Test environment:** built, with the header on every player route. Production still needs its second database, with the tables, the catalogue rows of the title and a server credential of its own.
+- **Test environment:** built, with the header on every player route. Its database is a second Neon project with its own free allowance (`rimelight.com test`, created 2026-12-24), with the tables and the title's hero rows. A schema change is applied to it too, or it is rebuilt, because test progress may be wiped. Still to do: a credential for the test server, made with `scripts/create-game-server-credential.ts` when one is first run. Players sign in against the live database, so it can't be used before that is back.
 - **Game:** inventory, loot, recipes, mail, estate and the Compendium read the pulled records. The build is clean and all 225 automation tests pass.
 - **Free plan:** today a dev build stores three packs, together under 50 KB. A week at 20 a day is 140 builds: 420 writes and under 7 MB of storage, against 1 million writes a month and 10 GB. Compute hours of the database can only be measured on Neon.
 
@@ -937,17 +947,21 @@ From here on, small invited tests may run (D29). Testers are told that their pro
 
 #### P2. Full core and backend
 
-- **Rust core:** type changes and conversions, formulas (tested with the Crusade design's cases, D35), variants, per-level tables, cache, shared test files.
+- **Rust core:** type changes and conversions, formulas (tested with the Crusade design's cases, D35), variants, per-level tables, shared test files.
 - **Backend:** checks between drafts, page rooms, the role gate, all roles, dev builds on request, `public`, `web` and `staff` packs, search, MCP tools, re-runnable import of read-only previews for the remaining types (D38). Public packs and API routes are staff only until P5 (D39).
 
-**Done when**, on the local copy, the whole P0 export compiles into packs, compiling twice, with and without the cache, gives identical bytes, and a change made through MCP or `gtc` reaches dev, test and live with invented content (D40).
+**Done when**, on the local copy, the whole P0 export compiles into packs, compiling twice gives identical bytes, and a change made through MCP or `gtc` reaches dev, test and live with invented content (D40).
 
 **Progress 2026-12-24.** Built and rehearsed on the local copy:
 
+- Search over all content in Space.
 - Structs, variants, lists, kept lists and per-level tables, in the core, the C++ and Space's form. The remaining 86 records are imported as read-only previews. All 35 type files exist.
-- `public` and `staff` packs with the leak check, the four roles, dev builds, record history, and MCP tools to list types, search, read, create and update. They can't mark a draft ready or release it.
+- `public` and `staff` packs with the leak check, all roles and the role gate for records, fields and list items, dev builds, record history, and MCP tools to list types, search, read, create and update. They can't mark a draft ready or release it.
 
-Still to do: formulas, which wait for the Crusade design; page rooms and the `web` pack, which need entity pages; the role gate; search text per audience; the compile cache; checks between drafts of different people.
+- Page rooms: several people write in a page at once, each room saves the text as the draft of the page's record, and takes in what the form, `gtc` or MCP saves meanwhile. When who may see a page changes, everyone in it is sent out and comes back with their rights checked again. The text a session ends with is kept in the page's history. A page of game content has no comments.
+- The `web` pack: a file for each public record and language with its page, and an index for each language. It is stored as one private file. It is split into the public files of 8.3, and the website's search text is filled from it, when P5 opens them.
+
+Still to do: formulas, which wait for the Crusade design. Marking a draft ready checks it against what everyone has saved by then, and refuses one that would break content that is live or ready.
 
 #### P3. Space editing
 
@@ -956,7 +970,7 @@ Still to do: formulas, which wait for the Crusade design; page rooms and the `we
 - **P3c:** types view, the full curve and formula screens (draggable chart, test inputs), translations, preview. *A new type goes from its file to compiled C++ and a working form in Space.*
 - **P3d:** bulk editing. *Rebalance 40 items in one paste.* May run alongside P4.
 
-**Progress 2026-12-24.** Built: the form for every kind of field except formulas, with nested lists; where a record is used; its history; lists of all drafts and of texts to translate; what blocks a draft; leaving ready drafts out; "Build dev"; both test slots; and the types view, without what differs from live, which the review of a release shows. The goal of P3b was reached with `gtc` on the local copy: a data update and a text fix went live while `0.2.0` was in test, and its approval and test carried over as 6.4 says. Still to do: pages, formulas and curves, the preview, bulk editing, and choosing images on phones and the web.
+**Progress 2026-12-24.** Built: the form for every kind of field except formulas, with nested lists; where a record is used; its history; lists of all drafts and of texts to translate; what blocks a draft; leaving ready drafts out; "Build dev"; both test slots; and the types view, without what differs from live, which the review of a release shows. The goal of P3b was reached with `gtc` on the local copy: a data update and a text fix went live while `0.2.0` was in test, and its approval and test carried over as 6.4 says. Pages open from their record's form at `/p/:key/content/pages/:page`, with co-editing, mentions of records, and values of records in the text. The form can show the record as the wiki or the Compendium would. A type can be edited as a grid, with ranges, paste from a spreadsheet, `*1.1`, `/2` and `+5`, and undo. Images can be chosen in the browser and on Android; iOS waits for its app. Still to do: formulas and curves, which wait for the Crusade design. A page's address and its redirects come with the wiki in P5.
 
 Design documentation moves here, once P3a works. The entity link, value node, internal blocks, internal docs (5.7) and the role gate are part of P3a.
 
@@ -1063,7 +1077,6 @@ The work before the first public playtest follows P6, whenever that playtest is 
 | Restore | Old values, marks and page visibility return, an old internal mark on a value the client now needs becomes not listed and is shown, the review lists what becomes public again, and internal docs don't change; translations it leaves missing warn, and don't block a later fix to other text |
 | Release class | One example of each change in 6.4, plus mixed releases and a mark that moves a formula to the server, gets the expected class |
 | Conversion | Compare imported data with exported data, field by field |
-| Stale cache | Every candidate is a full compile with the cache off |
 | Release path | Rehearsed from draft to restore on the local copy (D40) |
 | Unreal references | An asset that uses a missing or retired entity stops the build from being registered |
 | Previews | A type that hasn't moved can't be edited or marked ready, and is in no dev build or release |

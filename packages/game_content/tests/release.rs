@@ -52,6 +52,8 @@ fn record(n: u128, ty: u128, key: &str, code: Option<u32>, values: &[(u128, Valu
         mark: None,
         values: values.iter().map(|(f, v)| (id(*f), v.clone())).collect(),
         marks: Default::default(),
+        roles: Default::default(),
+        limits: Default::default(),
     }
 }
 
@@ -82,6 +84,7 @@ fn release() -> Release {
         types: types(),
         records: records.into_iter().map(|r| (r.id, r)).collect(),
         languages: vec!["pt-BR".into()],
+        ..Release::default()
     }
 }
 
@@ -321,6 +324,158 @@ fn the_public_pack_shows_nothing_hidden_and_staff_see_the_marks() {
     );
 }
 
+/// Fruits with internal notes, which the game doesn't need, and stories, which only staff read.
+fn stories() -> Release {
+    let mut release = release();
+    let notes: FieldDef = serde_json::from_value(
+        json!({ "id": id(26), "name": "notes", "label": "Notes", "kind": "text", "max_length": 50 }),
+    )
+    .unwrap();
+    release
+        .types
+        .iter_mut()
+        .find(|t| t.id == id(FRUIT))
+        .unwrap()
+        .fields
+        .push(notes);
+    let more: Vec<TypeDef> = serde_json::from_value(json!([
+        { "id": id(5), "name": "Story", "class": "entity", "label": "Story", "plural": "Stories", "key": "story", "field": [
+            { "id": id(50), "name": "about", "label": "About", "kind": "ref", "to": ["Story"] },
+            { "id": id(51), "name": "parts", "label": "Parts", "kind": "struct", "shape": "Part", "repeat": "list" },
+        ]},
+        { "id": id(6), "name": "Part", "class": "struct", "label": "Part", "field": [
+            { "id": id(60), "name": "text", "label": "Text", "kind": "text", "required": true, "max_length": 50 },
+        ]},
+    ]))
+    .unwrap();
+    release.types.extend(more);
+    let part = |n: u128, text: &str| json!({ "id": id(n), "value": { id(60).to_string(): text } });
+    let mut twist = part(611, "The twist");
+    twist["mark"] = json!("internal");
+    twist["roles"] = json!(["writer"]);
+    let mut open = record(
+        301,
+        5,
+        "story.open",
+        None,
+        &[(51, json!([part(610, "Once"), twist]))],
+    );
+    open.mark = Some(Mark::Internal);
+    let mut ending = record(302, 5, "story.ending", None, &[]);
+    ending.mark = Some(Mark::Internal);
+    ending.roles = roles(&["lead", "writer"]);
+    release.records.extend([open, ending].map(|r| (r.id, r)));
+    let apple = release.records.get_mut(&id(APPLE)).unwrap();
+    apple.values.insert(id(26), json!("Grows on the moon"));
+    apple.marks.insert(id(26), Mark::Internal);
+    apple.limits.insert(id(26), roles(&["writer"]));
+    release
+}
+
+fn roles(names: &[&str]) -> Roles {
+    names.iter().map(|n| n.to_string()).collect()
+}
+
+#[test]
+fn role_limits_are_for_internal_content_the_game_does_not_need() {
+    let release = stories();
+    assert_eq!(errors(&release), [""; 0]);
+    let packs = all_packs(&release);
+    for kind in [
+        PackKind::Server,
+        PackKind::Client,
+        PackKind::Rules,
+        PackKind::Public,
+    ] {
+        let text = packs.pack(kind).to_string();
+        for hidden in ["moon", "twist", "story.ending"] {
+            assert!(!text.contains(hidden), "{hidden} in {}", kind.name());
+        }
+    }
+    let staff = &packs.pack(PackKind::Staff)["types"];
+    assert_eq!(
+        staff["Fruit"][id(APPLE).to_string()]["limits"],
+        json!({ "notes": ["writer"] })
+    );
+    let story = &staff["Story"];
+    assert_eq!(
+        story[id(301).to_string()]["parts"][1]["roles"],
+        json!(["writer"])
+    );
+    assert_eq!(
+        story[id(302).to_string()]["roles"],
+        json!(["lead", "writer"])
+    );
+
+    let changed = |n: u128, change: &dyn Fn(&mut Record)| {
+        let mut release = stories();
+        change(release.records.get_mut(&id(n)).unwrap());
+        errors(&release)
+    };
+    let public = changed(APPLE, &|r| {
+        r.marks.clear();
+    });
+    assert_eq!(
+        public,
+        ["fruit.apple, Notes: only something internal can be limited to roles"]
+    );
+    let needed = changed(APPLE, &|r| {
+        r.marks.insert(id(SECRET), Mark::Internal);
+        r.limits.insert(id(SECRET), roles(&["writer"]));
+    });
+    assert_eq!(
+        needed,
+        ["fruit.apple, Luck: the game needs this, so it can't be limited to roles"]
+    );
+    // Everyone who sees a link may see where it leads.
+    let link = |r: &mut Record| {
+        r.values.insert(id(50), json!(id(302)));
+    };
+    assert_eq!(changed(301, &link).len(), 1);
+    let narrower = changed(301, &|r| {
+        link(r);
+        r.limits.insert(id(50), roles(&["writer"]));
+    });
+    assert_eq!(narrower, [""; 0]);
+}
+
+#[test]
+fn someone_who_sees_less_makes_the_same_game_packs() {
+    let whole = stories();
+    let stored = |r: &Record| (r.canonical().unwrap(), r.hash().unwrap());
+    let mut page =
+        json!({ "types": whole.types, "live": null, "languages": ["pt-BR"], "next": null });
+    let (mut records, mut unseen) = (Vec::new(), Vec::new());
+    for record in whole.records.values() {
+        let (_, hash) = stored(record);
+        if !record.roles.is_empty() {
+            unseen.push(json!({ "id": record.id, "live": null, "draft": hash }));
+            continue;
+        }
+        let mut seen = record.clone();
+        seen.values.remove(&id(26));
+        if let Some(parts) = seen.values.get_mut(&id(51)).and_then(Value::as_array_mut) {
+            parts.retain(|p| p.get("roles").is_none());
+        }
+        let (body, own) = stored(&seen);
+        let whole = (own != hash).then_some(hash);
+        let draft = json!({ "body": body, "hash": own, "whole": whole, "ready": true, "needs_build": false });
+        records.push(json!({ "live": null, "draft": draft }));
+    }
+    page["records"] = json!(records);
+    page["unseen"] = json!(unseen);
+    let mut stage = Stage::default();
+    stage.add(serde_json::from_value(page).unwrap()).unwrap();
+    let (seen, left_out) = stage.passing();
+    assert_eq!(left_out, []);
+    assert_eq!(seen.filtered.len(), 3);
+    let (all, some) = (all_packs(&whole), all_packs(&seen));
+    assert_eq!(some.content_hash, all.content_hash);
+    for kind in PackKind::GAME {
+        assert_eq!(some.pack(kind), all.pack(kind));
+    }
+}
+
 /// A nest whose eggs are picked by weight. The third is internal, and the second is of a fruit that isn't listed.
 fn nest() -> Release {
     let mut release = release();
@@ -459,12 +614,14 @@ fn stage(live: Release, drafts: &[(Record, bool)]) -> Stage {
                 let draft = Draft {
                     record: record.clone(),
                     hash: record.hash().unwrap(),
+                    filtered: false,
                     ready: *ready,
                     needs_build: false,
                 };
                 (record.id, draft)
             })
             .collect(),
+        ..Stage::default()
     }
 }
 
@@ -752,6 +909,7 @@ fn quests() -> Release {
         types: quest_types(),
         records: records.into_iter().map(|r| (r.id, r)).collect(),
         languages: Vec::new(),
+        ..Release::default()
     }
 }
 
@@ -955,6 +1113,7 @@ fn a_preview_is_never_released() {
             Draft {
                 record,
                 hash,
+                filtered: false,
                 ready: true,
                 needs_build: false,
             },
@@ -1039,4 +1198,241 @@ fn generated_code_reads_parts() {
     let quest = &files["GTQuestContent.cpp"];
     assert!(quest.contains("Reader.List<int64>(TEXT(\"gold\"), Gold, 1, [](const FGTContentReader& Each, int64& Value) { Each.Integer(TEXT(\"\"), Value); });"));
     assert!(quest.contains("Reader.Decimal(TEXT(\"bonus\"), Bonus, 1);"));
+}
+
+const PAGE: u128 = 3;
+const TITLE: u128 = 61;
+const ENTITY: u128 = 62;
+const TEXT: u128 = 63;
+const APPLE_PAGE: u128 = 601;
+
+fn words(text: &str) -> Value {
+    json!({ "type": "text", "text": text })
+}
+
+fn paragraph(n: u128, nodes: Vec<Value>) -> Value {
+    json!({ "id": id(n), "type": "ParagraphBlock", "props": { "text": { "en": nodes } } })
+}
+
+/// The release with a public page about the apple. One of its blocks is internal.
+fn paged(change: impl FnOnce(&mut Record)) -> Release {
+    let mut release = release();
+    release.languages.clear();
+    let page: TypeDef = serde_json::from_value(json!({
+        "id": id(PAGE), "name": "Page", "class": "page", "label": "Page", "plural": "Pages", "key": "page", "field": [
+            { "id": id(TITLE), "name": "title", "label": "Title", "kind": "text", "translated": true, "required": true },
+            { "id": id(ENTITY), "name": "entity", "label": "About", "kind": "ref", "to": ["Fruit"] },
+            { "id": id(TEXT), "name": "text", "label": "Text", "kind": "blocks" },
+        ],
+    }))
+    .unwrap();
+    release.types.push(page);
+    let cap = json!({ "type": "value", "record": id(APPLE), "field": id(CAP) });
+    let mut secret = paragraph(702, vec![words("Secret orchard")]);
+    secret["visibility"] = json!("internal");
+    let section = json!({
+        "id": id(703), "type": "SectionBlock", "props": {}, "children": [paragraph(704, vec![words("Inside")])],
+    });
+    let mut record = record(
+        APPLE_PAGE,
+        PAGE,
+        "page.apple",
+        None,
+        &[
+            (TITLE, json!({ "text": { "en": "All about apples" } })),
+            (ENTITY, json!(id(APPLE))),
+            (
+                TEXT,
+                json!([
+                    paragraph(701, vec![words("At most "), cap]),
+                    secret,
+                    section
+                ]),
+            ),
+        ],
+    );
+    change(&mut record);
+    release.records.insert(record.id, record);
+    release
+}
+
+#[test]
+fn a_page_is_for_the_website_and_not_for_the_game() {
+    let release = paged(|_| {});
+    assert_eq!(errors(&release), Vec::<String>::new());
+    let mut without = release.clone();
+    without.records.remove(&id(APPLE_PAGE));
+    let class = classify(&without, &release, false).unwrap().unwrap().class;
+    assert_eq!(class, ReleaseClass::Text);
+
+    let packs = all_packs(&release);
+    for kind in PackKind::GAME {
+        assert!(packs.pack(kind)["types"].get("Page").is_none());
+    }
+    assert!(
+        cpp::generate(&release)
+            .unwrap()
+            .values()
+            .all(|file| !file.contains("Page"))
+    );
+    let staff = &packs.pack(PackKind::Staff)["types"]["Page"][id(APPLE_PAGE).to_string()]["text"];
+    assert_eq!(staff[1]["visibility"], "internal");
+
+    let web = packs.pack(PackKind::Web);
+    let apple = &web["files"][format!("en/{}", id(APPLE))];
+    assert_eq!(apple["name"], "fruit.apple");
+    assert_eq!(apple["page"]["title"], "All about apples");
+    let blocks = apple["page"]["text"].as_array().unwrap();
+    assert_eq!(blocks.len(), 2);
+    assert_eq!(blocks[0]["props"]["text"][1]["text"], "50");
+    assert_eq!(
+        blocks[1]["children"][0]["props"]["text"][0]["text"],
+        "Inside"
+    );
+    assert!(!web.to_string().contains("Secret"));
+    // The page is found through what it is about.
+    assert_eq!(
+        web["files"]["en/index"]["records"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    build(None, &release, false, None).unwrap();
+}
+
+#[test]
+fn an_internal_page_leaves_the_facts_of_its_entity() {
+    let release = paged(|page| page.mark = Some(Mark::Internal));
+    let packs = all_packs(&release);
+    let apple = &packs.pack(PackKind::Web)["files"][format!("en/{}", id(APPLE))];
+    assert_eq!(apple["cap"], 50);
+    assert!(apple.get("page").is_none());
+}
+
+#[test]
+fn a_page_shows_only_what_its_readers_may_see() {
+    let mut release = paged(|_| {});
+    let apple = release.records.get_mut(&id(APPLE)).unwrap();
+    apple.marks.insert(id(CAP), Mark::NotListed);
+    assert_eq!(
+        errors(&release),
+        ["page.apple, Text: block 1: it shows something of fruit.apple that isn't public"]
+    );
+    let twice = |page: &mut Record| {
+        let blocks = page.values.get_mut(&id(TEXT)).unwrap();
+        blocks[2]["children"][0]["id"] = json!(id(701));
+    };
+    assert_eq!(
+        errors(&paged(twice)),
+        ["page.apple, Text: has a block without an id of its own"]
+    );
+    let mut translated = paged(|_| {});
+    translated.languages = vec!["pt-BR".into()];
+    let found = errors(&translated);
+    assert!(
+        found.contains(&"page.apple, Text: block 1: the pt-BR text isn't translated yet".into())
+    );
+    assert!(!found.iter().any(|e| e.contains("block 2")), "{found:?}");
+}
+
+#[test]
+fn an_internal_document_is_in_no_release() {
+    let doc = |mark| {
+        paged(|page| {
+            page.mark = mark;
+            page.values.remove(&id(ENTITY));
+        })
+        .records[&id(APPLE_PAGE)]
+            .clone()
+    };
+    let mut live = paged(|_| {});
+    live.records.remove(&id(APPLE_PAGE));
+    let internal = stage(live.clone(), &[(doc(Some(Mark::Internal)), true)]);
+    assert!(
+        internal
+            .candidate(&Default::default(), false)
+            .records
+            .is_empty()
+    );
+    let published = stage(live.clone(), &[(doc(None), true)]);
+    assert_eq!(
+        published
+            .candidate(&Default::default(), false)
+            .records
+            .len(),
+        1
+    );
+    // One that was public stays release content.
+    live.records.insert(id(APPLE_PAGE), doc(None));
+    let hidden = stage(live, &[(doc(Some(Mark::Internal)), true)]);
+    assert_eq!(
+        hidden.candidate(&Default::default(), false).records.len(),
+        1
+    );
+}
+
+#[test]
+fn a_review_compares_pages_block_by_block() {
+    let before = paged(|_| {});
+    let after = paged(|page| {
+        let blocks = page.values.get_mut(&id(TEXT)).unwrap();
+        blocks[1].as_object_mut().unwrap().remove("visibility");
+        blocks[2]["children"] = json!([]);
+        blocks[0]["props"]["text"]["en"][0]["text"] = json!("Never more than ");
+    });
+    let found = change(&before, &after, id(APPLE_PAGE)).unwrap();
+    let rows: Vec<(&str, &str, &str)> = found
+        .fields
+        .iter()
+        .map(|f| (f.label.as_str(), f.before.as_str(), f.after.as_str()))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("Text, block 1", "At most 50", "Never more than 50"),
+            (
+                "Text, block 2",
+                "Secret orchard (Staff only)",
+                "Secret orchard"
+            ),
+            ("Text, removed", "Inside", ""),
+        ]
+    );
+    assert_eq!(found.now_public, ["Text, some blocks"]);
+    assert_eq!(before.used_by(id(APPLE)).len(), 2);
+}
+
+#[test]
+fn a_view_has_only_what_players_see() {
+    let fact = |label: &str, value: &str| (label.to_string(), value.to_string());
+    let named = |mut release: Release| {
+        release.types[1].fields[0].name = "display_name".into();
+        release
+    };
+    let release = named(release());
+    let apple = &release.records[&id(APPLE)];
+    let view = release.view(apple, "pt-BR", false).unwrap();
+    assert_eq!((view.name.as_str(), view.kind.as_str()), ("Maçã", "Fruit"));
+    let family = fact("Family", "kind.fruit.tree");
+    let (cap, taste) = (fact("Cap", "50"), fact("Taste", "Very sweet"));
+    let luck = fact("Luck", "7");
+    assert_eq!(
+        view.sections[0].1,
+        [family.clone(), cap.clone(), taste.clone(), luck]
+    );
+    // The game gets less.
+    let view = release.view(apple, "en", true).unwrap();
+    assert_eq!(view.name, "Apple");
+    assert_eq!(view.sections[0].1, [family, cap.clone(), taste.clone()]);
+
+    // A link to something hidden goes too, and nothing shows a hidden record.
+    let mut release = named(with(|apple| {
+        apple.marks.insert(id(SECRET), Mark::Internal);
+    }));
+    release.records.get_mut(&id(TREE_FRUIT)).unwrap().mark = Some(Mark::NotListed);
+    let view = release.view(&release.records[&id(APPLE)], "en", false);
+    assert_eq!(view.unwrap().sections[0].1, [cap, taste]);
+    let hidden = &release.records[&id(TREE_FRUIT)];
+    assert_eq!(release.view(hidden, "en", false), None);
 }

@@ -3,6 +3,7 @@
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Size, PageLoadState, CheckState, UiPalette, ButtonVariant, TableAggregation } from "@rimelight_design/generated/enums.slint";
 import { SelectItem } from "@rimelight_design/generated/structs.slint";
+import { ListView } from "std-widgets.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
 import { ColorField, ColorHex, ColorMath } from "@rimelight_ui/components/color-picker.slint";
@@ -15,7 +16,14 @@ import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 
-// One row of the form. `control` is group, line, lines, switch, colour, choice or image. A group is a heading: the rows inside it
+// A role in the choice of who may see something.
+export struct GameRoleItem {
+    key: string,
+    name: string,
+    chosen: bool,
+}
+
+// One row of the form. `control` is group, line, lines, switch, colour, choice, image or page. A group is a heading: the rows inside it
 // have a greater depth.
 export struct GameFieldItem {
     label: string,
@@ -42,6 +50,35 @@ export struct GameFieldItem {
     can-move-down: bool,
     can-retire: bool,
     can-mark: bool,
+    can-limit: bool,
+    // The roles it is limited to, as a sentence, and the roles to choose from while someone is choosing.
+    limited: string,
+    roles: [GameRoleItem],
+}
+
+// One line of a preview. `style` is title, note, text, section or fact.
+export struct GamePreviewItem {
+    style: string,
+    label: string,
+    text: string,
+}
+
+export struct DataGridColumn {
+    label: string,
+    // What fits in it.
+    help: string,
+}
+
+export struct DataGridCell {
+    text: string,
+    changed: bool,
+    error: string,
+}
+
+export struct DataGridRow {
+    // What it is called. It is always on screen.
+    key: string,
+    cells: [DataGridCell],
 }
 
 export global GameContentState {
@@ -67,8 +104,22 @@ export global GameContentState {
     in-out property <bool> used-by-code;
     in-out property <string> mark;
     in-out property <[SelectItem]> marks;
+    // The roles it can be limited to. Empty when it isn't staff only.
+    in-out property <[GameRoleItem]> roles;
     in-out property <string> language;
     in-out property <[SelectItem]> languages;
+    // The form itself, or one of the previews.
+    in-out property <string> place;
+    in-out property <[SelectItem]> places;
+    in-out property <[GamePreviewItem]> preview;
+    in-out property <image> preview-picture;
+    // Every record of the type at once.
+    in-out property <bool> grid-open;
+    in-out property <[DataGridColumn]> grid-columns;
+    in-out property <[DataGridRow]> grid-rows;
+    in-out property <int> grid-changed;
+    in-out property <bool> grid-can-undo;
+    in-out property <string> grid-error;
     // The label of the button that discards the draft. Empty when there is none.
     in-out property <string> discard-label;
     in-out property <string> note;
@@ -84,6 +135,8 @@ export global GameContentState {
 
     callback reload();
     callback select-type(string);
+    // Searches every type for a text. Empty goes back to the list that is chosen.
+    callback find(string);
     callback new-item();
     callback edit(string);
     callback cancel();
@@ -95,12 +148,475 @@ export global GameContentState {
     callback retired-changed(bool);
     callback used-by-code-changed(bool);
     callback mark-changed(string);
+    // A role was ticked or unticked, for a row or for the whole record at -1.
+    callback role-toggled(int, string);
     callback select-language(string);
     callback confirm-text(int);
     callback choose-image(int);
-    // A button of a row: fold, add, remove, up, down, retire or mark.
+    // A button of a row: fold, add, remove, up, down, retire, mark or roles.
     callback row-action(int, string);
     callback discard();
+    // Goes to the text of the page in the form.
+    callback open-page();
+    callback select-place(string);
+
+    callback open-grid();
+    callback close-grid();
+    // A text for a block of cells: its first row and column, how many of each, the text, and whether it was pasted.
+    callback grid-put(int, int, int, int, string, bool);
+    callback grid-copy(int, int, int, int);
+    callback grid-undo();
+    callback grid-ready-changed(bool);
+    callback grid-save();
+}
+
+// Rows and columns of cells that are typed in, as in a spreadsheet. The caller owns the values: it gets every change as a text
+// for a block of cells, and says what the cells show.
+//
+// Mouse. A press selects a cell, and dragging or a press with Shift selects a block. A double press edits the cell.
+// Keys. The arrows, Tab, Home, End, Page Up and Page Down move, and with Shift the arrows select a block. Typing, Enter or F2
+//   edits. Enter then puts the text in every selected cell, Escape leaves them as they were. Delete empties them. Ctrl+C,
+//   Ctrl+X, Ctrl+V, Ctrl+Z and Ctrl+A do what they do in a spreadsheet.
+// Rows are drawn as they come on screen. The keys stay in place while the columns scroll.
+//
+// The hidden text input has the focus, so pasting works the same way on every platform: the text arrives as if it was typed.
+component DataGrid inherits Rectangle {
+    in property <[DataGridColumn]> columns;
+    in property <[DataGridRow]> rows;
+    in property <bool> disabled;
+    // The header of the keys.
+    in property <string> corner;
+    callback put(int, int, int, int, string, bool);
+    callback copy(int, int, int, int);
+    callback undo();
+
+    // The cell the selection started at, and the one it goes to.
+    out property <int> at-row;
+    out property <int> at-column;
+    property <int> to-row;
+    property <int> to-column;
+    out property <bool> editing;
+    property <bool> pasting;
+
+    property <length> key-width: min(240px, root.width * 0.4);
+    property <length> cell-width: 160px;
+    property <length> row-height: Tokens.size-control-md;
+    property <int> top: min(root.at-row, root.to-row);
+    property <int> left: min(root.at-column, root.to-column);
+    out property <int> high: max(root.at-row, root.to-row) - root.top + 1;
+    out property <int> wide: max(root.at-column, root.to-column) - root.left + 1;
+
+    clip: true;
+    background: Tokens.surface-base;
+    border-width: 1px;
+    border-color: Tokens.border-subtle;
+    border-radius: Tokens.radius-control;
+
+    function clamp-to(value: int, count: int) -> int {
+        return max(0, min(value, count - 1));
+    }
+
+    // Selects a cell, or the block from the first one to it.
+    function go(row: int, column: int, block: bool) {
+        root.to-row = root.clamp-to(row, root.rows.length);
+        root.to-column = root.clamp-to(column, root.columns.length);
+        if !block {
+            root.at-row = root.to-row;
+            root.at-column = root.to-column;
+        }
+        // Scrolls it into view.
+        if root.to-row * root.row-height + list.content-y < 0px {
+            list.content-y = -root.to-row * root.row-height;
+        } else if (root.to-row + 1) * root.row-height + list.content-y > list.height {
+            list.content-y = list.height - (root.to-row + 1) * root.row-height;
+        }
+        if root.to-column * root.cell-width + list.content-x < 0px {
+            list.content-x = -root.to-column * root.cell-width;
+        } else if root.key-width + (root.to-column + 1) * root.cell-width + list.content-x > list.width {
+            list.content-x = min(0px, list.width - root.key-width - (root.to-column + 1) * root.cell-width);
+        }
+    }
+
+    function edit() {
+        if !root.disabled && root.rows.length > 0 {
+            entry.text = root.rows[root.at-row].cells[root.at-column].text;
+            root.editing = true;
+            entry.focus();
+            entry.select-all();
+        }
+    }
+
+    // Puts what is being typed in the selected cells.
+    public function finish() {
+        if root.editing {
+            root.editing = false;
+            root.put(root.top, root.left, root.high, root.wide, entry.text, false);
+            entry.text = "";
+        }
+    }
+
+    public function start() {
+        entry.focus();
+    }
+
+
+    header := Rectangle {
+        y: 0px;
+        height: root.row-height;
+        background: Tokens.surface-sunken;
+        for column[c] in root.columns : Text {
+            x: root.key-width + c * root.cell-width + list.content-x + Tokens.space-2;
+            width: root.cell-width - 2 * Tokens.space-2;
+            height: 100%;
+            text: column.label;
+            color: Tokens.text-muted;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Rectangle {
+            x: 0px;
+            width: root.key-width;
+            background: Tokens.surface-sunken;
+            Text {
+                x: Tokens.space-2;
+                width: parent.width - 2 * Tokens.space-2;
+                height: 100%;
+                text: root.corner;
+                color: Tokens.text-muted;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+
+    list := ListView {
+        y: header.height;
+        width: root.width;
+        height: root.height - header.height;
+        content-width: max(self.width, root.key-width + root.columns.length * root.cell-width);
+
+        for line[r] in root.rows : Rectangle {
+            width: max(list.width, root.key-width + root.columns.length * root.cell-width);
+            height: root.row-height;
+
+            for cell[c] in line.cells : Rectangle {
+                property <bool> selected: r >= root.top && r < root.top + root.high && c >= root.left && c < root.left + root.wide;
+                x: root.key-width + c * root.cell-width;
+                width: root.cell-width;
+                height: parent.height;
+                background: self.selected ? Tokens.selection : cell.error != "" ? Tokens.status-danger-surface : cell.changed ? Tokens.status-info-surface : Tokens.surface-base;
+                border-width: r == root.at-row && c == root.at-column ? 2px : 0px;
+                border-color: Tokens.focus-ring;
+                Text {
+                    x: Tokens.space-2;
+                    width: parent.width - 2 * Tokens.space-2;
+                    height: 100%;
+                    text: cell.text;
+                    color: cell.error != "" ? Tokens.status-danger-text-on-surface : Tokens.text-primary;
+                    font-weight: cell.changed ? 600 : 400;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Tokens.border-subtle; }
+                Rectangle { x: parent.width - 1px; width: 1px; background: Tokens.border-subtle; }
+            }
+
+            touch := TouchArea {
+                function column-at() -> int {
+                    return floor((self.mouse-x - root.key-width) / root.cell-width);
+                }
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                        root.finish();
+                        root.go(r, self.column-at(), event.modifiers.shift);
+                        entry.focus();
+                    }
+                }
+                moved => {
+                    if self.pressed {
+                        root.go(r + floor(self.mouse-y / root.row-height), self.column-at(), true);
+                    }
+                }
+                double-clicked => { root.edit(); }
+            }
+
+            // Over the cells, so they scroll below it.
+            Rectangle {
+                x: -list.content-x;
+                width: root.key-width;
+                height: parent.height;
+                background: r >= root.top && r < root.top + root.high ? Tokens.surface-hover : Tokens.surface-base;
+                Text {
+                    x: Tokens.space-2;
+                    width: parent.width - 2 * Tokens.space-2;
+                    height: 100%;
+                    text: line.key;
+                    color: Tokens.text-primary;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Tokens.border-subtle; }
+                Rectangle { x: parent.width - 1px; width: 1px; background: Tokens.border-strong; }
+            }
+        }
+    }
+
+    // The cell that is edited.
+    Rectangle {
+        x: root.key-width + root.at-column * root.cell-width + list.content-x;
+        y: header.height + root.at-row * root.row-height + list.content-y;
+        width: root.cell-width;
+        height: root.row-height;
+        opacity: root.editing ? 1 : 0;
+        background: Tokens.surface-raised;
+        border-width: 2px;
+        border-color: Tokens.focus-ring;
+        clip: true;
+
+        entry := TextInput {
+            x: Tokens.space-2;
+            width: parent.width - 2 * Tokens.space-2;
+            height: 100%;
+            // A pasted table keeps its lines.
+            single-line: false;
+            read-only: root.disabled;
+            color: Tokens.text-primary;
+            vertical-alignment: center;
+            accessible-role: text-input;
+            accessible-label: root.rows.length == 0 || root.columns.length == 0 ? "" : root.columns[root.at-column].label + ", " + root.rows[root.at-row].key;
+
+            edited => {
+                if root.pasting && !root.editing {
+                    root.pasting = false;
+                    root.put(root.top, root.left, root.high, root.wide, self.text, true);
+                    self.text = "";
+                } else {
+                    root.editing = true;
+                }
+            }
+            changed has-focus => {
+                if !self.has-focus {
+                    root.finish();
+                }
+            }
+            key-pressed(event) => {
+                root.pasting = false;
+                if event.text == Key.Return {
+                    if root.editing {
+                        root.finish();
+                        if root.high == 1 && root.wide == 1 {
+                            root.go(root.at-row + 1, root.at-column, false);
+                        }
+                    } else {
+                        root.edit();
+                    }
+                    return accept;
+                }
+                if event.text == Key.Tab || event.text == Key.Backtab {
+                    root.finish();
+                    root.go(root.at-row, root.at-column + (event.text == Key.Tab ? 1 : -1), false);
+                    return accept;
+                }
+                if event.text == Key.Escape && root.editing {
+                    root.editing = false;
+                    self.text = "";
+                    return accept;
+                }
+                if root.editing {
+                    return reject;
+                }
+                if event.text == Key.F2 {
+                    root.edit();
+                    return accept;
+                }
+                if event.text == Key.DownArrow {
+                    root.go(root.to-row + 1, root.to-column, event.modifiers.shift);
+                    return accept;
+                }
+                if event.text == Key.UpArrow {
+                    root.go(root.to-row - 1, root.to-column, event.modifiers.shift);
+                    return accept;
+                }
+                if event.text == Key.RightArrow {
+                    root.go(root.to-row, root.to-column + 1, event.modifiers.shift);
+                    return accept;
+                }
+                if event.text == Key.LeftArrow {
+                    root.go(root.to-row, root.to-column - 1, event.modifiers.shift);
+                    return accept;
+                }
+                if event.text == Key.PageDown || event.text == Key.PageUp {
+                    root.go(root.to-row + floor(list.height / root.row-height) * (event.text == Key.PageDown ? 1 : -1), root.to-column, event.modifiers.shift);
+                    return accept;
+                }
+                if event.text == Key.Home {
+                    root.go(root.to-row, 0, event.modifiers.shift);
+                    return accept;
+                }
+                if event.text == Key.End {
+                    root.go(root.to-row, root.columns.length - 1, event.modifiers.shift);
+                    return accept;
+                }
+                if event.text == Key.Delete || event.text == Key.Backspace {
+                    if !root.disabled {
+                        root.put(root.top, root.left, root.high, root.wide, "", false);
+                    }
+                    return accept;
+                }
+                if event.modifiers.control {
+                    if event.text == "v" {
+                        // The input takes the text itself, and `edited` passes it on.
+                        root.pasting = true;
+                        return reject;
+                    }
+                    if event.text == "c" || event.text == "x" {
+                        root.copy(root.top, root.left, root.high, root.wide);
+                        if event.text == "x" && !root.disabled {
+                            root.put(root.top, root.left, root.high, root.wide, "", false);
+                        }
+                    }
+                    if event.text == "z" {
+                        root.undo();
+                    }
+                    if event.text == "a" {
+                        root.at-row = 0;
+                        root.at-column = 0;
+                        root.to-row = max(0, root.rows.length - 1);
+                        root.to-column = max(0, root.columns.length - 1);
+                    }
+                    return accept;
+                }
+                return reject;
+            }
+        }
+    }
+}
+
+// The records of a type in a grid, with what is done to all of them.
+component BulkEdit inherits VerticalLayout {
+    // Cancel was pressed once while there were changes.
+    property <bool> close-asked;
+    property <bool> ready;
+    spacing: Tokens.space-3;
+
+    HorizontalLayout {
+        spacing: Tokens.space-3;
+        Text {
+            horizontal-stretch: 1;
+            text: "Type in the selected cells, or paste from a spreadsheet. *1.1, /2 and +5 change the numbers that are there, and +-5 takes away.";
+            color: Tokens.text-muted;
+            wrap: word-wrap;
+            vertical-alignment: center;
+        }
+        Button {
+            label: "Undo";
+            variant: ButtonVariant.ghost;
+            disabled: !GameContentState.grid-can-undo || GameContentState.saving;
+            click => { GameContentState.grid-undo(); grid.start(); }
+        }
+        VerticalLayout {
+            alignment: center;
+            Checkbox {
+                label: "Mark as ready";
+                aria-label: "Mark as ready";
+                checked: root.ready ? CheckState.checked : CheckState.unchecked;
+                update-checked(s) => {
+                    root.ready = s == CheckState.checked;
+                    GameContentState.grid-ready-changed(root.ready);
+                }
+            }
+        }
+        Button {
+            label: root.close-asked && GameContentState.grid-changed > 0 ? "Press again to lose the changes" : "Cancel";
+            variant: ButtonVariant.ghost;
+            disabled: GameContentState.saving;
+            click => {
+                if GameContentState.grid-changed == 0 || root.close-asked {
+                    GameContentState.close-grid();
+                } else {
+                    root.close-asked = true;
+                }
+            }
+        }
+        Button {
+            label: GameContentState.grid-changed == 0 ? "Save" : GameContentState.grid-changed == 1 ? "Save 1 record" : "Save " + GameContentState.grid-changed + " records";
+            color: UiPalette.primary;
+            disabled: GameContentState.saving || (GameContentState.grid-changed == 0 && !grid.editing);
+            click => {
+                root.close-asked = false;
+                grid.finish();
+                GameContentState.grid-save();
+            }
+        }
+    }
+
+    grid := DataGrid {
+        vertical-stretch: 1;
+        corner: "Key";
+        columns: GameContentState.grid-columns;
+        rows: GameContentState.grid-rows;
+        disabled: GameContentState.saving;
+        init => { self.start(); }
+        put(row, column, rows, columns, text, pasted) => {
+            root.close-asked = false;
+            GameContentState.grid-put(row, column, rows, columns, text, pasted);
+        }
+        copy(row, column, rows, columns) => { GameContentState.grid-copy(row, column, rows, columns); }
+        undo => { GameContentState.grid-undo(); }
+    }
+
+    Text {
+        property <string> wrong: grid.rows.length == 0 || grid.columns.length == 0 ? "" : grid.rows[grid.at-row].cells[grid.at-column].error;
+        text: GameContentState.grid-error != "" ? GameContentState.grid-error
+            : self.wrong != "" ? "This " + self.wrong + "."
+            : grid.columns.length == 0 ? "" : grid.columns[grid.at-column].label + ": " + grid.columns[grid.at-column].help;
+        color: GameContentState.grid-error != "" || self.wrong != "" ? Tokens.status-danger-text-on-surface : Tokens.text-muted;
+        wrap: word-wrap;
+    }
+}
+
+// The record in the form as players see it.
+component RecordPreview inherits VerticalLayout {
+    spacing: Tokens.space-2;
+    if GameContentState.preview-picture.width > 0 : HorizontalLayout {
+        alignment: start;
+        Rectangle {
+            width: 128px;
+            height: 128px;
+            background: Tokens.surface-sunken;
+            border-radius: Tokens.radius-control;
+            clip: true;
+            Image {
+                width: 100%;
+                height: 100%;
+                source: GameContentState.preview-picture;
+                image-fit: contain;
+                accessible-role: image;
+                accessible-label: GameContentState.form-title;
+            }
+        }
+    }
+    for line in GameContentState.preview : HorizontalLayout {
+        spacing: Tokens.space-3;
+        padding-top: line.style == "section" ? Tokens.space-3 : 0px;
+        if line.style == "fact" : Text {
+            width: 180px;
+            text: line.label;
+            font-size: Tokens.type-body-size;
+            color: Tokens.text-muted;
+            wrap: word-wrap;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: line.text;
+            color: line.style == "note" ? Tokens.text-muted : Tokens.text-primary;
+            font-size: line.style == "title" ? Tokens.type-title-size : line.style == "section" ? Tokens.type-subheading-size : Tokens.type-body-size;
+            font-weight: line.style == "title" || line.style == "section" ? 600 : 400;
+            wrap: word-wrap;
+        }
+    }
 }
 
 component RowButton inherits VerticalLayout {
@@ -119,6 +635,21 @@ component RowButton inherits VerticalLayout {
     }
 }
 
+// The roles that may see something. With none ticked, all staff may.
+component RoleChecks inherits VerticalLayout {
+    in property <[GameRoleItem]> roles;
+    // The row they are for, or -1 for the whole record.
+    in property <int> index;
+    spacing: Tokens.space-1;
+    for role in root.roles : Checkbox {
+        label: role.name;
+        aria-label: role.name;
+        checked: role.chosen ? CheckState.checked : CheckState.unchecked;
+        disabled: !GameContentState.can-edit;
+        update-checked(s) => { GameContentState.role-toggled(root.index, role.key); }
+    }
+}
+
 // The buttons of a row that change the list it is in, or who it is shown to.
 component RowActions inherits HorizontalLayout {
     in property <GameFieldItem> field;
@@ -130,6 +661,12 @@ component RowActions inherits HorizontalLayout {
         text: root.field.mark == "" ? "Shown to everyone" : root.field.mark == "internal" ? "Staff only" : "Not listed";
         index: root.index;
         action: "mark";
+    }
+    if root.field.can-limit : RowButton {
+        icon: "users";
+        text: root.field.limited == "" ? "All staff" : root.field.limited;
+        index: root.index;
+        action: "roles";
     }
     if root.field.can-move-up || root.field.can-move-down : RowButton { icon: "arrow-up"; text: "Move up"; index: root.index; action: "up"; disabled: !root.field.can-move-up; }
     if root.field.can-move-up || root.field.can-move-down : RowButton { icon: "arrow-down"; text: "Move down"; index: root.index; action: "down"; disabled: !root.field.can-move-down; }
@@ -147,7 +684,9 @@ export component GameContentPage inherits Rectangle {
     init => { root.opened(root.route); }
     changed route => { root.opened(root.route); }
 
-    property <bool> english: GameContentState.language == "en";
+    // The form shows, in English.
+    property <bool> english: root.edits && GameContentState.language == "en";
+    property <bool> edits: GameContentState.place == "";
     // The discard button was pressed once; the second press does it.
     property <bool> discard-asked;
 
@@ -176,15 +715,28 @@ export component GameContentPage inherits Rectangle {
         padding: Tokens.space-4;
         spacing: Tokens.space-3;
 
-        HorizontalLayout {
+        if GameContentState.grid-open : BulkEdit { vertical-stretch: 1; }
+
+        if !GameContentState.grid-open : HorizontalLayout {
             spacing: Tokens.space-3;
             alignment: end;
+            Input {
+                width: 260px;
+                placeholder: "Search all content";
+                aria-label: "Search all content";
+                update-value(text) => { GameContentState.find(text); }
+            }
             Select {
                 width: 260px;
                 aria-label: "Shown";
                 value: GameContentState.chosen-type;
                 items: GameContentState.types;
                 update-value(id) => { GameContentState.select-type(id); }
+            }
+            if GameContentState.can-add && GameContentState.table-rows.length > 0 : Button {
+                label: "Edit as a grid";
+                variant: ButtonVariant.ghost;
+                click => { GameContentState.open-grid(); }
             }
             if GameContentState.can-add : Button {
                 label: "New";
@@ -199,7 +751,7 @@ export component GameContentPage inherits Rectangle {
             Button { label: "Try again"; variant: ButtonVariant.ghost; click => { GameContentState.reload(); } }
         }
 
-        Rectangle {
+        if !GameContentState.grid-open : Rectangle {
             vertical-stretch: 1;
             clip: true;
             if GameContentState.table-rows.length > 0 : Table {
@@ -260,6 +812,18 @@ export component GameContentPage inherits Rectangle {
                         }
                     }
 
+                    FormField {
+                        label: "Show";
+                        Select {
+                            value: GameContentState.place;
+                            items: GameContentState.places;
+                            aria-label: "Show";
+                            update-value(v) => { GameContentState.select-place(v); }
+                        }
+                    }
+
+                    if !root.edits : RecordPreview { }
+
                     if root.english : FormField {
                         label: "Key";
                         required: true;
@@ -272,6 +836,8 @@ export component GameContentPage inherits Rectangle {
                         }
                     }
 
+                    if root.edits : VerticalLayout {
+                        spacing: Tokens.space-4;
                     for field[i] in GameContentState.fields : VerticalLayout {
                         padding-left: field.depth * Tokens.space-5;
                         if field.control == "group" : VerticalLayout {
@@ -388,6 +954,19 @@ export component GameContentPage inherits Rectangle {
                                         color: Tokens.text-muted;
                                     }
                                 }
+                                if field.control == "page" : HorizontalLayout {
+                                    spacing: Tokens.space-2;
+                                    alignment: start;
+                                    Button {
+                                        label: "Open the text";
+                                        click => { GameContentState.open-page(); }
+                                    }
+                                    Text {
+                                        text: field.value;
+                                        color: Tokens.text-muted;
+                                        vertical-alignment: center;
+                                    }
+                                }
                                 if field.control == "colour" : HorizontalLayout {
                                     spacing: Tokens.space-2;
                                     alignment: start;
@@ -416,6 +995,13 @@ export component GameContentPage inherits Rectangle {
                                 RowActions { field: field; index: i; }
                             }
                         }
+                        if field.limited != "" : Text {
+                            text: field.limited;
+                            color: Tokens.text-muted;
+                            wrap: word-wrap;
+                        }
+                        if field.roles.length > 0 : RoleChecks { roles: field.roles; index: i; }
+                    }
                     }
 
                     if root.english : FormField {
@@ -431,6 +1017,12 @@ export component GameContentPage inherits Rectangle {
                                 GameContentState.mark-changed(v);
                             }
                         }
+                    }
+
+                    if root.english && GameContentState.roles.length > 0 : FormField {
+                        label: "Only for";
+                        description: "With none ticked, all staff can see it.";
+                        RoleChecks { roles: GameContentState.roles; index: -1; }
                     }
 
                     if root.english : FormField {
@@ -461,7 +1053,7 @@ export component GameContentPage inherits Rectangle {
                         }
                     }
 
-                    if GameContentState.used-by != "" : FormField {
+                    if root.edits && GameContentState.used-by != "" : FormField {
                         label: "Used by";
                         Text {
                             text: GameContentState.used-by;
@@ -470,7 +1062,7 @@ export component GameContentPage inherits Rectangle {
                         }
                     }
 
-                    if GameContentState.history != "" : FormField {
+                    if root.edits && GameContentState.history != "" : FormField {
                         label: "History";
                         Text {
                             text: GameContentState.history;
@@ -479,7 +1071,7 @@ export component GameContentPage inherits Rectangle {
                         }
                     }
 
-                    FormField {
+                    if root.edits : FormField {
                         label: "Ready";
                         description: "It can go in the next release. Until then it stays a draft.";
                         Checkbox {
@@ -493,7 +1085,7 @@ export component GameContentPage inherits Rectangle {
                         }
                     }
 
-                    FormField {
+                    if root.edits : FormField {
                         label: "Needs a new build";
                         description: "Tick it when the change only works with new code or art in the game.";
                         Checkbox {

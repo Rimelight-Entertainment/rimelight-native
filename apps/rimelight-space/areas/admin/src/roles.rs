@@ -1,6 +1,6 @@
-//! Admin > Roles (SP.3e): the built-in roles admin and HR with their members, at `/admin/roles`, on the page data pattern
+//! Admin > Roles (SP.3e): the chosen role with its members, at `/admin/roles`, on the page data pattern
 //! (`space_page_kit::page_data`). Each load asks `GET /v1/me/profile` first (the admin gate), then `GET /v1/admin/roles` and
-//! the org chart's people for the picker. Add grants the role to the person picked for it, and Remove revokes it. The server
+//! the org chart's people for the picker. Add grants the role to the person picked, and Remove revokes it. The server
 //! keeps at least one admin, and its 409 message shows in the action line. The page's markup is `ui/roles.slint`.
 //!
 //! Plain Rust. The window side is [`RolesWindow`], which `wire_admin!` implements for the generated window.
@@ -14,13 +14,10 @@ use space_page_kit::load::LoadState;
 use space_page_kit::lock::lock;
 use space_page_kit::page_data::{self, DataCell, DataSource};
 use space_page_kit::person::{initials, is_admin};
-use space_page_kit::picker::{Choice, person_choices};
-use space_proto::people::{OrgTreeEntry, PersonSummary, Profile, ROLE_ADMIN, ROLE_HR, RoleMembers};
+use space_page_kit::picker::{Choice, choice, person_choices};
+use space_proto::people::{OrgTreeEntry, PersonSummary, Profile, ROLES, Role, RoleMembers};
 
 use crate::AdminCompany;
-
-/// The role keys the page knows, in the order the page shows them.
-const ROLE_KEYS: [&str; 2] = [ROLE_ADMIN, ROLE_HR];
 
 /// What a full load brings back: the roles with their members and the people for the picker, or `None` for a non-admin.
 pub type Loaded = Option<(Vec<RoleMembers>, Vec<OrgTreeEntry>)>;
@@ -47,16 +44,17 @@ pub trait RolesWindow: AdminCompany + slint::ComponentHandle + 'static {
     fn show_denied(&self, denied: bool);
     fn show_error(&self, text: &str);
     fn show_action_error(&self, text: &str);
-    fn show_admins(&self, members: Vec<PersonView>);
-    fn show_hr(&self, members: Vec<PersonView>);
+    fn show_role_options(&self, options: Vec<Choice>);
+    fn show_role(&self, role: &Role, members: Vec<PersonView>);
     fn show_person_options(&self, options: Vec<Choice>);
-    /// The person picked for a role, as the user has it (empty for none). `role` is `ROLE_ADMIN` or `ROLE_HR`.
-    fn picked(&self, role: &str) -> String;
-    fn show_picked(&self, role: &str, person: &str);
+    /// The person picked to add, as the user has it (empty for none).
+    fn picked(&self) -> String;
+    fn show_picked(&self, person: &str);
+    fn on_choose(&self, f: impl Fn(String) + 'static);
     fn on_opened(&self, f: impl Fn() + 'static);
     fn on_retry(&self, f: impl Fn() + 'static);
-    fn on_add(&self, f: impl Fn(String) + 'static);
-    fn on_remove(&self, f: impl Fn(String, String) + 'static);
+    fn on_add(&self, f: impl Fn() + 'static);
+    fn on_remove(&self, f: impl Fn(String) + 'static);
 }
 
 /// The page's request state. Behind a `Mutex`, because a worker's result reads and writes it.
@@ -68,9 +66,17 @@ struct Shared {
     writes: u64,
     roles: Vec<RoleMembers>,
     people: Vec<OrgTreeEntry>,
+    /// The position in [`ROLES`] of the role on screen.
+    chosen: usize,
     loading: bool,
     error: Option<String>,
     denied: bool,
+}
+
+impl Shared {
+    fn role(&self) -> &'static Role {
+        &ROLES[self.chosen]
+    }
 }
 
 /// What a request needs to reach the window and the session, cloned into each worker's callbacks.
@@ -123,10 +129,13 @@ pub fn wire<W: RolesWindow>(ui: &W, data: DataCell) -> Page<W> {
     ui.on_retry(move || target.load());
 
     let target = page.clone();
-    ui.on_add(move |role| target.add(&role));
+    ui.on_choose(move |role| target.choose(&role));
 
     let target = page.clone();
-    ui.on_remove(move |role, id| target.remove(&role, &id));
+    ui.on_add(move || target.add());
+
+    let target = page.clone();
+    ui.on_remove(move |id| target.remove(&id));
 
     page
 }
@@ -175,42 +184,49 @@ impl<W: RolesWindow> Page<W> {
         fetch_all(&self.hub(), false);
     }
 
-    /// Grants `role` to the person picked for it.
-    fn add(&self, role: &str) {
+    fn choose(&self, role: &str) {
         let Some(ui) = self.ui.upgrade() else { return };
-        let picked = ui.picked(role);
+        let mut s = lock(&self.shared);
+        if let Some(chosen) = ROLES.iter().position(|r| r.key == role) {
+            s.chosen = chosen;
+            ui.show_action_error("");
+            ui.show_picked("");
+        }
+        show(&ui, &s);
+    }
+
+    /// Grants the role on screen to the person picked.
+    fn add(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let picked = ui.picked();
         if picked.is_empty() {
             ui.show_action_error("Choose a person first.");
             return;
         }
         ui.show_action_error("");
-        self.send(picked, role, Change::Grant);
+        self.send(picked, Change::Grant);
     }
 
-    /// Revokes `role` from a person.
-    fn remove(&self, role: &str, id: &str) {
+    /// Revokes the role on screen from a person.
+    fn remove(&self, id: &str) {
         let Some(ui) = self.ui.upgrade() else { return };
         ui.show_action_error("");
-        self.send(id.to_string(), role, Change::Revoke);
+        self.send(id.to_string(), Change::Revoke);
     }
 
-    fn send(&self, id: String, role: &str, change: Change) {
+    fn send(&self, id: String, change: Change) {
         let hub = self.hub();
         let write = begin_write(&hub);
         let Some(source) = hub.source.clone() else {
             return;
         };
-        let role = role.to_string();
+        let role = lock(&hub.shared).role().key;
         let done = hub.clone();
         let grant = change == Change::Grant;
-        let (work_id, work_role) = (id, role.clone());
         source.fetch(
             &hub.ui,
-            move |api, token| async move {
-                api.admin_set_role(&token, &work_id, &work_role, grant)
-                    .await
-            },
-            move |ui, result| apply_change(ui, &done, write, change, &role, result),
+            move |api, token| async move { api.admin_set_role(&token, &id, role, grant).await },
+            move |ui, result| apply_change(ui, &done, write, change, role, result),
         );
     }
 }
@@ -329,7 +345,7 @@ fn apply_change<W: RolesWindow>(
             put_member(&mut s.roles, role, change, &profile);
             ui.show_action_error("");
             if change == Change::Grant {
-                ui.show_picked(role, "");
+                ui.show_picked("");
             }
             toast::announce(
                 Tone::Success,
@@ -349,7 +365,7 @@ fn apply_change<W: RolesWindow>(
     }
 }
 
-/// Draws the page from the request state: the state line, both member lists and the picker's people.
+/// Draws the page from the request state: the state line, the chosen role with its members and the picker's people.
 fn show<W: RolesWindow>(ui: &W, s: &Shared) {
     ui.show_denied(s.denied);
     let page_state = if s.denied {
@@ -364,15 +380,11 @@ fn show<W: RolesWindow>(ui: &W, s: &Shared) {
     ui.show_state(page_state);
     ui.show_error(s.error.as_deref().unwrap_or_default());
 
-    let members_of = |key: &str| -> Vec<PersonView> {
-        s.roles
-            .iter()
-            .find(|r| r.role == key)
-            .map(|r| r.members.iter().map(role_person).collect())
-            .unwrap_or_default()
-    };
-    ui.show_admins(members_of(ROLE_KEYS[0]));
-    ui.show_hr(members_of(ROLE_KEYS[1]));
+    let role = s.role();
+    let members = s.roles.iter().find(|r| r.role == role.key);
+    let members = members.map_or(&[][..], |r| &r.members);
+    ui.show_role_options(ROLES.iter().map(|r| choice(r.key, r.name)).collect());
+    ui.show_role(role, members.iter().map(role_person).collect());
     ui.show_person_options(person_choices(&s.people, false));
 }
 

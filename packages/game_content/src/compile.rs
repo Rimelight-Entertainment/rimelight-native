@@ -1,12 +1,15 @@
 //! The compiler: turns a checked release into packs, and compares two releases.
 
 use crate::canonical::{self, sha256};
-use crate::check::{case_of, elements, item_mark, members, uuid_of, value_of};
+use crate::check::{
+    block_limit, by_language, case_of, elements, item_mark, link_of, members, uuid_of, value_of,
+};
 use crate::record::{Mark, Record, Text};
-use crate::types::{FieldDef, FieldKind, Need, Repeat, TypeDef, shapes_within};
+use crate::types::{Class, FieldDef, FieldKind, Need, Repeat, TypeDef, shapes_within};
 use crate::{Release, SOURCE_LANGUAGE};
 use serde_json::{Map, Value, json};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use uuid::Uuid;
 
 /// The version of the pack layout. The game refuses any other, so changing it needs a new build.
 pub const PACK_FORMAT: u32 = 1;
@@ -23,18 +26,21 @@ pub enum PackKind {
     Public,
     /// Everything there is, with its marks.
     Staff,
+    /// The website's files: one for each public record and language, and an index for each language.
+    Web,
 }
 
 impl PackKind {
     /// What a build of the game needs.
     pub const GAME: [PackKind; 3] = [PackKind::Server, PackKind::Client, PackKind::Rules];
     /// What a release has.
-    pub const ALL: [PackKind; 5] = [
+    pub const ALL: [PackKind; 6] = [
         PackKind::Server,
         PackKind::Client,
         PackKind::Rules,
         PackKind::Public,
         PackKind::Staff,
+        PackKind::Web,
     ];
 
     pub fn name(self) -> &'static str {
@@ -44,6 +50,7 @@ impl PackKind {
             PackKind::Rules => "rules",
             PackKind::Public => "public",
             PackKind::Staff => "staff",
+            PackKind::Web => "web",
         }
     }
 
@@ -53,15 +60,20 @@ impl PackKind {
             PackKind::Server => field.needed(Need::Server) || field.needed(Need::Client),
             PackKind::Client => field.needed(Need::Client),
             PackKind::Rules => field.needed(Need::Api),
-            PackKind::Public | PackKind::Staff => true,
+            PackKind::Public | PackKind::Staff | PackKind::Web => true,
         }
+    }
+
+    /// Whether it has the records of a type. The game doesn't read pages.
+    fn takes_type(self, ty: &TypeDef) -> bool {
+        !ty.is_shape() && (ty.class != Class::Page || !Self::GAME.contains(&self))
     }
 
     /// Whether it leaves out what has this mark.
     fn hides(self, mark: Option<Mark>) -> bool {
         match self {
             PackKind::Client => mark == Some(Mark::Internal),
-            PackKind::Public => mark.is_some(),
+            PackKind::Public | PackKind::Web => mark.is_some(),
             _ => false,
         }
     }
@@ -123,11 +135,16 @@ fn languages(release: &Release) -> Vec<&str> {
 }
 
 fn pack(release: &Release, kind: PackKind, fingerprint: Option<&str>) -> Value {
+    if kind == PackKind::Web {
+        return web(release);
+    }
     let mut types = Map::new();
-    for ty in release.types.iter().filter(|t| !t.is_shape()) {
+    for ty in release.types.iter().filter(|t| kind.takes_type(t)) {
         let mut records = Map::new();
         for (id, record) in &release.records {
-            if record.type_id == ty.id && !kind.hides(record.mark) {
+            // One limited to roles is for staff alone. Everyone with the repository can read the server pack.
+            let limited = kind != PackKind::Staff && !record.roles.is_empty();
+            if record.type_id == ty.id && !kind.hides(record.mark) && !limited {
                 records.insert(id.to_string(), pack_record(release, kind, ty, record));
             }
         }
@@ -144,6 +161,157 @@ fn pack(release: &Release, kind: PackKind, fingerprint: Option<&str>) -> Value {
         out.insert("languages".into(), json!(languages(release)));
     }
     Value::Object(out)
+}
+
+/// The website's files by path: `en/index` lists every public record, and `en/<id>` has one. The page about a record is in
+/// the record's own file. Texts are in one language, or in English where a translation is missing, and every value a text
+/// shows is written out.
+fn web(release: &Release) -> Value {
+    let shown = |record: &&Record| record.mark.is_none() && record.roles.is_empty();
+    let about = |record: &Record| {
+        let ty = release
+            .type_by_id(record.type_id)
+            .filter(|t| t.class == Class::Page)?;
+        uuid_of(record.values.get(&ty.field("entity")?.id)?)
+    };
+    let pages: BTreeMap<Uuid, &Record> = release
+        .records
+        .values()
+        .filter(shown)
+        .filter_map(|r| Some((about(r)?, r)))
+        .collect();
+    let mut files = Map::new();
+    for language in languages(release) {
+        let mut index = Vec::new();
+        for record in release.records.values().filter(shown) {
+            let Some(ty) = release.type_by_id(record.type_id).filter(|t| !t.is_shape()) else {
+                continue;
+            };
+            if about(record).is_some() {
+                continue;
+            }
+            let written = |record: &Record, ty: &TypeDef| {
+                let mut out = pack_record(release, PackKind::Web, ty, record);
+                in_language(release, &mut out, language);
+                out
+            };
+            let mut file = written(record, ty);
+            let name = in_one(release, record, language);
+            let mut row =
+                json!({ "id": record.id, "type": ty.name, "key": record.key, "name": name });
+            for part in ["code", "retired"] {
+                if let Some(value) = file.get(part) {
+                    row[part] = value.clone();
+                }
+            }
+            index.push(row);
+            if let Some(page) = pages.get(&record.id)
+                && let Some(ty) = release.type_by_id(page.type_id)
+            {
+                file["page"] = written(page, ty);
+                file["page"]["id"] = json!(page.id);
+            }
+            file["id"] = json!(record.id);
+            file["type"] = json!(ty.name);
+            file["name"] = json!(name);
+            files.insert(format!("{language}/{}", record.id), file);
+        }
+        let types: Map<String, Value> = release
+            .types
+            .iter()
+            .filter(|t| !t.is_shape())
+            .map(|t| {
+                (
+                    t.name.clone(),
+                    json!({ "label": t.label, "plural": t.plural }),
+                )
+            })
+            .collect();
+        files.insert(
+            format!("{language}/index"),
+            json!({ "types": types, "records": index }),
+        );
+    }
+    json!({ "format": PACK_FORMAT, "pack": PackKind::Web.name(), "languages": languages(release), "files": files })
+}
+
+/// A record's name in a language.
+pub(crate) fn in_one(release: &Release, record: &Record, language: &str) -> String {
+    release
+        .name_field(record)
+        .and_then(|f| Text::from_value(record.values.get(&f.id)?))
+        .and_then(|t| t.get(language).map(str::to_string))
+        .unwrap_or_else(|| release.name_of(record))
+}
+
+/// Keeps one language of every text in a packed record, and writes out the values and names that texts show.
+fn in_language(release: &Release, value: &mut Value, language: &str) {
+    if let Some(texts) = by_language(value) {
+        let full = |l: &str| {
+            texts
+                .get(l)
+                .filter(|t| !matches!(t, Value::String(s) if s.trim().is_empty()))
+        };
+        *value = full(language)
+            .or(full(SOURCE_LANGUAGE))
+            .cloned()
+            .unwrap_or_default();
+    }
+    if let Some(link) = link_of(value) {
+        let text = match (
+            link.field,
+            link.record.and_then(|id| release.records.get(&id)),
+        ) {
+            (None, Some(record)) => Some(in_one(release, record, language)),
+            _ => release.value_text(&link),
+        };
+        value["text"] = json!(text.unwrap_or_default());
+        return;
+    }
+    match value {
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|v| in_language(release, v, language)),
+        Value::Object(parts) => parts
+            .values_mut()
+            .for_each(|v| in_language(release, v, language)),
+        _ => {}
+    }
+}
+
+/// The blocks a pack shows, with their texts in the languages that are on.
+fn pack_blocks(kind: PackKind, blocks: &Value, languages: &[&str]) -> Value {
+    fn languages_on(value: &mut Value, languages: &[&str]) {
+        let texts = by_language(value).is_some();
+        match value {
+            Value::Object(parts) if texts => parts.retain(|l, _| languages.contains(&l.as_str())),
+            Value::Object(parts) => {
+                parts.values_mut().for_each(|v| languages_on(v, languages));
+            }
+            Value::Array(items) => items.iter_mut().for_each(|v| languages_on(v, languages)),
+            _ => {}
+        }
+    }
+    elements(blocks)
+        .iter()
+        .filter(|block| kind == PackKind::Staff || block_limit(block).is_none())
+        .map(|block| {
+            let mut out =
+                json!({ "id": block["id"], "type": block["type"], "props": block["props"] });
+            languages_on(&mut out["props"], languages);
+            if kind == PackKind::Staff {
+                for part in ["visibility", "allowedRoles", "requiredPermission"] {
+                    if let Some(value) = block.get(part) {
+                        out[part] = value.clone();
+                    }
+                }
+            }
+            if let Some(children) = block.get("children") {
+                out["children"] = pack_blocks(kind, children, languages);
+            }
+            out
+        })
+        .collect()
 }
 
 fn pack_record(release: &Release, kind: PackKind, ty: &TypeDef, record: &Record) -> Value {
@@ -187,6 +355,17 @@ fn pack_record(release: &Release, kind: PackKind, ty: &TypeDef, record: &Record)
                     hidden.into_iter().map(|(n, m)| (n, json!(m))).collect();
                 out.insert("marks".into(), Value::Object(marks));
             }
+            if !record.roles.is_empty() {
+                out.insert("roles".into(), json!(record.roles));
+            }
+            if !record.limits.is_empty() {
+                let limits: Map<String, Value> = ty
+                    .fields
+                    .iter()
+                    .filter_map(|f| Some((f.name.clone(), json!(record.limits.get(&f.id)?))))
+                    .collect();
+                out.insert("limits".into(), Value::Object(limits));
+            }
         }
         _ => {}
     }
@@ -222,18 +401,92 @@ fn pack_value(release: &Release, kind: PackKind, field: &FieldDef, value: &Value
                         }
                         (PackKind::Staff, Some(mark)) => {
                             out.insert("mark".into(), json!(mark));
+                            if let Some(roles) = item.get("roles") {
+                                out.insert("roles".into(), roles.clone());
+                            }
                         }
                         _ => {}
                     }
                 }
                 rows.push(out);
             }
-            if kind == PackKind::Public && other > 0 {
+            if matches!(kind, PackKind::Public | PackKind::Web) && other > 0 {
                 rows.push(json!({ "other": other }));
             }
             Some(Value::Array(rows))
         }
     }
+}
+
+/// What players see of a value, in its stored form and with every text in one language. `game` leaves out what only the web
+/// shows. None when they see nothing of it.
+pub(crate) fn seen(
+    release: &Release,
+    game: bool,
+    language: &str,
+    field: &FieldDef,
+    value: &Value,
+) -> Option<Value> {
+    let one = |value| seen_one(release, game, language, field, value);
+    match field.repeat {
+        None => one(value),
+        Some(Repeat::Table) => Some(
+            elements(value)
+                .iter()
+                .map(|row| one(row).unwrap_or_default())
+                .collect(),
+        ),
+        Some(_) => {
+            let items: Vec<Value> = elements(value)
+                .iter()
+                .filter(|item| item_mark(item).is_none())
+                .filter(|item| !lost_a_link(release, PackKind::Web, field, item))
+                .filter_map(|item| {
+                    let mut out = item.clone();
+                    out["value"] = one(&item["value"])?;
+                    Some(out)
+                })
+                .collect();
+            (!items.is_empty()).then_some(Value::Array(items))
+        }
+    }
+}
+
+fn seen_one(
+    release: &Release,
+    game: bool,
+    language: &str,
+    field: &FieldDef,
+    value: &Value,
+) -> Option<Value> {
+    if hidden_link(release, PackKind::Web, field, value) {
+        return None;
+    }
+    if field.is_shape() {
+        let parts: Map<String, Value> = members(&release.types, field, value)
+            .into_iter()
+            .filter(|(member, _)| !game || PackKind::Client.takes_inside(member))
+            .filter_map(|(member, value)| {
+                let value = seen(release, game, language, member, value)?;
+                Some((member.id.to_string(), value))
+            })
+            .collect();
+        return Some(match field.kind {
+            FieldKind::Variant => json!({ "case": value["case"], "values": parts }),
+            _ => Value::Object(parts),
+        });
+    }
+    if field.kind == FieldKind::Blocks {
+        let mut blocks = pack_blocks(PackKind::Web, value, &[language, SOURCE_LANGUAGE]);
+        in_language(release, &mut blocks, language);
+        return Some(blocks);
+    }
+    if field.translated {
+        let text = Text::from_value(value)?;
+        let words = text.get(language).or(text.get(SOURCE_LANGUAGE))?;
+        return Some(json!({ "text": { SOURCE_LANGUAGE: words } }));
+    }
+    Some(value.clone())
 }
 
 /// Whether an item makes no sense in a pack, because a link it needs leads to something the pack leaves out.
@@ -286,16 +539,38 @@ pub(crate) fn leaks(release: &Release) -> bool {
             record.code = record.code.map(|c| c + 1);
         }
         let (whole, marks) = (record.mark, &record.marks);
+        let blocks: Vec<Uuid> = release
+            .types
+            .iter()
+            .filter_map(|t| Some(t.blocks()?.id))
+            .collect();
         for (field, value) in &mut record.values {
-            scramble(value, whole.is_some() || marks.contains_key(field));
+            let hidden = whole.is_some() || marks.contains_key(field);
+            match blocks.contains(field) {
+                true => scramble_blocks(value, hidden),
+                false => scramble(value, hidden),
+            }
         }
     }
-    let public = |release: &Release| {
-        let mut pack = pack(release, PackKind::Public, None);
-        forget_others(&mut pack);
-        pack
-    };
-    public(release) != public(&other)
+    [PackKind::Public, PackKind::Web].into_iter().any(|kind| {
+        let public = |release: &Release| {
+            let mut pack = pack(release, kind, None);
+            forget_others(&mut pack);
+            pack
+        };
+        public(release) != public(&other)
+    })
+}
+
+/// Changes what the hidden blocks of a page hold.
+fn scramble_blocks(blocks: &mut Value, hidden: bool) {
+    for block in blocks.as_array_mut().into_iter().flatten() {
+        let hidden = hidden || block_limit(block).is_some();
+        scramble(&mut block["props"], hidden);
+        if let Some(children) = block.get_mut("children") {
+            scramble_blocks(children, hidden);
+        }
+    }
 }
 
 /// Changes a value, or only the hidden items in it. Ids stay: they are what links and names go by.
@@ -313,7 +588,7 @@ fn scramble(value: &mut Value, hidden: bool) {
         Value::Object(values) => values.values_mut().for_each(|v| scramble(v, hidden)),
         Value::Number(n) if hidden => *value = json!(n.as_i64().unwrap_or_default() + 1),
         Value::Bool(yes) if hidden => *yes = !*yes,
-        Value::String(text) if hidden && uuid::Uuid::parse_str(text).is_err() => {
+        Value::String(text) if hidden && Uuid::parse_str(text).is_err() => {
             text.push_str(" changed");
         }
         _ => {}
@@ -369,6 +644,7 @@ fn pack_one(release: &Release, kind: PackKind, field: &FieldDef, value: &Value) 
             json!(field.options.iter().find(|o| o.id == id)?.name)
         }
         FieldKind::Ref => json!(uuid_of(value)?.to_string()),
+        FieldKind::Blocks => pack_blocks(kind, value, &languages(release)),
         _ => value.clone(),
     })
 }
@@ -377,7 +653,7 @@ fn pack_one(release: &Release, kind: PackKind, field: &FieldDef, value: &Value) 
 pub(crate) fn fingerprint(release: &Release, kind: PackKind) -> Result<String, canonical::Error> {
     let mut types = Map::new();
     let mut used = BTreeSet::new();
-    for ty in release.types.iter().filter(|t| !t.is_shape()) {
+    for ty in release.types.iter().filter(|t| kind.takes_type(t)) {
         let taken: Vec<&FieldDef> = ty.fields.iter().filter(|f| kind.takes(f)).collect();
         for shape in taken.iter().filter_map(|f| f.shape_in(&release.types)) {
             used.insert(shape.name.as_str());

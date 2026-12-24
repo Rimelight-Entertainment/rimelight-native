@@ -30,7 +30,8 @@ interface PageMeta { slug: string; type: string; title: Record<string,string>; d
 
 Rich text (`RichTextValue`) is `InlineNode[]` or a per-locale map `{ [locale]: InlineNode[] }`. Inline nodes:
 `text {text, marks?}`, `link {url, children: text[], openInNewTab?}`, `mention {entryId, collection, slug, title?}`
-(`color`/`href` are delivery-only and never stored), `emoji {emoji, shortcode?}`, `icon {name, label?}`. Marks:
+(`color`/`href` are delivery-only and never stored), `emoji {emoji, shortcode?}`, `icon {name, label?}`,
+`value {record, field}` (the live value of a field of a game record, by their ids; `text` is delivery-only and never stored). Marks:
 `bold`, `italic`, `underline`, `strikethrough`, `code`.
 
 ## 2. Loro document
@@ -40,7 +41,7 @@ Text style config, applied to every document on both sides before any import or 
 | Style key | Expand |
 |---|---|
 | `bold`, `italic`, `underline`, `strikethrough` | `after` |
-| `code`, `link`, `mention`, `emoji`, `icon` | `none` |
+| `code`, `link`, `mention`, `emoji`, `icon`, `value` | `none` |
 
 Root containers:
 
@@ -85,6 +86,7 @@ Import (inline nodes -> text with marks), in order:
 | `mention` | `title`, else `slug` (never empty: fall back to `"@"`) | `mention` = `{ "entryId", "collection", "slug", "title"? }` |
 | `emoji` | `emoji` | `emoji` = `shortcode` or `""` |
 | `icon` | `"\u{FFFC}"` (one object replacement character) | `icon` = `{ "name", "label"? }` |
+| `value` | `"\u{25C6}"` (one diamond) | `value` = `{ "record", "field" }` |
 
 Export (Loro text delta -> inline nodes):
 
@@ -92,6 +94,7 @@ Export (Loro text delta -> inline nodes):
 2. A run with `mention` becomes one `mention` node from the mark value; consecutive runs with an equal `mention`
    value become ONE node; the run text is discarded (editor treats mentions as atomic).
 3. A run with `icon` becomes one `icon` node per `\u{FFFC}` in it (other characters in it are dropped).
+   A run with `value` becomes one `value` node per `\u{25C6}` in it, in the same way.
 4. A run with `emoji` becomes one `emoji` node `{emoji: <run text>, shortcode}` (`shortcode` omitted if `""`);
    consecutive runs with equal value merge.
 5. A run with `link` contributes a `text` child to a `link` node; consecutive runs with an equal `link` value share
@@ -104,7 +107,7 @@ Export (Loro text delta -> inline nodes):
 `export(import(x)) == normalize(x)` for every fixture, on both sides, and the Rust and TypeScript exports of the same
 Loro bytes are equal. `normalize`:
 
-- drops `color` and `href` from mentions, and empty `text` nodes;
+- drops `color` and `href` from mentions, `text` from values, and empty `text` nodes;
 - merges adjacent `text` nodes (also inside a link) with identical marks;
 - sorts `marks` as bold, italic, underline, strikethrough, code; omits empty `marks`;
 - omits `children` when empty, and `openInNewTab` when false;

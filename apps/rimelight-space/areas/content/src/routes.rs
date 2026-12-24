@@ -3,9 +3,10 @@
 //! - `/p/:key/{wiki,blog,docs,legal}`, `/company/{wiki,blog,docs,legal}` (the scope home of a collection)
 //! - `/company/teams/:id/wiki`, `/company/departments/:id/wiki` (a team or department has only the wiki)
 //! - the same with `/:page` (one page; `?mode=edit` opens it in edit mode)
-//! - `/admin/content/page-types`, `/home/reviews`, `/p/:key/content` (game content)
+//! - `/admin/content/page-types`, `/home/reviews`, `/p/:key/content` (game content), `/p/:key/content/pages/:page` (its pages)
 
 use crate::scope::Scope;
+use uuid::Uuid;
 
 /// The page types admin page.
 pub const PAGE_TYPES_ROUTE: &str = "/admin/content/page-types";
@@ -56,8 +57,13 @@ pub enum Route {
     },
     PageTypes,
     Reviews,
-    /// Game content: the versioned items, currencies and so on.
-    Game,
+    /// Game content of the project with this key: the versioned items, currencies and so on.
+    Game(String),
+    /// The text of a page of game content.
+    GamePage {
+        key: String,
+        page: Uuid,
+    },
     /// The releases of game content.
     GameReleases,
 }
@@ -82,6 +88,16 @@ pub fn page_route(scope: &Scope, collection: Collection, page: &str, edit: bool)
     } else {
         base
     }
+}
+
+/// The list of a project's game content.
+pub fn game_route(key: &str) -> String {
+    format!("/p/{key}/content")
+}
+
+/// The text of one page of game content.
+pub fn game_page_route(key: &str, page: Uuid) -> String {
+    format!("{}/pages/{page}", game_route(key))
 }
 
 impl Collection {
@@ -117,8 +133,14 @@ pub fn parse(path: &str) -> Option<Route> {
     let (scope, collection, rest) = match segments.as_slice() {
         ["admin", "content", "page-types"] => return Some(Route::PageTypes),
         ["home", "reviews"] => return Some(Route::Reviews),
-        ["p", _, "content"] => return Some(Route::Game),
+        ["p", key, "content"] => return Some(Route::Game(key.to_string())),
         ["p", _, "content", "releases"] => return Some(Route::GameReleases),
+        ["p", key, "content", "pages", page] => {
+            return Some(Route::GamePage {
+                key: key.to_string(),
+                page: Uuid::parse_str(page).ok()?,
+            });
+        }
         ["company", "teams", id, slug, rest @ ..] if *slug == wiki.slug() => {
             (Scope::Team(id.to_string()), wiki, rest)
         }
@@ -254,7 +276,11 @@ mod tests {
     #[test]
     fn admin_and_review_routes_parse() {
         assert_eq!(parse(PAGE_TYPES_ROUTE), Some(Route::PageTypes));
-        assert_eq!(parse("/p/GAME/content"), Some(Route::Game));
+        assert_eq!(parse(&game_route("GAME")), Some(Route::Game("GAME".into())));
+        let (key, page) = ("GAME".to_string(), Uuid::from_u128(7));
+        let route = game_page_route(&key, page);
+        assert_eq!(parse(&route), Some(Route::GamePage { key, page }));
+        assert_eq!(parse("/p/GAME/content/pages/seven"), None);
         assert_eq!(parse("/p/GAME/content/releases"), Some(Route::GameReleases));
         assert_eq!(parse(REVIEWS_ROUTE), Some(Route::Reviews));
     }

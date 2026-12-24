@@ -29,7 +29,7 @@ use space_page_kit::picker::{
 };
 use space_proto::people::{
     AdminCreateUser, AdminCreatedUser, AdminUpdateUser, MailInbox, Page as ProtoPage,
-    PersonProfile, Profile, ROLE_ADMIN, ROLE_HR, SEAT_CLOSED, Seat, SeatInput,
+    PersonProfile, Profile, ROLE_ADMIN, ROLE_HR, SEAT_CLOSED, Seat, SeatInput, role_name,
 };
 
 use crate::{AdminCompany, Reference, fetch_reference};
@@ -1250,11 +1250,7 @@ pub fn status(active: bool) -> &'static str {
 pub fn roles_text(roles: &[String]) -> String {
     roles
         .iter()
-        .map(|role| match role.as_str() {
-            ROLE_ADMIN => "Admin",
-            ROLE_HR => "HR",
-            other => other,
-        })
+        .map(|role| role_name(role))
         .collect::<Vec<_>>()
         .join(", ")
 }

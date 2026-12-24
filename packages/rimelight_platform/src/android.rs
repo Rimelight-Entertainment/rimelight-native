@@ -1,10 +1,11 @@
 //! Android calls through JNI: open a URL in the system browser, read the data of the activity's intent (a sign-in return),
-//! and save a download to the app's Downloads folder.
+//! save a download to the app's Downloads folder, and pick an image.
 //!
 //! Audit (unsafe blocks; each has a `// SAFETY:` comment at the block):
 //! - `with_activity`: `JavaVM::from_raw` on the VM pointer android-activity owns, on the thread it attached.
 //! - `with_activity`: `JObject::from_raw` on the NativeActivity pointer, wrapped in `ManuallyDrop` so the global
 //!   reference is never deleted here.
+//! - `pick_image`: `JavaVM::from_raw` and `JObject::from_raw` on the same two pointers, read from ndk-context.
 //! - `webview::with_context` (see `webview`): the same two pointers, read from ndk-context instead of `AndroidApp`.
 //!
 //! Everything else is safe jni API calls.
@@ -12,7 +13,7 @@
 use std::fmt::Display;
 use std::mem::ManuallyDrop;
 
-use jni::objects::{JObject, JString, JValue};
+use jni::objects::{JByteArray, JObject, JString, JValue};
 use jni::{JNIEnv, JavaVM};
 use slint::android::AndroidApp;
 
@@ -133,6 +134,35 @@ pub fn save_download(app: &AndroidApp, name: &str, bytes: &[u8]) -> Result<Strin
         let path = JString::from(path);
         Ok(String::from(env.get_string(&path).map_err(err)?))
     })
+}
+
+/// Asks for an image with the phone's own picker, and gives its first `most` bytes. None when the person cancels. It waits for
+/// the answer, so call it on a worker thread: the picker's answer arrives on the UI thread. The activity needs a method
+/// `byte[] pickImage(int most)` (see `RimelightActivity` in the Android project).
+pub fn pick_image(most: usize) -> Result<Option<Vec<u8>>, String> {
+    let context = ndk_context::android_context();
+    // SAFETY: ndk-context holds the process's JavaVM, which android-activity published before the app started.
+    let vm = unsafe { JavaVM::from_raw(context.vm().cast()) }.map_err(err)?;
+    let mut env = vm.attach_current_thread().map_err(err)?;
+    // SAFETY: the pointer is android-activity's global reference to the activity, which any attached thread may use. It is
+    // wrapped in ManuallyDrop, so the reference is not deleted here.
+    let activity = ManuallyDrop::new(unsafe { JObject::from_raw(context.context().cast()) });
+    let most = i32::try_from(most).map_err(err)?;
+    let picked = env
+        .call_method(&*activity, "pickImage", "(I)[B", &[JValue::Int(most)])
+        .and_then(|value| value.l());
+    let picked = picked.map_err(|_| {
+        if env.exception_check().unwrap_or(false) {
+            let _ = env.exception_clear();
+        }
+        "The image could not be opened.".to_owned()
+    })?;
+    if picked.is_null() {
+        return Ok(None);
+    }
+    env.convert_byte_array(JByteArray::from(picked))
+        .map(Some)
+        .map_err(err)
 }
 
 /// Turns a JNI call's failure into its message. A Java exception left pending is cleared, so the next JNI call runs.

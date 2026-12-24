@@ -2,7 +2,8 @@
 //!
 //! - `win32` (Windows only): screen capture with GDI, top-level window listing and window styling (alpha, z-order,
 //!   owner), the Win+Shift+S hook, the start lock, Recycle Bin, known folders, print, Share and text recognition.
-//! - `android` (Android only): open a URL, read the activity's intent data and save a download, through JNI.
+//! - `android` (Android only): open a URL, read the activity's intent data, save a download and pick an image, through JNI.
+//! - `web` (wasm32 only): the browser's file picker.
 //! - `webview` (every target): a native web view over a rectangle of the window, for web-only content blocks.
 //! - `notification` (every target): OS notifications. WinRT toasts on Windows, the browser's Notification on wasm32, and an
 //!   `Err` naming the gap on Android, macOS and Linux.
@@ -21,6 +22,49 @@ pub mod win32;
 #[cfg(target_os = "android")]
 #[allow(unsafe_code)]
 pub mod android;
+
+/// The browser's own dialogs (wasm32 only).
+#[cfg(target_arch = "wasm32")]
+pub mod web {
+    use wasm_bindgen::JsCast as _;
+    use wasm_bindgen_futures::JsFuture;
+    use web_sys::{HtmlElement, HtmlInputElement};
+
+    /// Asks for an image with the browser's file picker, and gives its first `most` bytes. None when the person cancels. The
+    /// browser only opens it soon after a click.
+    pub async fn pick_image(most: usize) -> Result<Option<Vec<u8>>, String> {
+        let failed = |_| "The browser could not open the image.".to_string();
+        let document = web_sys::window().and_then(|w| w.document());
+        let document = document.ok_or("There is no page to ask on.")?;
+        let input = document.create_element("input").map_err(failed)?;
+        let input: HtmlInputElement = input.unchecked_into();
+        input.set_type("file");
+        input.set_accept("image/png,image/jpeg,image/webp");
+        // Safari only opens the picker of an input that is on the page.
+        input.set_hidden(true);
+        let body: Option<HtmlElement> = document.body();
+        body.ok_or("There is no page to ask on.")?
+            .append_child(&input)
+            .map_err(failed)?;
+        let answered = js_sys::Promise::new(&mut |done, _| {
+            for event in ["change", "cancel"] {
+                let _ = input.add_event_listener_with_callback(event, &done);
+            }
+        });
+        input.click();
+        let answer = JsFuture::from(answered).await;
+        input.remove();
+        answer.map_err(failed)?;
+        let Some(file) = input.files().and_then(|files| files.get(0)) else {
+            return Ok(None);
+        };
+        let start = file
+            .slice_with_f64_and_f64(0.0, most as f64)
+            .map_err(failed)?;
+        let bytes = JsFuture::from(start.array_buffer()).await.map_err(failed)?;
+        Ok(Some(js_sys::Uint8Array::new(&bytes).to_vec()))
+    }
+}
 
 /// Native web views over a rectangle of the window (every target; see the module docs).
 pub mod webview;

@@ -313,35 +313,33 @@ macro_rules! wire_admin {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminRolesState>(self);
                 g.set_action_error(text.into());
             }
-            fn show_admins(&self, members: Vec<$crate::roles::PersonView>) {
+            fn show_role_options(&self, options: Vec<$crate::space_page_kit::picker::Choice>) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminRolesState>(self);
-                let table = admin_glue::table(&[("Name", 240.0), ("Title", 280.0)], admin_glue::role_member_rows(members));
-                g.set_admins(table.rows);
+                g.set_role_options(admin_glue::options(options));
             }
-            fn show_hr(&self, members: Vec<$crate::roles::PersonView>) {
+            fn show_role(&self, role: &$crate::space_proto::people::Role, members: Vec<$crate::roles::PersonView>) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminRolesState>(self);
                 let table = admin_glue::table(&[("Name", 240.0), ("Title", 280.0)], admin_glue::role_member_rows(members));
-                g.set_hr(table.rows);
+                g.set_role(role.key.into());
+                g.set_role_name(role.name.into());
+                g.set_description(role.description.into());
+                g.set_members(table.rows);
             }
             fn show_person_options(&self, options: Vec<$crate::space_page_kit::picker::Choice>) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminRolesState>(self);
                 g.set_person_options(admin_glue::options(options));
             }
-            fn picked(&self, role: &str) -> String {
+            fn picked(&self) -> String {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminRolesState>(self);
-                if role == $crate::space_proto::people::ROLE_HR {
-                    g.get_pick_hr().to_string()
-                } else {
-                    g.get_pick_admin().to_string()
-                }
+                g.get_pick().to_string()
             }
-            fn show_picked(&self, role: &str, person: &str) {
+            fn show_picked(&self, person: &str) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminRolesState>(self);
-                if role == $crate::space_proto::people::ROLE_HR {
-                    g.set_pick_hr(person.into());
-                } else {
-                    g.set_pick_admin(person.into());
-                }
+                g.set_pick(person.into());
+            }
+            fn on_choose(&self, f: impl Fn(String) + 'static) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminRolesState>(self);
+                g.on_choose(move |role| f(role.to_string()));
             }
             fn on_opened(&self, f: impl Fn() + 'static) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminRolesState>(self);
@@ -351,13 +349,13 @@ macro_rules! wire_admin {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminRolesState>(self);
                 g.on_retry(move || f());
             }
-            fn on_add(&self, f: impl Fn(String) + 'static) {
+            fn on_add(&self, f: impl Fn() + 'static) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminRolesState>(self);
-                g.on_add(move |role| f(role.to_string()));
+                g.on_add(f);
             }
-            fn on_remove(&self, f: impl Fn(String, String) + 'static) {
+            fn on_remove(&self, f: impl Fn(String) + 'static) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminRolesState>(self);
-                g.on_remove(move |role, id| f(role.to_string(), id.to_string()));
+                g.on_remove(move |id| f(id.to_string()));
             }
         }
 

@@ -2,7 +2,7 @@
 //! ([`to_markdown`]), the font size of a block, and the escaping that keeps user text from turning into markup.
 //! No Slint types here. The app's macro converts a [`RowView`] to the `EditorRow` struct of `types.slint`.
 
-use rimelight_content::editor::{BlockRow, MarkKind, Mention, Span, TextValue};
+use rimelight_content::editor::{BlockRow, MarkKind, Mention, Span, TextValue, VALUES};
 use serde_json::Value;
 
 /// One block row as the editor shows it.
@@ -208,7 +208,12 @@ pub fn row_view(
 pub fn to_markdown(value: &TextValue) -> String {
     let mut out = String::new();
     for run in runs(&value.spans) {
-        let text = value.plain.get(run.range.clone()).unwrap_or("");
+        // What a live value shows is looked up and not in the text.
+        let live = run.mention.filter(|m| m.collection == VALUES);
+        let text = match live.and_then(|m| m.title.as_deref()) {
+            Some(shown) => shown,
+            None => value.plain.get(run.range.clone()).unwrap_or(""),
+        };
         if !text.is_empty() {
             out.push_str(&render_run(text, &run));
         }
@@ -234,8 +239,8 @@ fn runs(spans: &[Span]) -> Vec<Run<'_>> {
         let link = span.link.as_deref();
         let mention = span.mention.as_ref();
         if let Some(last) = out.last_mut() {
-            let same_mention =
-                last.mention.map(|m| m.entry_id.as_str()) == mention.map(|m| m.entry_id.as_str());
+            let same_mention = last.mention.map(|m| (&m.entry_id, &m.slug))
+                == mention.map(|m| (&m.entry_id, &m.slug));
             if last.marks == marks
                 && last.link == link
                 && same_mention

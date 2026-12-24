@@ -1,9 +1,9 @@
 //! The checks a release must pass before it can be approved.
 
-use crate::record::{Mark, Record, Text};
+use crate::record::{Mark, Record, Roles, Text};
 use crate::types::{Class, FieldDef, FieldKind, Need, Repeat, TypeDef, is_key, type_problems};
 use crate::{MAX_INTEGER, Release, SOURCE_LANGUAGE};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
@@ -42,6 +42,7 @@ pub fn check(release: &Release, live: Option<&Release>) -> Vec<Problem> {
     let mut keys: BTreeMap<&str, Uuid> = BTreeMap::new();
     let mut codes: BTreeMap<u32, &str> = BTreeMap::new();
     let mut settings: BTreeSet<Uuid> = BTreeSet::new();
+    let mut pages: BTreeSet<Uuid> = BTreeSet::new();
     for (id, record) in &release.records {
         let mut say = |field: Option<&FieldDef>, severity, text: String| {
             let place = field.map_or(record.key.clone(), |f| {
@@ -64,6 +65,14 @@ pub fn check(release: &Release, live: Option<&Release>) -> Vec<Problem> {
             say(None, Severity::Error, "its type doesn't exist".into());
             continue;
         };
+        if release.is_doc(record) && !live.is_some_and(|l| l.records.contains_key(id)) {
+            continue;
+        }
+        if ty.class == Class::Page
+            && let Err(text) = page_fits(release, record, ty, &mut pages)
+        {
+            say(ty.field("entity"), Severity::Error, text);
+        }
         if ty.class == Class::Settings && !settings.insert(ty.id) {
             let text = format!("there is already a record of {}", ty.label);
             say(None, Severity::Error, text);
@@ -102,7 +111,9 @@ pub fn check(release: &Release, live: Option<&Release>) -> Vec<Problem> {
         }
         for field in &ty.fields {
             let value = record.values.get(&field.id).or(field.default.as_ref());
-            let mark = record.mark_of(field.id);
+            let shown = Shown::of(record, field.id);
+            let mark = shown.mark;
+            let game_needs = !field.needed_by.is_empty();
             if mark == Some(Mark::Internal) && field.needed(Need::Client) && value.is_some() {
                 say(
                     Some(field),
@@ -111,8 +122,16 @@ pub fn check(release: &Release, live: Option<&Release>) -> Vec<Problem> {
                         .into(),
                 );
             }
+            if record.limits.contains_key(&field.id) && mark != Some(Mark::Internal) {
+                say(Some(field), Severity::Error, ONLY_INTERNAL.into());
+            }
+            if !shown.roles.is_empty() && game_needs && value.is_some() {
+                say(Some(field), Severity::Error, GAME_NEEDS.into());
+            }
             let Some(value) = value.filter(|v| !v.is_null()) else {
-                if field.required {
+                // Someone who can't see a value doesn't know whether it is there.
+                let unseen = release.filtered.contains_key(id) && !shown.roles.is_empty();
+                if field.required && !unseen {
                     say(Some(field), Severity::Error, "it needs a value".into());
                 }
                 continue;
@@ -130,9 +149,10 @@ pub fn check(release: &Release, live: Option<&Release>) -> Vec<Problem> {
                 live,
                 record,
                 needed_by_client: field.needed(Need::Client),
+                game_needs,
                 found: Vec::new(),
             };
-            inside.values(field, value, before, mark, "");
+            inside.values(field, value, before, &shown, "");
             for (severity, text) in inside.found {
                 say(Some(field), severity, text);
             }
@@ -160,6 +180,7 @@ struct Inside<'a> {
     live: Option<&'a Release>,
     record: &'a Record,
     needed_by_client: bool,
+    game_needs: bool,
     found: Vec<(Severity, String)>,
 }
 
@@ -174,23 +195,31 @@ impl Inside<'_> {
         field: &FieldDef,
         value: &Value,
         old: Option<&Value>,
-        mark: Option<Mark>,
+        shown: &Shown,
         path: &str,
     ) {
         let old_items = || old.and_then(Value::as_array).into_iter().flatten();
         match field.repeat {
-            None => self.one(field, value, old, mark, path),
+            None => self.one(field, value, old, shown, path),
             Some(Repeat::Table) => {
                 let from = field.levels.map_or(0, |l| l.from as usize);
                 for (n, value) in elements(value).iter().enumerate() {
                     let path = format!("{path}level {}, ", from + n);
-                    self.one(field, value, old_items().nth(n), mark, &path);
+                    self.one(field, value, old_items().nth(n), shown, &path);
                 }
             }
             Some(Repeat::List | Repeat::KeptList) => {
                 for (n, item) in elements(value).iter().enumerate() {
                     let path = format!("{path}item {}, ", n + 1);
-                    let mark = narrower(mark, item_mark(item));
+                    let shown = shown.item(item);
+                    if !item_roles(item).is_empty() {
+                        if item_mark(item) != Some(Mark::Internal) {
+                            self.error(&path, ONLY_INTERNAL);
+                        }
+                        if self.game_needs {
+                            self.error(&path, GAME_NEEDS);
+                        }
+                    }
                     if self.needed_by_client && item_mark(item) == Some(Mark::Internal) {
                         self.error(
                             &path,
@@ -198,7 +227,13 @@ impl Inside<'_> {
                         );
                     }
                     let old = old_items().find(|o| o["id"] == item["id"]);
-                    self.one(field, &item["value"], old.map(|o| &o["value"]), mark, &path);
+                    self.one(
+                        field,
+                        &item["value"],
+                        old.map(|o| &o["value"]),
+                        &shown,
+                        &path,
+                    );
                 }
                 if field.repeat == Some(Repeat::KeptList) {
                     for (n, old) in old_items().enumerate() {
@@ -220,7 +255,7 @@ impl Inside<'_> {
         field: &FieldDef,
         value: &Value,
         old: Option<&Value>,
-        mark: Option<Mark>,
+        shown: &Shown,
         path: &str,
     ) {
         match field.kind {
@@ -233,20 +268,21 @@ impl Inside<'_> {
                         .find(|(m, _)| m.id == member.id)
                         .map(|(_, v)| *v);
                     let path = format!("{path}{}: ", member.label);
-                    self.values(member, value, old, mark, &path);
+                    self.values(member, value, old, shown, &path);
                 }
             }
+            FieldKind::Blocks => self.blocks(value, old, shown),
             FieldKind::Ref => {
-                if let Err(text) = reference_fits(self.release, self.record, field, value, mark) {
+                if let Err(text) = reference_fits(self.release, self.record, field, value, shown) {
                     self.error(path, &text);
                 }
             }
             FieldKind::Item => {
-                if let Err(text) = item_fits(self.release, self.record, field, value, mark) {
+                if let Err(text) = item_fits(self.release, self.record, field, value, shown) {
                     self.error(path, &text);
                 }
             }
-            _ if field.translated && mark != Some(Mark::Internal) => {
+            _ if field.translated && shown.mark != Some(Mark::Internal) => {
                 for (language, reason) in translation_gaps(field, value, &self.release.languages) {
                     let known = old == Some(value)
                         && self
@@ -262,6 +298,319 @@ impl Inside<'_> {
             }
             _ => {}
         }
+    }
+}
+
+impl Inside<'_> {
+    /// The links and translations of a page's blocks.
+    fn blocks(&mut self, value: &Value, old: Option<&Value>, shown: &Shown) {
+        let mut before = BTreeMap::new();
+        each_block(old.unwrap_or(&Value::Null), &[], &mut |block, _| {
+            before.insert(block["id"].as_str().unwrap_or_default(), &block["props"]);
+        });
+        let mut blocks = Vec::new();
+        each_block(value, &[], &mut |block, around| {
+            blocks.push((block, around.to_vec()))
+        });
+        let languages: Vec<&str> = self
+            .release
+            .languages
+            .iter()
+            .map(String::as_str)
+            .filter(|l| *l != SOURCE_LANGUAGE)
+            .collect();
+        for (n, (block, around)) in blocks.into_iter().enumerate() {
+            let path = format!("block {}: ", n + 1);
+            let mut shown = shown.clone();
+            for limit in around {
+                shown.mark = Some(Mark::Internal);
+                shown.roles.extend(Some(limit).filter(|r| !r.is_empty()));
+            }
+            let mut links = Vec::new();
+            each_link(&block["props"], &mut |link| links.push(link));
+            for link in links {
+                if let Err(text) = link_fits(self.release, &link, &shown) {
+                    self.error(&path, &text);
+                }
+            }
+            if shown.mark == Some(Mark::Internal) {
+                continue;
+            }
+            let old = before.get(block["id"].as_str().unwrap_or_default());
+            for language in &languages {
+                match translated(&block["props"], old.copied(), language) {
+                    Translated::Yes => {}
+                    Translated::Missing if old.is_some_and(|o| **o == block["props"]) => {
+                        let text = format!("{path}the {language} text isn't translated yet");
+                        self.found.push((Severity::Warning, text));
+                    }
+                    Translated::Missing => {
+                        self.error(&path, &format!("the {language} text isn't translated yet"));
+                    }
+                    Translated::Older => {
+                        let text =
+                            format!("{path}the English changed, and the {language} text didn't");
+                        self.found.push((Severity::Warning, text));
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Whether a page may be about the record in its `entity` field.
+fn page_fits(
+    release: &Release,
+    record: &Record,
+    ty: &TypeDef,
+    taken: &mut BTreeSet<Uuid>,
+) -> Result<(), String> {
+    let entity = ty.field("entity").and_then(|f| record.values.get(&f.id));
+    let Some(id) = entity.and_then(uuid_of) else {
+        return Ok(());
+    };
+    if !taken.insert(id) {
+        return Err("another page is about this already".into());
+    }
+    let hidden = release.records.get(&id).and_then(|r| r.mark);
+    if hidden == Some(Mark::NotListed) && record.mark.is_none() {
+        return Err("it isn't listed, so a page about it can't be public".into());
+    }
+    Ok(())
+}
+
+/// The roles a block is limited to, when it is internal. A block with a role gate is always internal.
+pub(crate) fn block_limit(block: &Value) -> Option<Roles> {
+    let roles = block.get("allowedRoles").and_then(Value::as_array);
+    let roles: Roles = roles
+        .into_iter()
+        .flatten()
+        .filter_map(|r| r.as_str().map(str::to_string))
+        .collect();
+    let internal = block.get("visibility").and_then(Value::as_str) == Some("internal")
+        || block
+            .get("requiredPermission")
+            .is_some_and(|p| !p.is_null());
+    (internal || !roles.is_empty()).then_some(roles)
+}
+
+/// Calls `visit` with every block, in reading order, and the limits of the internal ones around it, its own included.
+pub(crate) fn each_block<'a>(
+    blocks: &'a Value,
+    around: &[Roles],
+    visit: &mut dyn FnMut(&'a Value, &[Roles]),
+) {
+    for block in elements(blocks) {
+        let mut limits = around.to_vec();
+        limits.extend(block_limit(block));
+        visit(block, &limits);
+        each_block(&block["children"], &limits, visit);
+    }
+}
+
+/// What the text of a page points to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Link {
+    pub record: Option<Uuid>,
+    /// The field whose value the text shows. None for a mention, which shows the record's name.
+    pub field: Option<Uuid>,
+}
+
+/// The collection that a mention of a record of game content names.
+pub const MENTIONS: &str = "game-content";
+
+/// The link an inline node of a text is, if any.
+pub fn link_of(node: &Value) -> Option<Link> {
+    match node.get("type")?.as_str()? {
+        "value" => Some(Link {
+            record: node.get("record").and_then(uuid_of),
+            field: Some(node.get("field").and_then(uuid_of).unwrap_or_default()),
+        }),
+        "mention" if node.get("collection")?.as_str() == Some(MENTIONS) => Some(Link {
+            record: node.get("entryId").and_then(uuid_of),
+            field: None,
+        }),
+        _ => None,
+    }
+}
+
+/// Calls `visit` with every link in a block's own text.
+pub(crate) fn each_link(props: &Value, visit: &mut dyn FnMut(Link)) {
+    if let Some(link) = link_of(props) {
+        return visit(link);
+    }
+    match props {
+        Value::Array(items) => items.iter().for_each(|v| each_link(v, visit)),
+        Value::Object(parts) => parts.values().for_each(|v| each_link(v, visit)),
+        _ => {}
+    }
+}
+
+/// Whether a link in a text leads somewhere that everyone who sees the text may see.
+fn link_fits(release: &Release, link: &Link, shown: &Shown) -> Result<(), String> {
+    let Some(target) = link.record.and_then(|id| release.records.get(&id)) else {
+        // Something internal may mention an internal document, which is in no release.
+        return match link.field.is_none() && shown.mark == Some(Mark::Internal) {
+            true => Ok(()),
+            false => Err("it points to a record that doesn't exist".into()),
+        };
+    };
+    let (mut mark, mut roles) = (target.mark, vec![&target.roles]);
+    if let Some(id) = link.field {
+        let field = release
+            .type_by_id(target.type_id)
+            .and_then(|t| t.field_by_id(id))
+            .ok_or_else(|| format!("it shows a value that {} doesn't have", target.key))?;
+        if value_of(target, field).is_none() {
+            return Err(format!("{} has no {}", target.key, field.label));
+        }
+        mark = target.mark_of(id);
+        roles.extend(target.limits.get(&id));
+    }
+    if target.retired && shown.mark != Some(Mark::Internal) {
+        return Err(format!("it points to {}, which is retired", target.key));
+    }
+    if mark.is_some() && shown.mark != Some(Mark::Internal) {
+        return Err(format!(
+            "it shows something of {} that isn't public",
+            target.key
+        ));
+    }
+    if roles.into_iter().any(|r| !shown.within(r)) {
+        return Err(format!(
+            "it points to {}, which not everyone who sees this may see",
+            target.key
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) enum Translated {
+    Yes,
+    Missing,
+    /// The English is another than before, and this text is the same.
+    Older,
+}
+
+/// The texts of a value by language, when that is what it is.
+pub(crate) fn by_language(value: &Value) -> Option<&serde_json::Map<String, Value>> {
+    let is_code = |key: &String| {
+        let lower = |t: &str| t.len() == 2 && t.bytes().all(|b| b.is_ascii_lowercase());
+        match key.split_once('-') {
+            Some((l, c)) => lower(l) && c.len() == 2 && c.bytes().all(|b| b.is_ascii_uppercase()),
+            None => lower(key),
+        }
+    };
+    value
+        .as_object()
+        .filter(|texts| !texts.is_empty() && texts.keys().all(is_code))
+}
+
+fn has_words(value: Option<&Value>) -> bool {
+    match value {
+        Some(Value::String(text)) => !text.trim().is_empty(),
+        Some(Value::Array(nodes)) => !nodes.is_empty(),
+        _ => false,
+    }
+}
+
+/// Whether all English text of a block has a translation into `language`.
+pub(crate) fn translated(props: &Value, old: Option<&Value>, language: &str) -> Translated {
+    if let Some(texts) = by_language(props) {
+        let english = texts.get(SOURCE_LANGUAGE);
+        let text = texts.get(language);
+        if !has_words(english) {
+            return Translated::Yes;
+        }
+        if !has_words(text) {
+            return Translated::Missing;
+        }
+        let was = |language: &str| old.and_then(|o| o.get(language));
+        let older = has_words(was(SOURCE_LANGUAGE)) && was(SOURCE_LANGUAGE) != english;
+        return match older && was(language) == text {
+            true => Translated::Older,
+            false => Translated::Yes,
+        };
+    }
+    let parts: Vec<Translated> = match props {
+        Value::Object(parts) => parts
+            .iter()
+            .map(|(key, part)| translated(part, old.and_then(|o| o.get(key)), language))
+            .collect(),
+        Value::Array(items) => items
+            .iter()
+            .enumerate()
+            .map(|(n, item)| translated(item, old.and_then(|o| o.get(n)), language))
+            .collect(),
+        _ => Vec::new(),
+    };
+    parts
+        .into_iter()
+        .fold(Translated::Yes, |all, part| match (all, part) {
+            (Translated::Missing, _) | (_, Translated::Missing) => Translated::Missing,
+            (Translated::Older, _) | (_, Translated::Older) => Translated::Older,
+            _ => Translated::Yes,
+        })
+}
+
+/// Whether a value is a list of blocks, each with an id of its own.
+fn blocks_fit(blocks: &Value, ids: &mut BTreeSet<Uuid>) -> Result<(), String> {
+    let blocks = blocks.as_array().ok_or("must be a list of blocks")?;
+    for block in blocks {
+        let kind = block.get("type").and_then(Value::as_str);
+        if kind.is_none_or(str::is_empty) || !block.get("props").is_some_and(Value::is_object) {
+            return Err("has something that isn't a block".into());
+        }
+        if !block
+            .get("id")
+            .and_then(uuid_of)
+            .is_some_and(|id| ids.insert(id))
+        {
+            return Err("has a block without an id of its own".into());
+        }
+        if let Some(children) = block.get("children") {
+            blocks_fit(children, ids)?;
+        }
+    }
+    Ok(())
+}
+
+const ONLY_INTERNAL: &str = "only something internal can be limited to roles";
+const GAME_NEEDS: &str = "the game needs this, so it can't be limited to roles";
+
+/// Who sees a value: its mark, and the role limits around it. A person needs a role of each limit.
+#[derive(Debug, Clone)]
+struct Shown {
+    mark: Option<Mark>,
+    roles: Vec<Roles>,
+}
+
+impl Shown {
+    fn of(record: &Record, field: Uuid) -> Self {
+        let limits = [Some(&record.roles), record.limits.get(&field)];
+        Self {
+            mark: record.mark_of(field),
+            roles: limits
+                .into_iter()
+                .flatten()
+                .filter(|r| !r.is_empty())
+                .cloned()
+                .collect(),
+        }
+    }
+
+    /// The same for one item of a list.
+    fn item(&self, item: &Value) -> Self {
+        let mut out = self.clone();
+        out.mark = narrower(self.mark, item_mark(item));
+        out.roles
+            .extend(Some(item_roles(item)).filter(|r| !r.is_empty()));
+        out
+    }
+
+    /// Whether everyone who sees it may also see something limited to `roles`.
+    fn within(&self, roles: &Roles) -> bool {
+        roles.is_empty() || self.roles.iter().any(|own| own.is_subset(roles))
     }
 }
 
@@ -281,6 +630,13 @@ pub fn elements(value: &Value) -> &[Value] {
 /// The mark on one list item.
 pub(crate) fn item_mark(item: &Value) -> Option<Mark> {
     serde_json::from_value(item.get("mark")?.clone()).ok()
+}
+
+/// The roles that may see one list item.
+pub(crate) fn item_roles(item: &Value) -> Roles {
+    let roles = item.get("roles").and_then(Value::as_array);
+    let names = roles.into_iter().flatten().filter_map(Value::as_str);
+    names.map(str::to_string).collect()
 }
 
 /// The case a variant value has.
@@ -378,14 +734,25 @@ fn fits(types: &[TypeDef], field: &FieldDef, value: &Value, depth: usize) -> Res
         if !id.is_some_and(|id| ids.insert(id)) {
             return Err(at("needs an id of its own"));
         }
-        let known = |k: &String| matches!(k.as_str(), "id" | "value" | "retired" | "mark");
+        let known =
+            |k: &String| matches!(k.as_str(), "id" | "value" | "retired" | "mark" | "roles");
         if !keys.contains_key("value") || !keys.keys().all(known) {
             return Err(at("must be an item"));
         }
         if keys.contains_key("mark") && item_mark(item).is_none() {
             return Err(at("has an unknown mark"));
         }
-        if (keys.contains_key("mark") || keys.contains_key("retired")) && !field.is_shape() {
+        // One order and no repeats, so the same limit always has the same hash.
+        if let Some(roles) = keys.get("roles")
+            && (item_roles(item).is_empty() || json!(item_roles(item)) != *roles)
+        {
+            return Err(at("has an unknown role limit"));
+        }
+        if ["mark", "roles", "retired"]
+            .iter()
+            .any(|k| keys.contains_key(*k))
+            && !field.is_shape()
+        {
             return Err(at("can't be marked or retired by itself"));
         }
         if keys
@@ -492,6 +859,7 @@ fn one_fits(
                 return Err("must be an item of a list".into());
             }
         }
+        FieldKind::Blocks => blocks_fit(value, &mut BTreeSet::new())?,
         FieldKind::Struct | FieldKind::Variant => {
             if depth == MAX_DEPTH {
                 return Err(format!("has more than {MAX_DEPTH} parts inside each other"));
@@ -639,7 +1007,7 @@ fn reference_fits(
     record: &Record,
     field: &FieldDef,
     value: &Value,
-    mark: Option<Mark>,
+    shown: &Shown,
 ) -> Result<(), String> {
     let target = uuid_of(value)
         .and_then(|id| release.records.get(&id))
@@ -651,8 +1019,14 @@ fn reference_fits(
     if target.retired && !record.retired {
         return Err(format!("it points to {}, which is retired", target.key));
     }
-    if target.mark == Some(Mark::Internal) && mark != Some(Mark::Internal) {
+    if target.mark == Some(Mark::Internal) && shown.mark != Some(Mark::Internal) {
         return Err(format!("it points to {}, which is internal", target.key));
+    }
+    if !shown.within(&target.roles) {
+        return Err(format!(
+            "it points to {}, which not everyone who sees this may see",
+            target.key
+        ));
     }
     if let Some(within) = &field.within
         && !sits_under(release, target, within)
@@ -671,12 +1045,12 @@ fn item_fits(
     record: &Record,
     field: &FieldDef,
     value: &Value,
-    mark: Option<Mark>,
+    shown: &Shown,
 ) -> Result<(), String> {
     let (target, item) = if field.to.is_empty() {
         (record, uuid_of(value))
     } else {
-        reference_fits(release, record, field, &value["record"], mark)?;
+        reference_fits(release, record, field, &value["record"], shown)?;
         let id = uuid_of(&value["record"]).unwrap_or_default();
         let target = release.records.get(&id).unwrap_or(record);
         (target, value.get("item").and_then(uuid_of))
@@ -697,8 +1071,12 @@ fn item_fits(
     if found.get("retired").is_some() && !record.retired {
         return Err("it points to an item that is retired".into());
     }
-    if item_mark(found) == Some(Mark::Internal) && mark != Some(Mark::Internal) {
+    if item_mark(found) == Some(Mark::Internal) && shown.mark != Some(Mark::Internal) {
         return Err("it points to an item that is internal".into());
+    }
+    let list_roles = target.limits.get(&list.id).cloned().unwrap_or_default();
+    if !shown.within(&list_roles) || !shown.within(&item_roles(found)) {
+        return Err("it points to an item that not everyone who sees this may see".into());
     }
     Ok(())
 }

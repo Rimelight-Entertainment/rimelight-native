@@ -180,7 +180,18 @@ space_area_content::wire_content!(
     ContentListRow,
     crate::clipboard::write_link
 );
-space_area_content::wire_game_content!(AppWindow, GameContentState, GameFieldItem, TableDataRow);
+space_area_content::wire_game_content!(
+    AppWindow,
+    GameContentState,
+    GameFieldItem,
+    GameRoleItem,
+    GamePreviewItem,
+    DataGridColumn,
+    DataGridRow,
+    DataGridCell,
+    TableDataRow,
+    crate::clipboard::write_link
+);
 space_area_content::wire_game_releases!(
     AppWindow,
     GameReleasesState,

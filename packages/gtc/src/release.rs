@@ -208,6 +208,7 @@ pub fn backup(project: &Project, folder: &str) -> Result<()> {
                 "rules_pack",
                 "public_pack",
                 "staff_pack",
+                "web_pack",
             ] {
                 packs.extend(row[name].as_str().map(str::to_string));
             }

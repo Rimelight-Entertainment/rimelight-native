@@ -494,18 +494,23 @@ pub fn admin_roles_add_and_remove() {
     app.admin_roles
         .deliver(app.admin_roles.generation(), Ok(Some((roles, people))));
     assert_eq!(state.get_state(), PageLoadState::Loaded);
-    assert_eq!(state.get_admins().row_count(), 1);
-    assert_eq!(state.get_hr().row_count(), 0);
+    assert_eq!(state.get_members().row_count(), 1);
+    // Every role can be chosen, the ones for game content too.
+    assert_eq!(state.get_role_options().row_count(), 7);
+    state.invoke_choose("game_editor".into());
+    assert_eq!(state.get_role_name(), "Game editor");
+    assert_eq!(state.get_members().row_count(), 0);
+    state.invoke_choose("admin".into());
     assert_eq!(state.get_person_options().row_count(), 2);
 
     // Adding needs a person picked; nothing is sent without one.
-    state.invoke_add("admin".into());
+    state.invoke_add();
     assert_eq!(state.get_action_error(), "Choose a person first.");
     assert_eq!(app.admin_roles.write_generation(), 0);
 
     // Picked, granted: the picker clears and the toast names the person.
-    state.set_pick_admin(BEN.into());
-    state.invoke_add("admin".into());
+    state.set_pick(BEN.into());
+    state.invoke_add();
     assert_eq!(state.get_action_error(), "");
     let write = app.admin_roles.write_generation();
     assert_eq!(write, 1);
@@ -515,11 +520,11 @@ pub fn admin_roles_add_and_remove() {
         "admin",
         Ok(profile(BEN, "Ben Kato", &["admin"], true)),
     );
-    assert_eq!(state.get_pick_admin(), "");
+    assert_eq!(state.get_pick(), "");
     assert_eq!(toast_text(), "Role granted to Ben Kato");
 
     // Removing the last admin is refused with 409, and the message shows.
-    state.invoke_remove("admin".into(), ADA.into());
+    state.invoke_remove(ADA.into());
     let write = app.admin_roles.write_generation();
     app.admin_roles.deliver_change(
         write,
@@ -534,7 +539,7 @@ pub fn admin_roles_add_and_remove() {
     assert_eq!(state.get_action_error(), "At least one admin must remain.");
 
     // A removal that works names the person.
-    state.invoke_remove("admin".into(), BEN.into());
+    state.invoke_remove(BEN.into());
     let write = app.admin_roles.write_generation();
     app.admin_roles.deliver_change(
         write,

@@ -1,8 +1,15 @@
 //! What a release changes, for the person who approves it.
 
-use crate::check::{case_of, each_value, elements, item_mark, members, number_text, uuid_of};
-use crate::{FieldDef, FieldKind, Mark, Record, Release, Repeat, SOURCE_LANGUAGE, Text, TypeDef};
-use serde_json::Value;
+use crate::check::{
+    Translated, block_limit, case_of, each_block, each_link, each_value, elements, item_mark,
+    item_roles, members, number_text, translated, uuid_of, value_of,
+};
+use crate::compile::{in_one, seen};
+use crate::{
+    Class, FieldDef, FieldKind, Mark, Need, Record, Release, Repeat, Roles, SOURCE_LANGUAGE, Text,
+    TypeDef,
+};
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use uuid::Uuid;
 
@@ -34,11 +41,130 @@ pub struct Change {
     pub now_public: Vec<String>,
 }
 
+/// A record as players see it, in one language.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct View {
+    pub name: String,
+    /// The label of its type.
+    pub kind: String,
+    pub retired: bool,
+    /// The hash of its picture.
+    pub image: Option<String>,
+    /// The texts that belong to its name, such as a description.
+    pub intro: Vec<String>,
+    /// Its facts, as (label, value), under the name of their group.
+    pub sections: Vec<(String, Vec<(String, String)>)>,
+    /// The blocks of its page.
+    pub text: Vec<String>,
+}
+
 impl Release {
+    /// What players see of a record on the wiki, or in the game when `game` is set. None when no list, search or page has it.
+    pub fn view(&self, record: &Record, language: &str, game: bool) -> Option<View> {
+        if record.mark.is_some() {
+            return None;
+        }
+        let ty = self.type_by_id(record.type_id)?;
+        let mut names;
+        let here = if language == SOURCE_LANGUAGE {
+            self
+        } else {
+            // The names of the records it links to are in that language too.
+            names = self.clone();
+            for (id, other) in &self.records {
+                if let Some(field) = self.name_field(other)
+                    && let Some(copy) = names.records.get_mut(id)
+                    && copy.values.contains_key(&field.id)
+                {
+                    let name = in_one(self, other, language);
+                    copy.values
+                        .insert(field.id, json!({ "text": { SOURCE_LANGUAGE: name } }));
+                }
+            }
+            &names
+        };
+        let mut out = View {
+            name: in_one(self, record, language),
+            kind: ty.label.clone(),
+            retired: record.retired,
+            ..View::default()
+        };
+        let name = self.name_field(record);
+        for field in &ty.fields {
+            let shows = record.mark_of(field.id).is_none()
+                && (!game || field.needed(Need::Client))
+                && name.is_none_or(|n| n.id != field.id);
+            let value = value_of(record, field).filter(|_| shows);
+            let Some(value) = value.and_then(|v| seen(here, game, language, field, v)) else {
+                continue;
+            };
+            match field.kind {
+                FieldKind::Image if out.image.is_none() && field.repeat.is_none() => {
+                    out.image = value.as_str().map(str::to_string);
+                    continue;
+                }
+                // They are pictures, and there is nothing to read in their hashes.
+                FieldKind::Image => continue,
+                FieldKind::Blocks => {
+                    out.text.extend(here.block_texts(&value));
+                    continue;
+                }
+                _ => {}
+            }
+            let text = here.shown(field, &value);
+            if text.trim().is_empty() {
+                continue;
+            }
+            if field.translated
+                && field.repeat.is_none()
+                && name.is_some_and(|n| n.group == field.group)
+            {
+                out.intro.push(text);
+                continue;
+            }
+            let fact = (field.label.clone(), text);
+            match out.sections.iter_mut().find(|(g, _)| *g == field.group) {
+                Some((_, facts)) => facts.push(fact),
+                None => out.sections.push((field.group.clone(), vec![fact])),
+            }
+        }
+        if !game {
+            for page in self.records.values().filter(|r| r.mark.is_none()) {
+                let ty = self.type_by_id(page.type_id);
+                let Some(ty) = ty.filter(|t| t.class == Class::Page) else {
+                    continue;
+                };
+                let about = ty.field("entity").and_then(|f| page.values.get(&f.id));
+                if about.and_then(uuid_of) == Some(record.id)
+                    && let Some(field) = ty.blocks()
+                    && page.mark_of(field.id).is_none()
+                    && let Some(blocks) = page.values.get(&field.id)
+                    && let Some(blocks) = seen(here, game, language, field, blocks)
+                {
+                    out.text.extend(here.block_texts(&blocks));
+                }
+            }
+        }
+        Some(out)
+    }
+
+    fn block_texts(&self, blocks: &Value) -> Vec<String> {
+        let mut out = Vec::new();
+        each_block(blocks, &[], &mut |block, _| {
+            out.push(self.shown_block(block))
+        });
+        out
+    }
+
+    /// The field with a record's name: a page has a title.
+    pub(crate) fn name_field(&self, record: &Record) -> Option<&FieldDef> {
+        let ty = self.type_by_id(record.type_id)?;
+        ty.field("display_name").or_else(|| ty.field("title"))
+    }
+
     /// A record's English name, or its key when it has none.
     pub fn name_of(&self, record: &Record) -> String {
-        self.type_by_id(record.type_id)
-            .and_then(|ty| ty.field("display_name"))
+        self.name_field(record)
             .and_then(|f| Text::from_value(record.values.get(&f.id)?))
             .and_then(|t| t.get(SOURCE_LANGUAGE).map(str::to_string))
             .unwrap_or_else(|| record.key.clone())
@@ -70,7 +196,7 @@ impl Release {
             out.push_str(" (retired)");
         }
         if let Some(hidden) = item_mark(item) {
-            out = format!("{out} ({})", mark(Some(hidden)).to_lowercase());
+            out = format!("{out} ({})", shown_to(Some(hidden), &item_roles(item)));
         }
         out
     }
@@ -94,6 +220,13 @@ impl Release {
                 };
                 let place = record.map(|r| format!("{}, ", self.name_of(r)));
                 item.map(|item| format!("{}item {item}", place.unwrap_or_default()))
+            }
+            FieldKind::Blocks => {
+                let mut lines = Vec::new();
+                each_block(value, &[], &mut |block, _| {
+                    lines.push(self.shown_block(block))
+                });
+                Some(lines.join("\n"))
             }
             FieldKind::Struct | FieldKind::Variant => {
                 let case = case_of(&self.types, field, value).map(|c| c.label.clone());
@@ -134,6 +267,64 @@ impl Release {
         .unwrap_or_else(|| value.to_string())
     }
 
+    /// The words of one block, without the blocks in it, and who sees it when not everyone does.
+    fn shown_block(&self, block: &Value) -> String {
+        let mut words = String::new();
+        self.words(&block["props"], &mut words);
+        let mut out = words.trim().to_string();
+        if out.is_empty() {
+            let kind = block["type"].as_str().unwrap_or_default();
+            out = format!("({})", kind.trim_end_matches("Block"));
+        }
+        if let Some(roles) = block_limit(block) {
+            out = format!("{out} ({})", shown_to(Some(Mark::Internal), &roles));
+        }
+        out
+    }
+
+    /// Adds the words in the English text of a block, or in one that has no languages.
+    fn words(&self, value: &Value, out: &mut String) {
+        if let Some(link) = crate::link_of(value) {
+            out.push_str(&self.value_text(&link).unwrap_or_else(|| "?".into()));
+            return;
+        }
+        match value {
+            Value::Array(items) => {
+                for item in items {
+                    // A text is a run of nodes. Other lists are separate things.
+                    if item.get("type").is_none() {
+                        out.push(' ');
+                    }
+                    self.words(item, out);
+                }
+            }
+            Value::Object(parts) => {
+                if let Some(texts) = crate::check::by_language(value) {
+                    if let Some(english) = texts.get(SOURCE_LANGUAGE) {
+                        self.words(english, out);
+                    }
+                    return;
+                }
+                let node = parts.contains_key("type");
+                for (key, part) in parts {
+                    match part {
+                        Value::String(text) if key == "text" || key == "title" => {
+                            out.push_str(text)
+                        }
+                        Value::String(text) if key == "emoji" => out.push_str(text),
+                        Value::Array(_) | Value::Object(_) if !node || key == "children" => {
+                            out.push(' ');
+                            self.words(part, out);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Value::String(text) => out.push_str(text),
+            _ => {}
+        }
+    }
+
     /// Every single value in a record, with its field and the field of the record it is in.
     fn each<'a>(&'a self, record: &'a Record, f: &mut dyn FnMut(&'a FieldDef, &FieldDef, &Value)) {
         let fields = self.type_by_id(record.type_id).into_iter();
@@ -149,12 +340,15 @@ impl Release {
     /// Every record that a record points to, with the field it does so in.
     fn links<'a>(&'a self, record: &'a Record) -> Vec<(&'a FieldDef, Uuid)> {
         let mut out = Vec::new();
-        self.each(record, &mut |field, inner, value| {
-            out.extend(match inner.kind {
-                FieldKind::Ref => uuid_of(value).map(|id| (field, id)),
-                FieldKind::Item => uuid_of(&value["record"]).map(|id| (field, id)),
-                _ => None,
-            });
+        self.each(record, &mut |field, inner, value| match inner.kind {
+            FieldKind::Ref => out.extend(uuid_of(value).map(|id| (field, id))),
+            FieldKind::Item => out.extend(uuid_of(&value["record"]).map(|id| (field, id))),
+            FieldKind::Blocks => each_block(value, &[], &mut |block, _| {
+                each_link(&block["props"], &mut |link| {
+                    out.extend(link.record.map(|id| (field, id)));
+                });
+            }),
+            _ => {}
         });
         out
     }
@@ -185,6 +379,14 @@ impl Release {
     pub fn to_translate(&self, record: &Record, language: &str) -> (usize, usize) {
         let (mut missing, mut check) = (0, 0);
         self.each(record, &mut |field, inner, value| {
+            if inner.kind == FieldKind::Blocks && record.mark_of(field.id).is_none() {
+                each_block(value, &[], &mut |block, limits| {
+                    let state = translated(&block["props"], None, language);
+                    if limits.is_empty() && matches!(state, Translated::Missing) {
+                        missing += 1;
+                    }
+                });
+            }
             if !inner.translated || record.mark_of(field.id) == Some(Mark::Internal) {
                 return;
             }
@@ -242,7 +444,11 @@ pub fn change(before: &Release, after: &Release, id: Uuid) -> Option<Change> {
             yes(next.used_by_code),
         );
     }
-    row("Shown to", mark(old.and_then(|o| o.mark)), mark(next.mark));
+    let whole = |r: Option<&Record>| match r {
+        Some(r) => shown_to(r.mark, &r.roles),
+        None => shown_to(None, &Roles::new()),
+    };
+    row("Shown to", whole(old), whole(Some(next)));
     let new_type = after.type_by_id(next.type_id);
     let old_type = old.and_then(|o| before.type_by_id(o.type_id));
     for field in fields(old_type, new_type) {
@@ -278,6 +484,14 @@ pub fn change(before: &Release, after: &Release, id: Uuid) -> Option<Change> {
                 row(&field.label, String::new(), "In another order".into());
             }
         }
+        if field.kind == FieldKind::Blocks {
+            let empty = Value::Null;
+            let old = old_value.map_or(&empty, |(_, v)| v);
+            let new = next.values.get(&field.id).unwrap_or(&empty);
+            if compare_blocks((before, old), (after, new), &field.label, &mut row) {
+                out.now_public.push(format!("{}, some blocks", field.label));
+            }
+        }
         let was = old_value
             .map(|(f, v)| before.shown(f, v))
             .unwrap_or_default();
@@ -286,15 +500,20 @@ pub fn change(before: &Release, after: &Release, id: Uuid) -> Option<Change> {
             .get(&field.id)
             .map(|v| after.shown(field, v))
             .unwrap_or_default();
-        let hidden = |r: &Record| r.marks.get(&field.id).copied();
-        let listed = field.is_list() && old_value.is_some_and(|(f, _)| f.is_list());
+        let hidden = |r: Option<&Record>| {
+            let roles = r.and_then(|r| r.limits.get(&field.id)).cloned();
+            let mark = r.and_then(|r| r.marks.get(&field.id)).copied();
+            shown_to(mark, &roles.unwrap_or_default())
+        };
+        let listed = field.kind == FieldKind::Blocks
+            || field.is_list() && old_value.is_some_and(|(f, _)| f.is_list());
         if !listed || is.is_empty() {
             row(&field.label, was, is.clone());
         }
         row(
             &format!("{}, shown to", field.label),
-            mark(old.and_then(hidden)),
-            mark(hidden(next)),
+            hidden(old),
+            hidden(Some(next)),
         );
         if let Some(old) = old
             && !is.is_empty()
@@ -305,6 +524,67 @@ pub fn change(before: &Release, after: &Release, id: Uuid) -> Option<Change> {
         }
     }
     Some(out)
+}
+
+/// A row for each block that is new, changed, moved or gone. Whether an internal one becomes public.
+fn compare_blocks(
+    (before, old): (&Release, &Value),
+    (after, new): (&Release, &Value),
+    label: &str,
+    row: &mut dyn FnMut(&str, String, String),
+) -> bool {
+    fn all(blocks: &Value) -> Vec<(&Value, bool)> {
+        let mut out = Vec::new();
+        each_block(blocks, &[], &mut |block, limits| {
+            out.push((block, !limits.is_empty()))
+        });
+        out
+    }
+    let (old, new) = (all(old), all(new));
+    let same = |a: &Value, b: &Value| a["id"] == b["id"];
+    let mut now_public = false;
+    for (n, (block, hidden)) in new.iter().enumerate() {
+        let was = old.iter().find(|(o, _)| same(o, block));
+        let label = format!("{label}, block {}", n + 1);
+        let shown = after.shown_block(block);
+        match was {
+            None => row(&label, String::new(), shown),
+            Some((o, was_hidden)) => {
+                now_public |= *was_hidden && !hidden;
+                let before = before.shown_block(o);
+                let quiet =
+                    before == shown && (o["props"] != block["props"] || o["type"] != block["type"]);
+                row(&label, before, shown);
+                if quiet {
+                    row(
+                        &label,
+                        String::new(),
+                        "Its translations or settings changed".into(),
+                    );
+                }
+            }
+        }
+    }
+    for (gone, _) in old
+        .iter()
+        .filter(|(o, _)| !new.iter().any(|(b, _)| same(o, b)))
+    {
+        row(
+            &format!("{label}, removed"),
+            before.shown_block(gone),
+            String::new(),
+        );
+    }
+    let order = |blocks: &[(&Value, bool)], others: &[(&Value, bool)]| -> Vec<Value> {
+        let kept = blocks
+            .iter()
+            .filter(|(b, _)| others.iter().any(|(o, _)| same(o, b)));
+        kept.map(|(b, _)| b["id"].clone()).collect()
+    };
+    if order(&old, &new) != order(&new, &old) {
+        row(label, String::new(), "In another order".into());
+    }
+    now_public
 }
 
 /// The fields of the new type, then those only the old one had.
@@ -322,8 +602,13 @@ fn yes(value: bool) -> String {
     if value { "Yes" } else { "No" }.into()
 }
 
-fn mark(mark: Option<Mark>) -> String {
+/// Who sees something, in words.
+fn shown_to(mark: Option<Mark>, roles: &Roles) -> String {
+    let names: Vec<&str> = roles.iter().map(String::as_str).collect();
     match mark {
+        Some(Mark::Internal) if !names.is_empty() => {
+            return format!("Staff only: {}", names.join(", "));
+        }
         None => "Everyone",
         Some(Mark::NotListed) => "Everyone, not listed",
         Some(Mark::Internal) => "Staff only",

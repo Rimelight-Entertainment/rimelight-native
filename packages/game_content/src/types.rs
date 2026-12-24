@@ -65,6 +65,11 @@ impl TypeDef {
             .chain(self.cases.iter().flat_map(|c| &c.fields))
     }
 
+    /// The field with a page's blocks.
+    pub fn blocks(&self) -> Option<&FieldDef> {
+        self.fields.iter().find(|f| f.kind == FieldKind::Blocks)
+    }
+
     pub fn field(&self, name: &str) -> Option<&FieldDef> {
         self.fields.iter().find(|f| f.name == name)
     }
@@ -85,6 +90,8 @@ pub enum Class {
     Curve,
     /// Values there is only one of, such as the limits of the estate. The type has a single record.
     Settings,
+    /// A text made of blocks, about the record in its `entity` field or on its own. The game never reads it.
+    Page,
     /// A part of a record: several fields that belong together.
     Struct,
     /// A part of a record that has one of several shapes.
@@ -140,6 +147,8 @@ pub enum FieldKind {
     Struct,
     /// One of several shapes, described by the variant named in `shape`.
     Variant,
+    /// The blocks of a page, as Space's editor writes them. One can be internal, by itself.
+    Blocks,
 }
 
 /// How a field holds more than one value.
@@ -375,6 +384,25 @@ pub(crate) fn type_problems(types: &[TypeDef]) -> Vec<(Option<Uuid>, String)> {
             }
             ranges.push((ty, range));
         }
+        let is_page = ty.class == Class::Page;
+        let blocks = ty.all_fields().filter(|f| f.kind == FieldKind::Blocks);
+        if blocks.count() != usize::from(is_page) || is_page != ty.blocks().is_some() {
+            say("a page has one field with blocks, and nothing else has any".into());
+        }
+        if is_page {
+            if !ty.field("title").is_some_and(|f| f.translated) {
+                say("a page needs a translated title".into());
+            }
+            if ty.fields.iter().any(|f| !f.needed_by.is_empty()) {
+                say("the game doesn't read pages, so nothing in one is needed by it".into());
+            }
+            if ty
+                .field("entity")
+                .is_some_and(|f| f.kind != FieldKind::Ref || f.repeat.is_some())
+            {
+                say("the entity of a page is a reference".into());
+            }
+        }
         fields_problems(types, ty, &ty.fields, &mut ids, &mut say);
         let mut case_names = BTreeSet::new();
         for case in &ty.cases {
@@ -406,7 +434,16 @@ fn fields_problems(
         }
         if matches!(
             field.name.as_str(),
-            "id" | "key" | "code" | "retired" | "not_listed" | "case" | "mark" | "marks" | "other"
+            "id" | "key"
+                | "code"
+                | "retired"
+                | "not_listed"
+                | "case"
+                | "mark"
+                | "marks"
+                | "roles"
+                | "limits"
+                | "other"
         ) {
             say("every record already has a value with this name");
         }
@@ -543,6 +580,9 @@ fn fields_problems(
                     token.name
                 ));
             }
+        }
+        if field.kind == FieldKind::Blocks && field.repeat.is_some() {
+            say("blocks are a list already");
         }
         if let Some(default) = &field.default {
             if field.is_shape() || field.repeat.is_some() {

@@ -15,7 +15,7 @@ use std::fmt::Display;
 use std::ops::Range;
 
 use rimelight_content::editor::{
-    BlockAccess, BlockRow, EditorDoc, LockedProps, MarkKind, Mention, TextValue,
+    BlockAccess, BlockRow, EditorDoc, LockedProps, MarkKind, Mention, TextValue, VALUES,
 };
 use rimelight_content::registry;
 use rimelight_content::sync::RemoteCursor;
@@ -996,6 +996,8 @@ pub struct EditorController {
     /// The drives the picker offers, as (drive id, label). The org drive unless the app sets more.
     drive_choices: Vec<(String, String)>,
     picker: Option<DrivePicker>,
+    /// What each live value shows, by its record and field.
+    live_values: HashMap<(String, String), String>,
 }
 
 impl EditorController {
@@ -1030,6 +1032,26 @@ impl EditorController {
             drive_thumbs: HashMap::new(),
             drive_choices: vec![("org:org".to_string(), "Organization".to_string())],
             picker: None,
+            live_values: HashMap::new(),
+        }
+    }
+
+    /// What the live values in the text show, by record and field. One that isn't among them is shown as missing.
+    pub fn set_live_values(
+        &mut self,
+        values: HashMap<(String, String), String>,
+    ) -> Vec<ControllerEffect> {
+        self.live_values = values;
+        vec![ControllerEffect::RowsChanged]
+    }
+
+    fn show_live_values(&self, text: &mut TextValue) {
+        for mention in text.spans.iter_mut().filter_map(|s| s.mention.as_mut()) {
+            if mention.collection == VALUES {
+                let at = (mention.entry_id.clone(), mention.slug.clone());
+                let shown = self.live_values.get(&at).cloned();
+                mention.title = Some(shown.unwrap_or_else(|| "missing value".into()));
+            }
         }
     }
 
@@ -1070,7 +1092,7 @@ impl EditorController {
         self.rows
             .iter()
             .map(|block| {
-                let (text, fallback) = match &block.inline_field {
+                let (mut text, fallback) = match &block.inline_field {
                     Some(field) => {
                         let here = self.doc.text(&block.id, field, &self.locale);
                         if self.is_fallback(&block.id, field) {
@@ -1099,6 +1121,7 @@ impl EditorController {
                     ),
                     _ => String::new(),
                 };
+                self.show_live_values(&mut text);
                 let mut view = row_view(block, &text, self.selection.contains(&block.id), presence, web_url);
                 view.fallback = fallback;
                 view.comment_count = self.open_comment_count(&block.id);
@@ -1746,8 +1769,7 @@ impl EditorController {
                     .visibility
                     .clone()
                     .unwrap_or_else(|| "everyone".into()),
-                // UNSURE: the visibility policy names. Confirm them against the content service.
-                options: vec!["everyone".into(), "roles".into(), "permission".into()],
+                options: vec!["everyone".into(), "internal".into()],
                 read_only: block.templated,
                 list: None,
             },

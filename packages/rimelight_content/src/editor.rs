@@ -8,7 +8,9 @@
 use crate::doc;
 use crate::error::{Error, map_loro};
 use crate::registry::{TextKind, allowed_child, block_def, text_kind};
-use crate::richtext::{self, is_locale_code, json_to_loro, loro_to_json, runs_to_nodes};
+use crate::richtext::{
+    self, VALUE_CHAR, is_locale_code, json_to_loro, loro_to_json, runs_to_nodes,
+};
 use loro::{
     Container, LoroDoc, LoroList, LoroMap, LoroText, LoroTree, LoroValue, TextDelta, TreeID,
     TreeParentId, UndoManager, ValueOrContainer,
@@ -128,6 +130,10 @@ impl MarkKind {
         }
     }
 }
+
+/// The collection of a [`Mention`] that is a live value: `entry_id` is the record and `slug` the field. The document stores it as
+/// a value, without its title.
+pub const VALUES: &str = "value";
 
 /// A mention: one atomic run in rich text.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -642,6 +648,15 @@ impl EditorDoc {
         let label = mention_label(mention);
         let label_len = label.chars().count();
         map_loro(text.insert(at_unicode, &label))?;
+        if mention.collection == VALUES {
+            let value = json!({ "record": mention.entry_id, "field": mention.slug });
+            map_loro(text.mark(
+                at_unicode..at_unicode + label_len,
+                "value",
+                json_to_loro(&value),
+            ))?;
+            return Ok(at + label.len());
+        }
 
         let mut value = Map::new();
         value.insert("entryId".into(), Value::String(mention.entry_id.clone()));
@@ -1620,6 +1635,14 @@ fn text_value(text: &LoroText) -> TextValue {
             slug: str_of(&v, "slug").to_string(),
             title: v.get("title").and_then(Value::as_str).map(str::to_string),
         });
+        let mention = mention.or_else(|| {
+            attr("value").map(|v| Mention {
+                entry_id: str_of(&v, "record").to_string(),
+                collection: VALUES.to_string(),
+                slug: str_of(&v, "field").to_string(),
+                title: None,
+            })
+        });
         let emoji = attr("emoji").is_some();
         let icon =
             attr("icon").and_then(|v| v.get("name").and_then(Value::as_str).map(str::to_string));
@@ -1641,6 +1664,9 @@ fn str_of<'a>(value: &'a Value, key: &str) -> &'a str {
 
 /// The label a mention shows: its title, else its slug, else `@` (MAPPING section 3).
 fn mention_label(mention: &Mention) -> String {
+    if mention.collection == VALUES {
+        return VALUE_CHAR.to_string();
+    }
     mention
         .title
         .clone()

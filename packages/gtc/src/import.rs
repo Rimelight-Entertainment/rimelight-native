@@ -85,6 +85,8 @@ pub fn import(project: &Project, file: &str) -> Result<()> {
                 mark: None,
                 values: BTreeMap::new(),
                 marks: BTreeMap::new(),
+                roles: Default::default(),
+                limits: BTreeMap::new(),
             },
         };
         record.retired = entry.retired;
@@ -143,8 +145,14 @@ pub fn push_types(server: &Server, types: &[TypeDef]) -> Result<()> {
             }
         }
     }
+    let all = stage.everything();
+    if !all.filtered.is_empty() {
+        bail!(
+            "some content is limited to roles you don't have. Someone who sees everything must upload the types"
+        );
+    }
     let mut moved = 0;
-    for record in stage.everything().records.values() {
+    for record in all.records.values() {
         let Some(next) = converted(&old, types, record).map_err(anyhow::Error::msg)? else {
             continue;
         };

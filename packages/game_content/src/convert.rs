@@ -77,7 +77,8 @@ pub fn converted(
     for id in moved {
         if ty.field_by_id(id).is_none() {
             out.values.remove(&id);
-            // What was hidden stays hidden: its mark moves along.
+            // What was hidden stays hidden: its mark and its role limit move along.
+            let limit = out.limits.remove(&id);
             if let Some(mark) = out.marks.remove(&id) {
                 for field in ty.fields.iter().filter(|f| out.values.contains_key(&f.id)) {
                     let direct = field.from.as_ref().is_some_and(|f| f.field == id);
@@ -88,6 +89,9 @@ pub fn converted(
                         .any(|m| m.from.as_ref().is_some_and(|f| f.field == id));
                     if direct || inside {
                         out.marks.entry(field.id).or_insert(mark);
+                        if let Some(limit) = &limit {
+                            out.limits.entry(field.id).or_insert(limit.clone());
+                        }
                     }
                 }
             }
@@ -217,7 +221,9 @@ fn one(
             was.kind == field.kind && was.shape == field.shape
         }
         (DateTime | Duration | FieldKind::Boolean | FieldKind::Colour, _) => was.kind == field.kind,
-        (FieldKind::Image | FieldKind::Ref | FieldKind::Item, _) => was.kind == field.kind,
+        (FieldKind::Image | FieldKind::Ref | FieldKind::Item | FieldKind::Blocks, _) => {
+            was.kind == field.kind
+        }
         _ => false,
     };
     if same {

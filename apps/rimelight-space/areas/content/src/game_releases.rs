@@ -376,9 +376,8 @@ impl Review {
                 }
                 let action = match next_step(list, row) {
                     Action::Approve if !list.can_approve => Action::None,
-                    Action::Test | Action::Live | Action::Restore if !list.can_release => {
-                        Action::None
-                    }
+                    Action::Test | Action::Live if !list.can_release => Action::None,
+                    Action::Restore if !list.can_make => Action::None,
                     action => action,
                 };
                 let open = matches!(row.status.as_str(), "candidate" | "approved");
@@ -486,7 +485,7 @@ fn next_step(list: &ReleaseList, row: &ReleaseRow) -> Action {
 pub trait ReleasesWindow: slint::ComponentHandle + 'static {
     fn show_state(&self, state: LoadState);
     fn show_error(&self, text: &str);
-    fn show_releases(&self, rows: Vec<ReleaseLine>, can_build: bool, can_release: bool, note: &str);
+    fn show_releases(&self, rows: Vec<ReleaseLine>, can_build: bool, can_make: bool, note: &str);
     /// Opens the dialog, or fills it again. None closes it.
     fn show_review(&self, review: Option<ReleaseReview>);
     fn show_busy(&self, busy: bool);
@@ -576,7 +575,7 @@ fn show_list<W: ReleasesWindow>(ui: &W, list: &ReleaseList) {
         LoadState::Loaded
     });
     let note = format!("{} {}", dev_note(list), backup_note(list, today()));
-    ui.show_releases(lines(list), list.can_build, list.can_release, note.trim());
+    ui.show_releases(lines(list), list.can_build, list.can_make, note.trim());
 }
 
 /// Fetches the list, and the release `id` with what it was made on.
@@ -805,6 +804,7 @@ mod tests {
         ReleaseList {
             live: Some(2),
             can_release: true,
+            can_make: true,
             releases,
             ..ReleaseList::default()
         }

@@ -3,7 +3,7 @@
 use crate::canonical;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 /// Who may see a record or a value. Without a mark it is public.
@@ -15,6 +15,9 @@ pub enum Mark {
     /// The game client receives it with its mark, and no public place lists it.
     NotListed,
 }
+
+/// The names of the staff roles that may see something internal. Having one of them is enough. Empty means all staff.
+pub type Roles = BTreeSet<String>;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -34,11 +37,17 @@ pub struct Record {
     pub used_by_code: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark: Option<Mark>,
+    /// Who may see the record, when it is internal.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub roles: Roles,
     #[serde(default)]
     pub values: BTreeMap<Uuid, Value>,
     /// Marks on single values, by field id.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub marks: BTreeMap<Uuid, Mark>,
+    /// Who may see single values, by field id, when they are internal. A person also needs a role of the record's.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub limits: BTreeMap<Uuid, Roles>,
 }
 
 impl Record {

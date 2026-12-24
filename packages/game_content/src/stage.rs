@@ -18,12 +18,25 @@ use uuid::Uuid;
 pub struct Stored {
     pub body: String,
     pub hash: String,
+    /// The hash of the whole contents, when the server left out what this person can't see.
+    #[serde(default)]
+    pub whole: Option<String>,
+}
+
+/// A record this person can't see at all.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+struct Unseen {
+    id: Uuid,
+    live: Option<String>,
+    draft: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 struct StoredDraft {
     body: String,
     hash: String,
+    #[serde(default)]
+    whole: Option<String>,
     ready: bool,
     needs_build: bool,
 }
@@ -47,6 +60,7 @@ pub struct StagePage {
     live: Option<StoredLive>,
     languages: Vec<String>,
     records: Vec<StoredEntry>,
+    unseen: Vec<Unseen>,
     /// Where the next page starts.
     pub next: Option<Uuid>,
 }
@@ -120,10 +134,12 @@ pub struct ReleaseList {
     pub hotfix: Option<i64>,
     pub next: Option<i64>,
     pub dev: Option<DevBuild>,
-    /// What the person may do: build dev from the drafts, approve, and everything else about releases.
+    /// What the person may do: build dev from the drafts, approve, everything else about releases, and make or restore one.
+    /// The first and the last also need a person who sees all content.
     pub can_build: bool,
     pub can_approve: bool,
     pub can_release: bool,
+    pub can_make: bool,
     pub last_backup: Option<String>,
     pub releases: Vec<ReleaseRow>,
 }
@@ -164,6 +180,7 @@ pub struct ReleasePage {
     types: Vec<TypeDef>,
     languages: Vec<String>,
     records: Vec<Stored>,
+    unseen: Vec<Unseen>,
     /// Where the next page starts.
     pub next: Option<Uuid>,
 }
@@ -174,7 +191,7 @@ pub enum StageError {
     Damaged,
     #[error("{} must be fixed first", if .0.len() == 1 { "1 problem".into() } else { format!("{} problems", .0.len()) })]
     Problems(Vec<Problem>),
-    #[error("the public pack shows something that is internal or not listed")]
+    #[error("a public pack shows something that is internal or not listed")]
     Leak,
     #[error("nothing changed, so there is nothing to release")]
     Nothing,
@@ -211,13 +228,24 @@ pub fn moved(types: Vec<TypeDef>) -> Vec<TypeDef> {
 }
 
 impl Release {
+    fn take(&mut self, stored: Stored) -> Result<(), StageError> {
+        let record = read(&stored.body, &stored.hash)?;
+        self.filtered
+            .extend(stored.whole.map(|hash| (record.id, hash)));
+        self.records.insert(record.id, record);
+        Ok(())
+    }
+
     /// Adds a page of a release's contents.
     pub fn add(&mut self, page: ReleasePage) -> Result<(), StageError> {
         self.types = moved(by_name(page.types));
         self.languages = page.languages;
         for stored in page.records {
-            let record = read(&stored.body, &stored.hash)?;
-            self.records.insert(record.id, record);
+            self.take(stored)?;
+        }
+        for unseen in page.unseen {
+            self.filtered
+                .extend(unseen.live.map(|hash| (unseen.id, hash)));
         }
         Ok(())
     }
@@ -226,7 +254,9 @@ impl Release {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Draft {
     pub record: Record,
+    /// Of the whole contents, also when this person can't see all of them.
     pub hash: String,
+    pub filtered: bool,
     pub ready: bool,
     pub needs_build: bool,
 }
@@ -240,6 +270,8 @@ pub struct Stage {
     /// The live version and its contents. None before the first release.
     pub live: Option<(String, Release)>,
     pub drafts: BTreeMap<Uuid, Draft>,
+    /// The drafts this person can't see at all, with their hashes.
+    pub unseen: BTreeMap<Uuid, String>,
 }
 
 /// The contents of a candidate, and the drafts it takes.
@@ -278,8 +310,7 @@ impl Stage {
         }
         for entry in page.records {
             if let (Some(stored), Some((_, live))) = (entry.live, &mut self.live) {
-                let record = read(&stored.body, &stored.hash)?;
-                live.records.insert(record.id, record);
+                live.take(stored)?;
             }
             if let Some(draft) = entry.draft {
                 let record = read(&draft.body, &draft.hash)?;
@@ -287,12 +318,20 @@ impl Stage {
                     record.id,
                     Draft {
                         record,
-                        hash: draft.hash,
+                        filtered: draft.whole.is_some(),
+                        hash: draft.whole.unwrap_or(draft.hash),
                         ready: draft.ready,
                         needs_build: draft.needs_build,
                     },
                 );
             }
+        }
+        for unseen in page.unseen {
+            if let (Some(hash), Some((_, live))) = (unseen.live, &mut self.live) {
+                live.filtered.insert(unseen.id, hash);
+            }
+            self.unseen
+                .extend(unseen.draft.map(|hash| (unseen.id, hash)));
         }
         Ok(())
     }
@@ -302,12 +341,20 @@ impl Stage {
     }
 
     fn with<'a>(&self, drafts: impl Iterator<Item = &'a Draft>) -> Release {
-        let mut records = self.live().map(|l| l.records.clone()).unwrap_or_default();
-        records.extend(drafts.map(|d| (d.record.id, d.record.clone())));
+        let live = self.live().cloned().unwrap_or_default();
+        let (mut records, mut filtered) = (live.records, live.filtered);
+        filtered.extend(self.unseen.clone());
+        for draft in drafts {
+            let id = draft.record.id;
+            records.insert(id, draft.record.clone());
+            filtered.remove(&id);
+            filtered.extend(draft.filtered.then(|| (id, draft.hash.clone())));
+        }
         Release {
             types: moved(self.types.clone()),
             records,
             languages: self.languages.clone(),
+            filtered,
         }
     }
 
@@ -320,11 +367,17 @@ impl Stage {
         }
     }
 
-    /// The drafts that can go into a release: not the previews.
+    /// The drafts that can go into a release: not the previews, and not the internal documents.
     fn releasable(&self) -> impl Iterator<Item = &Draft> {
-        self.drafts.values().filter(|d| {
-            let ty = self.types.iter().find(|t| t.id == d.record.type_id);
+        let types = Release {
+            types: self.types.clone(),
+            ..Release::default()
+        };
+        self.drafts.values().filter(move |d| {
+            let ty = types.type_by_id(d.record.type_id);
+            let released = |live: &Release| live.records.contains_key(&d.record.id);
             !ty.is_some_and(|t| t.preview)
+                && (!types.is_doc(&d.record) || self.live().is_some_and(released))
         })
     }
 
@@ -471,6 +524,7 @@ fn bring_back(
         }
     }
     next.marks.retain(|id, _| ty.field_by_id(*id).is_some());
+    next.limits.retain(|id, _| ty.field_by_id(*id).is_some());
     let internal: Vec<_> = ty
         .fields
         .iter()
@@ -482,15 +536,41 @@ fn bring_back(
         if next.mark == Some(Mark::Internal) {
             // The mark was on the whole record, so the values that can still be internal get their own.
             next.mark = Some(Mark::NotListed);
+            let roles = std::mem::take(&mut next.roles);
             for field in &internal {
                 next.marks.insert(field.id, Mark::Internal);
+                // The narrower limit counts: without one of its own, a value takes the record's.
+                if !roles.is_empty() {
+                    let both = match next.limits.get(&field.id) {
+                        Some(own) => own.intersection(&roles).cloned().collect(),
+                        None => roles.clone(),
+                    };
+                    if both.is_empty() {
+                        next.values.remove(&field.id);
+                        notes.push(format!(
+                            "{}: {} can't come back, because no single role could see it",
+                            now.key, field.label
+                        ));
+                    }
+                    next.limits.insert(field.id, both);
+                }
             }
         }
         for field in needed {
             next.marks.insert(field.id, Mark::NotListed);
+            next.limits.remove(&field.id);
             notes.push(format!(
                 "{}: {} was internal, but the game client needs it now. It comes back as not listed, so people who look \
                  through the game's files can find it",
+                now.key, field.label
+            ));
+        }
+    }
+    // What only the game's server needs may be internal, but not limited.
+    for field in ty.fields.iter().filter(|f| !f.needed_by.is_empty()) {
+        if next.limits.remove(&field.id).is_some() && next.values.contains_key(&field.id) {
+            notes.push(format!(
+                "{}: all staff can see {}, because the game needs it now",
                 now.key, field.label
             ));
         }

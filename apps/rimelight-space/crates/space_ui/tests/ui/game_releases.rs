@@ -89,17 +89,17 @@ impl Server {
                         "outdated": false, "created_at": "2026-12-23T10:00:00.000Z", "created_by": "Ada" }])
                 };
                 json!({ "live": (*status == "live").then_some(1), "hotfix": null, "next": in_test.then_some(1), "dev": null,
-                    "can_build": true, "can_approve": true, "can_release": true,
+                    "can_build": true, "can_approve": true, "can_release": true, "can_make": true,
                     "last_backup": null, "releases": rows })
             }
             "/releases/1/contents" => {
-                json!({ "types": types(), "languages": [], "records": [apple()], "next": null })
+                json!({ "types": types(), "languages": [], "records": [apple()], "unseen": [], "next": null })
             }
             "/contents" => {
                 let mut draft = apple();
                 draft["ready"] = json!(true);
                 draft["needs_build"] = json!(false);
-                json!({ "types": types(), "live": null, "languages": [], "next": null,
+                json!({ "types": types(), "live": null, "languages": [], "unseen": [], "next": null,
                     "records": [{ "live": null, "draft": draft }] })
             }
             other => panic!("nothing is at {other}"),
@@ -149,7 +149,7 @@ pub fn a_draft_goes_live_step_by_step() {
     *app.data.borrow_mut() = Some(Arc::new(DataSource::new(Arc::new(api), Arc::new(store))));
     let ui = &app.ui;
     ui.invoke_content_opened("/p/GAME/content/releases".into());
-    wait_for(ui, |s| s.get_can_release());
+    wait_for(ui, |s| s.get_can_make());
     let state = ui.global::<GameReleasesState>();
     assert_eq!(state.get_table_rows().row_count(), 0);
 

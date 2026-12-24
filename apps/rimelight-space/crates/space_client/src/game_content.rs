@@ -7,9 +7,11 @@ use game_content::{
 };
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 use uuid::Uuid;
 
 use crate::api::{ApiClient, Method, RawBody, encode_query_value, parse};
+use crate::content::ContentLiveTicket;
 use crate::error::ClientError;
 
 /// The one game whose content is edited in Space so far.
@@ -21,6 +23,8 @@ pub struct GameTypes {
     /// Whether the person may create and change records.
     #[serde(rename = "canEdit")]
     pub can_edit: bool,
+    /// The roles that content can be limited to.
+    pub roles: Vec<String>,
 }
 
 /// A record and its draft, as the server lists it.
@@ -54,6 +58,9 @@ pub struct GameRecord {
     /// Who saved it last, by name.
     #[serde(default)]
     pub updated_by: Option<String>,
+    /// The fields and list items the person can't see. They aren't in the contents.
+    #[serde(default)]
+    pub hidden: BTreeSet<Uuid>,
 }
 
 impl GameRecord {
@@ -71,14 +78,17 @@ impl GameRecord {
                 mark: None,
                 values: Default::default(),
                 marks: Default::default(),
+                roles: Default::default(),
+                limits: Default::default(),
             }),
         }
     }
 }
 
-/// A version in which a record changed.
+/// A version in which a record changed, or an earlier text of a page.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct GameVersion {
+    /// Empty for a page's text that was never released.
     pub version: String,
     pub live_at: String,
     pub made_by: Option<String>,
@@ -181,6 +191,17 @@ impl ApiClient {
         let path = format!("{BASE}/records/{id}/draft?revision={revision}");
         self.send(Method::Delete, &path, Some(token), None).await?;
         Ok(())
+    }
+
+    /// A single-use ticket for the room where a page's text is written. Refused when parts of the page are hidden from the person.
+    pub async fn game_page_live_ticket(
+        &self,
+        token: &str,
+        id: Uuid,
+    ) -> Result<ContentLiveTicket, ClientError> {
+        let path = format!("{BASE}/records/{id}/live-ticket");
+        let reply = self.send(Method::Post, &path, Some(token), None).await?;
+        parse(&reply.body)
     }
 
     /// Stores a PNG, JPEG or WebP image with the content. Returns its hash, which is what a record holds.

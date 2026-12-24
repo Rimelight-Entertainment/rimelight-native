@@ -1,11 +1,11 @@
-// Admin > Roles (SP.3e). The two built-in roles, admin and HR, each with its members. A member is removed with Remove; a person is
-// added by choosing them in the picker under the list and pressing Add. The server keeps at least one admin (its 409 message is
-// shown). The data and the actions come from src/roles.rs through the `AdminRolesState` global.
+// Admin > Roles (SP.3e). One role at a time, with its members. A member is removed with Remove; a person is added by choosing
+// them in the picker under the list and pressing Add. The server keeps at least one admin (its 409 message is shown). The data and the actions come from src/roles.rs through the `AdminRolesState` global.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { ButtonVariant, MenuItemKind, CheckState } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { InputMenu } from "@rimelight_ui/components/input-menu.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
 import { Table, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { TableAggregation } from "@rimelight_design/generated/enums.slint";
 import { ContextMenu } from "@rimelight_ui/components/menu.slint";
@@ -18,30 +18,32 @@ import { Banner } from "@rimelight_ui/components/banner.slint";
 import { MenuItem, SelectItem } from "@rimelight_design/generated/structs.slint";
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
 
-// The roles page's state, set by src/roles.rs. `pick-admin` and `pick-hr` are the person chosen for each role.
-// `admins` and `hr` are the members' table rows; each row's id is the person's id.
+// The roles page's state, set by src/roles.rs. `role` is the role on screen, and `pick` the person chosen to add to it.
+// `members` are table rows; each row's id is the person's id.
 export global AdminRolesState {
     in-out property <PageLoadState> state: PageLoadState.loading;
     in-out property <string> error;
     in-out property <bool> denied;
     in-out property <string> action-error;
-    in-out property <[TableDataRow]> admins;
-    in-out property <[TableDataRow]> hr;
+    in-out property <[SelectItem]> role-options;
+    in-out property <string> role;
+    in-out property <string> role-name;
+    in-out property <string> description;
+    in-out property <[TableDataRow]> members;
     in-out property <[SelectItem]> person-options;
-    in-out property <string> pick-admin;
-    in-out property <string> pick-hr;
+    in-out property <string> pick;
 
     callback opened();
     callback retry();
-    // Adds the person picked for `role` ("admin" or "hr").
-    callback add(string);
-    // Removes a person from a role: the role, then the person's id.
-    callback remove(string, string);
+    callback choose(string);
+    // Adds the person picked.
+    callback add();
+    // Removes a person, by id.
+    callback remove(string);
 }
 
 component RoleList inherits VerticalLayout {
     in property <string> role-name;
-    in property <string> role-key;
     in property <[TableDataRow]> members;
     in-out property <string> pick;
     in property <[SelectItem]> options;
@@ -61,13 +63,6 @@ component RoleList inherits VerticalLayout {
         ctx-menu.open-at(x, y);
     }
 
-    Text {
-        text: root.role-name;
-        color: Tokens.text-primary;
-        font-family: Type.heading.family;
-        font-size: Type.heading.size;
-        font-weight: Type.heading.weight;
-    }
     Text {
         text: root.description;
         color: Tokens.text-muted;
@@ -98,7 +93,7 @@ component RoleList inherits VerticalLayout {
         items: root.menu-items;
         select(id) => {
             if (id == "remove" && root.menu-id != "") {
-                AdminRolesState.remove(root.role-key, root.menu-id);
+                AdminRolesState.remove(root.menu-id);
             }
         }
     }
@@ -115,7 +110,7 @@ component RoleList inherits VerticalLayout {
             aria-label: "Add to " + root.role-name;
             disabled: !(root.pick != "");
             click => {
-                AdminRolesState.add(root.role-key);
+                AdminRolesState.add();
             }}
     }
 }
@@ -164,27 +159,22 @@ export component AdminRolesPage inherits Rectangle {
         }
 
         if !AdminRolesState.denied && AdminRolesState.state == PageLoadState.loaded : HorizontalLayout {
+            alignment: start;
+            Select {
+                width: 260px;
+                aria-label: "Role";
+                value: AdminRolesState.role;
+                items: AdminRolesState.role-options;
+                update-value(role) => { AdminRolesState.choose(role); }
+            }
+        }
+        if !AdminRolesState.denied && AdminRolesState.state == PageLoadState.loaded : RoleList {
             vertical-stretch: 1;
-            spacing: Tokens.space-4;
-
-            RoleList {
-                horizontal-stretch: 1;
-                role-name: "Admin";
-                role-key: "admin";
-                description: "Full access, including users, the organisation and roles.";
-                members: AdminRolesState.admins;
-                pick <=> AdminRolesState.pick-admin;
-                options: AdminRolesState.person-options;
-            }
-            RoleList {
-                horizontal-stretch: 1;
-                role-name: "HR";
-                role-key: "hr";
-                description: "Sees the personal contact fields of everyone.";
-                members: AdminRolesState.hr;
-                pick <=> AdminRolesState.pick-hr;
-                options: AdminRolesState.person-options;
-            }
+            role-name: AdminRolesState.role-name;
+            description: AdminRolesState.description;
+            members: AdminRolesState.members;
+            pick <=> AdminRolesState.pick;
+            options: AdminRolesState.person-options;
         }
     }
 }

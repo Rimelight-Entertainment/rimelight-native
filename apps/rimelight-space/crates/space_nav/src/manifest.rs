@@ -378,6 +378,13 @@ const PROJECT_DOCUMENTS: &[Row] = &[
         6,
         "rocket",
     ),
+    (
+        "/p/:key/content/pages/:page",
+        "Game page",
+        &[T::Doc],
+        6,
+        "file-pen-line",
+    ),
     ("/p/:key/wiki", "Wiki", &[T::Doc], 6, "book-open"),
     ("/p/:key/blog", "Blog", &[T::Doc], 6, "newspaper"),
     ("/p/:key/docs", "Docs", &[T::Doc], 6, "file-text"),

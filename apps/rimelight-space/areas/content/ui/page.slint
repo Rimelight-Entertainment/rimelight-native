@@ -138,7 +138,7 @@ export component ContentPageView inherits Rectangle {
                         width: tag.width;
                         tag := Badge {
                             y: (parent.height - self.height) / 2;
-                            label: root.editing ? "draft" : ContentPageState.header.status;
+                            label: root.editing && !ContentPageState.header.game ? "draft" : ContentPageState.header.status;
                             variant: BadgeVariant.soft;
                             color: !root.editing && ContentPageState.header.status == "published" ? UiPalette.success
                                 : (!root.editing && (ContentPageState.header.status == "in review" || ContentPageState.header.status == "scheduled") ? UiPalette.warning
@@ -261,7 +261,7 @@ export component ContentPageView inherits Rectangle {
                         }
                     }
 
-                    Button {
+                    if !ContentPageState.header.game : Button {
                         cross-axis-self-alignment: center;
                         icon: "message-square";
                         aria-label: "Comments";
@@ -291,13 +291,13 @@ export component ContentPageView inherits Rectangle {
                         label: ContentPageState.header.has-draft ? "Continue editing" : "Edit";
                         size: Size.sm;
                         click => { ContentPageState.start-edit(); }}
-                    if root.editing : Button {
+                    if root.editing && !ContentPageState.header.game : Button {
                         cross-axis-self-alignment: center;
                         label: "Discard";
                         variant: ButtonVariant.ghost;
                         size: Size.sm;
                         click => { ContentPageState.discard(); }}
-                    if root.editing : Button {
+                    if root.editing && !ContentPageState.header.game : Button {
                         cross-axis-self-alignment: center;
                         label: "Publish";
                         color: UiPalette.primary;
@@ -362,7 +362,8 @@ export component ContentPageView inherits Rectangle {
                                 padding-left: 12px;
                                 padding-right: 12px;
                                 Tabs {
-                                    items: [{ value: "0", label: "Page", icon: "", badge: "", content: "", disabled: false }, { value: "1", label: "Block", icon: "", badge: "", content: "", disabled: false }, { value: "2", label: "Comments", icon: "", badge: "", content: "", disabled: false }];
+                                    items: ContentPageState.header.game ? [{ value: "0", label: "Page", icon: "", badge: "", content: "", disabled: false }, { value: "1", label: "Block", icon: "", badge: "", content: "", disabled: false }]
+                                        : [{ value: "0", label: "Page", icon: "", badge: "", content: "", disabled: false }, { value: "1", label: "Block", icon: "", badge: "", content: "", disabled: false }, { value: "2", label: "Comments", icon: "", badge: "", content: "", disabled: false }];
                                     value <=> ContentPageState.panel-tab;
                                     accessible-name: "Settings panel";
                                     update-value(v) => { ContentPageState.panel-tab = v; }
@@ -409,7 +410,7 @@ export component ContentPageView inherits Rectangle {
                                         update-value(text) => { EditorBridge.description-edited(text); }
                                     }
                                 }
-                                FormField {
+                                if !ContentPageState.header.game : FormField {
                                     label: "Address";
                                     Input {
                                         value: ContentPageState.slug;
@@ -425,7 +426,7 @@ export component ContentPageView inherits Rectangle {
                                         chosen(code) => { EditorBridge.locale-chosen(code); }
                                     }
                                 }
-                                FormField {
+                                if !ContentPageState.header.game : FormField {
                                     label: "Visibility";
                                     Switch {
                                         label: ContentPageState.public ? "Public on the website" : "Internal to Space";
@@ -434,7 +435,7 @@ export component ContentPageView inherits Rectangle {
                                         update-checked(on) => { ContentPageState.visibility-changed(on); }
                                     }
                                 }
-                                FormField {
+                                if !ContentPageState.header.game : FormField {
                                     label: "Location";
                                     if ContentPageState.move-open : VerticalLayout {
                                         spacing: 4px;
@@ -525,7 +526,7 @@ export component ContentPageView inherits Rectangle {
                                     }
                                 }
 
-                                if root.editing : VerticalLayout {
+                                if root.editing && !ContentPageState.header.game : VerticalLayout {
                                     spacing: 12px;
                                     Rectangle { height: 1px; background: Tokens.border-subtle; }
                                     FormField {

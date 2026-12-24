@@ -35,7 +35,7 @@ pub fn configure(doc: &LoroDoc) {
             },
         );
     }
-    for key in ["code", "link", "mention", "emoji", "icon"] {
+    for key in ["code", "link", "mention", "emoji", "icon", "value"] {
         styles.insert(
             key.into(),
             StyleConfig {

@@ -6,7 +6,10 @@
 
 use crate::game_form::{Action, Form, GameField, LANGUAGES, RowAt};
 use crate::game_releases::{day_text, shown};
-use game_content::{Mark, Record, Release, SOURCE_LANGUAGE, Severity, TypeDef, change, check};
+use game_content::{
+    FieldDef, FieldKind, Mark, Need, Record, Release, Repeat, SOURCE_LANGUAGE, Severity, TypeDef,
+    change, check, number_digits,
+};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 use space_client::error::ClientError;
 use space_client::game_content::{GameRecord, GameVersion};
@@ -56,6 +59,10 @@ enum Listing {
     Drafts,
     /// The records with texts to translate into a language, or to check.
     Translate(String),
+    /// The types themselves.
+    Types,
+    /// The fields of a type.
+    Fields(Uuid),
 }
 
 impl Listing {
@@ -66,14 +73,28 @@ impl Listing {
             Self::Type(id) => id.to_string(),
             Self::Drafts => "drafts".into(),
             Self::Translate(language) => format!("translate {language}"),
+            Self::Types => "types".into(),
+            Self::Fields(id) => format!("fields {id}"),
         }
     }
 
     fn from_value(value: &str) -> Self {
-        match (value, value.strip_prefix("translate ")) {
-            ("drafts", _) => Self::Drafts,
-            (_, Some(language)) => Self::Translate(language.into()),
-            _ => Uuid::parse_str(value).map_or(Self::Nothing, Self::Type),
+        let id = |text| Uuid::parse_str(text).ok();
+        match value.split_once(' ') {
+            Some(("translate", language)) => Self::Translate(language.into()),
+            Some(("fields", ty)) => id(ty).map_or(Self::Nothing, Self::Fields),
+            _ if value == "drafts" => Self::Drafts,
+            _ if value == "types" => Self::Types,
+            _ => id(value).map_or(Self::Nothing, Self::Type),
+        }
+    }
+
+    /// The table's column headers.
+    fn headers(&self) -> [&'static str; 5] {
+        match self {
+            Self::Types => ["Type", "Code name", "Player codes", "Holds", "Status"],
+            Self::Fields(_) => ["Field", "Code name", "Needed by", "Holds", "Group"],
+            _ => ["Name", "Key", "Code", "Status", "Changed by"],
         }
     }
 }
@@ -103,6 +124,17 @@ impl Shared {
     }
 
     fn table(&self) -> Vec<GameRow> {
+        match self.listing {
+            Listing::Types => return self.release.types.iter().map(type_row).collect(),
+            Listing::Fields(id) => {
+                return self
+                    .release
+                    .type_by_id(id)
+                    .map(field_rows)
+                    .unwrap_or_default();
+            }
+            _ => {}
+        }
         let problems = match self.listing {
             Listing::Drafts => self.problem_counts(),
             _ => BTreeMap::new(),
@@ -115,7 +147,7 @@ impl Shared {
                 let row = self.rows.get(&record.id)?;
                 let ty = self.release.type_by_id(record.type_id)?;
                 let status = match &self.listing {
-                    Listing::Nothing => return None,
+                    Listing::Nothing | Listing::Types | Listing::Fields(_) => return None,
                     Listing::Type(id) => (ty.id == *id).then(|| status(ty, record, row).into()),
                     Listing::Drafts => (row.draft && !ty.preview)
                         .then(|| self.draft_status(record, row, problems.get(&record.id))),
@@ -190,7 +222,23 @@ impl Shared {
             let listing = Listing::Translate((*language).into());
             out.push((listing.value(), format!("To translate: {name}")));
         }
+        out.push((Listing::Types.value(), "Types".into()));
+        if let Listing::Fields(id) = self.listing
+            && let Some(ty) = self.release.type_by_id(id)
+        {
+            out.push((self.listing.value(), format!("Fields of {}", ty.label)));
+        }
         out
+    }
+
+    /// The type a row of the type lists leads to: the type itself, or the one that describes a field's parts.
+    fn type_behind(&self, row: Uuid) -> Option<Uuid> {
+        let types = &self.release.types;
+        let mut fields = types.iter().flat_map(TypeDef::all_fields);
+        self.release
+            .type_by_id(row)
+            .or_else(|| fields.find(|f| f.id == row)?.shape_in(types))
+            .map(|t| t.id)
     }
 
     /// The versions in which a record changed and what changed in each, newest first. Names are the ones used now.
@@ -401,6 +449,8 @@ pub trait GameWindow: slint::ComponentHandle + 'static {
     fn show_error(&self, text: &str);
     /// What can be listed, as (value, label), and the chosen one.
     fn show_types(&self, types: Vec<(String, String)>, chosen: &str, can_add: bool);
+    /// The headers of the table. `wide` gives the fourth column more room.
+    fn show_columns(&self, headers: [&str; 5], wide: bool);
     fn show_rows(&self, rows: Vec<GameRow>);
     /// Opens the form, or fills it again. None closes it.
     fn show_form(&self, form: Option<GameForm>);
@@ -512,7 +562,7 @@ pub fn wire<W: GameWindow>(ui: &W, data: DataCell) -> Game<W> {
 fn deliver(shared: &mut Shared, types: Vec<TypeDef>, can_edit: bool, records: Vec<GameRecord>) {
     let gone = match shared.listing {
         Listing::Nothing => true,
-        Listing::Type(id) => !types.iter().any(|t| t.id == id),
+        Listing::Type(id) | Listing::Fields(id) => !types.iter().any(|t| t.id == id),
         _ => false,
     };
     if gone {
@@ -592,6 +642,17 @@ impl<W: GameWindow> Game<W> {
 
     fn open(&self, id: Option<Uuid>) {
         let Some(ui) = self.ui.upgrade() else { return };
+        {
+            let mut s = lock(&self.shared);
+            if matches!(s.listing, Listing::Types | Listing::Fields(_)) {
+                // Types are edited as files, so a row only leads further.
+                if let Some(ty) = id.and_then(|id| s.type_behind(id)) {
+                    s.listing = Listing::Fields(ty);
+                    show_list(&ui, &s);
+                }
+                return;
+            }
+        }
         let live = {
             let mut s = lock(&self.shared);
             let stored = id.and_then(|id| {
@@ -910,9 +971,129 @@ async fn pick_image() -> Option<Vec<u8>> {
     None
 }
 
+/// A type in the list of types.
+fn type_row(ty: &TypeDef) -> GameRow {
+    let holds = match (ty.cases.len(), ty.fields.len()) {
+        (0, 1) => "1 field".into(),
+        (0, n) => format!("{n} fields"),
+        (1, _) => "1 case".into(),
+        (n, _) => format!("{n} cases"),
+    };
+    GameRow {
+        id: ty.id.to_string(),
+        name: ty.label.clone(),
+        key: ty.name.clone(),
+        code: ty
+            .codes
+            .map(|c| format!("{} to {}", c.from, c.to))
+            .unwrap_or_default(),
+        status: holds,
+        updated_by: match () {
+            () if ty.is_shape() => "Part of others",
+            () if ty.preview => "Preview",
+            () => "",
+        }
+        .into(),
+    }
+}
+
+/// The fields of a type, and of each case of a variant.
+fn field_rows(ty: &TypeDef) -> Vec<GameRow> {
+    let row = |case: Option<&str>, field: &FieldDef| GameRow {
+        id: field.id.to_string(),
+        name: match case {
+            Some(case) => format!("{case}: {}", field.label),
+            None => field.label.clone(),
+        },
+        key: field.name.clone(),
+        code: field
+            .needed_by
+            .iter()
+            .map(|need| match need {
+                Need::Server => "Server",
+                Need::Client => "Client",
+                Need::Api => "API",
+            })
+            .collect::<Vec<_>>()
+            .join(", "),
+        status: holds(field),
+        updated_by: field.group.clone(),
+    };
+    let mut out: Vec<GameRow> = ty.fields.iter().map(|f| row(None, f)).collect();
+    for case in &ty.cases {
+        if case.fields.is_empty() {
+            out.push(GameRow {
+                id: case.id.to_string(),
+                name: case.label.clone(),
+                key: case.name.clone(),
+                code: String::new(),
+                status: "Nothing more".into(),
+                updated_by: String::new(),
+            });
+        }
+        out.extend(case.fields.iter().map(|f| row(Some(&case.label), f)));
+    }
+    out
+}
+
+/// What a field can hold, in words: "List of Drop, at most 8" or "Whole number, 1 to 99, required".
+fn holds(field: &FieldDef) -> String {
+    let shape = field.shape.as_deref().unwrap_or("parts");
+    let mut kind = match field.kind {
+        FieldKind::Text => "Text".into(),
+        FieldKind::RichText => "Formatted text".into(),
+        FieldKind::Integer => "Whole number".into(),
+        FieldKind::Decimal => "Number".into(),
+        FieldKind::Percent => "Percent".into(),
+        FieldKind::Duration => "Seconds".into(),
+        FieldKind::DateTime => "Moment".into(),
+        FieldKind::Boolean => "Yes or no".into(),
+        FieldKind::Colour => "Colour".into(),
+        FieldKind::Image => "Image".into(),
+        FieldKind::Enum => {
+            let options: Vec<&str> = field.options.iter().map(|o| o.label.as_str()).collect();
+            format!("One of {}", options.join(", "))
+        }
+        FieldKind::Ref => format!("Link to {}", field.to.join(" or ")),
+        FieldKind::Item => {
+            let list = field.items_of.as_deref().unwrap_or_default();
+            format!("Link to an item of {list}")
+        }
+        FieldKind::Struct | FieldKind::Variant => shape.to_string(),
+    };
+    match (field.repeat, field.levels) {
+        (Some(Repeat::Table), Some(levels)) => {
+            kind = format!("{kind} for each level, {} to {}", levels.from, levels.to);
+        }
+        (Some(_), _) => kind = format!("List of {kind}"),
+        _ => {}
+    }
+    let digits = |n| number_digits(field, n);
+    let limits = match (field.min.map(digits), field.max.map(digits)) {
+        (Some(low), Some(high)) => Some(format!("{low} to {high}")),
+        (Some(low), None) => Some(format!("at least {low}")),
+        (None, Some(high)) => Some(format!("at most {high}")),
+        (None, None) => None,
+    };
+    let more = [
+        limits,
+        field.max_length.map(|n| format!("at most {n} characters")),
+        field.max_items.map(|n| format!("at most {n} items")),
+        field.within.as_ref().map(|key| format!("under {key}")),
+        field.translated.then(|| "translated".into()),
+        field.required.then(|| "required".into()),
+    ];
+    std::iter::once(kind)
+        .chain(more.into_iter().flatten())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 fn show_list<W: GameWindow>(ui: &W, s: &Shared) {
     let can_add = s.can_edit && s.ty().is_some_and(|t| !t.preview);
     ui.show_types(s.listings(), &s.listing.value(), can_add);
+    let wide = matches!(s.listing, Listing::Types | Listing::Fields(_));
+    ui.show_columns(s.listing.headers(), wide);
     let rows = s.table();
     ui.show_state(if rows.is_empty() {
         LoadState::Empty
@@ -1295,6 +1476,33 @@ mod tests {
         let apple = shared.release.records.get_mut(&id(200)).unwrap();
         apple.values.insert(id(22), json!("many"));
         assert_eq!(status(&shared), "1 problem");
+    }
+
+    #[test]
+    fn types_can_be_looked_through() {
+        let mut shared = shared();
+        shared.listing = Listing::from_value("types");
+        let rows = shared.table();
+        assert_eq!(
+            (rows[1].key.as_str(), rows[1].code.as_str()),
+            ("Fruit", "1 to 9")
+        );
+        assert_eq!(rows[1].status, "4 fields");
+        let ty = shared.type_behind(id(2)).unwrap();
+        shared.listing = Listing::from_value(&Listing::Fields(ty).value());
+        assert_eq!(shared.listing, Listing::Fields(id(2)));
+        let held: Vec<String> = shared.table().into_iter().map(|r| r.status).collect();
+        assert_eq!(
+            held,
+            [
+                "Text, at most 60 characters, translated, required",
+                "Link to Kind, under kind.fruit, required",
+                "Whole number, 1 to 99",
+                "Image",
+            ]
+        );
+        assert_eq!(shared.listings().last().unwrap().1, "Fields of Fruit");
+        assert_eq!(shared.type_behind(id(22)), None, "a number has no parts");
     }
 
     #[test]

@@ -956,7 +956,7 @@ Still to do: formulas, which wait for the Crusade design; page rooms and the `we
 - **P3c:** types view, the full curve and formula screens (draggable chart, test inputs), translations, preview. *A new type goes from its file to compiled C++ and a working form in Space.*
 - **P3d:** bulk editing. *Rebalance 40 items in one paste.* May run alongside P4.
 
-**Progress 2026-12-24.** Built: the form for every kind of field except formulas, with nested lists; where a record is used; its history; lists of all drafts and of texts to translate; what blocks a draft; leaving ready drafts out; "Build dev"; and both test slots. The goal of P3b was reached with `gtc` on the local copy: a data update and a text fix went live while `0.2.0` was in test, and its approval and test carried over as 6.4 says. Still to do: pages, formulas and curves, the types view, the preview, bulk editing, and choosing images on phones and the web.
+**Progress 2026-12-24.** Built: the form for every kind of field except formulas, with nested lists; where a record is used; its history; lists of all drafts and of texts to translate; what blocks a draft; leaving ready drafts out; "Build dev"; both test slots; and the types view, without what differs from live, which the review of a release shows. The goal of P3b was reached with `gtc` on the local copy: a data update and a text fix went live while `0.2.0` was in test, and its approval and test carried over as 6.4 says. Still to do: pages, formulas and curves, the preview, bulk editing, and choosing images on phones and the web.
 
 Design documentation moves here, once P3a works. The entity link, value node, internal blocks, internal docs (5.7) and the role gate are part of P3a.
 

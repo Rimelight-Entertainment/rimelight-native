@@ -53,6 +53,9 @@ export global GameContentState {
     in-out property <bool> can-add;
     in-out property <bool> can-edit;
     in-out property <[TableDataRow]> table-rows;
+    in-out property <[string]> headers;
+    // Whether the fourth column gets more room.
+    in-out property <bool> wide;
 
     in-out property <bool> form-open;
     in-out property <string> form-title;
@@ -162,11 +165,11 @@ export component GameContentPage inherits Rectangle {
 
     // The Name column takes the width the others leave.
     property <[TableColumn]> columns: [
-        { id: "0", header: "Name", field: "", width: max(200px, root.width - 2 * Tokens.space-4 - 760px), sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
-        { id: "1", header: "Key", field: "", width: 260px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
-        { id: "2", header: "Code", field: "", width: 100px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
-        { id: "3", header: "Status", field: "", width: 220px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
-        { id: "4", header: "Changed by", field: "", width: 180px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "0", header: GameContentState.headers[0], field: "", width: max(200px, root.width - 2 * Tokens.space-4 - (GameContentState.wide ? 920px : 760px)), sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "1", header: GameContentState.headers[1], field: "", width: GameContentState.wide ? 190px : 260px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "2", header: GameContentState.headers[2], field: "", width: GameContentState.wide ? 150px : 100px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "3", header: GameContentState.headers[3], field: "", width: GameContentState.wide ? 420px : 220px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "4", header: GameContentState.headers[4], field: "", width: GameContentState.wide ? 160px : 180px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
     ];
 
     VerticalLayout {

@@ -170,4 +170,17 @@ pub fn an_item_is_edited_and_saved() {
     wait_for(ui, |s| {
         s.get_fields().row_data(3).unwrap().picture.size().width == 3
     });
+    state.invoke_cancel();
+
+    // The types can be looked through, and a field with parts leads to the type of its parts.
+    state.invoke_select_type("types".into());
+    assert_eq!(cells(&state)[..4], ["Fruit", "Fruit", "1 to 9", "5 fields"]);
+    assert_eq!(state.get_headers().row_data(3).unwrap(), "Holds");
+    assert!(!state.get_can_add());
+    state.invoke_edit(FRUIT.into());
+    let uses = state.get_table_rows().row_data(4).unwrap();
+    assert_eq!(uses.cells.row_data(3).unwrap(), "List of Use");
+    state.invoke_edit(uses.id);
+    assert_eq!(cells(&state)[..2], ["Cups", "cups"]);
+    assert!(!state.get_form_open());
 }

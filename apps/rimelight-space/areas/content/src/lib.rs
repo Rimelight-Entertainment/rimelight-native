@@ -695,6 +695,12 @@ macro_rules! wire_game_content {
                     g.set_chosen_type(chosen.into());
                     g.set_can_add(can_add);
                 }
+                fn show_columns(&self, headers: [&str; 5], wide: bool) {
+                    let g = ComponentHandle::global::<$GameState>(self);
+                    let headers = headers.iter().map(|h| (*h).to_string()).collect();
+                    g.set_headers(content_glue::strings(headers));
+                    g.set_wide(wide);
+                }
                 fn show_rows(&self, rows: Vec<GameRow>) {
                     let rows = rows
                         .into_iter()

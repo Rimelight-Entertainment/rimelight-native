@@ -213,6 +213,8 @@ pub struct Settings {
     pub zoom: f32,
     /// Whether Windows shows what is new, besides the bell.
     pub notices: bool,
+    /// Whether the quick lookup opens over the game.
+    pub lookup: bool,
 }
 
 impl Default for Settings {
@@ -222,6 +224,7 @@ impl Default for Settings {
             language: "en".to_owned(),
             zoom: 100.0,
             notices: true,
+            lookup: true,
         }
     }
 }

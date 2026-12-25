@@ -1,5 +1,3 @@
-export { TreeModel, TreeRowInfo } from "@rimelight_ui/components/tree.slint";
-export { TreeItem } from "@rimelight_design/generated/structs.slint";
 // The Rimelight Companion window (crate companion_ui): the shared shell window (ShellWindow in @rimelight_shell/app-shell.slint: the title
 // bar, the rail, the sidebar, the tab row, the menus and the shell's dialogs) with Companion's pages, dialogs and status bar. The shell's
 // state is in the `Shell` global and the window's in `WindowCtl`; the Rust side (src/shell.rs) fills them and answers the callbacks.
@@ -7,8 +5,6 @@ export { TreeItem } from "@rimelight_design/generated/structs.slint";
 import { Tokens, ThemeChoice } from "@rimelight_design/tokens.slint";
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Ui } from "@rimelight_ui/ui.slint";
-export { Ui, Router, UiState, UiEnv, BoxStyle, UiTextStyle, CursorKind } from "@rimelight_ui/ui.slint";
-export { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { SidebarItem, SidebarItemStatus, SidebarItemLeading } from "@rimelight_ui/components/sidebar.slint";
 import { RailItem } from "@rimelight_design/generated/structs.slint";
 import { ShellWindow, ShellTile, TileArea, ShellZoom, ShellClock, SettingsModal, Shell } from "@rimelight_shell/app-shell.slint";
@@ -23,52 +19,18 @@ import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { CalendarGridDay } from "@rimelight_ui/components/calendar-grid.slint";
 
-export { Icons } from "@rimelight_design/generated/icons.slint";
 
 // Re-exports for the Rust side (crate::generated). Every type the glue names must be listed here.
-export { Tokens, ThemeChoice } from "@rimelight_design/tokens.slint";
-export { SidebarItem, SidebarItemStatus, SidebarItemLeading } from "@rimelight_ui/components/sidebar.slint";
+export { SidebarItemStatus, SidebarItemLeading } from "@rimelight_ui/components/sidebar.slint";
 export { RailItem } from "@rimelight_design/generated/structs.slint";
 export { TabStripItem } from "@rimelight_ui/components/tabs.slint";
 export { Shell, TileGroup, TileHandle, NotificationRow } from "@rimelight_shell/app-shell.slint";
 export { WindowCtl } from "@rimelight_shell/window-frame.slint";
 export { BreadcrumbItem } from "@rimelight_design/generated/structs.slint";
-export { MenuRow, MenuNav } from "@rimelight_ui/components/menu.slint";
-export { MenuItem } from "@rimelight_design/generated/structs.slint";
-export { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 export { CommandItem, ToastItem } from "@rimelight_design/generated/structs.slint";
-export { SelectItem } from "@rimelight_design/generated/structs.slint";
-export { SelectNav } from "@rimelight_ui/components/select.slint";
 export { AvatarItem } from "@rimelight_design/generated/structs.slint";
-export { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
-export { CalendarGridDay } from "@rimelight_ui/components/calendar-grid.slint";
-export { CalendarDay } from "@rimelight_design/generated/structs.slint";
 export { KeyboardShortcutSection, KeyboardShortcutRow, KeyboardShortcutChord } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
-// The globals and structs the shared UI wiring (`wire_ui!`, src/theme.rs) names on this crate's generated types.
-export { TableModel, TableSort, TableColumnFilter, TableCellSpan, TableAggregation } from "@rimelight_ui/components/table.slint";
-export { RadioNav, RadioItem } from "@rimelight_ui/components/radio-group.slint";
-export { InputDateModel } from "@rimelight_ui/components/input-date.slint";
-export { InputTimeModel } from "@rimelight_ui/components/input-time.slint";
-export { LocaleSelectorModel } from "@rimelight_ui/components/locale-selector.slint";
-export { CheckboxGroupModel } from "@rimelight_ui/components/checkbox-group.slint";
-export { ListboxModel } from "@rimelight_ui/components/listbox.slint";
-export { InputTagsModel } from "@rimelight_ui/components/input-tags.slint";
-export { InputPinModel } from "@rimelight_ui/components/input-pin.slint";
-export { FileUploadModel } from "@rimelight_ui/components/file-upload.slint";
-export { SidebarModel, SidebarRowInfo } from "@rimelight_ui/components/sidebar.slint";
-export { InputMenuNav } from "@rimelight_ui/components/input-menu.slint";
-export { VideoModel } from "@rimelight_ui/components/video.slint";
-export { SplitterModel } from "@rimelight_ui/components/splitter.slint";
-export { DateModel } from "@rimelight_ui/components/date.slint";
-export { PackageManagersModel } from "@rimelight_ui/components/package-managers.slint";
-export { CalendarModel } from "@rimelight_ui/components/calendar.slint";
-export { ChartModel } from "@rimelight_ui/components/chart.slint";
-export { AccordionModel } from "@rimelight_ui/components/accordion.slint";
-export { ColorHex } from "@rimelight_ui/components/color-picker.slint";
-export { FormValues } from "@rimelight_ui/components/form.slint";
-export { ChatPromptModel } from "@rimelight_ui/components/chat-prompt.slint";
-export { ListItem, TagItem, SplitterPanel, ChartDataPoint, FormValue, LocaleItem } from "@rimelight_design/generated/structs.slint";
-export { SidebarItemKind } from "@rimelight_design/generated/enums.slint";
+export * from "shared.slint";
 
 import { Companion, HomePage, ListsPage, ListPage, RecordPage, NotesPage, VersionPage, LaterPage } from "pages.slint";
 import { MyDecksPage, DeckPage } from "decks.slint";
@@ -80,6 +42,8 @@ export { Guides, GuideView, GuideNeed, GuideHit, Placed } from "guides.slint";
 import { BuildsPage, BuildPage, AuthorPage } from "builds.slint";
 export { Builds, BuildsView, BuildView, AuthorView } from "builds.slint";
 export { Companion, ContentState, LinkRow, FactRow, FactGroup, TextRow, ChangeRow, ChangeGroup, VersionView, RecordView, ListData } from "pages.slint";
+import { OverlaysPage } from "overlays.slint";
+export { Overlays } from "overlays.slint";
 import { SettingsState, SettingsContent } from "settings.slint";
 export { SettingsState } from "settings.slint";
 
@@ -121,6 +85,7 @@ export component AppWindow inherits ShellWindow {
             if Companion.kind-of(tile.route) == "build" : BuildPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
             if Companion.kind-of(tile.route) == "author" : AuthorPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
             if Companion.kind-of(tile.route) == "account" : AccountPage { width: parent.body-width; height: parent.body-height; }
+            if Companion.kind-of(tile.route) == "overlays" : OverlaysPage { width: parent.body-width; height: parent.body-height; }
             if Companion.kind-of(tile.route) == "later" : LaterPage { width: parent.body-width; height: parent.body-height; }
         }
     }
@@ -160,4 +125,3 @@ export component AppWindow inherits ShellWindow {
     }
 }
 
-export { LayerStack } from "@rimelight_ui/components/header.slint";

@@ -46,7 +46,7 @@ thread_local! {
     static SHOWN: RefCell<Shown> = RefCell::default();
 }
 
-fn content() -> Option<Rc<Content>> {
+pub fn content() -> Option<Rc<Content>> {
     SHOWN.with(|shown| shown.borrow().content.clone())
 }
 
@@ -71,6 +71,7 @@ pub fn title(route: &Route) -> String {
 pub fn show_again(ui: &AppWindow) {
     let global = ui.global::<Companion>();
     global.set_revision(global.get_revision().wrapping_add(1));
+    crate::overlay::show_again();
 }
 
 pub fn set_language(ui: &AppWindow, language: Language) {
@@ -278,6 +279,7 @@ fn kind_of(route: &str) -> &'static str {
         Some(Route::MyGuide(..)) => "guide",
         Some(Route::Author(..)) => "author",
         Some(Route::Account) => "account",
+        Some(Route::Overlays) => "overlays",
         Some(Route::MyDecks) => "decks",
         Some(Route::Deck(_)) => "deck",
         Some(Route::Later(_)) => "later",
@@ -330,7 +332,7 @@ fn tales(language: Language) -> Vec<LinkRow> {
 }
 
 /// The text with its long numbers in groups of three: `1,000,000`.
-fn grouped(text: &str, language: Language) -> String {
+pub fn grouped(text: &str, language: Language) -> String {
     let group = |word: &str| -> String {
         if word.len() < 5 || !word.bytes().all(|b| b.is_ascii_digit()) {
             return word.to_owned();

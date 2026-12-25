@@ -1,0 +1,283 @@
+// The quick lookup: a small window over the game. The player types a name, picks one of what is found, and sees its facts. It is a
+// window of its own, in the crate companion_overlay_slint, and src/overlay.rs answers it.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, BadgeVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { Badge } from "@rimelight_ui/components/badge.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { Kbd } from "@rimelight_ui/components/kbd.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Body, Caption, Line, IconTile } from "pages.slint";
+export * from "shared.slint";
+
+export struct LookupRow {
+    label: string,
+    detail: string,
+    icon: string,
+    route: string,
+}
+
+export struct LookupFact {
+    label: string,
+    words: styled-text,
+}
+
+export struct LookupPage {
+    known: bool,
+    name: string,
+    kind: string,
+    icon: string,
+    retired: bool,
+    intro: string,
+    // Its facts in two columns.
+    left: [LookupFact],
+    right: [LookupFact],
+    // How many facts there is no room for.
+    more: int,
+}
+
+export global Lookup {
+    in property <string> keys;
+    in property <bool> has-content;
+    in property <int> revision: 0;
+
+    pure callback find(words: string, revision: int) -> [LookupRow];
+    pure callback page(route: string, revision: int) -> LookupPage;
+    // Opens a page in the app's window, or a link of a text: the address of a page.
+    callback open(route: string);
+    callback close();
+}
+
+component Fact inherits VerticalLayout {
+    in property <LookupFact> fact;
+
+    Line { }
+    HorizontalLayout {
+        padding-top: Tokens.space-2;
+        padding-bottom: Tokens.space-2;
+        spacing: Tokens.space-3;
+        Body {
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            min-width: 0px;
+            text: root.fact.label;
+            color: Tokens.text-muted;
+        }
+        StyledText {
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            min-width: 0px;
+            text: root.fact.words;
+            horizontal-alignment: right;
+            default-color: Tokens.text-primary;
+            default-font-family: Type.body.family;
+            default-font-size: Type.body.size;
+            link-color: Tokens.accent-text;
+            link-clicked(address) => { Lookup.open("/db/" + address); }
+        }
+    }
+}
+
+component Facts inherits VerticalLayout {
+    in property <[LookupFact]> facts;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    min-width: 0px;
+    alignment: start;
+    for fact in root.facts : Fact { fact: fact; }
+}
+
+// One that was found.
+component Row inherits Rectangle {
+    in property <LookupRow> found;
+    in property <bool> picked;
+    callback click();
+    height: Tokens.size-control-md + Tokens.space-2 * 2;
+    border-radius: Tokens.radius-control;
+    background: root.picked || area.has-hover ? Tokens.surface-hover : transparent;
+    accessible-role: button;
+    accessible-label: root.found.label + ", " + root.found.detail;
+    accessible-action-default => { root.click(); }
+
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.click(); }
+    }
+    HorizontalLayout {
+        padding: Tokens.space-2;
+        spacing: Tokens.space-3;
+        IconTile { icon: root.found.icon; }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Body {
+                text: root.found.label;
+                wrap: no-wrap;
+                overflow: elide;
+            }
+            Caption {
+                text: root.found.detail;
+                wrap: no-wrap;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+component Page inherits VerticalLayout {
+    in property <LookupPage> page;
+    callback open();
+    spacing: Tokens.space-3;
+
+    HorizontalLayout {
+        spacing: Tokens.space-3;
+        VerticalLayout {
+            alignment: center;
+            IconTile { icon: root.page.icon; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Text {
+                text: root.page.name;
+                color: Tokens.text-primary;
+                font-family: Type.heading.family;
+                font-size: Type.heading.size;
+                font-weight: Type.heading.weight;
+                wrap: word-wrap;
+            }
+            Caption { text: root.page.kind; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                label: @tr("Open in the app");
+                icon: "external-link";
+                variant: ButtonVariant.outline;
+                size: Size.sm;
+                click => { root.open(); }
+            }
+        }
+    }
+    if root.page.retired : HorizontalLayout {
+        alignment: start;
+        Badge {
+            label: @tr("Not in the game any more");
+            color: UiPalette.warning;
+            variant: BadgeVariant.soft;
+            size: Size.sm;
+        }
+    }
+    if root.page.intro != "" : Body { text: root.page.intro; }
+    HorizontalLayout {
+        spacing: Tokens.space-6;
+        Facts { facts: root.page.left; }
+        if root.page.right.length > 0 : Facts { facts: root.page.right; }
+    }
+    if root.page.more > 0 : Caption { text: @tr("{n} more in the app" | "{n} more in the app" % root.page.more); }
+}
+
+export component LookupWindow inherits Window {
+    title: @tr("Quick lookup");
+    no-frame: true;
+    always-on-top: true;
+    background: Tokens.surface-raised;
+    default-font-family: Type.body.family;
+    default-font-size: Type.body.size;
+    width: 640px;
+    height: min(720px, column.preferred-height);
+
+    property <string> words;
+    property <[LookupRow]> rows: Lookup.find(root.words, Lookup.revision);
+    // The row the arrow keys are on.
+    property <int> at;
+    // The page the player opened. The only one that is found is open by itself.
+    property <string> opened;
+    property <string> shown: root.opened != "" ? root.opened : (root.rows.length == 1 ? root.rows[0].route : "");
+    property <LookupPage> page: Lookup.page(root.shown, Lookup.revision);
+
+    // Every time the window opens: nothing typed, and the keyboard in the field.
+    public function begin() {
+        field.value = "";
+        root.look-for("");
+        field.focus-me();
+    }
+    function look-for(words: string) {
+        root.words = words;
+        root.opened = "";
+        root.at = 0;
+    }
+    function enter() {
+        if (root.shown != "") {
+            Lookup.open(root.shown);
+        } else if (root.rows.length > 0) {
+            root.opened = root.rows[root.at].route;
+        }
+    }
+    function step(by: int) {
+        root.at = clamp(root.at + by, 0, max(0, root.rows.length - 1));
+    }
+
+    keys := FocusScope {
+        capture-key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                if (root.opened != "") {
+                    root.opened = "";
+                } else {
+                    Lookup.close();
+                }
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                root.enter();
+                return accept;
+            }
+            if (root.shown == "" && (event.text == Key.UpArrow || event.text == Key.DownArrow)) {
+                root.step(event.text == Key.UpArrow ? -1 : 1);
+                return accept;
+            }
+            return reject;
+        }
+
+        column := VerticalLayout {
+            y: 0px;
+            width: root.width;
+            padding: Tokens.space-4;
+            spacing: Tokens.space-3;
+            alignment: start;
+
+            HorizontalLayout {
+                Caption {
+                    horizontal-stretch: 1;
+                    text: @tr("Quick lookup");
+                    vertical-alignment: center;
+                }
+                if Lookup.keys != "" : Kbd { text: Lookup.keys; }
+            }
+            field := Input {
+                leading-icon: "search";
+                placeholder: @tr("Type a name");
+                aria-label: @tr("Look up");
+                update-value(value) => { root.look-for(value); }
+            }
+            if !Lookup.has-content : Body { text: @tr("The game's content isn't on this computer yet."); }
+            if Lookup.has-content && root.words != "" && root.rows.length == 0 : Body { text: @tr("Nothing has that name."); }
+            if root.shown == "" && root.rows.length > 0 : VerticalLayout {
+                for row[index] in root.rows : Row {
+                    found: row;
+                    picked: index == root.at;
+                    click => { root.opened = row.route; }
+                }
+            }
+            if root.page.known : Page {
+                page: root.page;
+                open => { Lookup.open(root.shown); }
+            }
+        }
+    }
+    // The edge. It is over what the window holds.
+    Rectangle {
+        border-width: 1px;
+        border-color: Tokens.border-strong;
+    }
+}

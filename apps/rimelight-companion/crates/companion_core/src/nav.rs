@@ -144,6 +144,8 @@ pub enum Route {
     Author(Area, String),
     /// The player's account.
     Account,
+    /// The small windows over the game.
+    Overlays,
     /// The player's own decks.
     MyDecks,
     /// One of them, by its id.
@@ -173,6 +175,7 @@ impl Route {
             (["db", list], _) => Self::List((*list).to_owned()),
             (["db", list, page], _) => Self::Page(format!("{list}/{page}")),
             (["account"], _) => Self::Account,
+            (["overlays"], _) => Self::Overlays,
             (["tale-c", "decks"], _) => Self::Builds,
             (["tale-c", "decks", address], _) => Self::Build((*address).to_owned()),
             (["tale-c", "my-decks"], _) => Self::MyDecks,
@@ -210,6 +213,7 @@ impl Route {
             Self::Notes(area) => format!("{}/notes", tale(area)),
             Self::Version(area, version) => format!("{}/notes/{version}", tale(area)),
             Self::Account => "/account".to_owned(),
+            Self::Overlays => "/overlays".to_owned(),
             Self::Builds => format!("{}/decks", tale(&Area::TaleC)),
             Self::Build(address) => format!("{}/decks/{address}", tale(&Area::TaleC)),
             Self::Guides(area) => format!("{}/guides", tale(area)),
@@ -225,7 +229,7 @@ impl Route {
     /// The area the page belongs to. A list belongs where its type does, which is known once the content is here.
     pub fn area(&self, library: Option<&Library>) -> Option<Area> {
         match self {
-            Self::Home | Self::Account => Some(Area::Home),
+            Self::Home | Self::Account | Self::Overlays => Some(Area::Home),
             Self::Database(area)
             | Self::Notes(area)
             | Self::Version(area, _)
@@ -253,6 +257,7 @@ impl Route {
                 format!("{} {version}", language.pick("Version", "Versão"))
             }
             Self::Account => account_label(language).to_owned(),
+            Self::Overlays => overlays_label(language).to_owned(),
             Self::Builds => builds_label(language).to_owned(),
             Self::Guides(_) => guides_label(language).to_owned(),
             Self::Guide(..) | Self::MyGuide(..) => language.pick("Guide", "Guia").to_owned(),
@@ -275,6 +280,7 @@ impl Route {
             Self::Database(area) => database_icon(*area),
             Self::Notes(_) | Self::Version(..) => "scroll-text",
             Self::Account | Self::Author(..) => "user-round",
+            Self::Overlays => "app-window",
             Self::Guides(_) | Self::Guide(..) | Self::MyGuide(..) => "book-open",
             Self::Builds | Self::Build(_) => "users",
             Self::MyDecks | Self::Deck(_) => "book-marked",
@@ -321,6 +327,7 @@ impl Route {
             | Self::Guides(_)
             | Self::Builds
             | Self::Account
+            | Self::Overlays
             | Self::MyDecks => {}
         }
         out.push((self.title(library, language), self.clone()));
@@ -348,6 +355,10 @@ fn builds_label(language: Language) -> &'static str {
 
 fn guides_label(language: Language) -> &'static str {
     language.pick("Guides", "Guias")
+}
+
+fn overlays_label(language: Language) -> &'static str {
+    language.pick("Overlays", "Sobreposições")
 }
 
 fn account_label(language: Language) -> &'static str {
@@ -382,6 +393,11 @@ pub fn side_bar(area: Area, language: Language) -> Vec<Row> {
             row(area.title(language), area.icon(), Route::Home),
             database,
             notes,
+            row(
+                overlays_label(language),
+                Route::Overlays.icon(None),
+                Route::Overlays,
+            ),
             row(
                 account_label(language),
                 Route::Account.icon(None),
@@ -523,6 +539,7 @@ mod tests {
         );
         assert_eq!(under("/tale-c/notes/1.2.0").1, "Patch notes");
         assert_eq!(under("/account").1, "Your account");
+        assert_eq!(under("/overlays").1, "Overlays");
         assert_eq!(
             under("/tale-c/authors/Ana").2,
             "Tale C / Players' decks / Ana"

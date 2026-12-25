@@ -16,9 +16,24 @@ use crate::shell::APP_FOLDER;
 
 /// The scope of the window's own keys. Only this window activates it.
 pub const WINDOW_SCOPE: &str = "companion.window";
+/// The scope of the keys that work in every program, over the game too.
+const SYSTEM_SCOPE: &str = "companion.system";
+/// Opens and closes the quick lookup.
+pub const QUICK_LOOKUP: &str = "companion.quick-lookup";
+
 /// Every action of Rimelight Companion.
 pub fn catalogue() -> Vec<ActionDef> {
-    window_actions()
+    let mut actions = window_actions();
+    let keys = ["Alt+Space"];
+    actions.push(ActionDef::new(
+        QUICK_LOOKUP,
+        SYSTEM_SCOPE,
+        "Overlays",
+        "Quick lookup",
+        &keys,
+        &keys,
+    ));
+    actions
 }
 
 fn window_actions() -> Vec<ActionDef> {
@@ -243,6 +258,7 @@ fn change_keys(
         );
     }
     crate::shell::refresh_shortcuts(ui);
+    crate::overlay::register(ui);
     refresh_settings(ui, query);
 }
 

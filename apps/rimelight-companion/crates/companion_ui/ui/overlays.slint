@@ -1,0 +1,56 @@
+// The page about the small windows over the game: whether each one is on, and its shortcut. The windows themselves are apart from
+// the app's window: the quick lookup is lookup.slint.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Kbd } from "@rimelight_ui/components/kbd.slint";
+import { Switch } from "@rimelight_ui/components/switch.slint";
+import { Shell } from "@rimelight_shell/app-shell.slint";
+import { PageColumn, Section, Body, Caption } from "pages.slint";
+
+export global Overlays {
+    in property <bool> lookup: true;
+    // Its shortcut, such as Alt+Space. Empty when it has none.
+    in property <string> lookup-keys;
+    // The shortcut doesn't work: another program has it.
+    in property <bool> lookup-taken;
+
+    callback turn-lookup(on: bool);
+    callback open-lookup();
+}
+
+export component OverlaysPage inherits PageColumn {
+    Body { text: @tr("Small windows on top of the game. They need the game in borderless mode, and this app open or minimized."); }
+
+    Section {
+        name: @tr("Quick lookup");
+        detail: @tr("Type a name and see any item, hero, monster or card without leaving the game.");
+        HorizontalLayout {
+            alignment: start;
+            spacing: Tokens.space-2;
+            VerticalLayout {
+                alignment: center;
+                Switch {
+                    aria-label: @tr("Quick lookup");
+                    checked: Overlays.lookup;
+                    update-checked(on) => { Overlays.turn-lookup(on); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Kbd { text: Overlays.lookup-keys == "" ? @tr("No shortcut") : Overlays.lookup-keys; }
+            }
+            Button {
+                label: @tr("Change");
+                variant: ButtonVariant.ghost;
+                click => { Shell.settings-open = true; }
+            }
+            Button {
+                label: @tr("Try it");
+                variant: ButtonVariant.outline;
+                click => { Overlays.open-lookup(); }
+            }
+        }
+        if Overlays.lookup && Overlays.lookup-taken : Caption { text: @tr("Another program already uses this shortcut. Pick another one in the settings."); }
+    }
+}

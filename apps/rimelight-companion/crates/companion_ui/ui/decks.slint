@@ -116,14 +116,21 @@ export global Decks {
 }
 
 // Asks before something of the player's goes from this computer.
-export component Removal inherits Confirm {
+export component Removal {
     in property <bool> shared;
-    title: @tr("Delete it?");
-    description: root.shared ? @tr("It goes from this computer. What you shared stays on the website until you stop sharing it.")
-        : @tr("It is only on this computer, so it can't be brought back.");
-    action-label: @tr("Delete");
-    cancel-label: @tr("Keep it");
-    color: UiPalette.error;
+    callback confirm();
+    public function show() { ask.show(); }
+
+    // Not inherited: Slint would make a second copy of the whole dialog.
+    ask := Confirm {
+        title: @tr("Delete it?");
+        description: root.shared ? @tr("It goes from this computer. What you shared stays on the website until you stop sharing it.")
+            : @tr("It is only on this computer, so it can't be brought back.");
+        action-label: @tr("Delete");
+        cancel-label: @tr("Keep it");
+        color: UiPalette.error;
+        confirm => { root.confirm(); }
+    }
 }
 
 // ---- The list ----

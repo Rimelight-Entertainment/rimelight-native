@@ -21,10 +21,10 @@ use slint::{
 };
 
 use crate::generated::{
-    AppWindow, CommandItem, Companion, Icons, RailItem, SettingsState, Shell, SidebarItem,
-    SidebarItemKind, WindowCtl,
+    AppWindow, CommandItem, Companion, Icons, Overlays, RailItem, SettingsState, Shell,
+    SidebarItem, SidebarItemKind, WindowCtl,
 };
-use crate::{decks, guides, online, pages, theme};
+use crate::{decks, guides, online, overlay, pages, theme};
 
 /// The app's folder under the app data folder: the workspaces, the settings, the keyboard shortcuts and the game's content.
 pub(crate) const APP_FOLDER: &str = "rimelight-companion";
@@ -312,7 +312,7 @@ fn apply_language(ui: &AppWindow, language: Language) {
     let portuguese = language == Language::Portuguese;
     // The bundled translation is picked by its locale; "" is the source language (English).
     let _ = slint::select_bundled_translation(if portuguese { "pt-BR" } else { "" });
-    theme::style::install_ui_strings(ui, portuguese);
+    theme::app::install_ui_strings(ui, portuguese);
     ui.global::<WindowCtl>()
         .set_language_index(i32::from(portuguese));
     ui.global::<SettingsState>()
@@ -342,7 +342,8 @@ fn sync_menu_theme(mode: Mode) {
 
 /// Sets the theme: the window's colours, and the choice in the settings.
 fn apply_theme(ui: &AppWindow, mode: Mode) {
-    theme::set_mode(ui, mode);
+    theme::app::set_mode(ui, mode);
+    overlay::set_theme(mode);
     sync_menu_theme(mode);
     ui.global::<SettingsState>()
         .set_theme(mode_name(mode).into());
@@ -433,7 +434,7 @@ pub fn run(start: Start) -> Result<(), slint::PlatformError> {
     });
     // The utility language (`Ui`, `Router`), once per window. A Router link opens in the focused tab.
     let weak_shell = Rc::downgrade(&shell);
-    theme::style::install_ui(&ui, move |href| {
+    theme::app::install_ui(&ui, move |href| {
         if let Some(shell) = weak_shell.upgrade() {
             shell.navigate(href);
         }
@@ -480,6 +481,7 @@ pub fn run(start: Start) -> Result<(), slint::PlatformError> {
     decks::start(&ui, &folder, retitle());
     guides::start(&ui, &folder, retitle());
     online::start(&ui, &server, &folder, retitle());
+    overlay::start(&ui, settings.lookup);
     online::set_notices(settings.notices);
     pages::start(&ui, ContentStore::new(&folder, &server), retitle());
 
@@ -564,6 +566,15 @@ fn wire_settings(ui: &AppWindow, shell: &Rc<AppShell>, prefs: &Rc<Prefs>, mode: 
             }
             online::set_notices(on);
             prefs.change(|settings| settings.notices = on);
+        });
+    }
+    {
+        let (weak, prefs) = (ui.as_weak(), prefs.clone());
+        ui.global::<Overlays>().on_turn_lookup(move |on| {
+            if let Some(ui) = weak.upgrade() {
+                overlay::turn(&ui, on);
+            }
+            prefs.change(|settings| settings.lookup = on);
         });
     }
     state.on_language_picked(move |code| set_language(Language::from_code(&code)));

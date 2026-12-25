@@ -867,7 +867,7 @@ These must be added together to `MAPPING.md`, both registries, both mappings, fi
 
 Separate windows over the game, which has to run in borderless mode. In this order:
 
-1. Quick lookup of anything in the database.
+1. Quick lookup of anything in the database. Alt+Space opens it on the screen the pointer is on; the player can change the shortcut or turn it off under Home, Overlays. It reads what the app already downloaded, so it works without a connection. Escape, the shortcut or a click in the game closes it.
 2. Build tracker: the next step of the build that was sent to the game.
 3. Price checker: vendor and crafting prices, and market prices once there is a market.
 4. Match overlay: only the player's own numbers, never anything about others. In Tale C it counts only the player's own deck.
@@ -1126,7 +1126,7 @@ Still to do, with the cutover of P1 and P4: apply `20261224172906_game_emergency
 | 1 | Frame, Home, settings, database, search and patch notes, on Windows | Done. The installer and updates come with the launch |
 | 2 | Accounts, Tale C decks, publishing, following, copies, sharing, profiles, reports and the moderation queue | Built: accounts, decks kept offline and shared by code or link, voting, following, copies that show what their original changed, authors, blocking, reports, deleting an account, and notifications about what a player follows (the bell and Windows). Moderators work in Space under Content, Players' decks and guides (`/p/:key/content/shared`). Left: applying `20261225175952_player_builds` to the live database |
 | 3 | Guides, with their editor | Built: guides of Grand Crusade and Tale C, written and kept on the computer, shared with everyone or by link, with topics, pictures, videos, decks and mentions that show the current name; voting, following, reports and the bell, as for decks; a note when a version changes something a guide mentions. Moderators see guides and their pictures in the same page as decks. Left: maps, and applying `20261225195024_player_pictures` after `20261225175952_player_builds` to the live database |
-| 4 | Overlays, starting with quick lookup | |
+| 4 | Overlays, starting with quick lookup | Quick lookup built, in a window crate of its own (`companion_overlay_slint`). It works while the app is open or minimized. Left: messages over the game, and the price checker once items have prices to show; the build tracker and match overlay wait for the game connection (13.7) |
 | 5 | The same features on the website | |
 | 6 | Crusade builds, after P7 | |
 

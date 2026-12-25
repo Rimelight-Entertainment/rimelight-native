@@ -22,7 +22,7 @@ const ROWS: usize = 10_000;
 const FRAMES: usize = 20;
 const COLUMN_IDS: [&str; 4] = ["name", "team", "status", "score"];
 
-pub use rimelight_ui_test_slint::tier3_b5::*;
+pub use rimelight_ui_test_slint::*;
 
 fn list_model() -> Rc<VecModel<ListRow>> {
     Rc::new(VecModel::from(

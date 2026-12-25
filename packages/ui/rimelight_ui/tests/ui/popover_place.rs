@@ -4,7 +4,7 @@
 
 use slint::ComponentHandle as _;
 
-pub use rimelight_ui_test_slint::popover_place::*;
+pub use rimelight_ui_test_slint::*;
 
 pub fn popover_upward_placement_diagnostic() {
     crate::support::init();

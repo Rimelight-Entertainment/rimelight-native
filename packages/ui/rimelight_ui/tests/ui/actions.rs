@@ -16,7 +16,7 @@ use slint::ComponentHandle;
 use slint::SharedString;
 use slint::platform::{Key, WindowEvent};
 
-pub use rimelight_ui_test_slint::actions::*;
+pub use rimelight_ui_test_slint::*;
 
 /// One key press and release, as an OS key event would deliver them.
 fn press(ui: &impl ComponentHandle, key: Key) {

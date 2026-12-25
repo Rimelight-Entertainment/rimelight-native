@@ -8,7 +8,7 @@ use slint::ComponentHandle as _;
 use slint::platform::{Key, WindowEvent};
 use slint::{Model as _, ModelRc, SharedString, VecModel};
 
-pub use rimelight_ui_test_slint::select::*;
+pub use rimelight_ui_test_slint::*;
 
 fn entries(options: &ModelRc<SelectItem>) -> Vec<Entry> {
     options

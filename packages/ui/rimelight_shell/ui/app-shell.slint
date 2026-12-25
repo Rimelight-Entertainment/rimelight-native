@@ -263,19 +263,25 @@ export component ShellTopBar inherits Rectangle {
             variant: ButtonVariant.ghost;
             click => { root.palette-requested(); }}
 
-        // Desktop: the search input, with the Ctrl K hint inside it. Enter opens the command palette.
-        if !root.phone : Input {
+        // Desktop: the search input, with the Ctrl K hint inside it. A click or Enter opens the command palette.
+        if !root.phone : Rectangle {
             width: 240px;
-            placeholder: UiStrings.search-placeholder;
-            aria-label: UiStrings.search-placeholder;
-            leading-icon: "search";
-            clearable: true;
-            trailing << Text {
-                text: "Ctrl K";
-                color: Tokens.text-muted;
-                font-size: Type.caption.size;
+            Input {
+                width: 100%;
+                placeholder: UiStrings.search-placeholder;
+                aria-label: UiStrings.search-placeholder;
+                leading-icon: "search";
+                trailing << Text {
+                    text: "Ctrl K";
+                    color: Tokens.text-muted;
+                    font-size: Type.caption.size;
+                }
+                submit(value) => { root.palette-requested(); }
             }
-            submit(value) => { root.palette-requested(); }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.palette-requested(); }
+            }
         }
 
         // The bell opens the notifications panel under it. The badge over its corner is the unread count.
@@ -362,7 +368,7 @@ export component ShellTopBar inherits Rectangle {
                     width: Tokens.size-control-md;
                     height: Tokens.size-control-md;
                     variant: ButtonVariant.ghost;
-                    aria-label: "Account: \{root.user-name}";
+                    aria-label: root.user-name == "" ? "Account" : "Account: \{root.user-name}";
                 }
             }
 
@@ -371,9 +377,10 @@ export component ShellTopBar inherits Rectangle {
                 y: (parent.height - self.height) / 2;
                 alt: root.user-name;
                 text: root.user-initials;
+                icon: "user-round";
             }
 
-            PresenceMark {
+            if root.user-name != "" : PresenceMark {
                 x: parent.width - self.width - 2px;
                 y: parent.height - self.height - 2px;
                 presence: root.presence;
@@ -944,7 +951,9 @@ export component AppShell inherits Rectangle {
     callback settings-clicked();
     callback sign-out-clicked();
     callback quit-clicked();
-    callback record-clicked();
+    // The app's own tools in the phone More drawer.
+    in property <[RailItem]> more-tools;
+    callback more-tool-clicked(index: int);
     callback language-picked(int);
     callback theme-clicked();
     callback quick-item-picked(string);
@@ -1101,9 +1110,10 @@ export component AppShell inherits Rectangle {
                     // Quick action (SF.4 mock): bottom right of the content column, above the status bar. On a phone the
                     // column ends above the tab bar, so the button sits above the tabs too. The drawer scrim covers it.
                     // OQ25: on a phone the button is removed while a field has focus (it is shown on every other page). On the desktop
-                    // empty state (no workspace open) there is nothing to act on, so it is hidden there too.
+                    // empty state (no workspace open) there is nothing to act on, so it is hidden there too. An app without quick
+                    // actions has no button.
                     quick-button := QuickAction {
-                        visible: !(root.phone && root.input-focused) && !(!root.phone && root.no-workspace);
+                        visible: root.quick-item-count > 0 && !(root.phone && root.input-focused) && !(!root.phone && root.no-workspace);
                         x: parent.width - self.width - Tokens.space-4;
                         y: parent.height - self.height - Tokens.space-4;
                         categories: root.quick-categories;
@@ -1184,7 +1194,8 @@ export component AppShell inherits Rectangle {
             theme-label: root.theme-label;
             language-index: root.language-index;
             areas: root.more-areas;
-            record-clicked => { root.record-clicked(); }
+            tools: root.more-tools;
+            tool-clicked(index) => { root.more-tool-clicked(index); }
             theme-clicked => { root.theme-clicked(); }
             language-picked(index) => { root.language-picked(index); }
             area-activated(index) => { root.more-area-activated(index); }

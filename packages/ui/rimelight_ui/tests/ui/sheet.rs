@@ -7,7 +7,7 @@ use slint::LogicalPosition;
 use slint::SharedString;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 
-pub use rimelight_ui_test_slint::sheet::*;
+pub use rimelight_ui_test_slint::*;
 
 // Slint runs `changed` handlers (here `opened` and `closed`, which count through `changed open`) on the next
 // update, not inside the call that changes the property. Each step runs one before its counters are read.

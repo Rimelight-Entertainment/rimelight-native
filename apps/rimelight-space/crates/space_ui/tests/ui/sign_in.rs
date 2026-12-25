@@ -99,7 +99,7 @@ pub fn sign_in_button_invokes_callback_only_when_enabled() {
 /// The profile menu on its own. The window's profile popover is a popup, and the window cannot read into it, so the menu's
 /// text and its Sign out row are checked here, with the same bindings the window gives it.
 mod profile_form {
-    pub use space_ui_test_slint::sign_in::*;
+    pub use space_ui_test_slint::*;
 }
 
 pub fn avatar_menu_shows_the_injected_user() {
@@ -119,7 +119,7 @@ pub fn avatar_menu_shows_the_injected_user() {
     );
 
     // The profile menu shows the injected name and email, through the window's own binding.
-    let form = profile_form::ProfileForm::new().expect("profile form builds");
+    let form = profile_form::SignInProfileForm::new().expect("profile form builds");
     form.set_user_name("Ana Souza".into());
     form.set_user_initials("AS".into());
     slint::platform::update_timers_and_animations();
@@ -139,7 +139,7 @@ pub fn sign_out_calls_back_and_returns_to_sign_in() {
     ui.on_sign_out_clicked(move || count.set(count.get() + 1));
 
     // Sign out in the profile menu calls the window's sign-out callback (the menu is wired to it in the window).
-    let form = profile_form::ProfileForm::new().expect("profile form builds");
+    let form = profile_form::SignInProfileForm::new().expect("profile form builds");
     let count = signouts.clone();
     form.on_sign_out_clicked(move || {
         count.set(count.get() + 1);

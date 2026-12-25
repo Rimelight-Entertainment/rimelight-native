@@ -8,7 +8,7 @@
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
 
-pub use rimelight_ui_test_slint::tier3_b4::*;
+pub use rimelight_ui_test_slint::*;
 
 fn event(when: &str, title: &str, body: &str) -> TimelineItem {
     TimelineItem {

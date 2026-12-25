@@ -1332,6 +1332,14 @@ fn a_page_is_for_the_website_and_not_for_the_game() {
         row["file"],
         canonical::sha256(canonical::to_string(apple).unwrap().as_bytes())
     );
+    // The companion app gets the same pages in one file.
+    let public = packs.pack(PackKind::Public);
+    let fruits = &public["wiki"]["en"][0];
+    assert_eq!(
+        (&fruits["plural"], &fruits["pages"][0]),
+        (&json!("Fruits"), apple)
+    );
+    assert!(!public.to_string().contains("Secret"));
     build(None, &release, false, None).unwrap();
 }
 
@@ -1397,6 +1405,19 @@ fn patch_notes_tell_what_readers_notice() {
         facts[0].as_array().unwrap()[1..],
         [json!("50"), json!("60")]
     );
+
+    // A type can say which way is better for players.
+    let says = |release: &Release, better: Better| {
+        let mut release = release.clone();
+        let fruit = release.types.iter_mut().find(|t| t.name == "Fruit");
+        let cap = fruit.unwrap().fields.iter_mut().find(|f| f.id == id(CAP));
+        cap.unwrap().better = Some(better);
+        release
+    };
+    for (better, verdict) in [(Better::More, "better"), (Better::Less, "worse")] {
+        let changes = public_changes(&before, &says(&after, better));
+        assert_eq!(changes[0].1["en"]["facts"][0][3], verdict);
+    }
 
     // What was hidden is new, and nothing tells that it was there. What becomes hidden is left out.
     let mut hidden = after.clone();

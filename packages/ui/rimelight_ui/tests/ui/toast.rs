@@ -14,7 +14,7 @@ use slint::{ComponentHandle as _, LogicalPosition, Model as _, ModelRc, SharedSt
 
 use rimelight_ui_kit::toast::{Dismiss, Record, Toast, ToastQueue, Tone};
 
-pub use rimelight_ui_test_slint::toast::*;
+pub use rimelight_ui_test_slint::*;
 
 const TICK_MS: u64 = 50;
 /// Long enough for every exit fade (the Toast's exit timer runs for `motion-base`).

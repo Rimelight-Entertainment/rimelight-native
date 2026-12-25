@@ -13,7 +13,7 @@
 //
 // Scrolling uses the shared ScrollArea. No colour, size or font literal lives here.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant, ButtonActiveVariant, TableAggregation } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, TableAggregation } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
@@ -464,26 +464,12 @@ export component DriveToolbar inherits VerticalLayout {
 
         FieldGroup {
             size: Size.sm;
-            Button {
-                label: @tr("Grid");
-                icon: "layout-dashboard";
-                tooltip: @tr("Grid view");
-                size: Size.sm;
-                variant: ButtonVariant.ghost;
-                active: root.grid-view;
-                active-variant: ButtonActiveVariant.soft;
-                click => { root.grid-view-requested(true); }
-            }
-            Button {
-                label: @tr("List");
-                icon: "list";
-                tooltip: @tr("List view");
-                size: Size.sm;
-                variant: ButtonVariant.ghost;
-                active: !root.grid-view;
-                active-variant: ButtonActiveVariant.soft;
-                click => { root.grid-view-requested(false); }
-            }
+            items: [
+                { value: "grid", label: @tr("Grid"), icon: "layout-dashboard", tooltip: @tr("Grid view") },
+                { value: "list", label: @tr("List"), icon: "list", tooltip: @tr("List view") },
+            ];
+            value: root.grid-view ? "grid" : "list";
+            select(picked) => { root.grid-view-requested(picked == "grid"); }
         }
     }
 }

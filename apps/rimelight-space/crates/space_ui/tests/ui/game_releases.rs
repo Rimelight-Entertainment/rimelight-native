@@ -132,7 +132,7 @@ impl Server {
                 json!({ "blocks": if blocked { json!([one]) } else { json!([]) } })
             }
             "/releases" => {
-                let revoked = last(["/releases/1/revoke"; 2]) != "";
+                let revoked = !last(["/releases/1/revoke"; 2]).is_empty();
                 let closed = last(["/maintenance", "/maintenance/open"]) == "/maintenance";
                 let rows = if status.is_empty() {
                     json!([])

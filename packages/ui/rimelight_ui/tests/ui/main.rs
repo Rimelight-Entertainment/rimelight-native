@@ -59,6 +59,10 @@ const TESTS: &[(&str, fn())] = &[
         menu::menu_with_real_key_and_pointer_events,
     ),
     (
+        "menu::command_palette_types_moves_picks_and_closes",
+        menu::command_palette_types_moves_picks_and_closes,
+    ),
+    (
         "number_input::number_input_behaviour_with_real_events",
         number_input::number_input_behaviour_with_real_events,
     ),

@@ -11,11 +11,7 @@ export component PaletteForm inherits Window {
     in property <[CommandItem]> rows;
     in-out property <bool> open: true;
     in-out property <string> query;
-    out property <length> list-height: palette.list-visible-height;
     callback query-changed(string);
-    // The chosen row's value.
-    callback picked(string);
-    callback closed();
 
     palette := CommandPalette {
         width: root.width;
@@ -24,8 +20,6 @@ export component PaletteForm inherits Window {
         open <=> root.open;
         query <=> root.query;
         update-query(value) => { root.query-changed(value); }
-        select(value) => { root.picked(value); }
-        update-open(now-open) => { if (!now-open) { root.closed(); } }
     }
 
     // Stands in for the search text typed by a user (the field's `changed` callback).
@@ -33,13 +27,9 @@ export component PaletteForm inherits Window {
         root.query = text;
         root.query-changed(text);
     }
-
-    public function focus-palette() {
-        palette.focus-me();
-    }
 }
 
-export component StatusForm inherits Window {
+export component ShellStatusForm inherits Window {
     width: 640px;
     height: 120px;
 

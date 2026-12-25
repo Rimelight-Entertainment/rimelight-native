@@ -23,7 +23,8 @@ pub enum PackKind {
     Client,
     /// Ids, limits and costs for the game API.
     Rules,
-    /// Everything anyone may know: nothing internal, and nothing that isn't listed.
+    /// Everything anyone may know: nothing internal, and nothing that isn't listed. It also has every page of the website,
+    /// so the companion app needs nothing else.
     Public,
     /// Everything there is, with its marks.
     Staff,
@@ -126,6 +127,9 @@ pub fn compile(release: &Release, kinds: &[PackKind]) -> Result<Compiled, canoni
         let mut out = pack(release, *kind, fingerprint);
         if matches!(kind, PackKind::Server | PackKind::Client) {
             out["pages"] = release.pages(&languages(release));
+        }
+        if *kind == PackKind::Public {
+            out["wiki"] = wiki(release)?;
         }
         packs.push((*kind, out));
     }
@@ -442,6 +446,35 @@ pub fn web_parts(pack: &str) -> serde_json::Result<Vec<String>> {
         .filter(|_| pack["pack"] == PackKind::Web.name())
         .filter_map(|part| Some(part["hash"].as_str()?.to_string()))
         .collect())
+}
+
+/// The website's pages by language, under their types. A type is as in the website's index, with its `pages` in order.
+fn wiki(release: &Release) -> Result<Value, canonical::Error> {
+    let files = web_files(release)?;
+    let read = |path: String| -> Result<Value, canonical::Error> {
+        let text = files.get(&path).map_or("null", |file| &file.text);
+        Ok(serde_json::from_str(text)?)
+    };
+    let mut out = Map::new();
+    for language in languages(release) {
+        let mut types = Vec::new();
+        for ty in elements(&read(format!("{language}/index"))?["types"]) {
+            let address = ty["address"].as_str().unwrap_or_default();
+            let list = read(format!("{language}/{address}"))?;
+            let pages = elements(&list["records"]).iter().map(|row| {
+                read(format!(
+                    "{language}/{}",
+                    row["address"].as_str().unwrap_or_default()
+                ))
+            });
+            types.push(json!({
+                "type": ty["type"], "label": ty["label"], "plural": ty["plural"], "address": address,
+                "pages": pages.collect::<Result<Vec<_>, _>>()?,
+            }));
+        }
+        out.insert(language.into(), json!(types));
+    }
+    Ok(Value::Object(out))
 }
 
 /// The list of the website's files by path, and the files in parts. A part has the exact text of each file by its hash.

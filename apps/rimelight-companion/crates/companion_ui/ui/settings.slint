@@ -1,0 +1,116 @@
+// Settings, as a modal (the account menu's Settings row): the theme, the language, the zoom and the keyboard shortcuts. They are
+// kept on this computer (src/shell.rs).
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { KeyboardShortcutsSettings, KeyboardShortcutSection } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
+
+export global SettingsState {
+    // "system", "light" or "dark"; "en" or "pt"; per cent.
+    in property <string> theme: "system";
+    in property <string> language: "en";
+    in property <string> zoom: "100";
+
+    callback theme-picked(string);
+    callback language-picked(string);
+    callback zoom-picked(string);
+
+    in-out property <[KeyboardShortcutSection]> keyboard-sections;
+    in-out property <bool> keyboard-any-changed: false;
+    callback keyboard-opened();
+    callback keyboard-search(string);
+    callback keyboard-binding-set(string, string, bool, bool, bool, bool, string);
+    callback keyboard-reset(string, string);
+    callback keyboard-reset-all(string);
+}
+
+// A part of the settings, under its name.
+component Part inherits VerticalLayout {
+    in property <string> name;
+    spacing: Tokens.space-4;
+    alignment: start;
+
+    Text {
+        text: root.name;
+        color: Tokens.text-primary;
+        font-family: Type.subheading.family;
+        font-size: Type.subheading.size;
+        font-weight: Type.subheading.weight;
+        accessible-role: text;
+        accessible-label: root.name;
+    }
+    @children
+}
+
+export component SettingsContent inherits VerticalLayout {
+    property <[SelectItem]> languages: [
+        { value: "en", label: "English", icon: "", badge: "", disabled: false, group: "" },
+        { value: "pt", label: "Português", icon: "", badge: "", disabled: false, group: "" },
+    ];
+    property <[SelectItem]> zooms: [
+        { value: "75", label: "75%", icon: "", badge: "", disabled: false, group: "" },
+        { value: "100", label: "100%", icon: "", badge: "", disabled: false, group: "" },
+        { value: "125", label: "125%", icon: "", badge: "", disabled: false, group: "" },
+        { value: "150", label: "150%", icon: "", badge: "", disabled: false, group: "" },
+    ];
+
+    padding-right: Tokens.space-4;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    Part {
+        name: @tr("Appearance");
+
+        FormField {
+            label: @tr("Theme");
+            HorizontalLayout {
+                alignment: start;
+                FieldGroup {
+                    items: [
+                        { value: "system", label: @tr("System"), icon: "monitor" },
+                        { value: "light", label: @tr("Light"), icon: "sun" },
+                        { value: "dark", label: @tr("Dark"), icon: "moon" },
+                    ];
+                    value: SettingsState.theme;
+                    select(theme) => { SettingsState.theme-picked(theme); }
+                }
+            }
+        }
+        FormField {
+            label: @tr("Language");
+            Select {
+                aria-label: @tr("Language");
+                items: root.languages;
+                value: SettingsState.language;
+                update-value(value) => { SettingsState.language-picked(value); }
+            }
+        }
+        FormField {
+            label: @tr("Zoom");
+            description: @tr("Makes the text and the controls larger.");
+            Select {
+                aria-label: @tr("Zoom");
+                items: root.zooms;
+                value: SettingsState.zoom;
+                update-value(value) => { SettingsState.zoom-picked(value); }
+            }
+        }
+    }
+
+    Part {
+        name: @tr("Keyboard shortcuts");
+
+        KeyboardShortcutsSettings {
+            sections: SettingsState.keyboard-sections;
+            any-changed: SettingsState.keyboard-any-changed;
+            opened => { SettingsState.keyboard-opened(); }
+            search-changed(query) => { SettingsState.keyboard-search(query); }
+            binding-set(id, key, control, alt, shift, meta, query) => { SettingsState.keyboard-binding-set(id, key, control, alt, shift, meta, query); }
+            reset-requested(id, query) => { SettingsState.keyboard-reset(id, query); }
+            reset-all-requested(query) => { SettingsState.keyboard-reset-all(query); }
+        }
+    }
+}

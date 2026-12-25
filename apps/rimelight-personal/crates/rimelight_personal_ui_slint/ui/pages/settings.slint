@@ -1,7 +1,7 @@
 // Settings, as a modal (the account menu's Settings row): the theme as icon buttons, the language and zoom, the time zone and
 // the notification preferences. Every value is loaded from and saved to the server through the settings API. The Rust glue
 // (src/pages/settings.rs) fills the option lists and the current values, and saves each pick. Sign out is in the account menu.
-import { ButtonVariant, ButtonActiveVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
@@ -87,35 +87,14 @@ export component SettingsContent inherits VerticalLayout {
                 title: @tr("Appearance");
 
                 Label { text: @tr("Theme"); }
-                // The theme values are "system", "light" and "dark", in this display order.
                 FieldGroup {
-                    Button {
-                        label: @tr("System");
-                        icon: "monitor";
-                        tooltip: @tr("Follow the system theme");
-                        variant: ButtonVariant.ghost;
-                        active: SettingsState.theme == "system";
-                        active-variant: ButtonActiveVariant.soft;
-                        click => { SettingsState.theme-picked("system"); }
-                    }
-                    Button {
-                        label: @tr("Light");
-                        icon: "sun";
-                        tooltip: @tr("Light theme");
-                        variant: ButtonVariant.ghost;
-                        active: SettingsState.theme == "light";
-                        active-variant: ButtonActiveVariant.soft;
-                        click => { SettingsState.theme-picked("light"); }
-                    }
-                    Button {
-                        label: @tr("Dark");
-                        icon: "moon";
-                        tooltip: @tr("Dark theme");
-                        variant: ButtonVariant.ghost;
-                        active: SettingsState.theme == "dark";
-                        active-variant: ButtonActiveVariant.soft;
-                        click => { SettingsState.theme-picked("dark"); }
-                    }
+                    items: [
+                        { value: "system", label: @tr("System"), icon: "monitor", tooltip: @tr("Follow the system theme") },
+                        { value: "light", label: @tr("Light"), icon: "sun", tooltip: @tr("Light theme") },
+                        { value: "dark", label: @tr("Dark"), icon: "moon", tooltip: @tr("Dark theme") },
+                    ];
+                    value: SettingsState.theme;
+                    select(theme) => { SettingsState.theme-picked(theme); }
                 }
 
                 FormField {

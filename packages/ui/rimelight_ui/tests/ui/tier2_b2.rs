@@ -11,7 +11,7 @@ use std::rc::Rc;
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, VecModel};
 
-pub use rimelight_ui_test_slint::tier2_b2::*;
+pub use rimelight_ui_test_slint::*;
 
 fn press(ui: &T2Form, key: Key) {
     let text: SharedString = key.into();

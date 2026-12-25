@@ -14,11 +14,11 @@ use slint::ComponentHandle as _;
 use slint::SharedString;
 use slint::platform::WindowEvent;
 
-pub use rimelight_ui_test_slint::keyboard::*;
+pub use rimelight_ui_test_slint::*;
 
 /// One key press and release, as an OS key event would deliver them. `text` is the Slint key text: a character,
 /// or one of the `key_codes` constants such as Tab (U+0009), Return (U+000A) and Space (U+0020).
-fn press_key(ui: &Form, text: char) {
+fn press_key(ui: &KeyboardForm, text: char) {
     let text: SharedString = text.into();
     ui.window()
         .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
@@ -26,7 +26,7 @@ fn press_key(ui: &Form, text: char) {
         .dispatch_event(WindowEvent::KeyReleased { text });
 }
 
-fn type_text(ui: &Form, s: &str) {
+fn type_text(ui: &KeyboardForm, s: &str) {
     for ch in s.chars() {
         press_key(ui, ch);
     }
@@ -34,7 +34,7 @@ fn type_text(ui: &Form, s: &str) {
 
 pub fn pointer_focus_typing_tab_and_activation() {
     crate::support::init();
-    let ui = Form::new().expect("create the form");
+    let ui = KeyboardForm::new().expect("create the form");
     style::install_ui(&ui, |_| {});
     style::install_ui_strings(&ui, false);
     ui.show().expect("show the form");

@@ -140,7 +140,7 @@ One source of truth for all Grand Tale content: numbers, names, codex text, lore
 | D12 | A release needs every text players can see, including lore and guides, in every language that is on, apart from the gaps in D20. An unfinished page stays out of the release. |
 | D13 | A page starts internal and is published on purpose. Everything else, including the blocks inside a page, is public by default, so publishing a page shows all of it except what is marked internal. Staff can mark anything internal, down to one block, optionally limited to certain roles. |
 | D14 | Grand Tale documentation, including design docs, lives in Space. Internal standalone pages save directly, with history and without a release (5.7). `PROJECT.md` stays in the repository as the instructions for coding agents, with architecture and coding rules. |
-| D15 | Grand Crusade is the first planner. The app's structure and UI must suit every Tale from the start. |
+| D15 | The app's structure and UI suit every Tale from the start. Tale C has the first planner, because its cards and deck rules exist. |
 | D16 | Gnosis, Piece of Eight and Silver Piece are real currencies. |
 | D17 | The Grand Crusade hero level cap is 100. |
 | D18 | Stay on Cloudflare's free plan and don't depend on GitHub Actions, for now. |
@@ -174,6 +174,7 @@ One source of truth for all Grand Tale content: numbers, names, codex text, lore
 | D46 | There is no compile cache: 10,000 entities compile in under a second without one. |
 | D47 | The production database steps in January are approved: the backup branch, the migrations and the import. |
 | D48 | Equipment isn't an item. A hero has fixed equipment slots that are upgraded to +15, so no piece is owned, dropped or traded, and the inventory has nothing to do with it. Slots also get options besides the +level. What those are is game design, for later. |
+| D49 | The companion is called Rimelight Companion. Its design is the canvas at https://claude.ai/artifact/CYpJ3JGCXoygwCrhx4xCae, agreed on 2026-12-25. Section 13 says what it does. |
 
 #### 2.2 Made in this plan, accepted by the owner
 
@@ -794,21 +795,41 @@ These must be added together to `MAPPING.md`, both registries, both mappings, fi
 
 ### 13. Companion app
 
+**Rimelight Companion** is for players: the game's database, builds, guides, patch notes and overlays. It is free, has no ads, and everything in it stays free. The design, with every screen, is the canvas "Rimelight Companion" (D49). Names and numbers there are invented.
+
 #### 13.1 Structure
 
-Rust crates in `rimelight-native`:
-
-| Crate | Purpose |
+| Part | Purpose |
 |---|---|
-| `game_content` | Model, checks, compiler, code generation, `gtc` |
-| `game_rules` | Formulas and stats |
-| `companion_core` | Packs, builds, share codes, planner logic |
+| `apps/rimelight-companion/crates/companion_core` | The public pack, its cache on disk, search, patch notes, and later builds, share codes and planner logic. No Slint, FFmpeg or app crate |
+| `apps/rimelight-companion/crates/companion_ui` | The window: the shared `AppShell`, the pages and their glue |
+| `apps/rimelight-companion/apps/desktop` | The Windows app, a thin entry |
 
-They join the existing Cargo workspace and must not depend on Slint, FFmpeg or any app crate. The website uses them as WebAssembly in an npm package, `@rimelight/game-core`, built and published from a local command. Only calculations run as WebAssembly; the web pages themselves are Solid. The Windows app is a new Slint app, `apps/rimelight-companion`.
+- The website's version comes from the same core as WebAssembly, in an npm package `@rimelight/game-core`, built and published from a local command. Only calculations run as WebAssembly; the web pages themselves are Solid (D6).
+- **The public pack is all the app needs to show the game.** Besides the values, it has every public page as the wiki shows it, in each language. The app downloads it once per release (`GET /v1/game/<title>/pack`, with its ETag), keeps it on disk, and searches it itself. It works without a connection from then on, except for pictures it hasn't shown before.
 
-#### 13.2 Suiting every Tale
+#### 13.2 Frame
 
-Choose a Tale first, then **Database, Planner, Guides and My builds** within it. A planner is assembled from shared section types; which ones a Tale uses is release data, and the sections are code.
+- The same frame as Space: rail, side bar, tabs, status bar. The rail has Home and the five Tales, and the side bar follows the chosen one. The same look, with colour from the game's art.
+- The status bar shows the game version and whether the content is up to date, the connection to the running game, and the next timer. It doesn't show server status.
+- Reading needs no account. Following, making, sending to the game and "what changed for me" need the player's Rimelight account.
+
+| Area | Side bar |
+|---|---|
+| Home | Home, Following, My builds, Gathering and estate, Patch notes, Overlays, My profile |
+| Grand Crusade | Builds, Guides, Database, Maps, My heroes, Patch notes, My builds, Overlays |
+| Heartbringer | Builds, Guides, Champions, Boons, Patch notes, My builds, Overlays |
+| Tale C | Decks, Guides, Cards, Patch notes, My decks, Overlays |
+| Tale R | Build orders, Guides, Units and buildings, Patch notes, My build orders, Overlays |
+| AutoBattler | Teams, Guides, Units and synergies, Patch notes, My teams, Overlays |
+
+- A row is there once its page works. A Tale that isn't designed yet has one page that says so.
+- **Home** is a personal hub: the builds and authors the player follows and "what changed for me" come first, then heroes, timers and the next step of a build.
+- **Gathering and estate** is under Home, because it belongs to the world all Tales share.
+
+#### 13.3 Builds
+
+- A planner is assembled from shared section types. Which ones a Tale uses is release data, and the sections are code.
 
 | Tale | Sections |
 |---|---|
@@ -818,20 +839,48 @@ Choose a Tale first, then **Database, Planner, Guides and My builds** within it.
 | Tale R | Faction, build-order timeline, army list |
 | AutoBattler | Board, team list, synergies |
 
-All five are designed on paper before the shell is built. Only Crusade is implemented first.
+- **Tale C comes first**, because its cards and deck rules exist. Crusade follows when its abilities and talents are designed (P7). The other three wait for their Tales.
+- A build stores its Tale, release and choices, and has its notes in it: text with live mentions of game content, stages, videos that load after a click, and maps with markers. A mention always shows the current name and numbers.
+- A card shows votes, followers, tags, and whether the build is up to date. It is out of date when a newer release changed something it uses; the app lists what changed.
+- Players follow a build or an author. A copy belongs to the player and knows its original: when that changes, the player sees each change and takes it over or keeps their own.
+- Visibility: everyone, anyone with the link, or only me. Short web links, plus codes that work offline.
+- **Sending a build to the game** turns it into goals there. It never spends or changes anything.
 
-#### 13.3 Builds
+#### 13.4 Guides, authors and moderation
 
-- A build stores its Tale, release and choices. When a newer release affects it, the app lists what changed and offers to update.
-- Short web links, plus codes that work offline.
-- Offline, the Windows app keeps the last live pack and the player's own builds.
-
-#### 13.4 Community
-
-- Player profiles, published builds and guides, votes, favourites and comments. These are outside releases, but each shows the version it was made for.
-- Guides use a limited set of blocks: text, headings, lists, images, entity links and embedded builds. The server enforces the list. The web editor starts from the deleted one in Git history, without co-editing. The Windows app reuses `rimelight_editor`.
+- A general guide is a separate, simpler page than a build. It uses a limited set of blocks: text, headings, lists, images, mentions, maps, videos and embedded builds. The server enforces the list. The web editor starts from the deleted one in Git history, without co-editing. The Windows app reuses `rimelight_editor`.
+- Anyone can publish. Staff feature builds, guides and authors.
+- A profile shows the published work. Heroes are shown only if the player turns that on.
+- Paid support for authors comes later. It is a thank-you: it unlocks a badge and nothing else.
+- There are no comments, tier lists, version comparisons or email summaries.
 - Reporting and blocking from day one, with a moderation queue in Space.
 - Deleting an account deletes its guides and builds, unless the player chooses to leave them credited to "Former player".
+
+#### 13.5 Patch notes and notifications
+
+- Patch notes are the staff's introduction and the generated changes, each marked as a buff, a nerf or a change. A type file says for which numbers more is better; a number without that is a change.
+- Notifications appear in the app, from Windows, and over the game. The player chooses per kind and place.
+
+#### 13.6 Overlays
+
+Separate windows over the game, which has to run in borderless mode. In this order:
+
+1. Quick lookup of anything in the database.
+2. Build tracker: the next step of the build that was sent to the game.
+3. Price checker: vendor and crafting prices, and market prices once there is a market.
+4. Match overlay: only the player's own numbers, never anything about others. In Tale C it counts only the player's own deck.
+
+#### 13.7 What each part waits for
+
+| Part | Waits for |
+|---|---|
+| Frame, database, search, patch notes, guides, decks, following, quick lookup | Nothing. Built and tested on the local copy (D40) |
+| Crusade builds | Abilities, talents and slot options (P7) |
+| Vendor prices | Vendors in the game |
+| Maps | Map pictures and marker positions |
+| My heroes, timers, "game running", sending a build, build tracker, match overlay | A connection between the game and the app |
+| Heartbringer, Tale R and AutoBattler builds | The design of those Tales |
+| Market prices, author support | Player trade, and a payment decision |
 
 ---
 
@@ -1068,24 +1117,33 @@ Still to do, with the cutover of P1 and P4: apply `20261224172906_game_emergency
 
 **Done when** slot enhancement is still there after a restart, every number comes from Space, the design's cases give the same results in Rust and in the game, and two heroes are playable with full ability, gear and talent data, and full-build cases give the same stats in Rust and in the game.
 
-#### P8. Companion launch
+#### P8. Companion
 
-Paper designs for all Tales, shell, database, Crusade planner, builds and sharing, on web and Windows. The shell and database can start after P5; the planner needs P7.
+| Step | What | State |
+|---|---|---|
+| 1 | Frame, Home, settings, database, search and patch notes, on Windows | Done. The installer and updates come with the launch |
+| 2 | Accounts, Tale C decks, publishing, following, copies, sharing, profiles, reports and the moderation queue | |
+| 3 | Guides, with their editor | |
+| 4 | Overlays, starting with quick lookup | |
+| 5 | The same features on the website | |
+| 6 | Crusade builds, after P7 | |
 
-**Done when** the planner's stats match the running game for the same build, and a link made on one platform opens on the other.
+The website and the Windows app launch together (D6), after step 5. The Windows app needs its installer and its update feed by then.
 
-#### P9. Community
+Until the live database is back, the app has nothing public to read there. To run it against the local copy, set `RIMELIGHT_COMPANION_SERVER` to its address, then `cargo xtask dev companion`.
 
-Profiles, published builds, web guide editor, guides, votes, comments, reports and moderation. Then Android and iOS.
+**Done when** a link made on one platform opens on the other, a reported guide can be handled in Space from start to finish, and the Crusade planner's stats match the running game for the same build.
 
-**Done when** a reported guide can be handled in Space from start to finish.
+#### P9. Later
+
+The connection to the running game, the other Tales' planners as they are designed, market prices, author support, then Android and iOS.
 
 #### Order
 
 ```
 P0 → cms → P1 → P2 → P3a → P3b → P3c → P4 → P5 → P6
- (removal) (slice)                  └ P3d     └ P8 shell and database ┐
-                                       P7 (after P4) ─────────────────┴→ P8 planner → P9
+ (removal) (slice)                  └ P3d     └ P8 steps 1 to 5 ┐
+                                       P7 (after P4) ───────────┴→ P8 step 6 → P9
 ```
 
 The Grand Crusade design is needed before P7, and nothing before that waits for it (D35).
@@ -1132,7 +1190,7 @@ Checks run locally and only for the parts touched. Heavy builds run once per mil
 | Game data ends up in a public repository | The rule in 4.2, and invented content in fixtures |
 | Placeholder or early content is seen when the wiki opens in P5 (D39) | The release manager reviews everything that becomes public before opening it |
 | Weaknesses in this plan are public before they are fixed (D37) | Accepted by the owner; private files have already moved |
-| Crusade design isn't ready | Only P7 and the P8 planner wait for it (D35) |
+| Crusade design isn't ready | Only P7 and the Crusade planner wait for it (D35) |
 
 ---
 
@@ -1143,10 +1201,10 @@ None blocks P1.
 | Needed before | Question | Suggested answer |
 |---|---|---|
 | P7 | Equipment slots and their options, stats, talents and stacking values | Agreed in the Crusade design |
-| P8 | Companion app's name and web address | Owner decides |
+| P8 step 2 | The web address of shared builds and guides | Owner decides |
 | P9 | iOS builds need a Mac, because GitHub Actions is avoided (D18) | Owner decides then. `rimelight-native` is public, and Actions has been free for public repositories, so check the current terms first |
 | Any time | Company pages use the same `allowedRoles` fields, so role-limited blocks there have the same weakness (section 3) | The same rule as 5.4: editing such a page needs those roles. Separate task, outside this plan |
-| P9 | Who moderates, and the minimum age to post | Take legal advice on UK online safety duties first |
+| P8 step 2 going live | Who moderates, and the minimum age to post | Take legal advice on UK online safety duties first |
 
 ---
 
@@ -1186,7 +1244,7 @@ Claims about Unreal localization, cooking, reference structs and floating-point 
 | ID | Slice | Status | Summary |
 |---|---|---|---|
 | CMS | Content (wiki, docs, blog, franchise) moves from the rimelight.com CMS into Space | **next (main track)** | Per-scope content with a Slint block editor in `rimelight-rs`, CRDT co-editing and phone parity; rimelight.com renders published content at today's URLs. Owner review 1 done 2026-11-24. Steps CMS.0–CMS.8 in decision 0049 |
-| GC | Grand Tale content platform | P0 done, P1 step 2 of 3 done | Game content edited in Space and published as versioned releases to the game, wiki, companion app and API. Plan and phases P0 to P9 in "Grand Tale content platform" above |
+| GC | Grand Tale content platform | P0 to P6 built; the move of the live content waits for the database. P8 step 1 done | Game content edited in Space and published as versioned releases to the game, wiki, companion app and API. Plan and phases P0 to P9 in "Grand Tale content platform" above |
 | S0 | Shell baseline | done | Rail, sidebar, tabs, splits, status bar, quick action, palette, phone shell. Milestone gate passed 2026-11-12 |
 | SA | Sign-in (Auth0) | in progress | Backend-brokered sign-in via the shared rimelight.com app (decision 0014). Desktop, web and Android built; online only with a full-window "Connection lost" overlay (decision 0035). Not yet run against Auth0 or on a device |
 | SP | People: profiles, directory, org chart, user admin | in progress | Schema, 300-person fixture seed, People API, Employees, Profile, Teams / org chart, Departments and Admin pages (decisions 0019–0025). Owner review pending |

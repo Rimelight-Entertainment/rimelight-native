@@ -14,7 +14,7 @@ use rimelight_ui_kit::tree::{FlatNode, visible_rows};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle as _, LogicalPosition, Model as _, ModelRc, SharedString, VecModel};
 
-pub use rimelight_ui_test_slint::tier2_b3::*;
+pub use rimelight_ui_test_slint::*;
 
 // The tree: Projects (open) has Design and Build; Archive (closed) has 2025.
 const IDS: [&str; 5] = ["p", "d", "b", "a", "y"];

@@ -76,13 +76,15 @@ export component Card inherits Rectangle {
         }
     }
 
-    // The header: the caller's slot, or the title and description.
+    property <bool> has-header: root.title != "" || root.description != "";
+
+    // The header: the caller's slot, or the title and description. It takes no room while empty.
     slot header << header-default := VerticalLayout {
-        visible: root.title != "" || root.description != "";
-        padding-left: header-style.padding-left;
-        padding-top: header-style.padding-top;
-        padding-right: header-style.padding-right;
-        padding-bottom: header-style.padding-bottom;
+        visible: root.has-header;
+        padding-left: root.has-header ? header-style.padding-left : 0px;
+        padding-top: root.has-header ? header-style.padding-top : 0px;
+        padding-right: root.has-header ? header-style.padding-right : 0px;
+        padding-bottom: root.has-header ? header-style.padding-bottom : 0px;
         spacing: header-style.spacing;
 
         if root.title != "" : Text {

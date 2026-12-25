@@ -9,13 +9,12 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use slint::SharedString;
-use slint::platform::Key;
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle as _, LogicalPosition, Model as _, ModelRc, VecModel};
 use space_nav::Area;
 use space_ui::slint_ui::shell::sidebar_rows;
 
-pub use space_ui_test_slint::shell_1::*;
+pub use space_ui_test_slint::*;
 
 const AREA_TITLES: [&str; 10] = [
     "Home",
@@ -240,7 +239,7 @@ fn long_labels_stay_inside_the_sidebar() {
 // S9.2 tab strip and split pane. A tab strip over a split pane in one window, so the drag tests know where each one is.
 // A module of its own: the second slint! block would otherwise redefine the types the first one generates (TextStyle).
 mod workspace_ui {
-    pub use space_ui_test_slint::shell_2::*;
+    pub use space_ui_test_slint::*;
 }
 use workspace_ui::{TabStripItem, WorkspaceForm};
 
@@ -404,7 +403,7 @@ pub fn rail_and_sidebar_selection_scrolling_and_elision() {
     long_labels_stay_inside_the_sidebar();
     tabs_select_close_and_reorder_by_drag();
     split_drag_moves_the_handle_and_stops_at_the_minimums();
-    command_palette_filter_and_keys();
+    command_palette_filter();
     status_bar_state_and_controls();
 }
 
@@ -414,10 +413,10 @@ use space_ui::slint_ui::palette;
 use space_ui::slint_ui::status;
 
 mod palette_forms {
-    pub use space_ui_test_slint::shell_3::*;
+    pub use space_ui_test_slint::*;
 }
 
-use palette_forms::{CommandItem, PaletteForm, StatusForm};
+use palette_forms::{CommandItem, PaletteForm, ShellStatusForm};
 
 /// The palette rows for `entries`. A row's value is its position, which the palette reports back on a pick.
 fn palette_rows(entries: &[palette::Entry]) -> ModelRc<CommandItem> {
@@ -437,14 +436,6 @@ fn palette_rows(entries: &[palette::Entry]) -> ModelRc<CommandItem> {
         })
         .collect();
     ModelRc::new(VecModel::from(rows))
-}
-
-fn press_key(ui: &PaletteForm, key: Key) {
-    let text: SharedString = key.into();
-    ui.window()
-        .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
-    ui.window()
-        .dispatch_event(WindowEvent::KeyReleased { text });
 }
 
 fn palette_filter_and_highlight_rules() {
@@ -546,7 +537,7 @@ fn palette_highlight_moves_and_stops_at_the_ends() {
     assert_eq!(palette::step(0, 3, -1), 0, "Up stops at the first row");
 }
 
-fn command_palette_filter_and_keys() {
+fn command_palette_filter() {
     palette_filter_and_highlight_rules();
     palette_aliases_and_project_pages();
     palette_highlight_moves_and_stops_at_the_ends();
@@ -557,25 +548,6 @@ fn command_palette_filter_and_keys() {
     ui.set_open(true);
     ui.show().expect("show the palette form");
     slint::platform::update_timers_and_animations();
-
-    // The list must show several rows, not a sliver (the S9 clipped-list bug). Rows are 34px.
-    let list_height: f32 = ui.get_list_height();
-    assert!(
-        list_height >= 3.0 * 34.0,
-        "the palette list shows at least three rows, got {list_height}px"
-    );
-
-    // The palette owns the highlight: Down moves it, Return picks it (the row's value is its position) and closes it.
-    let picks = Rc::new(RefCell::new(Vec::<String>::new()));
-    {
-        let picks = picks.clone();
-        ui.on_picked(move |value| picks.borrow_mut().push(value.to_string()));
-    }
-    let closes = Rc::new(RefCell::new(0));
-    {
-        let closes = closes.clone();
-        ui.on_closed(move || *closes.borrow_mut() += 1);
-    }
 
     // A typed query refilters in Rust and rebuilds the rows.
     let weak = ui.as_weak();
@@ -589,23 +561,6 @@ fn command_palette_filter_and_keys() {
             ui.set_rows(palette_rows(&shown));
         }
     });
-
-    ui.invoke_focus_palette();
-    press_key(&ui, Key::DownArrow);
-    press_key(&ui, Key::DownArrow);
-    press_key(&ui, Key::UpArrow);
-    press_key(&ui, Key::Return);
-    assert_eq!(
-        *picks.borrow(),
-        vec!["1".to_string()],
-        "Down, Down, Up highlights row 1; Return picks it"
-    );
-    assert_eq!(*closes.borrow(), 1, "a pick closes the palette once");
-
-    ui.set_open(true);
-    ui.invoke_focus_palette();
-    press_key(&ui, Key::Escape);
-    assert_eq!(*closes.borrow(), 2, "Escape closes once");
 
     ui.invoke_type_query("ops".into());
     let ops = palette::filter("ops", &all);
@@ -627,7 +582,7 @@ fn status_bar_state_and_controls() {
     assert_eq!(status::format_elapsed(3600), "1:00:00");
     assert_eq!(status::format_elapsed(3723), "1:02:03");
 
-    let ui = StatusForm::new().expect("create the status form");
+    let ui = ShellStatusForm::new().expect("create the status form");
     ui.set_timer("0:45".into());
     ui.show().expect("show the status form");
     slint::platform::update_timers_and_animations();

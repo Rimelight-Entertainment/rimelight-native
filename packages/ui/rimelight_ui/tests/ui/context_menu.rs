@@ -8,7 +8,7 @@ use slint::LogicalPosition;
 use slint::SharedString;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 
-pub use rimelight_ui_test_slint::context_menu::*;
+pub use rimelight_ui_test_slint::*;
 
 /// Wires the `MenuNav` callbacks of this test window to the plain-Rust rules in `rimelight_ui_kit::menu` (see
 /// `menu.rs`, which has the same conversion for its own window types).

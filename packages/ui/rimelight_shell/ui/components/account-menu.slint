@@ -37,7 +37,8 @@ export component PresenceMark inherits Rectangle {
 // width through `menu-width` (the top bar's profile width). The panel is clamped inside the window (Ui.viewport-width).
 // It is right-aligned under the avatar and sized to it.
 export component ProfileMenu inherits Rectangle {
-    // The signed-in person (a placeholder name until sign-in exists).
+    // The signed-in person (a placeholder name until sign-in exists). Without a name nobody is signed in: the menu then has no
+    // header, presence, Profile or Sign out.
     in property <string> user-name: "You";
     // The initials drawn in the header avatar.
     in property <string> user-initials: "Y";
@@ -87,7 +88,14 @@ export component ProfileMenu inherits Rectangle {
         menu-max-width: root.menu-width;
         align-end: true;
         trigger << trigger;
-        items: [
+        items: root.user-name == "" ? [
+            { id: "about", kind: MenuItemKind.action, label: "About", icon: "lucide:circle-question-mark", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "feedback", kind: MenuItemKind.action, label: "Give Feedback", icon: "lucide:message-circle", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "report-issue", kind: MenuItemKind.action, label: "Report Issue", icon: "lucide:bug", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "settings", kind: MenuItemKind.action, label: "Settings", icon: "lucide:settings", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "sep-3", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "quit", kind: MenuItemKind.action, label: "Quit", icon: "lucide:power", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        ] : [
             { id: "status", kind: MenuItemKind.group, label: "Status", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
             { id: "online", kind: MenuItemKind.action, label: "Online", icon: "", mark: UiPalette.success, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: root.presence == UserPresence.online ? CheckState.checked : CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
             { id: "away", kind: MenuItemKind.action, label: "Away", icon: "", mark: UiPalette.warning, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: root.presence == UserPresence.away ? CheckState.checked : CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
@@ -129,7 +137,7 @@ export component ProfileMenu inherits Rectangle {
         }
 
         // The header slot: the avatar with the presence mark, the name and the muted email, then a divider. Not clickable.
-        HorizontalLayout {
+        if root.user-name != "" : HorizontalLayout {
             padding-left: Tokens.space-2;
             padding-right: Tokens.space-2;
             padding-top: Tokens.space-1;
@@ -159,7 +167,7 @@ export component ProfileMenu inherits Rectangle {
                 spacing: 2px;
                 horizontal-stretch: 1;
 
-                name-text := Text {
+                Text {
                     text: root.user-name;
                     color: Tokens.text-primary;
                     font-family: Type.body-strong.family;
@@ -178,7 +186,7 @@ export component ProfileMenu inherits Rectangle {
             }
         }
 
-        Rectangle {
+        if root.user-name != "" : Rectangle {
             height: 1px;
             horizontal-stretch: 1;
             background: Tokens.border-subtle;

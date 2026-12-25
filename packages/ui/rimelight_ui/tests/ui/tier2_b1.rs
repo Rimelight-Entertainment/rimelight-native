@@ -10,7 +10,7 @@ use std::rc::Rc;
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
 
-pub use rimelight_ui_test_slint::tier2_b1::*;
+pub use rimelight_ui_test_slint::*;
 
 fn press_special(ui: &B1Form, key: Key) {
     let text: SharedString = key.into();

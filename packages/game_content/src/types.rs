@@ -162,6 +162,15 @@ pub enum FieldKind {
     Formula,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Better {
+    /// Such as damage.
+    More,
+    /// Such as a cooldown.
+    Less,
+}
+
 /// How a field holds more than one value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -258,6 +267,9 @@ pub struct FieldDef {
     /// sum of the hidden ones, so the chances it can work out are right.
     #[serde(default, skip_serializing_if = "is_false")]
     pub share: bool,
+    /// Numbers only: which way is better for players. Patch notes mark a change with it as a buff or a nerf.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub better: Option<Better>,
     /// Whether it only arranges things, such as a place in a list. Pages about the record leave it out.
     #[serde(default, skip_serializing_if = "is_false")]
     pub unshown: bool,
@@ -600,6 +612,9 @@ fn fields_problems(
         }
         if field.repeat == Some(Repeat::KeptList) && !field.is_shape() {
             say("only structs and variants can be in a kept list");
+        }
+        if field.better.is_some() && !field.is_number() {
+            say("only a number can say which way is better");
         }
         if field.share && !(field.kind == FieldKind::Integer && ty.is_shape() && !table) {
             say("only a whole number in a part can be a share");

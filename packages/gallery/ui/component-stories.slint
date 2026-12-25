@@ -1,7 +1,7 @@
 // Action component stories (S3): Button, FieldGroup, and Link, with every variant,
-import { ListRow } from "@rimelight_design/generated/structs.slint";
+import { ListRow, FieldGroupItem } from "@rimelight_design/generated/structs.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
-import { ButtonVariant, ButtonActiveVariant, ActionButtonVariant, SlideoverSide } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, FieldGroupVariant, ActionButtonVariant, SlideoverSide } from "@rimelight_design/generated/enums.slint";
 // size and state, in the light and dark themes. The gallery (gallery.slint) shows one at a time, in the order of the Rust
 // registry (apps/gallery/src/registry.rs). The forced states (hover, pressed, focus) are set by the story, not by input, so a
 // capture shows them without a pointer.
@@ -119,7 +119,7 @@ component SectionCaption inherits Text {
     font-weight: Type.caption.weight;
 }
 
-// FieldGroup of Buttons (folds ButtonGroup and SegmentedControl, D9). The buttons show the selection with `active`.
+// FieldGroup (folds ButtonGroup and SegmentedControl, D9). `value` is the selected item.
 // 0 the groups (two, three and primary segments, a disabled segment) and the labelled view switch; 1 the view switch with
 // icons only; 2 the view switch disabled.
 export component FieldGroupStory inherits VerticalLayout {
@@ -128,107 +128,88 @@ export component FieldGroupStory inherits VerticalLayout {
     spacing: Tokens.space-6;
     alignment: start;
 
-    property <[{ label: string, enabled: bool }]> two-segments: [{ label: "Day", enabled: true }, { label: "Week", enabled: true }];
-    property <[{ label: string, enabled: bool }]> three-segments: [
-        { label: "Day", enabled: true },
-        { label: "Week", enabled: true },
-        { label: "Month", enabled: true },
+    property <[FieldGroupItem]> two-segments: [{ value: "day", label: "Day" }, { value: "week", label: "Week" }];
+    property <[FieldGroupItem]> three-segments: [
+        { value: "day", label: "Day" },
+        { value: "week", label: "Week" },
+        { value: "month", label: "Month" },
     ];
-    property <[{ label: string, enabled: bool }]> disabled-segments: [
-        { label: "Day", enabled: true },
-        { label: "Week", enabled: false },
-        { label: "Month", enabled: true },
+    property <[FieldGroupItem]> disabled-segments: [
+        { value: "day", label: "Day" },
+        { value: "week", label: "Week", disabled: true },
+        { value: "month", label: "Month" },
     ];
-    property <[{ label: string, enabled: bool }]> yes-no-segments: [{ label: "Yes", enabled: true }, { label: "No", enabled: true }];
-    property <[{ label: string, icon: string, tooltip: string }]> views: [
-        { label: root.pt ? "Tabela" : "Table", icon: "table-properties", tooltip: root.pt ? "Tabela" : "Table" },
-        { label: root.pt ? "Quadro" : "Board", icon: "kanban", tooltip: root.pt ? "Quadro" : "Board" },
-        { label: root.pt ? "Calendario" : "Calendar", icon: "calendar", tooltip: root.pt ? "Calendario" : "Calendar" },
+    property <[FieldGroupItem]> yes-no-segments: [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }];
+    property <string> table: root.pt ? "Tabela" : "Table";
+    property <string> board: root.pt ? "Quadro" : "Board";
+    property <string> calendar: root.pt ? "Calendario" : "Calendar";
+    property <[FieldGroupItem]> views: [
+        { value: "table", label: root.table, icon: "table-properties", tooltip: root.table },
+        { value: "board", label: root.board, icon: "kanban", tooltip: root.board },
+        { value: "calendar", label: root.calendar, icon: "calendar", tooltip: root.calendar },
+    ];
+    property <[FieldGroupItem]> icon-views: [
+        { value: "table", icon: "table-properties", tooltip: root.table, aria-label: root.table },
+        { value: "board", icon: "kanban", tooltip: root.board, aria-label: root.board },
+        { value: "calendar", icon: "calendar", tooltip: root.calendar, aria-label: root.calendar },
+    ];
+    property <[FieldGroupItem]> disabled-views: [
+        { value: "table", icon: "table-properties", tooltip: root.table, aria-label: root.table, disabled: true },
+        { value: "board", icon: "kanban", tooltip: root.board, aria-label: root.board, disabled: true },
+        { value: "calendar", icon: "calendar", tooltip: root.calendar, aria-label: root.calendar, disabled: true },
     ];
 
     StoryHeading { text: root.pt ? "Grupo de campos" : "FieldGroup"; }
 
-    if root.variant == 0 : CaptionRow { caption: "two";
+    if root.variant == 0 : CaptionRow {
+        caption: "two";
         FieldGroup {
-            for seg[i] in root.two-segments : Button {
-                label: seg.label;
-                variant: ButtonVariant.ghost;
-                active: i == 0;
-                active-variant: ButtonActiveVariant.soft;
-                disabled: !seg.enabled;
-            }
+            items: root.two-segments;
+            value: "day";
         }
     }
-    if root.variant == 0 : CaptionRow { caption: "three";
+    if root.variant == 0 : CaptionRow {
+        caption: "three";
         FieldGroup {
-            for seg[i] in root.three-segments : Button {
-                label: seg.label;
-                variant: ButtonVariant.ghost;
-                active: i == 1;
-                active-variant: ButtonActiveVariant.soft;
-                disabled: !seg.enabled;
-            }
+            items: root.three-segments;
+            value: "week";
         }
     }
-    if root.variant == 0 : CaptionRow { caption: "disabled segment";
+    if root.variant == 0 : CaptionRow {
+        caption: "disabled segment";
         FieldGroup {
-            for seg[i] in root.disabled-segments : Button {
-                label: seg.label;
-                variant: ButtonVariant.ghost;
-                active: i == 0;
-                active-variant: ButtonActiveVariant.soft;
-                disabled: !seg.enabled;
-            }
+            items: root.disabled-segments;
+            value: "day";
         }
     }
-    if root.variant == 0 : CaptionRow { caption: "primary";
+    if root.variant == 0 : CaptionRow {
+        caption: "primary";
         FieldGroup {
             size: Size.lg;
-            for seg[i] in root.yes-no-segments : Button {
-                label: seg.label;
-                size: Size.lg;
-                variant: ButtonVariant.solid;
-                active: i == 0;
-                active-variant: ButtonActiveVariant.soft;
-                disabled: !seg.enabled;
-            }
+            variant: FieldGroupVariant.solid;
+            items: root.yes-no-segments;
+            value: "yes";
         }
     }
-    if root.variant == 0 : CaptionRow { caption: root.pt ? "Com rotulos" : "With labels";
+    if root.variant == 0 : CaptionRow {
+        caption: root.pt ? "Com rotulos" : "With labels";
         FieldGroup {
-            for seg[i] in root.views : Button {
-                label: seg.label;
-                icon: seg.icon;
-                tooltip: seg.tooltip;
-                variant: ButtonVariant.ghost;
-                active: i == 0;
-                active-variant: ButtonActiveVariant.soft;
-            }
+            items: root.views;
+            value: "table";
         }
     }
-    if root.variant == 1 : CaptionRow { caption: root.pt ? "So icones" : "Icons only";
+    if root.variant == 1 : CaptionRow {
+        caption: root.pt ? "So icones" : "Icons only";
         FieldGroup {
-            for seg[i] in root.views : Button {
-                icon: seg.icon;
-                tooltip: seg.tooltip;
-                aria-label: seg.label;
-                variant: ButtonVariant.ghost;
-                active: i == 1;
-                active-variant: ButtonActiveVariant.soft;
-            }
+            items: root.icon-views;
+            value: "board";
         }
     }
-    if root.variant == 2 : CaptionRow { caption: root.pt ? "Desativado" : "Disabled";
+    if root.variant == 2 : CaptionRow {
+        caption: root.pt ? "Desativado" : "Disabled";
         FieldGroup {
-            for seg[i] in root.views : Button {
-                icon: seg.icon;
-                tooltip: seg.tooltip;
-                aria-label: seg.label;
-                variant: ButtonVariant.ghost;
-                active: i == 2;
-                active-variant: ButtonActiveVariant.soft;
-                disabled: true;
-            }
+            items: root.disabled-views;
+            value: "calendar";
         }
     }
 }

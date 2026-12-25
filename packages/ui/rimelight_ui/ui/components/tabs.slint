@@ -155,15 +155,15 @@ export component TabStrip inherits Rectangle {
             property <bool> is-active: index == root.active;
             property <bool> is-focused: root.has-focus && root.focus-index == index;
             property <bool> is-pinned: root.pinned-at(index);
-            property <string> state-extra: self.is-active ? "active-item" : "inactive";
-            property <UiState> tab-state: { hovered: body.has-hover, pressed: body.pressed, focus-visible: self.is-focused, disabled: false };
-            property <UiState> close-state: { hovered: close.has-hover, pressed: close.pressed, focus-visible: false, disabled: false };
+            property <UiState> tab-state: { hovered: body.has-hover, pressed: body.pressed, focus-visible: self.is-focused, disabled: false, active-item: self.is-active, inactive: !self.is-active };
+            property <UiState> close-state: { hovered: close.has-hover, pressed: close.pressed, focus-visible: false, disabled: false, active-item: self.is-active, inactive: !self.is-active };
+            property <UiState> mark-state: { active-item: self.is-active, inactive: !self.is-active };
 
-            property <BoxStyle> tab-style: Ui.box("tab-strip", "tab", "", self.state-extra, self.tab-state, root.rest, Ui.env);
-            property <UiTextStyle> label-style: Ui.text("tab-strip", "label", "", self.state-extra, self.tab-state, root.rest, Ui.env);
-            property <UiTextStyle> pinned-style: Ui.text("tab-strip", "pinned", "", self.state-extra, self.tab-state, root.rest, Ui.env);
-            property <BoxStyle> close-style: Ui.box("tab-strip", "close", "", self.state-extra, self.close-state, root.rest, Ui.env);
-            property <BoxStyle> accent-style: Ui.box("tab-strip", "accent-line", "", self.state-extra, root.rest, root.rest, Ui.env);
+            property <BoxStyle> tab-style: Ui.box("tab-strip", "tab", "", "", self.tab-state, root.rest, Ui.env);
+            property <UiTextStyle> label-style: Ui.text("tab-strip", "label", "", "", self.tab-state, root.rest, Ui.env);
+            property <UiTextStyle> pinned-style: Ui.text("tab-strip", "pinned", "", "", self.tab-state, root.rest, Ui.env);
+            property <BoxStyle> close-style: Ui.box("tab-strip", "close", "", "", self.close-state, root.rest, Ui.env);
+            property <BoxStyle> accent-style: Ui.box("tab-strip", "accent-line", "", "", self.mark-state, root.rest, Ui.env);
 
             background: tab-style.background;
             opacity: tab-style.opacity;

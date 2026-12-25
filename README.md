@@ -13,6 +13,7 @@ apps/
   rimelight-media/      ← Media: pictures, video, music, screenshots, screen recording
   rimelight-space/      ← Space: company ERP workstation (people, projects, CMS, canvases)
   rimelight-personal/   ← Personal: todos, notes, notebooks, habits, finances, health… (focus is a floating widget)
+  rimelight-companion/  ← Companion: the player's app for Grand Tale (database, search, patch notes)
 packages/
   canvas_ui/            ← Canvas page, pop-out and lists (Slint markup + glue)
   canvas_model/         ← Canvas data model

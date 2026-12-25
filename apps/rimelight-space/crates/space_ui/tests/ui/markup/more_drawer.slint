@@ -1,5 +1,6 @@
 // Test markup for tests/ui/more_drawer.rs, compiled once by crates/space_ui_test_slint (decision 0037, BT.4).
 import { MoreDrawer } from "@rimelight_shell/components/more-drawer.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 import { RailItem } from "@rimelight_design/generated/structs.slint";
 import { JobItem } from "@rimelight_shell/components/status-bar.slint";
 export { RailItem, JobItem }
@@ -16,6 +17,7 @@ export component MoreForm inherits Window {
     in-out property <int> language-index: 0;
 
     drawer := MoreDrawer {
+        tools: [{ label: "Record", icon: Icons.video }];
         height: root.height;
         timer-running <=> root.timer-running;
         timer-text <=> root.timer-text;
@@ -34,7 +36,7 @@ export component MoreForm inherits Window {
     out property <bool> test-language-open: drawer.test-language-open;
     out property <[string]> test-language-choices: drawer.test-language-choices;
     out property <bool> test-has-language: drawer.test-has-language;
-    out property <bool> test-has-record: drawer.test-has-record;
+    out property <int> test-tool-count: drawer.test-tool-count;
     out property <bool> test-has-fullscreen: drawer.test-has-fullscreen;
     out property <bool> test-has-shortcuts: drawer.test-has-shortcuts;
     out property <bool> test-has-about: drawer.test-has-about;

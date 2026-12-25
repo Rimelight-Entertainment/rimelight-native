@@ -1,0 +1,802 @@
+// The pages of Rimelight Companion. Every page asks `Companion` for what it shows by its own route, so two tiles can show two
+// pages of the same kind. `revision` is part of each question: it goes up when the content or the language changes. The page's
+// title and breadcrumbs are in the frame above it.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { ButtonVariant, BadgeVariant, ActionButtonVariant, EmptyVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Badge } from "@rimelight_ui/components/badge.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Card } from "@rimelight_ui/components/card.slint";
+import { Empty } from "@rimelight_ui/components/empty.slint";
+import { Link } from "@rimelight_ui/components/link.slint";
+import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
+import { Table, TableColumn, TableDataRow, TableSort } from "@rimelight_ui/components/table.slint";
+import { Ui } from "@rimelight_ui/ui.slint";
+
+// What the app has of the game's content: still looking, there, not open to the public, or none and no connection.
+export enum ContentState { loading, ready, closed, missing }
+
+export struct LinkRow {
+    label: string,
+    detail: string,
+    icon: string,
+    route: string,
+}
+
+export struct FactRow {
+    label: string,
+    words: styled-text,
+}
+
+export struct FactGroup {
+    name: string,
+    facts: [FactRow],
+}
+
+// A piece of written text. `kind` is heading, text, item, quote, code or divider. A code piece has its text in `code`.
+export struct TextRow {
+    kind: string,
+    words: styled-text,
+    code: string,
+    depth: int,
+}
+
+// One thing that changed. `mark` is buff, nerf, new, changed, retired or returned. `long`: the two texts don't fit beside the name.
+export struct ChangeRow {
+    name: string,
+    detail: string,
+    before: string,
+    after: string,
+    icon: string,
+    route: string,
+    mark: string,
+    long: bool,
+}
+
+export struct ChangeGroup {
+    name: string,
+    rows: [ChangeRow],
+}
+
+export struct VersionView {
+    known: bool,
+    version: string,
+    route: string,
+    date: string,
+    intro: string,
+    first: bool,
+    buffs: int,
+    nerfs: int,
+    others: int,
+    groups: [ChangeGroup],
+    older: [LinkRow],
+}
+
+export struct RecordView {
+    known: bool,
+    name: string,
+    kind: string,
+    icon: string,
+    route: string,
+    retired: bool,
+    intro: string,
+    picture: image,
+    groups: [FactGroup],
+    text: [TextRow],
+    changes: [ChangeRow],
+}
+
+export struct ListData {
+    known: bool,
+    columns: [TableColumn],
+    rows: [TableDataRow],
+}
+
+export global Companion {
+    in property <int> revision: 0;
+    in property <ContentState> state: ContentState.loading;
+    // The status bar's first part: "Version 1.2.0, up to date".
+    in property <string> status;
+    in property <string> status-icon;
+
+    // The kind of page a route is: home, lists, list, record, notes, version or later.
+    pure callback kind-of(route: string) -> string;
+    // The newest version, with its first few changes.
+    pure callback newest(revision: int) -> VersionView;
+    // The lists of an area. Home's own route gives all of them.
+    pure callback lists(route: string, revision: int) -> [LinkRow];
+    pure callback tales(revision: int) -> [LinkRow];
+    pure callback list(route: string, column: string, descending: bool, revision: int) -> ListData;
+    // `id` is a row of the list at `route`. Without one, `route` is the page's own.
+    pure callback record(route: string, id: string, revision: int) -> RecordView;
+    pure callback versions(route: string, revision: int) -> [VersionView];
+    pure callback version(route: string, revision: int) -> VersionView;
+
+    callback open(route: string);
+    // A link in a text: the address of a page of the database, such as items/apple.
+    callback open-link(address: string);
+    callback search();
+    callback retry();
+}
+
+// ---- Parts ----
+
+component Words inherits StyledText {
+    default-color: Tokens.text-primary;
+    default-font-family: Type.body.family;
+    default-font-size: Type.body.size;
+    link-color: Tokens.accent-text;
+    link-clicked(address) => { Companion.open-link(address); }
+}
+
+component Body inherits Text {
+    color: Tokens.text-primary;
+    font-family: Type.body.family;
+    font-size: Type.body.size;
+    font-weight: Type.body.weight;
+    wrap: word-wrap;
+}
+
+component Caption inherits Text {
+    color: Tokens.text-muted;
+    font-family: Type.caption.family;
+    font-size: Type.caption.size;
+    font-weight: Type.caption.weight;
+    wrap: word-wrap;
+}
+
+component Line inherits Rectangle {
+    height: 1px;
+    background: Tokens.border-subtle;
+}
+
+component IconTile inherits Rectangle {
+    in property <string> icon;
+    width: Tokens.size-control-md;
+    height: Tokens.size-control-md;
+    border-radius: Tokens.radius-control;
+    background: Tokens.palette-primary-soft;
+
+    Image {
+        width: Tokens.icon-medium;
+        height: Tokens.icon-medium;
+        source: Icons.icon-for(root.icon);
+        colorize: Tokens.palette-primary-text;
+    }
+}
+
+component Mark inherits Badge {
+    in property <string> mark;
+    variant: BadgeVariant.soft;
+    size: Size.sm;
+    leading-icon: root.mark == "buff" ? "arrow-up" : (root.mark == "nerf" ? "arrow-down" : "");
+    color: root.mark == "buff" || root.mark == "new" || root.mark == "returned" ? UiPalette.success
+        : (root.mark == "nerf" ? UiPalette.error : (root.mark == "retired" ? UiPalette.warning : UiPalette.primary));
+    label: root.mark == "buff" ? @tr("Buff")
+        : (root.mark == "nerf" ? @tr("Nerf")
+        : (root.mark == "new" ? @tr("New")
+        : (root.mark == "retired" ? @tr("Removed")
+        : (root.mark == "returned" ? @tr("Back again") : @tr("Changed")))));
+}
+
+// A scrolled page. The children are one column.
+component PageColumn inherits Rectangle {
+    in property <string> route;
+    changed route => { view.content-y = 0px; }
+
+    view := ScrollView {
+        width: root.width;
+        height: root.height;
+
+        VerticalLayout {
+            padding: Tokens.space-6;
+            spacing: Tokens.space-5;
+            alignment: start;
+            @children
+        }
+    }
+}
+
+// Shown in place of a page that needs the game's content while there is none.
+component NoContent inherits Rectangle {
+    property <bool> offline: Companion.state == ContentState.missing;
+
+    Empty {
+        width: root.width;
+        height: root.height;
+        variant: EmptyVariant.ghost;
+        loading: Companion.state == ContentState.loading;
+        icon: root.offline ? "server-off" : (Companion.state == ContentState.closed ? "lock" : "circle-question-mark");
+        title: self.loading ? @tr("Getting the game's content…")
+            : (root.offline ? @tr("No connection")
+            : (Companion.state == ContentState.closed ? @tr("Not open yet") : @tr("Nothing here")));
+        description: self.loading ? ""
+            : (root.offline ? @tr("The game's content could not be downloaded. Once it is on this computer, you can read it without a connection.")
+            : (Companion.state == ContentState.closed ? @tr("The game's database isn't open to players yet. It appears here by itself once it is.")
+            : @tr("This page isn't in the game's current version.")));
+        actions: root.offline ? [
+            { label: @tr("Try again"), icon: "rotate-cw", color: UiPalette.primary, variant: ActionButtonVariant.solid, href: "", value: "retry" },
+        ] : [];
+        action(value) => { Companion.retry(); }
+    }
+}
+
+// A card with its name close above what it holds.
+component Section inherits Card {
+    in property <string> name;
+    in property <string> detail;
+
+    VerticalLayout {
+        spacing: Tokens.space-3;
+        if root.name != "" : VerticalLayout {
+            Text {
+                text: root.name;
+                color: Tokens.text-primary;
+                font-family: Type.subheading.family;
+                font-size: Type.subheading.size;
+                font-weight: Type.subheading.weight;
+                wrap: word-wrap;
+            }
+            if root.detail != "" : Caption { text: root.detail; }
+        }
+        @children
+    }
+}
+
+component Facts inherits VerticalLayout {
+    in property <RecordView> view;
+    spacing: Tokens.space-4;
+    alignment: start;
+
+    for group in root.view.groups : Section {
+        name: group.name;
+
+        VerticalLayout {
+            for fact in group.facts : VerticalLayout {
+                Line { }
+                HorizontalLayout {
+                    padding-top: Tokens.space-2;
+                    padding-bottom: Tokens.space-2;
+                    spacing: Tokens.space-4;
+                    Body {
+                        horizontal-stretch: 2;
+                        preferred-width: 0px;
+                        min-width: 0px;
+                        text: fact.label;
+                        color: Tokens.text-muted;
+                    }
+                    Words {
+                        horizontal-stretch: 3;
+                        preferred-width: 0px;
+                        min-width: 0px;
+                        text: fact.words;
+                        horizontal-alignment: right;
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Writing inherits VerticalLayout {
+    in property <[TextRow]> rows;
+    spacing: Tokens.space-3;
+    alignment: start;
+
+    for row in root.rows : VerticalLayout {
+        if row.kind == "divider" : Line { }
+        if row.kind == "heading" : Words {
+            text: row.words;
+            default-font-family: Type.heading.family;
+            default-font-size: row.depth == 0 ? Type.heading.size : Type.subheading.size;
+        }
+        if row.kind == "text" : Words { text: row.words; }
+        if row.kind == "item" : HorizontalLayout {
+            padding-left: Tokens.space-4 * (row.depth + 1);
+            spacing: Tokens.space-2;
+            Body {
+                text: "•";
+                horizontal-stretch: 0;
+            }
+            Words {
+                text: row.words;
+                horizontal-stretch: 1;
+            }
+        }
+        if row.kind == "quote" : HorizontalLayout {
+            spacing: Tokens.space-3;
+            Rectangle {
+                width: 3px;
+                background: Tokens.border-strong;
+            }
+            Words {
+                text: row.words;
+                default-color: Tokens.text-muted;
+                horizontal-stretch: 1;
+            }
+        }
+        if row.kind == "code" : Rectangle {
+            background: Tokens.surface-sunken;
+            border-radius: Tokens.radius-control;
+            VerticalLayout {
+                padding: Tokens.space-3;
+                Body {
+                    text: row.code;
+                    font-family: Tokens.font-mono;
+                }
+            }
+        }
+    }
+}
+
+// The value before and after a change.
+component Values inherits HorizontalLayout {
+    in property <ChangeRow> change;
+    spacing: Tokens.space-2;
+    alignment: start;
+
+    Body {
+        text: root.change.before;
+        color: Tokens.text-muted;
+        wrap: no-wrap;
+        vertical-alignment: center;
+    }
+    VerticalLayout {
+        alignment: center;
+        Image {
+            width: Tokens.icon-small;
+            height: Tokens.icon-small;
+            source: Icons.icon-for("arrow-right");
+            colorize: Tokens.text-muted;
+        }
+    }
+    Body {
+        text: root.change.after;
+        wrap: no-wrap;
+        font-weight: Type.body-strong.weight;
+        vertical-alignment: center;
+    }
+}
+
+component Change inherits VerticalLayout {
+    in property <ChangeRow> change;
+    property <bool> has-values: !root.change.long && (root.change.before != "" || root.change.after != "");
+    // In a narrow window the values go under the name.
+    property <bool> narrow: Ui.viewport-width < 640px;
+
+    Line { }
+    HorizontalLayout {
+        padding-top: Tokens.space-2;
+        padding-bottom: Tokens.space-2;
+        spacing: Tokens.space-3;
+
+        VerticalLayout {
+            alignment: start;
+            IconTile { icon: root.change.icon; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            HorizontalLayout {
+                alignment: start;
+                Link {
+                    label: root.change.name;
+                    click => { Companion.open(root.change.route); }
+                }
+            }
+            if root.change.detail != "" : Caption { text: root.change.detail; }
+            if root.has-values && root.narrow : Values { change: root.change; }
+            if root.change.long : Caption { text: root.change.before; }
+            if root.change.long : Body { text: root.change.after; }
+        }
+        if root.has-values && !root.narrow : Values { change: root.change; }
+        VerticalLayout {
+            alignment: center;
+            Mark { mark: root.change.mark; }
+        }
+    }
+}
+
+component Changes inherits Section {
+    in property <[ChangeRow]> rows;
+    name: @tr("Changes");
+
+    VerticalLayout {
+        for row in root.rows : Change { change: row; }
+    }
+}
+
+// Tiles that lead somewhere, as many beside each other as fit.
+component Tiles inherits Rectangle {
+    in property <[LinkRow]> rows;
+    property <length> gap: Tokens.space-3;
+    property <int> columns: max(1, floor((root.width + root.gap) / (240px + root.gap)));
+    property <length> tile-width: (root.width - (root.columns - 1) * root.gap) / root.columns;
+    property <length> tile-height: Tokens.size-control-md + Tokens.space-4 * 2;
+    height: ceil(root.rows.length / root.columns) * (root.tile-height + root.gap) - (root.rows.length > 0 ? root.gap : 0px);
+
+    for row[index] in root.rows : Rectangle {
+        x: mod(index, root.columns) * (root.tile-width + root.gap);
+        y: floor(index / root.columns) * (root.tile-height + root.gap);
+        width: root.tile-width;
+        height: root.tile-height;
+        background: area.has-hover ? Tokens.surface-hover : Tokens.surface-raised;
+        border-width: 1px;
+        border-color: Tokens.border-subtle;
+        border-radius: Tokens.radius-surface;
+
+        area := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { Companion.open(row.route); }
+        }
+        HorizontalLayout {
+            padding: Tokens.space-4;
+            spacing: Tokens.space-3;
+            IconTile { icon: row.icon; }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                HorizontalLayout {
+                    alignment: start;
+                    // The link takes the keyboard; the tile around it takes the mouse.
+                    Link {
+                        label: row.label;
+                        click => { Companion.open(row.route); }
+                    }
+                }
+                if row.detail != "" : Caption {
+                    text: row.detail;
+                    wrap: no-wrap;
+                    overflow: elide;
+                }
+            }
+        }
+    }
+}
+
+component Heading inherits Text {
+    color: Tokens.text-primary;
+    font-family: Type.heading.family;
+    font-size: Type.heading.size;
+    font-weight: Type.heading.weight;
+    accessible-role: text;
+    accessible-label: self.text;
+}
+
+// ---- Pages ----
+
+export component HomePage inherits Rectangle {
+    property <VersionView> newest: Companion.newest(Companion.revision);
+    property <bool> ready: Companion.state == ContentState.ready;
+
+    PageColumn {
+        width: root.width;
+        height: root.height;
+
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                label: @tr("Search items, heroes and places");
+                icon: "search";
+                color: UiPalette.primary;
+                click => { Companion.search(); }
+            }
+        }
+
+        if !root.ready : NoContent { height: 260px; }
+
+        if root.ready && root.newest.known : Section {
+            name: root.newest.first ? @tr("Version {}", root.newest.version) : @tr("What changed in {}", root.newest.version);
+            detail: root.newest.date;
+
+            VerticalLayout {
+                spacing: Tokens.space-3;
+                if root.newest.intro != "" : Body { text: root.newest.intro; }
+                VerticalLayout {
+                    for group in root.newest.groups : VerticalLayout {
+                        for row in group.rows : Change { change: row; }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        label: @tr("Full patch notes");
+                        variant: ButtonVariant.outline;
+                        click => { Companion.open(root.newest.route); }
+                    }
+                }
+            }
+        }
+
+        if root.ready : Heading { text: @tr("In the game"); }
+        if root.ready : Tiles { rows: Companion.lists("/", Companion.revision); }
+
+        Heading { text: @tr("Tales"); }
+        Tiles { rows: Companion.tales(Companion.revision); }
+    }
+}
+
+export component ListsPage inherits Rectangle {
+    in property <string> route;
+    property <[LinkRow]> rows: Companion.lists(root.route, Companion.revision);
+
+    if root.rows.length == 0 : NoContent { width: root.width; height: root.height; }
+    if root.rows.length > 0 : PageColumn {
+        width: root.width;
+        height: root.height;
+        Tiles { rows: root.rows; }
+    }
+}
+
+export component ListPage inherits Rectangle {
+    in property <string> route;
+    property <[TableSort]> sorting: [];
+    property <string> picked;
+    property <ListData> data: Companion.list(
+        root.route, root.sorting.length > 0 ? root.sorting[0].column : "", root.sorting.length > 0 && root.sorting[0].descending, Companion.revision);
+    property <RecordView> view: Companion.record(root.route, root.picked, Companion.revision);
+    // The picked page is shown beside the list where there is room. Without it, a click opens the page.
+    property <bool> wide: root.width >= 860px;
+    changed route => {
+        root.picked = "";
+        root.sorting = [];
+    }
+
+    if !root.data.known : NoContent { width: root.width; height: root.height; }
+
+    if root.data.known : HorizontalLayout {
+        padding: Tokens.space-6;
+        spacing: Tokens.space-4;
+
+        Table {
+            horizontal-stretch: 1;
+            vertical-stretch: 1;
+            columns: root.data.columns;
+            data: root.data.rows;
+            searchable: true;
+            search-placeholder: @tr("Find in this list");
+            sorting: root.sorting;
+            selected: [root.picked];
+            update-sorting(keys) => { root.sorting = keys; }
+            select(id, shift, ctrl) => {
+                if (root.wide) {
+                    root.picked = id;
+                } else {
+                    Companion.open("/db/" + id);
+                }
+            }
+            row-activate(id) => { Companion.open("/db/" + id); }
+        }
+
+        if root.wide && root.picked != "" && root.view.known : Rectangle {
+            width: 380px;
+            background: Tokens.surface-raised;
+            border-width: 1px;
+            border-color: Tokens.border-subtle;
+            border-radius: Tokens.radius-surface;
+            clip: true;
+
+            PageColumn {
+                width: parent.width;
+                height: parent.height;
+                route: root.picked;
+
+                HorizontalLayout {
+                    spacing: Tokens.space-3;
+                    VerticalLayout {
+                        alignment: start;
+                        IconTile { icon: root.view.icon; }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        Heading {
+                            text: root.view.name;
+                            wrap: word-wrap;
+                        }
+                        Caption { text: root.view.kind; }
+                    }
+                }
+                if root.view.intro != "" : Body { text: root.view.intro; }
+                HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        label: @tr("Open the page");
+                        variant: ButtonVariant.outline;
+                        click => { Companion.open(root.view.route); }
+                    }
+                }
+                Facts { view: root.view; }
+            }
+        }
+    }
+}
+
+export component RecordPage inherits Rectangle {
+    in property <string> route;
+    property <RecordView> view: Companion.record(root.route, "", Companion.revision);
+    property <bool> aside: root.view.text.length > 0 || root.view.changes.length > 0;
+    property <bool> wide: root.width >= 860px && root.aside && root.view.groups.length > 0;
+    property <length> room: root.width - Tokens.space-6 * 2 - Tokens.space-4;
+
+    if !root.view.known : NoContent { width: root.width; height: root.height; }
+
+    if root.view.known : PageColumn {
+        width: root.width;
+        height: root.height;
+        route: root.route;
+
+        HorizontalLayout {
+            alignment: start;
+            spacing: Tokens.space-2;
+            Badge {
+                label: root.view.kind;
+                variant: BadgeVariant.soft;
+                size: Size.sm;
+            }
+            if root.view.retired : Badge {
+                label: @tr("Not in the game any more");
+                color: UiPalette.warning;
+                variant: BadgeVariant.soft;
+                size: Size.sm;
+            }
+        }
+        if root.view.intro != "" : Body { text: root.view.intro; }
+        if root.view.picture.width > 0 : HorizontalLayout {
+            alignment: start;
+            Image {
+                source: root.view.picture;
+                width: min(360px, root.width - Tokens.space-6 * 2);
+                height: self.width * self.source.height / max(1, self.source.width);
+                image-fit: contain;
+            }
+        }
+
+        if root.wide : HorizontalLayout {
+            spacing: Tokens.space-4;
+            Facts {
+                view: root.view;
+                width: root.room * 0.42;
+            }
+            VerticalLayout {
+                width: root.room * 0.58;
+                spacing: Tokens.space-4;
+                alignment: start;
+                if root.view.text.length > 0 : Card { Writing { rows: root.view.text; } }
+                if root.view.changes.length > 0 : Changes { rows: root.view.changes; }
+            }
+        }
+        if !root.wide : VerticalLayout {
+            spacing: Tokens.space-4;
+            if root.view.groups.length > 0 : Facts { view: root.view; }
+            if root.view.text.length > 0 : Card { Writing { rows: root.view.text; } }
+            if root.view.changes.length > 0 : Changes { rows: root.view.changes; }
+        }
+    }
+}
+
+// How many things got better, got worse or are otherwise different.
+component Counts inherits HorizontalLayout {
+    in property <VersionView> view;
+    alignment: start;
+    spacing: Tokens.space-2;
+
+    if root.view.buffs > 0 : Badge {
+        label: @tr("{n} buff" | "{n} buffs" % root.view.buffs);
+        color: UiPalette.success;
+        variant: BadgeVariant.soft;
+        size: Size.sm;
+    }
+    if root.view.nerfs > 0 : Badge {
+        label: @tr("{n} nerf" | "{n} nerfs" % root.view.nerfs);
+        color: UiPalette.error;
+        variant: BadgeVariant.soft;
+        size: Size.sm;
+    }
+    if root.view.others > 0 : Badge {
+        label: @tr("{n} other change" | "{n} other changes" % root.view.others);
+        variant: BadgeVariant.soft;
+        size: Size.sm;
+    }
+}
+
+export component NotesPage inherits Rectangle {
+    in property <string> route;
+    property <[VersionView]> versions: Companion.versions(root.route, Companion.revision);
+
+    if root.versions.length == 0 : NoContent { width: root.width; height: root.height; }
+    if root.versions.length > 0 : PageColumn {
+        width: root.width;
+        height: root.height;
+
+        for version in root.versions : Card {
+            VerticalLayout {
+                spacing: Tokens.space-2;
+                HorizontalLayout {
+                    alignment: start;
+                    Link {
+                        label: @tr("Version {}", version.version);
+                        click => { Companion.open(version.route); }
+                    }
+                }
+                Caption { text: version.date; }
+                if version.intro != "" : Body { text: version.intro; }
+                if version.first : Body { text: @tr("The first version."); }
+                Counts { view: version; }
+            }
+        }
+    }
+}
+
+export component VersionPage inherits Rectangle {
+    in property <string> route;
+    property <VersionView> view: Companion.version(root.route, Companion.revision);
+    property <bool> wide: root.width >= 860px && root.view.older.length > 0;
+    property <length> room: root.width - Tokens.space-6 * 2;
+
+    if !root.view.known : NoContent { width: root.width; height: root.height; }
+    if root.view.known : PageColumn {
+        width: root.width;
+        height: root.height;
+        route: root.route;
+
+        Caption { text: @tr("Released {}", root.view.date); }
+        Counts { view: root.view; }
+
+        HorizontalLayout {
+            spacing: Tokens.space-4;
+            VerticalLayout {
+                width: root.wide ? root.room - 260px - Tokens.space-4 : root.room;
+                spacing: Tokens.space-4;
+                alignment: start;
+
+                if root.view.intro != "" : Section {
+                    name: @tr("From the team");
+                    Body { text: root.view.intro; }
+                }
+                if root.view.first : Card {
+                    Body { text: @tr("This is the first version, so there is nothing to compare it with."); }
+                }
+                if !root.view.first && root.view.groups.length == 0 : Card {
+                    Body { text: @tr("Nothing changed here in this version."); }
+                }
+                for group in root.view.groups : Section {
+                    name: group.name;
+                    VerticalLayout {
+                        for row in group.rows : Change { change: row; }
+                    }
+                }
+            }
+            if root.wide : VerticalLayout {
+                width: 260px;
+                alignment: start;
+                Section {
+                    name: @tr("Older versions");
+                    VerticalLayout {
+                        spacing: Tokens.space-2;
+                        alignment: start;
+                        for row in root.view.older : HorizontalLayout {
+                            alignment: start;
+                            Link {
+                                label: row.label;
+                                click => { Companion.open(row.route); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component LaterPage inherits Rectangle {
+    Empty {
+        width: root.width;
+        height: root.height;
+        variant: EmptyVariant.ghost;
+        icon: "clock";
+        title: @tr("Coming later");
+        description: @tr("This Tale is still being designed. Its builds, guides and patch notes will be here once it is.");
+    }
+}

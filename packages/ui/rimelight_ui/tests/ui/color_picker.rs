@@ -5,7 +5,7 @@
 use rimelight_ui_kit::color;
 use slint::ComponentHandle as _;
 
-pub use rimelight_ui_test_slint::color_picker::*;
+pub use rimelight_ui_test_slint::*;
 
 pub fn color_picker_hex_callback_is_wired_to_the_parser() {
     crate::support::init();

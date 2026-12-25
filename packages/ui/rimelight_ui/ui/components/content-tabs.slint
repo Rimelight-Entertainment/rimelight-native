@@ -57,16 +57,16 @@ component TabsCell inherits Rectangle {
     }
 
     // The tab's state: hover and press from its own TouchArea, focus from the ring, disabled from the entry.
-    property <UiState> ui-state: { hovered: touch.has-hover, pressed: touch.pressed, focus-visible: root.has-ring, disabled: root.entry.disabled };
+    property <UiState> ui-state: { hovered: touch.has-hover, pressed: touch.pressed, focus-visible: root.has-ring, disabled: root.entry.disabled, active-item: root.is-active, inactive: !root.is-active };
     property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
-    property <string> state-extra: root.is-active ? "active-item" : "inactive";
+    property <UiState> mark-state: { active-item: root.is-active, inactive: !root.is-active };
 
-    property <BoxStyle> trigger-style: Ui.box("tabs", "trigger", root.variant-key, root.state-extra, root.ui-state, root.rest, Ui.env);
-    property <BoxStyle> indicator-style: Ui.box("tabs", "indicator", root.variant-key, root.state-extra, root.rest, root.rest, Ui.env);
-    property <BoxStyle> line-style: Ui.box("tabs", "indicator-line", root.variant-key, root.state-extra, root.rest, root.rest, Ui.env);
-    property <BoxStyle> icon-style: Ui.box("tabs", "leading-icon", root.variant-key, root.state-extra, root.ui-state, root.rest, Ui.env);
-    property <UiTextStyle> label-style: Ui.text("tabs", "label", root.variant-key, root.state-extra, root.ui-state, root.rest, Ui.env);
-    property <BoxStyle> badge-style: Ui.box("tabs", "trailing-badge", root.variant-key, root.state-extra, root.rest, root.rest, Ui.env);
+    property <BoxStyle> trigger-style: Ui.box("tabs", "trigger", root.variant-key, "", root.ui-state, root.rest, Ui.env);
+    property <BoxStyle> indicator-style: Ui.box("tabs", "indicator", root.variant-key, "", root.mark-state, root.rest, Ui.env);
+    property <BoxStyle> line-style: Ui.box("tabs", "indicator-line", root.variant-key, "", root.mark-state, root.rest, Ui.env);
+    property <BoxStyle> icon-style: Ui.box("tabs", "leading-icon", root.variant-key, "", root.ui-state, root.rest, Ui.env);
+    property <UiTextStyle> label-style: Ui.text("tabs", "label", root.variant-key, "", root.ui-state, root.rest, Ui.env);
+    property <BoxStyle> badge-style: Ui.box("tabs", "trailing-badge", root.variant-key, "", root.mark-state, root.rest, Ui.env);
 
     // Icon size: the theme's width, or the icon token when the theme sets none.
     property <length> icon-size: icon-style.width > 0px ? icon-style.width : Tokens.icon-small;

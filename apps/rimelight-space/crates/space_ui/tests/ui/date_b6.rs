@@ -11,7 +11,7 @@ use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
 use space_page_kit::calendar::{self, Date, GRID_CELLS, Selection};
 
-pub use space_ui_test_slint::date_b6::*;
+pub use space_ui_test_slint::*;
 
 fn press(ui: &B6Form, key: Key) {
     let text: SharedString = key.into();

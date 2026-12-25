@@ -8,12 +8,13 @@ Run all Cargo commands from the monorepo root (`rimelight-native/`):
 cargo run -p media_desktop       # Rimelight Media
 cargo run -p space_desktop       # Rimelight Space
 cargo run -p personal_desktop    # Rimelight Personal
+cargo run -p companion_desktop   # Rimelight Companion
 cargo run -p rimelight_gallery   # Design system component gallery
 ```
 
 ## Layout
 
-- `apps/` — Desktop/web/mobile applications (`rimelight-media`, `rimelight-space`, `rimelight-personal`)
+- `apps/` — Desktop/web/mobile applications (`rimelight-media`, `rimelight-space`, `rimelight-personal`, `rimelight-companion`)
 - `packages/` — Shared Rust/Slint libraries (`rimelight_ui`, `rimelight_media`, `rimelight_platform`, etc.)
 - `vendor/` — Vendored third-party crates (`ffmpeg-sys-next` with checked-in bindings)
 

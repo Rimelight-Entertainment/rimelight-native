@@ -1210,6 +1210,8 @@ mod tests {
             ui.show().expect("show the gallery");
             assert_eq!(get_int(&ui, "story"), selection.story as i32, "{line}");
             assert_eq!(get_int(&ui, "variant"), selection.variant as i32, "{line}");
+            // A shown window stays in memory until it is hidden, and there is one for every variant of every story.
+            ui.hide().expect("hide the gallery");
         }
 
         // The sidebar: Up and Down change the story, and stop at the ends.

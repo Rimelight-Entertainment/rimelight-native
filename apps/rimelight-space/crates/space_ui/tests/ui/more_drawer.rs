@@ -12,7 +12,7 @@ use space_nav::Area;
 use space_ui::slint_ui::{JobItem as AppJob, app_shell};
 use space_ui::theme::ThemeMode;
 
-pub use space_ui_test_slint::more_drawer::*;
+pub use space_ui_test_slint::*;
 
 // Slint applies property changes to the element tree on the next event-loop pass, so each read runs one pass first (the
 // quick action test does the same).
@@ -83,7 +83,7 @@ pub fn more_drawer_top_areas_and_footer_on_the_form() {
 
     // Top tools: Record, Language and Theme, and no Fullscreen or Shortcuts (not on a phone).
     settle();
-    assert!(form.get_test_has_record(), "the drawer top has Record");
+    assert_eq!(form.get_test_tool_count(), 1, "the drawer top has Record");
     assert!(form.get_test_has_language(), "the drawer top has Language");
     assert_eq!(
         form.get_theme_label().as_str(),

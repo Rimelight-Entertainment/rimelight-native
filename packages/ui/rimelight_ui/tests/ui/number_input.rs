@@ -4,9 +4,9 @@ use slint::ComponentHandle as _;
 use slint::SharedString;
 use slint::platform::{Key, WindowEvent};
 
-pub use rimelight_ui_test_slint::number_input::*;
+pub use rimelight_ui_test_slint::*;
 
-fn press_key(ui: &Form, text: char) {
+fn press_key(ui: &NumberInputForm, text: char) {
     let text: SharedString = text.into();
     ui.window()
         .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
@@ -14,7 +14,7 @@ fn press_key(ui: &Form, text: char) {
         .dispatch_event(WindowEvent::KeyReleased { text });
 }
 
-fn press_named(ui: &Form, key: Key) {
+fn press_named(ui: &NumberInputForm, key: Key) {
     let text: SharedString = key.into();
     ui.window()
         .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
@@ -22,7 +22,7 @@ fn press_named(ui: &Form, key: Key) {
         .dispatch_event(WindowEvent::KeyReleased { text });
 }
 
-fn type_text(ui: &Form, s: &str) {
+fn type_text(ui: &NumberInputForm, s: &str) {
     for ch in s.chars() {
         press_key(ui, ch);
     }
@@ -36,7 +36,7 @@ pub fn number_input_behaviour_with_real_events() {
 
     // Up and Down step the value from the field, after a click on it.
     {
-        let ui = Form::new().expect("create the form");
+        let ui = NumberInputForm::new().expect("create the form");
         style::install_ui(&ui, |_| {});
         style::install_ui_strings(&ui, false);
         ui.show().expect("show the form");
@@ -50,7 +50,7 @@ pub fn number_input_behaviour_with_real_events() {
 
     // The labelled buttons step the value.
     {
-        let ui = Form::new().expect("create the form");
+        let ui = NumberInputForm::new().expect("create the form");
         style::install_ui(&ui, |_| {});
         style::install_ui_strings(&ui, false);
         ui.show().expect("show the form");
@@ -62,7 +62,7 @@ pub fn number_input_behaviour_with_real_events() {
 
     // Clamp on Enter: typed 99 with a maximum of 10 becomes 10.
     {
-        let ui = Form::new().expect("create the form");
+        let ui = NumberInputForm::new().expect("create the form");
         style::install_ui(&ui, |_| {});
         style::install_ui_strings(&ui, false);
         ui.show().expect("show the form");
@@ -78,7 +78,7 @@ pub fn number_input_behaviour_with_real_events() {
 
     // Clamp on focus loss: typed -4 with a minimum of 0 becomes 0 when focus moves away.
     {
-        let ui = Form::new().expect("create the form");
+        let ui = NumberInputForm::new().expect("create the form");
         style::install_ui(&ui, |_| {});
         style::install_ui_strings(&ui, false);
         ui.show().expect("show the form");
@@ -97,7 +97,7 @@ pub fn number_input_behaviour_with_real_events() {
 
     // A click on the empty field focuses it, then typing reaches it.
     {
-        let ui = Form::new().expect("create the form");
+        let ui = NumberInputForm::new().expect("create the form");
         style::install_ui(&ui, |_| {});
         style::install_ui_strings(&ui, false);
         ui.show().expect("show the form");
@@ -121,7 +121,7 @@ pub fn number_input_behaviour_with_real_events() {
 
     // Letters are rejected; the field keeps its number.
     {
-        let ui = Form::new().expect("create the form");
+        let ui = NumberInputForm::new().expect("create the form");
         style::install_ui(&ui, |_| {});
         style::install_ui_strings(&ui, false);
         ui.show().expect("show the form");

@@ -10,7 +10,7 @@ use slint::{Model as _, ModelRc, VecModel};
 use space_ui::slint_ui::{JobItem as AppJob, app_shell};
 use space_ui::theme::ThemeMode;
 
-pub use space_ui_test_slint::status_bar::*;
+pub use space_ui_test_slint::*;
 
 fn job(title: &str, state: &str) -> JobItem {
     JobItem {

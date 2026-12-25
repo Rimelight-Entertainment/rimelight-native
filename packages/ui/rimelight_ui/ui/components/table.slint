@@ -309,16 +309,13 @@ component TableBodyRow inherits Rectangle {
     property <[int]> span-plan: root.is-row ? TableModel.span-plan(root.ctx.columns, root.ctx.col-order, root.entry.spans) : [];
     property <[length]> span-w: root.span-plan.length > 0 ? TableModel.span-widths(root.ctx.cell-w, root.span-plan) : root.ctx.cell-w;
 
-    // The inset of a cell's text. The header's is the icon space on every column; a body row's is its tree indent and
-    // icon on the first column.
+    // The inset of a cell's text: only the first column has one. The header's is the icon space, a body row's is its tree
+    // indent and icon.
     pure function inset-of(oi: int) -> length {
-        if (root.is-header) {
-            return root.icon-inset;
+        if (oi != 0) {
+            return 0px;
         }
-        if (oi == 0) {
-            return root.indent + root.icon-inset;
-        }
-        return 0px;
+        return root.is-header ? root.icon-inset : root.indent + root.icon-inset;
     }
 
     background: root.is-header ? root.thead-style.background

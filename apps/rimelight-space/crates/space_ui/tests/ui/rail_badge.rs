@@ -7,7 +7,7 @@
 use slint::{ModelRc, VecModel};
 use space_ui::slint_ui::shell::rail_badges;
 
-pub use space_ui_test_slint::rail_badge::*;
+pub use space_ui_test_slint::*;
 
 /// The areas of `Area::ALL`, in order: Home, Chat, Projects, Company, People, Finance, Customers, Operations, Analytics, Admin.
 const AREAS: [&str; 10] = [

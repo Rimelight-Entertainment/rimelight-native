@@ -1,7 +1,7 @@
-// Compiles each test markup file in `../space_ui/tests/ui/markup/` into its own Rust module (decision 0037,
-// BT.4). Imports such as "ui/components/banner.slint" resolve against the space_ui crate root, as they did in the
-// `slint!` macro. The files compile on parallel threads.
-use std::collections::HashMap;
+// Compiles the test markup files in `../space_ui/tests/ui/markup/` together, as one Slint build, so the windows share one
+// copy of the component library. Imports such as "@rimelight_ui/components/banner.slint" resolve through the library
+// paths below, and plain "ui/..." imports resolve against the space_ui crate root.
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::{env, fs, thread};
 
@@ -15,46 +15,70 @@ fn main() {
     let out = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
     println!("cargo::rerun-if-changed={}", markup.display());
 
-    let mut names: Vec<String> = fs::read_dir(&markup)
+    let mut files: Vec<PathBuf> = fs::read_dir(&markup)
         .expect("read tests/ui/markup")
         .filter_map(|e| {
             let path = e.ok()?.path();
-            (path.extension()? == "slint").then(|| path.file_stem()?.to_str().map(str::to_owned))?
+            (path.extension()? == "slint").then_some(path)
         })
         .collect();
-    names.sort();
+    files.sort();
 
-    let deps: Vec<Vec<PathBuf>> = thread::scope(|s| {
-        let jobs: Vec<_> = names
-            .iter()
-            .map(|name| {
-                let (markup, out, ui_crate) = (&markup, &out, &ui_crate);
-                // Slint 1.19's compiler recurses deeper than the default thread stack on Windows for this UI.
-                thread::Builder::new()
-                    .stack_size(256 << 20)
-                    .spawn_scoped(s, move || {
-                        compile(
-                            &markup.join(format!("{name}.slint")),
-                            &out.join(format!("{name}.rs")),
-                            ui_crate,
-                        )
-                    })
-                    .expect("spawn slint compile thread")
-            })
-            .collect();
-        jobs.into_iter()
-            .map(|j| j.join().expect("slint compile thread"))
-            .collect()
-    });
-    for dep in deps.iter().flatten() {
+    // Slint's compiler recurses deeper than the default thread stack for the larger markup files.
+    let entry = entry_file(&files, &out);
+    let deps = thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(move || compile(&entry, &out.join("windows.rs"), &ui_crate))
+        .expect("spawn the slint compile thread")
+        .join()
+        .expect("slint compile thread");
+    for dep in deps {
         println!("cargo::rerun-if-changed={}", dep.display());
     }
+}
 
-    let mods: String = names
-        .iter()
-        .map(|n| format!("#[allow(unsafe_code)]\npub mod {n} {{\n    include!(concat!(env!(\"OUT_DIR\"), \"/{n}.rs\"));\n}}\n"))
-        .collect();
-    fs::write(out.join("mods.rs"), mods).expect("write mods.rs");
+/// The names a markup file exports: its own components, globals, structs and enums, and the ones it re-exports.
+fn exported(markup: &str) -> Vec<String> {
+    let code: String = markup
+        .lines()
+        .map(|line| line.split("//").next().unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut names = Vec::new();
+    for item in code.split("export ").skip(1) {
+        if let Some(list) = item.trim_start().strip_prefix('{') {
+            let list = list.split('}').next().unwrap_or("");
+            names.extend(list.split(',').map(|name| name.trim().to_owned()));
+        } else if let Some(name) = item.split_whitespace().nth(1) {
+            names.push(name.to_owned());
+        }
+    }
+    names.retain(|name| !name.is_empty());
+    names
+}
+
+/// Writes the one markup file that exports every test window, and returns its path. The windows share one copy of the
+/// component library this way; a copy for each file took more than 6 GB to compile. Two files can't export their own
+/// component under the same name.
+fn entry_file(files: &[PathBuf], out: &Path) -> PathBuf {
+    let mut seen = HashSet::new();
+    let mut entry = String::new();
+    for file in files {
+        let markup = fs::read_to_string(file).expect("read a test markup file");
+        let mut names = exported(&markup);
+        for name in &names {
+            let own = markup.contains(&format!("export component {name} "));
+            assert!(!own || !seen.contains(name), "two test files export {name}");
+        }
+        names.retain(|name| seen.insert(name.clone()));
+        if !names.is_empty() {
+            let (names, file) = (names.join(", "), json_string(file).replace("\\\\", "/"));
+            entry += &format!("export {{ {names} }} from {file};\n");
+        }
+    }
+    let path = out.join("windows.slint");
+    fs::write(&path, entry).expect("write windows.slint in OUT_DIR");
+    path
 }
 
 fn compile(input: &Path, output: &Path, ui_crate: &Path) -> Vec<PathBuf> {
@@ -77,7 +101,8 @@ fn compile(input: &Path, output: &Path, ui_crate: &Path) -> Vec<PathBuf> {
             ),
             (
                 "space_area_company".to_string(),
-                PathBuf::from(space_area_company::UI_DIR),
+                // By path, not through the crate: it links FFmpeg, whose DLLs a build script cannot load.
+                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../areas/company/ui"),
             ),
         ]));
     let project = project_file(input, output);
@@ -85,8 +110,7 @@ fn compile(input: &Path, output: &Path, ui_crate: &Path) -> Vec<PathBuf> {
         .unwrap_or_else(|e| panic!("slint: {} failed to compile: {e}", input.display()))
 }
 
-/// Writes a project file for one markup file into OUT_DIR and returns its path. A project file has one `main`, so each
-/// test file gets its own. It sets the edition and the experimental features (named-slots, interfaces).
+/// Writes the project file into OUT_DIR and returns its path. It sets the edition and the experimental features (named-slots, interfaces).
 fn project_file(input: &Path, output: &Path) -> PathBuf {
     let dir = output.with_extension("project");
     fs::create_dir_all(&dir).expect("create the project folder in OUT_DIR");

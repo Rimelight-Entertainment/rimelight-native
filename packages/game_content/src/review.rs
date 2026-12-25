@@ -6,11 +6,11 @@ use crate::check::{
 };
 use crate::compile::{in_one, languages, seen};
 use crate::{
-    Class, FieldDef, FieldKind, Mark, Need, Record, Release, Repeat, Roles, SOURCE_LANGUAGE, Text,
-    TypeDef,
+    Better, Class, FieldDef, FieldKind, Mark, Need, Record, Release, Repeat, Roles,
+    SOURCE_LANGUAGE, Text, TypeDef,
 };
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -439,6 +439,56 @@ impl Release {
         }
     }
 
+    /// The values behind the facts of a record's page, by the label of the fact.
+    fn shown_values<'a>(&'a self, record: &'a Record, out: &mut Vec<(&'a str, Values)>) {
+        fn add(types: &[TypeDef], field: &FieldDef, value: &Value, at: String, out: &mut Values) {
+            let mut one = |value: &Value, at: String| {
+                if !field.is_shape() {
+                    out.insert(at, (value.clone(), field.better));
+                    return;
+                }
+                if let Some(case) = case_of(types, field, value) {
+                    out.insert(format!("{at}/case"), (json!(case.id), None));
+                }
+                for (member, value) in members(types, field, value) {
+                    add(types, member, value, format!("{at}/{}", member.id), out);
+                }
+            };
+            match field.repeat {
+                None => one(value, at),
+                Some(Repeat::Table) => {
+                    let rows = elements(value).iter().enumerate();
+                    rows.for_each(|(n, row)| one(row, format!("{at}/{n}")));
+                }
+                Some(_) => {
+                    let items = elements(value).iter().filter(|i| item_mark(i).is_none());
+                    items.for_each(|item| one(&item["value"], format!("{at}/{}", item["id"])));
+                }
+            }
+        }
+        let fields = self.type_by_id(record.type_id).into_iter();
+        for field in fields.flat_map(|t| &t.fields) {
+            let Some(value) =
+                value_of(record, field).filter(|_| record.mark_of(field.id).is_none())
+            else {
+                continue;
+            };
+            // As in a view, a record without a name is a part of this one.
+            if field.kind == FieldKind::Ref
+                && field.repeat.is_none()
+                && let Some(part) = uuid_of(value).and_then(|id| self.records.get(&id))
+                && part.mark.is_none()
+                && self.name_field(part).is_none()
+            {
+                self.shown_values(part, out);
+                continue;
+            }
+            let mut values = Values::new();
+            add(&self.types, field, value, String::new(), &mut values);
+            out.push((&field.label, values));
+        }
+    }
+
     /// Every single value in a record, with its field and the field of the record it is in.
     fn each<'a>(&'a self, record: &'a Record, f: &mut dyn FnMut(&'a FieldDef, &FieldDef, &Value)) {
         let fields = self.type_by_id(record.type_id).into_iter();
@@ -743,8 +793,42 @@ pub fn changes(before: Option<&Release>, after: &Release) -> Vec<Change> {
     out
 }
 
+/// The single values of a fact by where they are in it, with the way that is better for players.
+type Values = BTreeMap<String, (Value, Option<Better>)>;
+
+/// Whether the fact `label` is only better or only worse than it was. None when it also changed in another way.
+fn verdict(was: &[(&str, Values)], now: &[(&str, Values)], label: &str) -> Option<&'static str> {
+    let one = |all: &[(&str, Values)]| {
+        let mut found = all.iter().filter(|(l, _)| *l == label);
+        let first = found.next().map(|(_, values)| values.clone());
+        first.filter(|_| found.next().is_none())
+    };
+    let (was, now) = (one(was)?, one(now)?);
+    if !was.keys().eq(now.keys()) {
+        return None;
+    }
+    let mut out = None;
+    for ((old, _), (new, better)) in was.values().zip(now.values()) {
+        if old == new {
+            continue;
+        }
+        let more = new.as_i64()? > old.as_i64()?;
+        let verdict = if more == ((*better)? == Better::More) {
+            "better"
+        } else {
+            "worse"
+        };
+        if out.is_some_and(|o| o != verdict) {
+            return None;
+        }
+        out = Some(verdict);
+    }
+    out
+}
+
 /// What readers of the website notice of one record in a release, for the patch notes and the history of its page:
-/// `{ type, address, en: { name, kind, text, facts: [[label, before, after]] } }`. It compares only what is public on both
+/// `{ type, address, en: { name, kind, text, facts: [[label, before, after]] } }`. A fact that is only better or worse for
+/// players ends with `better` or `worse`. It compares only what is public on both
 /// sides, so something that was hidden before is new, and nothing tells that it was there. None when they notice nothing.
 fn public_change(
     (before, before_linked): (&Release, &Release),
@@ -754,6 +838,11 @@ fn public_change(
     let next = after.records.get(&id).filter(|r| after.has_page(r))?;
     let old = before.records.get(&id).filter(|r| before.has_page(r));
     let ty = after.type_by_id(next.type_id)?;
+    let (mut was_values, mut now_values) = (Vec::new(), Vec::new());
+    if let Some(old) = old {
+        before.shown_values(old, &mut was_values);
+        after.shown_values(next, &mut now_values);
+    }
     let mut out = json!({ "type": ty.label, "address": after.address(next) });
     let mut noticed = false;
     for language in languages(after) {
@@ -788,7 +877,10 @@ fn public_change(
             // They are compared with ids for names, so another name of a record changes only that record.
             if was.is_some() && old.as_ref() != Some(text) {
                 let old = old.map(|old| plain(before, &old));
-                rows.push(json!([label, old, plain(after, text)]));
+                let mut row = vec![json!(old), json!(plain(after, text))];
+                row.insert(0, json!(label));
+                row.extend(verdict(&was_values, &now_values, label).map(|v| json!(v)));
+                rows.push(json!(row));
             }
         }
         for (label, text) in old_facts {

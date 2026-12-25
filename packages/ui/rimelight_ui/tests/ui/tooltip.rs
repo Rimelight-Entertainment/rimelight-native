@@ -10,7 +10,7 @@ use slint::ComponentHandle as _;
 use slint::LogicalPosition;
 use slint::platform::WindowEvent;
 
-pub use rimelight_ui_test_slint::tooltip::*;
+pub use rimelight_ui_test_slint::*;
 
 /// A point on the first trigger (the "Add" button). The form lays its buttons out from the top-left corner with no
 /// padding, so this point is inside that button without looking it up.

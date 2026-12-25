@@ -13,7 +13,7 @@ use space_ui::theme::ThemeMode;
 
 /// The harness window: the page on its own, so its Edit button and form fields can be read.
 mod harness {
-    pub use space_ui_test_slint::profile::*;
+    pub use space_ui_test_slint::*;
 }
 use harness::ProfileForm;
 

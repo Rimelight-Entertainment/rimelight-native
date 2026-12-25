@@ -76,8 +76,8 @@ component FieldGroupCell inherits Rectangle {
 
     horizontal-stretch: root.stretch ? 1 : 0;
     preferred-width: row.preferred-width;
-    preferred-height: row.preferred-height;
-    min-height: row.preferred-height;
+    preferred-height: max(row.preferred-height, item-style.height);
+    min-height: self.preferred-height;
     opacity: item-style.opacity;
     background: item-style.background;
     accessible-description: root.entry.tooltip;
@@ -100,11 +100,14 @@ component FieldGroupCell inherits Rectangle {
         spacing: item-style.spacing;
         alignment: center;
 
-        if root.entry.icon != "" : Image {
-            source: Icons.icon-for(root.entry.icon);
-            colorize: label-style.color;
-            width: icon-style.width > 0px ? icon-style.width : Tokens.icon-small;
-            height: icon-style.height > 0px ? icon-style.height : Tokens.icon-small;
+        if root.entry.icon != "" : VerticalLayout {
+            alignment: center;
+            Image {
+                source: Icons.icon-for(root.entry.icon);
+                colorize: label-style.color;
+                width: icon-style.width > 0px ? icon-style.width : Tokens.icon-small;
+                height: icon-style.height > 0px ? icon-style.height : Tokens.icon-small;
+            }
         }
         if root.entry.label != "" : Text {
             text: root.entry.label;
@@ -284,7 +287,11 @@ export component FieldGroup inherits Rectangle {
     clip: true;
     // Hugs its content unless `fill` is set (the theme root carries `w-full`; `fill` is the only way to take the full row).
     horizontal-stretch: root.fill ? 1 : 0;
-    max-width: root.fill ? 100000px : (root.orientation == FieldGroupOrientation.vertical ? vertical-list.preferred-width : horizontal-list.preferred-width);
+    // The lists are placed by hand, so the group tells its layout how wide they are.
+    property <length> content-width: root.orientation == FieldGroupOrientation.vertical ? vertical-list.preferred-width : horizontal-list.preferred-width;
+    preferred-width: root.content-width;
+    min-width: root.fill ? 0px : root.content-width;
+    max-width: root.fill ? 100000px : root.content-width;
     height: root.orientation == FieldGroupOrientation.vertical ? vertical-list.preferred-height : horizontal-list.preferred-height;
 
     // A row of items. Each item is a tooltip around its cell, so its size is the cell's.

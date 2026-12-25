@@ -7,14 +7,14 @@ use slint::Model;
 use space_ui::slint_ui::app_shell;
 use space_ui::theme::ThemeMode;
 
-pub use space_ui_test_slint::shell_chrome::*;
+pub use space_ui_test_slint::*;
 
 pub fn sf4_top_bar_status_bar_and_sidebar_sections_headless() {
     crate::support::init();
 
     // The presence picker, on its own: a click on a row sets the local presence. A person sets Online, Away or Busy
     // only; Offline is shown to others but is not in the picker.
-    let form = ProfileForm::new().expect("profile form builds");
+    let form = ChromeProfileForm::new().expect("profile form builds");
     assert_eq!(form.get_presence(), UserPresence::Online);
     form.invoke_pick_presence(UserPresence::Busy);
     assert_eq!(form.get_presence(), UserPresence::Busy);

@@ -4,7 +4,8 @@ export { TreeItem } from "@rimelight_design/generated/structs.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Menu, MenuNav } from "@rimelight_ui/components/menu.slint";
-import { MenuItem } from "@rimelight_design/generated/structs.slint";
+import { MenuItem, CommandItem } from "@rimelight_design/generated/structs.slint";
+import { CommandPalette } from "@rimelight_ui/components/command-palette.slint";
 import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 export { Ui, Router, UiState, UiEnv, BoxStyle, UiTextStyle, CursorKind } from "@rimelight_ui/ui.slint";
@@ -66,6 +67,34 @@ export component MenuForm inherits Window {
         }
     }
 }
+export component PaletteForm inherits Window {
+    width: 640px;
+    height: 480px;
+
+    in-out property <bool> open;
+    // The search text and the picked values, as the markup sees them.
+    out property <string> query;
+    out property <string> picked;
+    out property <int> closes;
+    out property <length> list-height: palette.list-visible-height;
+
+    palette := CommandPalette {
+        width: root.width;
+        height: root.height;
+        items: [
+            { value: "a", label: "First" },
+            { value: "b", label: "Second" },
+            { value: "c", label: "Off", disabled: true },
+            { value: "d", label: "Fourth" },
+        ];
+        open <=> root.open;
+        query: root.query;
+        update-query(value) => { root.query = value; }
+        select(value) => { root.picked += value; }
+        update-open(now-open) => { if (!now-open) { root.closes += 1; } }
+    }
+}
+
 export { TableModel, TableDataRow, TableColumn, TableSort, TableColumnFilter, TableCellSpan, TableAggregation } from "@rimelight_ui/components/table.slint";
 export { RadioNav } from "@rimelight_ui/components/radio-group.slint";
 export { RadioItem, SelectItem, LocaleItem, ListItem, TagItem, SidebarItem, SplitterPanel, CalendarDay, ChartDataPoint, FormValue } from "@rimelight_design/generated/structs.slint";

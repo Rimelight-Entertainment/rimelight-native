@@ -34,8 +34,8 @@ pub use stage::{
     ReleaseRow, Restored, Stage, StageError, StagePage, Stored, build, dev_request, moved, pack_up,
 };
 pub use types::{
-    CaseDef, Class, CodeRange, Convert, EnumOption, FieldDef, FieldKind, Levels, Need, Origin,
-    Repeat, Token, TypeDef,
+    Better, CaseDef, Class, CodeRange, Convert, EnumOption, FieldDef, FieldKind, Levels, Need,
+    Origin, Repeat, Token, TypeDef,
 };
 
 use std::collections::{BTreeMap, BTreeSet};

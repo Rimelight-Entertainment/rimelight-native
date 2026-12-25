@@ -2,7 +2,7 @@ use std::path::Path;
 use std::process::{Command, ExitCode};
 
 const USAGE: &str = "\
-usage: cargo xtask dev <space|media|personal|gallery> [cargo-run-args...]
+usage: cargo xtask dev <space|media|personal|companion|gallery> [cargo-run-args...]
 
 apps:
   Every app runs with Slint live preview (.slint edits reload in the running app without a rebuild), built in
@@ -10,6 +10,7 @@ apps:
 
   space       run rimelight-space in dev
   media       run rimelight-media in dev
+  companion   run rimelight-companion in dev
   gallery     run the component gallery in dev
   personal    build the Worker bundle into target/dev/debug/worker, then run rimelight-personal in dev";
 
@@ -22,6 +23,7 @@ pub fn run(args: &[&str]) -> ExitCode {
     let package = match app {
         "space" => "space_desktop",
         "media" => "media_desktop",
+        "companion" => "companion_desktop",
         "gallery" => "rimelight_gallery",
         "personal" => {
             if let Err(err) = prepare_personal_worker() {

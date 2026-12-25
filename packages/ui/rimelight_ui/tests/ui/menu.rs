@@ -8,7 +8,7 @@ use slint::LogicalPosition;
 use slint::SharedString;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 
-pub use rimelight_ui_test_slint::menu::*;
+pub use rimelight_ui_test_slint::*;
 
 pub fn press_special<C: slint::ComponentHandle>(ui: &C, key: Key) {
     let text: SharedString = key.into();
@@ -207,4 +207,48 @@ pub fn menu_with_real_key_and_pointer_events() {
     press_special(&ui, Key::Escape);
     crate::support::settle();
     assert!(!ui.get_open());
+}
+
+/// The keys of the command palette, pressed right after it opens: the search field has the cursor, and the arrows, Return
+/// and Escape still work the list.
+pub fn command_palette_types_moves_picks_and_closes() {
+    crate::support::init();
+    let ui = PaletteForm::new().expect("create the palette form");
+    style::install_ui(&ui, |_| {});
+    style::install_ui_strings(&ui, false);
+    ui.show().expect("show the palette form");
+
+    ui.set_open(true);
+    crate::support::settle();
+    let list_height: f32 = ui.get_list_height();
+    assert!(
+        list_height >= 3.0 * 34.0,
+        "the list shows at least three rows, got {list_height}px"
+    );
+
+    for letter in ["o", "p"] {
+        let text: SharedString = letter.into();
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text });
+    }
+    assert_eq!(ui.get_query(), "op", "typing goes to the search field");
+
+    press_special(&ui, Key::DownArrow);
+    press_special(&ui, Key::DownArrow);
+    press_special(&ui, Key::UpArrow);
+    press_special(&ui, Key::Return);
+    assert_eq!(
+        ui.get_picked(),
+        "b",
+        "Down skips the disabled row, Up goes back over it, and Return picks the second row"
+    );
+    assert_eq!(ui.get_closes(), 1, "a pick closes the palette once");
+
+    ui.set_open(true);
+    crate::support::settle();
+    press_special(&ui, Key::Escape);
+    assert_eq!(ui.get_closes(), 2, "Escape closes it once");
+    assert_eq!(ui.get_picked(), "b", "Escape picks nothing");
 }

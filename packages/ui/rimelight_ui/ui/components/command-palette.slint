@@ -1,5 +1,5 @@
 // CommandPalette (spec packages/design/spec/components/CommandPalette.json). A searchable command list in a modal popup.
-// Paint comes from the spec theme slots through Ui.box and Ui.text: "root" (panel, its width and max-height), "group",
+// Paint comes from the spec theme slots through Ui.box and Ui.text: "panel" (its max-width and max-height), "group",
 // "item" (variants highlighted=true and disabled=true), "label", "description", "caption", "kbd", "footer" (the children
 // region) and "empty". The search field is the Input component, which paints itself.
 //
@@ -34,6 +34,8 @@ export component CommandItemRow inherits Rectangle {
     property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
     property <UiState> row-state: { hovered: false, pressed: false, focus-visible: false, disabled: root.item.disabled, highlighted: root.highlighted };
     property <BoxStyle> item-style: Ui.box("command-palette", "item", "", "", root.row-state, root.row-state, Ui.env);
+    // The row's own text colour. The highlighted row draws all its text in it, over the accent.
+    property <UiTextStyle> item-text: Ui.text("command-palette", "item", "", "", root.row-state, root.row-state, Ui.env);
     property <UiTextStyle> group-text: Ui.text("command-palette", "group", "", "", root.rest, root.rest, Ui.env);
     property <UiTextStyle> label-text: Ui.text("command-palette", "label", "", "", root.row-state, root.row-state, Ui.env);
     property <UiTextStyle> description-text: Ui.text("command-palette", "description", "", "", root.row-state, root.row-state, Ui.env);
@@ -51,11 +53,11 @@ export component CommandItemRow inherits Rectangle {
     }
 
     if root.heading : Text {
-        x: 0px;
         y: 0px;
-        width: parent.width;
+        x: item-style.padding-left;
+        width: parent.width - 2 * self.x;
         height: root.heading-height;
-        text: root.group;
+        text: group-text.uppercase ? root.group.to-uppercase() : root.group;
         color: group-text.color;
         font-family: group-text.font-family;
         font-size: group-text.font-size;
@@ -83,13 +85,15 @@ export component CommandItemRow inherits Rectangle {
             padding-top: item-style.padding-top;
             padding-bottom: item-style.padding-bottom;
             spacing: item-style.spacing;
-            alignment: center;
 
-            if root.item.icon != "" : Image {
-                width: Tokens.icon-small * Tokens.text-factor;
-                height: Tokens.icon-small * Tokens.text-factor;
-                source: Icons.icon-for(root.item.icon);
-                colorize: caption-text.color;
+            if root.item.icon != "" : VerticalLayout {
+                alignment: center;
+                Image {
+                    width: Tokens.icon-small * Tokens.text-factor;
+                    height: Tokens.icon-small * Tokens.text-factor;
+                    source: Icons.icon-for(root.item.icon);
+                    colorize: root.highlighted ? item-text.color : caption-text.color;
+                }
             }
 
             VerticalLayout {
@@ -98,7 +102,7 @@ export component CommandItemRow inherits Rectangle {
 
                 Text {
                     text: root.item.label;
-                    color: label-text.color;
+                    color: root.highlighted ? item-text.color : label-text.color;
                     font-family: label-text.font-family;
                     font-size: label-text.font-size;
                     font-weight: label-text.font-weight;
@@ -107,7 +111,7 @@ export component CommandItemRow inherits Rectangle {
 
                 if root.item.description != "" : Text {
                     text: root.item.description;
-                    color: description-text.color;
+                    color: root.highlighted ? item-text.color : description-text.color;
                     font-family: description-text.font-family;
                     font-size: description-text.font-size;
                     font-weight: description-text.font-weight;
@@ -122,7 +126,7 @@ export component CommandItemRow inherits Rectangle {
                 if root.item.category != "" : Text {
                     text: root.item.category;
                     horizontal-alignment: right;
-                    color: caption-text.color;
+                    color: root.highlighted ? item-text.color : caption-text.color;
                     font-family: caption-text.font-family;
                     font-size: caption-text.font-size;
                     font-weight: caption-text.font-weight;
@@ -132,7 +136,7 @@ export component CommandItemRow inherits Rectangle {
                 Text {
                     text: root.item.route;
                     horizontal-alignment: right;
-                    color: caption-text.color;
+                    color: root.highlighted ? item-text.color : caption-text.color;
                     font-family: caption-text.font-family;
                     font-size: caption-text.font-size;
                     font-weight: caption-text.font-weight;
@@ -142,7 +146,7 @@ export component CommandItemRow inherits Rectangle {
 
             for key in root.item.kbds : Text {
                 text: key;
-                color: kbd-text.color;
+                color: root.highlighted ? item-text.color : kbd-text.color;
                 font-family: kbd-text.font-family;
                 font-size: kbd-text.font-size;
                 font-weight: kbd-text.font-weight;
@@ -190,14 +194,14 @@ export component CommandPalette inherits Rectangle {
 
     // The footer region: the spec's children slot, placed under the list. It takes room only when the caller fills it.
     property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
-    property <BoxStyle> root-style: Ui.box("command-palette", "root", "", "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> panel-style: Ui.box("command-palette", "panel", "", "", root.rest, root.rest, Ui.env);
     property <BoxStyle> footer-style: Ui.box("command-palette", "footer", "", "", root.rest, root.rest, Ui.env);
     property <BoxStyle> scrim-style: Ui.box("command-palette", "scrim", "", "", root.rest, root.rest, Ui.env);
     property <UiTextStyle> empty-style: Ui.text("command-palette", "empty", "", "", root.rest, root.rest, Ui.env);
 
-    // Panel size from the root slot. A width or max-height of 0 means not set: the palette falls back to its window fill.
-    property <length> panel-width: root-style.width > 0px ? root-style.width : root.width - Tokens.space-6 * 2;
-    property <length> panel-max-height: root-style.max-height > 0px ? root-style.max-height : root.height - Tokens.space-12 * 2;
+    // Panel size from the panel slot. A max-width or max-height of 0 means not set: the palette falls back to its window fill.
+    property <length> panel-width: panel-style.max-width > 0px ? panel-style.max-width : root.width - Tokens.space-6 * 2;
+    property <length> panel-max-height: panel-style.max-height > 0px ? panel-style.max-height : root.height - Tokens.space-12 * 2;
 
     accessible-role: AccessibleRole.none;
     accessible-label: root.aria-label;
@@ -205,8 +209,9 @@ export component CommandPalette inherits Rectangle {
     // Output: the visible part of the list, for the layout tests.
     out property <length> list-visible-height: list.visible-height;
 
+    // Puts the keyboard in the search field.
     public function focus-me() {
-        keys.focus();
+        search.focus-me();
     }
 
     public function toggle() {
@@ -257,11 +262,11 @@ export component CommandPalette inherits Rectangle {
         }
     }
 
-    // Opening resets the highlight to the first enabled row and takes the keys.
+    // Opening resets the highlight to the first enabled row and puts the keyboard in the search field.
     changed open => {
         if (root.open) {
             root.highlight = root.enabled-at(0) ? 0 : -1;
-            keys.focus();
+            search.focus-me();
         }
     }
 
@@ -285,9 +290,15 @@ export component CommandPalette inherits Rectangle {
         }
     }
 
-    keys := FocusScope {
+    // The keys of the list are read here before the search field gets them, so they work while someone types.
+    FocusScope {
         enabled: root.open;
-        key-pressed(event) => {
+        focus-on-click: false;
+        x: (root.width - self.width) / 2;
+        y: Tokens.space-12;
+        width: min(root.panel-width, root.width - Tokens.space-6 * 2);
+        height: min(root.panel-max-height, root.height - Tokens.space-12 * 2);
+        capture-key-pressed(event) => {
             if (event.text == Key.UpArrow) {
                 root.step(-1);
                 return accept;
@@ -306,72 +317,68 @@ export component CommandPalette inherits Rectangle {
             }
             return reject;
         }
-    }
 
-    panel := Rectangle {
-        visible: root.open;
-        x: (root.width - self.width) / 2;
-        y: Tokens.space-12;
-        width: min(root.panel-width, root.width - Tokens.space-6 * 2);
-        height: min(root.panel-max-height, root.height - Tokens.space-12 * 2);
-        background: root-style.background;
-        border-width: root-style.border-width;
-        border-color: root-style.border-color;
-        border-top-left-radius: root-style.radius-top-left;
-        border-top-right-radius: root-style.radius-top-right;
-        border-bottom-left-radius: root-style.radius-bottom-left;
-        border-bottom-right-radius: root-style.radius-bottom-right;
-        clip: true;
+        panel := Rectangle {
+            visible: root.open;
+            background: panel-style.background;
+            border-width: panel-style.border-width;
+            border-color: panel-style.border-color;
+            border-top-left-radius: panel-style.radius-top-left;
+            border-top-right-radius: panel-style.radius-top-right;
+            border-bottom-left-radius: panel-style.radius-bottom-left;
+            border-bottom-right-radius: panel-style.radius-bottom-right;
+            clip: true;
 
-        VerticalLayout {
-            padding: Tokens.space-3;
-            spacing: Tokens.space-2;
+            VerticalLayout {
+                padding: Tokens.space-3;
+                spacing: Tokens.space-2;
 
-            Input {
-                value: root.query;
-                placeholder: root.placeholder;
-                aria-label: root.placeholder;
-                leading-icon: "search";
-                clearable: true;
-                update-value(value) => { root.update-query(value); }
-                submit(value) => { root.pick(root.highlight); }
-            }
+                search := Input {
+                    disabled: !root.open;
+                    value: root.query;
+                    placeholder: root.placeholder;
+                    aria-label: root.placeholder;
+                    leading-icon: "search";
+                    clearable: true;
+                    update-value(value) => { root.update-query(value); }
+                }
 
-            list := ScrollView {
-                horizontal-scrollbar-policy: always-off;
-                content-height: column.preferred-height;
+                list := ScrollView {
+                    horizontal-scrollbar-policy: always-off;
+                    content-height: column.preferred-height;
 
-                column := VerticalLayout {
-                    alignment: start;
-                    width: parent.width;
+                    column := VerticalLayout {
+                        alignment: start;
+                        width: parent.width;
 
-                    for item[i] in root.items : CommandItemRow {
-                        item: item;
-                        index: i;
-                        row-height: root.row-height;
-                        highlighted: i == root.highlight;
-                        heading: item.group != "" && (i == 0 ? true : item.group != root.items[i - 1].group);
-                        group: item.group;
-                        clicked => { root.pick(i); }
-                        revealed(top, height) => { root.reveal(top, height); }
+                        for item[i] in root.items : CommandItemRow {
+                            item: item;
+                            index: i;
+                            row-height: root.row-height;
+                            highlighted: i == root.highlight;
+                            heading: item.group != "" && (i == 0 ? true : item.group != root.items[i - 1].group);
+                            group: item.group;
+                            clicked => { root.pick(i); }
+                            revealed(top, height) => { root.reveal(top, height); }
+                        }
                     }
                 }
-            }
 
-            if root.items.length == 0 : Text {
-                text: root.empty-text;
-                color: empty-style.color;
-                font-family: empty-style.font-family;
-                font-size: empty-style.font-size;
-                font-weight: empty-style.font-weight;
-            }
+                if root.items.length == 0 : Text {
+                    text: root.empty-text;
+                    color: empty-style.color;
+                    font-family: empty-style.font-family;
+                    font-size: empty-style.font-size;
+                    font-weight: empty-style.font-weight;
+                }
 
-            Rectangle {
-                visible: footer-style.visible;
-                background: footer-style.background;
-                height: self.visible ? footer-style.min-height : 0px;
+                Rectangle {
+                    visible: footer-style.visible;
+                    background: footer-style.background;
+                    height: self.visible ? footer-style.min-height : 0px;
 
-                @children
+                    @children
+                }
             }
         }
     }

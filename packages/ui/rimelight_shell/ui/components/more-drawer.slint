@@ -1,6 +1,6 @@
 // Phone More drawer (OQ24, OQ26, OQ29; IA section 8). The panel that the More tab opens on a phone. Its top holds the
 // running timer (shown only while `timer-running`), the background jobs (shown only while `jobs` is not empty), and the
-// status bar tools that apply on a phone: Record, Language and Theme. Its middle lists the six areas that have no tab
+// status bar tools that apply on a phone: the app's own (`tools`), Language and Theme. Its middle lists the six areas that have no tab
 // (`areas`); a pick reports its index, and the shell shows that area's tree in the drawer. Its footer holds About, Report
 // Issue and Settings. Fullscreen and Shortcuts are not shown on a phone. The connection state is not here (banner only).
 //
@@ -80,7 +80,9 @@ export component MoreDrawer inherits Rectangle {
     in property <string> timer-text: "";
     // Background jobs. Shown only while the list is not empty; the count is shown, the jobs are not listed here.
     in property <[JobItem]> jobs: [];
-    // The status bar tools that apply on a phone: Record, Language (a choice of `language-names`, the checked one is
+    // The app's own tools, such as Record in Rimelight Space. An app without any passes none.
+    in property <[RailItem]> tools: [];
+    // The tools of every app: Language (a choice of `language-names`, the checked one is
     // `language-index`) and Theme (`theme-label` and `theme-icon`, the current mode).
     in property <string> theme-icon;
     in property <string> theme-label: "Theme: system";
@@ -89,7 +91,7 @@ export component MoreDrawer inherits Rectangle {
     // The areas without a tab, in order.
     in property <[RailItem]> areas;
 
-    callback record-clicked();
+    callback tool-clicked(index: int);
     callback theme-clicked();
     callback language-picked(int);
     callback area-activated(int);
@@ -107,7 +109,7 @@ export component MoreDrawer inherits Rectangle {
     out property <int> test-jobs-count: root.jobs.length;
     out property <bool> test-language-open: root.language-open;
     out property <bool> test-has-language: language-row.visible;
-    out property <bool> test-has-record: record-row.visible;
+    out property <int> test-tool-count: root.tools.length;
     out property <bool> test-has-fullscreen: false;
     out property <bool> test-has-shortcuts: false;
     out property <bool> test-has-about: about-row.visible;
@@ -183,10 +185,10 @@ export component MoreDrawer inherits Rectangle {
             }
         }
 
-        record-row := DrawerRow {
-            icon: Icons.video;
-            text: "Record";
-            clicked => { root.record-clicked(); }
+        for tool[index] in root.tools : DrawerRow {
+            icon: tool.icon;
+            text: tool.label;
+            clicked => { root.tool-clicked(index); }
         }
 
         language-row := DrawerRow {

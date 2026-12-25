@@ -802,7 +802,8 @@ These must be added together to `MAPPING.md`, both registries, both mappings, fi
 | Part | Purpose |
 |---|---|
 | `apps/rimelight-companion/crates/companion_core` | The public pack, its cache on disk, search, patch notes, and later builds, share codes and planner logic. No Slint, FFmpeg or app crate |
-| `apps/rimelight-companion/crates/companion_ui` | The window: the shared `ShellWindow`, the pages and their glue |
+| `apps/rimelight-companion/crates/companion_ui` | The pages of the window and their glue |
+| `apps/rimelight-companion/crates/companion_ui_slint` | Compiles that window, apart from the rest, so that a change in the glue doesn't build it again. Its translations are here |
 | `apps/rimelight-companion/apps/desktop` | The Windows app, a thin entry |
 
 - The website's version comes from the same core as WebAssembly, in an npm package `@rimelight/game-core`, built and published from a local command. Only calculations run as WebAssembly; the web pages themselves are Solid (D6).
@@ -1122,7 +1123,7 @@ Still to do, with the cutover of P1 and P4: apply `20261224172906_game_emergency
 | Step | What | State |
 |---|---|---|
 | 1 | Frame, Home, settings, database, search and patch notes, on Windows | Done. The installer and updates come with the launch |
-| 2 | Accounts, Tale C decks, publishing, following, copies, sharing, profiles, reports and the moderation queue | In progress. Decks are made, checked and kept on the player's own computer, without an account, and shared by codes that work offline. The rest needs the website |
+| 2 | Accounts, Tale C decks, publishing, following, copies, sharing, profiles, reports and the moderation queue | In progress. Built in the app and on the website: accounts, decks kept offline and shared by code or link, voting, following, copies that show what their original changed, authors, blocking and reports. Left: the moderation screen in Space, deleting an account (section 13; the website has no such button yet), notifications about what a player follows, and applying `20261225175952_player_builds` to the live database |
 | 3 | Guides, with their editor | |
 | 4 | Overlays, starting with quick lookup | |
 | 5 | The same features on the website | |
@@ -1201,7 +1202,7 @@ None blocks P1.
 | Needed before | Question | Suggested answer |
 |---|---|---|
 | P7 | Equipment slots and their options, stats, talents and stacking values | Agreed in the Crusade design |
-| P8 step 2 | The web address of shared builds and guides | Owner decides |
+| P8 step 2 going live | The web address of shared builds and guides | Built as `rimelight.com/b/<code>`. Owner confirms |
 | P9 | iOS builds need a Mac, because GitHub Actions is avoided (D18) | Owner decides then. `rimelight-native` is public, and Actions has been free for public repositories, so check the current terms first |
 | Any time | Company pages use the same `allowedRoles` fields, so role-limited blocks there have the same weakness (section 3) | The same rule as 5.4: editing such a page needs those roles. Separate task, outside this plan |
 | P8 step 2 going live | Who moderates, and the minimum age to post | Take legal advice on UK online safety duties first |
@@ -1244,7 +1245,7 @@ Claims about Unreal localization, cooking, reference structs and floating-point 
 | ID | Slice | Status | Summary |
 |---|---|---|---|
 | CMS | Content (wiki, docs, blog, franchise) moves from the rimelight.com CMS into Space | **next (main track)** | Per-scope content with a Slint block editor in `rimelight-rs`, CRDT co-editing and phone parity; rimelight.com renders published content at today's URLs. Owner review 1 done 2026-11-24. Steps CMS.0–CMS.8 in decision 0049 |
-| GC | Grand Tale content platform | P0 to P6 built; the move of the live content waits for the database. P8 step 1 done | Game content edited in Space and published as versioned releases to the game, wiki, companion app and API. Plan and phases P0 to P9 in "Grand Tale content platform" above |
+| GC | Grand Tale content platform | P0 to P6 built; the move of the live content waits for the database. P8 step 1 done, step 2 in progress | Game content edited in Space and published as versioned releases to the game, wiki, companion app and API. Plan and phases P0 to P9 in "Grand Tale content platform" above |
 | S0 | Shell baseline | done | Rail, sidebar, tabs, splits, status bar, quick action, palette, phone shell. Milestone gate passed 2026-11-12 |
 | SA | Sign-in (Auth0) | in progress | Backend-brokered sign-in via the shared rimelight.com app (decision 0014). Desktop, web and Android built; online only with a full-window "Connection lost" overlay (decision 0035). Not yet run against Auth0 or on a device |
 | SP | People: profiles, directory, org chart, user admin | in progress | Schema, 300-person fixture seed, People API, Employees, Profile, Teams / org chart, Departments and Admin pages (decisions 0019–0025). Owner review pending |

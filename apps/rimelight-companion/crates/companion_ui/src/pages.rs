@@ -62,11 +62,12 @@ pub fn with_library<T>(f: impl FnOnce(Option<&Library>, Language) -> T) -> T {
 /// The title of a page. A deck's is its name.
 pub fn title(route: &Route) -> String {
     let title = || with_library(|library, language| route.title(library, language));
-    crate::decks::name_of(route).unwrap_or_else(title)
+    let deck = crate::decks::name_of(route).or_else(|| crate::online::name_of(route));
+    deck.unwrap_or_else(title)
 }
 
 /// Asks every page to read its content again.
-fn show_again(ui: &AppWindow) {
+pub fn show_again(ui: &AppWindow) {
     let global = ui.global::<Companion>();
     global.set_revision(global.get_revision().wrapping_add(1));
 }
@@ -270,6 +271,10 @@ fn kind_of(route: &str) -> &'static str {
         Some(Route::Page(_)) => "record",
         Some(Route::Notes(_)) => "notes",
         Some(Route::Version(..)) => "version",
+        Some(Route::Builds) => "builds",
+        Some(Route::Build(_)) => "build",
+        Some(Route::Author(_)) => "author",
+        Some(Route::Account) => "account",
         Some(Route::MyDecks) => "decks",
         Some(Route::Deck(_)) => "deck",
         Some(Route::Later(_)) => "later",

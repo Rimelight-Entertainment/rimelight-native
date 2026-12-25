@@ -15,3 +15,17 @@ serde_json.workspace = true
 ehttp.workspace = true
 # Search that finds "Énea" when the player types "enea".
 unicode-normalization = "0.1"
+# Signing in: the proof that the app asking for the token is the one that opened the browser.
+base64 = "0.22"
+getrandom = "0.3"
+sha2 = "0.10"
+
+# The player's token is kept where the system keeps passwords.
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["linux-native-sync-persistent", "crypto-rust"] }

@@ -12,7 +12,7 @@ import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Link } from "@rimelight_ui/components/link.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Table, TableColumn, TableDataRow, TableSort } from "@rimelight_ui/components/table.slint";
-import { Ui } from "@rimelight_ui/ui.slint";
+import { Ui, UiState, BoxStyle } from "@rimelight_ui/ui.slint";
 
 // What the app has of the game's content: still looking, there, not open to the public, or none and no connection.
 export enum ContentState { loading, ready, closed, missing }
@@ -100,7 +100,8 @@ export global Companion {
     in property <string> status;
     in property <string> status-icon;
 
-    // The kind of page a route is: home, lists, list, record, notes, version, decks, deck or later.
+    // The kind of page a route is: home, lists, list, record, notes, version, decks, deck, builds, build, author,
+    // account or later.
     pure callback kind-of(route: string) -> string;
     // The newest version, with its first few changes.
     pure callback newest(revision: int) -> VersionView;
@@ -180,6 +181,21 @@ component Mark inherits Badge {
         : (root.mark == "returned" ? @tr("Back again") : @tr("Changed")))));
 }
 
+// A link beside other text: as wide as its words, and on the same line as they are.
+export component LinkWord inherits VerticalLayout {
+    in property <string> label;
+    callback click();
+    alignment: center;
+
+    HorizontalLayout {
+        alignment: start;
+        Link {
+            label: root.label;
+            click => { root.click(); }
+        }
+    }
+}
+
 // A scrolled page. The children are one column.
 export component PageColumn inherits Rectangle {
     in property <string> route;
@@ -222,23 +238,54 @@ export component NoContent inherits Rectangle {
     }
 }
 
-// A card with its name close above what it holds.
-export component Section inherits Card {
+// The look of the shared Card, and the room it leaves inside. The Card itself has links, pictures and slots that a section never
+// uses, and Slint makes a copy of everything around `@children` at each use. This part and the head are made once.
+component SectionSurface inherits Rectangle {
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> frame: Ui.box("card", "root", "variant=soft", "", root.rest, root.rest, Ui.env);
+    out property <BoxStyle> inside: Ui.box("card", "body", "variant=soft", "", root.rest, root.rest, Ui.env);
+    background: root.frame.background;
+    border-width: root.frame.border-width;
+    border-color: root.frame.border-color;
+    border-radius: root.frame.radius-top-left;
+}
+
+component SectionHead inherits VerticalLayout {
     in property <string> name;
     in property <string> detail;
 
+    Text {
+        text: root.name;
+        color: Tokens.text-primary;
+        font-family: Type.subheading.family;
+        font-size: Type.subheading.size;
+        font-weight: Type.subheading.weight;
+        wrap: word-wrap;
+    }
+    if root.detail != "" : Caption { text: root.detail; }
+}
+
+// A card with its name close above what it holds.
+export component Section inherits Rectangle {
+    in property <string> name;
+    in property <string> detail;
+
+    surface := SectionSurface {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
     VerticalLayout {
+        padding-left: surface.inside.padding-left;
+        padding-top: surface.inside.padding-top;
+        padding-right: surface.inside.padding-right;
+        padding-bottom: surface.inside.padding-bottom;
         spacing: Tokens.space-3;
-        if root.name != "" : VerticalLayout {
-            Text {
-                text: root.name;
-                color: Tokens.text-primary;
-                font-family: Type.subheading.family;
-                font-size: Type.subheading.size;
-                font-weight: Type.subheading.weight;
-                wrap: word-wrap;
-            }
-            if root.detail != "" : Caption { text: root.detail; }
+        alignment: start;
+        if root.name != "" : SectionHead {
+            name: root.name;
+            detail: root.detail;
         }
         @children
     }

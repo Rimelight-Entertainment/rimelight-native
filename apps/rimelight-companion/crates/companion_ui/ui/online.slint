@@ -1,0 +1,295 @@
+// The player's account on the website, and sharing a deck there. Reading needs no account.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, UiPalette, CheckState } from "@rimelight_design/generated/enums.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { Link } from "@rimelight_ui/components/link.slint";
+import { Confirm } from "@rimelight_ui/components/modal.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { Textarea } from "@rimelight_ui/components/textarea.slint";
+import { Companion, PageColumn, Section, Body, Caption, Line } from "pages.slint";
+
+export struct AccountView {
+    // out, waiting (for the browser), loading, offline or in.
+    state: string,
+    // Empty until the player picks one.
+    name: string,
+    about: string,
+    // Staff stopped the player from publishing.
+    blocked: bool,
+}
+
+// An author the player follows or blocked.
+export struct KnownRow {
+    name: string,
+    route: string,
+    blocked: bool,
+}
+
+export global Online {
+    // Something is on its way to the website.
+    in property <bool> busy;
+
+    pure callback account(revision: int) -> AccountView;
+    pure callback authors(revision: int) -> [KnownRow];
+    // What a deck can be good for.
+    pure callback tags(revision: int) -> [SelectItem];
+    // Whether a tag is in `tags`, and `tags` with it or without it. `tags` are ids with a space between them.
+    pure callback has-tag(tags: string, tag: string) -> bool;
+    pure callback with-tag(tags: string, tag: string, on: bool) -> string;
+    callback sign-in();
+    callback cancel();
+    callback sign-out();
+    callback save-profile(name: string, about: string);
+    callback retry();
+    // Undoes a follow or a block.
+    callback forget(name: string, blocked: bool);
+
+    // Sends the deck at `route`, for the first time or again.
+    callback share(route: string, visibility: string, tags: string);
+    callback stop-sharing(route: string);
+    callback copy-link(address: string);
+}
+
+component SignIn inherits VerticalLayout {
+    in property <AccountView> account;
+    in property <string> reason;
+    spacing: Tokens.space-3;
+    alignment: start;
+
+    if root.account.state == "out" : Body { text: root.reason; }
+    if root.account.state == "waiting" : Body { text: @tr("Finish signing in in your browser. This page goes on by itself."); }
+    if root.account.state == "loading" : Body { text: @tr("Getting your account…"); }
+    if root.account.state == "offline" : Body { text: @tr("Your account can't be reached right now."); }
+    HorizontalLayout {
+        alignment: start;
+        if root.account.state == "out" : Button {
+            label: @tr("Sign in");
+            icon: "key-round";
+            color: UiPalette.primary;
+            click => { Online.sign-in(); }
+        }
+        if root.account.state == "waiting" : Button {
+            label: @tr("Cancel");
+            variant: ButtonVariant.outline;
+            click => { Online.cancel(); }
+        }
+        if root.account.state == "offline" : Button {
+            label: @tr("Try again");
+            icon: "rotate-cw";
+            variant: ButtonVariant.outline;
+            click => { Online.retry(); }
+        }
+    }
+}
+
+// Picks the public name, and changes it later.
+component Profile inherits VerticalLayout {
+    in property <AccountView> account;
+    spacing: Tokens.space-3;
+    alignment: start;
+
+    init => {
+        name.value = root.account.name;
+        about.value = root.account.about;
+    }
+
+    name := Input {
+        placeholder: @tr("Public name");
+        aria-label: @tr("Public name");
+    }
+    Caption { text: @tr("Other players see this name on what you share. 3 to 24 letters and digits."); }
+    about := Textarea {
+        rows: 3;
+        max-rows: 6;
+        auto-grow: true;
+        placeholder: @tr("About you, if you like");
+        aria-label: @tr("About you");
+    }
+    HorizontalLayout {
+        alignment: start;
+        Button {
+            label: @tr("Save");
+            color: UiPalette.primary;
+            disabled: Online.busy || name.value == "" || (name.value == root.account.name && about.value == root.account.about);
+            click => { Online.save-profile(name.value, about.value); }
+        }
+    }
+}
+
+export component AccountPage inherits Rectangle {
+    property <AccountView> account: Online.account(Companion.revision);
+    property <[KnownRow]> authors: root.account.state == "in" ? Online.authors(Companion.revision) : [];
+
+    PageColumn {
+        width: root.width;
+        height: root.height;
+
+        if root.account.state != "in" : Section {
+            name: @tr("Your account");
+            SignIn {
+                account: root.account;
+                reason: @tr("You can read and make everything without an account. With one, you can share your decks, and follow decks and authors. It is the same account as on rimelight.com.");
+            }
+        }
+        if root.account.state == "in" : Section {
+            name: root.account.name == "" ? @tr("Pick your public name") : @tr("How others see you");
+            detail: root.account.blocked ? @tr("Staff stopped you from sharing.") : "";
+            Profile { account: root.account; }
+        }
+        if root.authors.length > 0 : Section {
+            name: @tr("Authors");
+            VerticalLayout {
+                for author in root.authors : VerticalLayout {
+                    Line { }
+                    HorizontalLayout {
+                        padding-top: Tokens.space-1;
+                        padding-bottom: Tokens.space-1;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            HorizontalLayout {
+                                alignment: start;
+                                Link {
+                                    label: author.name;
+                                    click => { Companion.open(author.route); }
+                                }
+                            }
+                            Caption { text: author.blocked ? @tr("Blocked") : @tr("Followed"); }
+                        }
+                        Button {
+                            label: author.blocked ? @tr("Unblock") : @tr("Unfollow");
+                            variant: ButtonVariant.ghost;
+                            disabled: Online.busy;
+                            click => { Online.forget(author.name, author.blocked); }
+                        }
+                    }
+                }
+            }
+        }
+        if root.account.state == "in" : HorizontalLayout {
+            alignment: start;
+            Button {
+                label: @tr("Sign out");
+                icon: "log-out";
+                variant: ButtonVariant.outline;
+                click => { Online.sign-out(); }
+            }
+        }
+    }
+}
+
+// The part of a deck's page where the player shares it.
+export component SharePanel inherits VerticalLayout {
+    in property <string> route;
+    in property <string> address;
+    in property <string> page;
+    in property <string> visibility;
+    in property <string> tags;
+    in property <bool> edited;
+    in property <bool> fits;
+    property <AccountView> account: Online.account(Companion.revision);
+    property <bool> signed-in: root.account.state == "in";
+    // What the player picked, which isn't sent yet. Tags are ids with a space between them.
+    property <string> chosen;
+    property <string> who;
+
+    function fill() {
+        root.chosen = root.tags;
+        root.who = root.visibility == "" ? "everyone" : root.visibility;
+    }
+    init => { root.fill(); }
+    changed route => { root.fill(); }
+    changed address => { root.fill(); }
+
+    Section {
+        name: root.address == "" ? @tr("Share it") : @tr("Shared");
+        detail: root.address == "" ? "" : (root.edited ? @tr("You changed it since. Others still see the older one.") : @tr("Others see it as it is here."));
+
+        VerticalLayout {
+            spacing: Tokens.space-3;
+
+            if !root.signed-in : SignIn {
+                account: root.account;
+                reason: @tr("Sign in to share this deck with a link. Copying its code works without an account.");
+            }
+            if root.signed-in && root.account.blocked : Body { text: @tr("Staff stopped you from sharing."); }
+            if root.signed-in && !root.account.blocked && root.account.name == "" : VerticalLayout {
+                spacing: Tokens.space-3;
+                Body { text: @tr("First pick the name that others see."); }
+                Profile { account: root.account; }
+            }
+            if root.signed-in && !root.account.blocked && root.account.name != "" : VerticalLayout {
+                spacing: Tokens.space-3;
+                Select {
+                    value: root.who;
+                    items: [
+                        { value: "everyone", label: @tr("Everyone can find it") },
+                        { value: "link", label: @tr("Only who has the link") },
+                        { value: "me", label: @tr("Only me") },
+                    ];
+                    aria-label: @tr("Who sees it");
+                    update-value(value) => { root.who = value; }
+                }
+                if root.who != "me" : VerticalLayout {
+                    spacing: Tokens.space-2;
+                    for tag in Online.tags(Companion.revision) : Checkbox {
+                        // One line. On its own it keeps room for a description, and the box stands under its label.
+                        height: Tokens.space-5;
+                        label: tag.label;
+                        checked: Online.has-tag(root.chosen, tag.value) ? CheckState.checked : CheckState.unchecked;
+                        update-checked(state) => {
+                            root.chosen = Online.with-tag(root.chosen, tag.value, state == CheckState.checked);
+                        }
+                    }
+                }
+                if !root.fits : Caption { text: @tr("Give it a name and some cards first."); }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: Tokens.space-2;
+                    Button {
+                        label: root.address == "" ? @tr("Share") : @tr("Send the changes");
+                        icon: "send";
+                        color: UiPalette.primary;
+                        disabled: Online.busy || !root.fits
+                            || (root.address != "" && !root.edited && root.who == root.visibility && root.chosen == root.tags);
+                        click => { Online.share(root.route, root.who, root.chosen); }
+                    }
+                    if root.address != "" : Button {
+                        label: @tr("Stop sharing");
+                        variant: ButtonVariant.ghost;
+                        color: UiPalette.error;
+                        disabled: Online.busy;
+                        click => { stop.show(); }
+                    }
+                }
+            }
+            if root.address != "" : HorizontalLayout {
+                alignment: start;
+                spacing: Tokens.space-2;
+                if root.visibility != "me" : Button {
+                    label: @tr("Copy link");
+                    icon: "link";
+                    variant: ButtonVariant.outline;
+                    click => { Online.copy-link(root.address); }
+                }
+                Button {
+                    label: @tr("See it as others do");
+                    variant: ButtonVariant.ghost;
+                    click => { Companion.open(root.page); }
+                }
+            }
+        }
+    }
+
+    stop := Confirm {
+        title: @tr("Stop sharing this deck?");
+        description: @tr("Its link stops working, and its votes and followers are lost. The deck stays on this computer.");
+        action-label: @tr("Stop sharing");
+        cancel-label: @tr("Keep it");
+        color: UiPalette.error;
+        confirm => { Online.stop-sharing(root.route); }
+    }
+}

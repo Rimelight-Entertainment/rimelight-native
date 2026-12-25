@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Language;
 use crate::notes::Notes;
+use crate::online::Build;
 use crate::pack::{Library, fold};
 
 /// The most copies of a card that a deck holds. The game has no rule for it yet; this only keeps a code readable.
@@ -109,6 +110,76 @@ pub struct Deck {
     /// The version of the game the player last checked it against.
     #[serde(default)]
     pub version: String,
+    /// The shared deck it is a copy of.
+    #[serde(default)]
+    pub original: Option<Original>,
+    /// Where the player shares it.
+    #[serde(default)]
+    pub shared: Option<Shared>,
+}
+
+/// What a deck was at some moment.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Snapshot {
+    pub name: String,
+    pub hero: Option<String>,
+    pub cards: BTreeMap<String, u32>,
+    pub notes: String,
+    pub version: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Original {
+    pub address: String,
+    pub revision: u32,
+    /// The original as the player last saw it.
+    pub seen: Snapshot,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Shared {
+    pub address: String,
+    /// `everyone`, `link` or `me`.
+    pub visibility: String,
+    pub tags: Vec<String>,
+    /// The deck as it was last sent.
+    pub sent: Snapshot,
+}
+
+/// What is different between two moments of a deck.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Difference {
+    Name,
+    /// The hero before and now.
+    Hero(Option<String>, Option<String>),
+    /// A card, and how many there were and are.
+    Card(String, u32, u32),
+    Notes,
+}
+
+impl Snapshot {
+    /// What `now` has different. The version isn't one: it says nothing about the deck itself.
+    pub fn differences(&self, now: &Self) -> Vec<Difference> {
+        let mut out = Vec::new();
+        if self.name != now.name {
+            out.push(Difference::Name);
+        }
+        if self.hero != now.hero {
+            out.push(Difference::Hero(self.hero.clone(), now.hero.clone()));
+        }
+        let count = |of: &Self, id: &str| of.cards.get(id).copied().unwrap_or_default();
+        let added = now.cards.keys().filter(|id| !self.cards.contains_key(*id));
+        for id in self.cards.keys().chain(added) {
+            let (was, is) = (count(self, id), count(now, id));
+            if was != is {
+                out.push(Difference::Card(id.clone(), was, is));
+            }
+        }
+        if self.notes != now.notes {
+            out.push(Difference::Notes);
+        }
+        out
+    }
 }
 
 /// A line of a deck: a card, its name, and how many.
@@ -147,6 +218,61 @@ impl Deck {
             name: name.to_owned(),
             version: version.to_owned(),
             ..Self::default()
+        }
+    }
+
+    pub fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            name: self.name.clone(),
+            hero: self.hero.clone(),
+            cards: self.cards.clone(),
+            notes: self.notes.clone(),
+            version: self.version.clone(),
+        }
+    }
+
+    /// A shared deck as a deck of its own. A copy remembers its original.
+    pub fn from_build(build: &Build) -> Self {
+        Self {
+            hero: build.hero.clone(),
+            cards: build.cards.clone(),
+            notes: build.notes.clone(),
+            ..Self::new(&build.name, &build.version)
+        }
+    }
+
+    pub fn copy_of(build: &Build) -> Self {
+        let deck = Self::from_build(build);
+        let original = Original {
+            address: build.address.clone(),
+            revision: build.revision,
+            seen: deck.snapshot(),
+        };
+        Self {
+            original: Some(original),
+            ..deck
+        }
+    }
+
+    /// Changes this copy as its original changed. What the player changed too stays the player's: the counts of cards are added
+    /// up, and a hero, notes or name of the player's own is kept.
+    pub fn follow(&mut self, now: &Build) {
+        let Some(original) = &mut self.original else {
+            return;
+        };
+        let next = Self::from_build(now).snapshot();
+        let was = std::mem::replace(&mut original.seen, next.clone());
+        original.revision = now.revision;
+        for difference in was.differences(&next) {
+            match difference {
+                Difference::Name if self.name == was.name => self.name.clone_from(&next.name),
+                Difference::Hero(before, now) if self.hero == before => self.hero = now,
+                Difference::Notes if self.notes == was.notes => self.notes.clone_from(&next.notes),
+                Difference::Card(id, before, now) => {
+                    self.add(&id, now.cast_signed() - before.cast_signed());
+                }
+                _ => {}
+            }
         }
     }
 
@@ -438,6 +564,52 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_copy_takes_what_its_original_changed_and_keeps_its_own() {
+        let cards = |cards: &[(&str, u32)]| -> BTreeMap<String, u32> {
+            cards.iter().map(|(id, n)| ((*id).to_owned(), *n)).collect()
+        };
+        let first = Build {
+            address: "bcdf2345".to_owned(),
+            name: "Pack".to_owned(),
+            hero: Some("queen".to_owned()),
+            cards: cards(&[("wolf", 3), ("bear", 1)]),
+            revision: 1,
+            ..Build::default()
+        };
+        let mut copy = Deck::copy_of(&first);
+        copy.add("wolf", 1);
+        copy.name = "Mine".to_owned();
+        let second = Build {
+            name: "Pack 2".to_owned(),
+            hero: Some("king".to_owned()),
+            cards: cards(&[("wolf", 2), ("bolt", 2)]),
+            notes: "Play it slowly.".to_owned(),
+            revision: 2,
+            ..first
+        };
+        let seen = &copy.original.as_ref().expect("an original").seen;
+        let changed = seen.differences(&Deck::from_build(&second).snapshot());
+        let hero = |id: &str| Some(id.to_owned());
+        let card = |id: &str, was, is| Difference::Card(id.to_owned(), was, is);
+        assert_eq!(
+            changed,
+            [
+                Difference::Name,
+                Difference::Hero(hero("queen"), hero("king")),
+                card("bear", 1, 0),
+                card("wolf", 3, 2),
+                card("bolt", 0, 2),
+                Difference::Notes,
+            ]
+        );
+        copy.follow(&second);
+        assert_eq!(copy.cards, cards(&[("wolf", 3), ("bolt", 2)]));
+        assert_eq!((copy.name.as_str(), copy.hero), ("Mine", hero("king")));
+        assert_eq!(copy.notes, "Play it slowly.");
+        assert_eq!(copy.original.expect("an original").revision, 2);
+    }
 
     /// Invented cards: no names or numbers of the game are in this repository.
     fn library() -> Library {

@@ -24,7 +24,7 @@ use crate::generated::{
     AppWindow, CommandItem, Companion, Icons, RailItem, SettingsState, Shell, SidebarItem,
     SidebarItemKind, WindowCtl,
 };
-use crate::{decks, pages, theme};
+use crate::{decks, online, pages, theme};
 
 /// The app's folder under the app data folder: the workspaces, the settings, the keyboard shortcuts and the game's content.
 pub(crate) const APP_FOLDER: &str = "rimelight-companion";
@@ -152,11 +152,12 @@ impl TabHost for AppShell {
         self.show_active();
     }
 
-    /// The player's own decks are only on this computer, so one is copied as its code.
+    /// The player's own decks are only on this computer, so one is copied as its code. A shared one has its page on the website.
     fn copy_link(&self, route: &str) {
-        if matches!(Route::parse(route), Some(Route::Deck(_))) {
-            decks::copy_code(&self.ui, route);
-            return;
+        match Route::parse(route) {
+            Some(Route::Deck(_)) => return decks::copy_code(&self.ui, route),
+            Some(Route::Build(address)) => return online::copy_link(&self.ui, &address),
+            _ => {}
         }
         self.ui.invoke_copy_text(link_for(route).into());
         self.toasts.show(Toast::new(
@@ -464,28 +465,18 @@ pub fn run(start: Start) -> Result<(), slint::PlatformError> {
     // The content: the kept one shows at once. New content can bring other titles.
     let folder = folder.unwrap_or_else(|| std::env::temp_dir().join(APP_FOLDER));
     let weak_shell = Rc::downgrade(&shell);
-    let (open, renamed) = (weak_shell.clone(), weak_shell.clone());
-    decks::start(
-        &ui,
-        &folder,
-        move |route| {
-            if let Some(shell) = open.upgrade() {
-                shell.navigate(route);
-            }
-        },
+    let retitle = || {
+        let shell = weak_shell.clone();
         move || {
-            if let Some(shell) = renamed.upgrade() {
+            if let Some(shell) = shell.upgrade() {
                 shell.tabs.retitle();
                 shell.show_active();
             }
-        },
-    );
-    pages::start(&ui, ContentStore::new(&folder, &server), move || {
-        if let Some(shell) = weak_shell.upgrade() {
-            shell.tabs.retitle();
-            shell.show_active();
         }
-    });
+    };
+    decks::start(&ui, &folder, retitle());
+    online::start(&ui, &server, retitle());
+    pages::start(&ui, ContentStore::new(&folder, &server), retitle());
 
     // The saved workspaces come back as they were. A start page that isn't the focused one opens as a new tab.
     let route = start.route.filter(|route| is_route(route));

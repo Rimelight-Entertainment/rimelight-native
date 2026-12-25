@@ -1,4 +1,4 @@
-// Compiles ui/app.slint, the window. The markup imports the design tokens, the shared components and the shared shell by name.
+// Compiles ../companion_ui/ui/app.slint, the window. The markup imports the design tokens, the shared components and the shared shell by name.
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -15,7 +15,7 @@ fn main() {
 fn build() {
     println!("cargo::rerun-if-changed=build.rs");
     println!("cargo::rerun-if-changed=slint-project.json");
-    println!("cargo::rerun-if-changed=ui");
+    println!("cargo::rerun-if-changed=../companion_ui/ui");
     println!("cargo::rerun-if-changed=translations");
     let libraries = HashMap::from([
         ("rimelight_design", rimelight_design::UI_DIR),
@@ -34,5 +34,5 @@ fn build() {
         .with_default_translation_context(slint_build::DefaultTranslationContext::None)
         .with_debug_info(true);
     slint_build::compile_with_config("slint-project.json", config)
-        .expect("slint: ui/app.slint failed to compile");
+        .expect("slint: app.slint failed to compile");
 }

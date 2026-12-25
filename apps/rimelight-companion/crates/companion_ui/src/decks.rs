@@ -7,14 +7,17 @@ use std::rc::Rc;
 use companion_core::Language;
 use companion_core::decks::{Card, CardKind, CodeError, Deck, Rule, Shelf, order_of};
 use companion_core::nav::{Area, Route};
+use companion_core::online::address_in;
 use companion_core::pack::{Library, fold};
 use companion_core::store::Content;
 use rimelight_ui_kit::toast::{Tone, announce};
 use slint::{ComponentHandle as _, SharedString};
 
 use crate::generated::{
-    AppWindow, CurveBar, DeckCard, DeckRule, DeckView, Decks, LinkRow, SelectItem, TableDataRow,
+    AppWindow, Companion, CurveBar, DeckCard, DeckRule, DeckView, Decks, LinkRow, SelectItem,
+    TableDataRow,
 };
+use crate::online;
 use crate::pages::{ask, language, model, version_name};
 
 thread_local! {
@@ -27,7 +30,7 @@ fn on_shelf<T>(f: impl FnOnce(&mut Shelf) -> T) -> Option<T> {
 }
 
 /// The deck a route is about.
-fn deck_at(route: &str) -> Option<Deck> {
+pub fn deck_at(route: &str) -> Option<Deck> {
     match Route::parse(route) {
         Some(Route::Deck(id)) => on_shelf(|shelf| shelf.get(&id).cloned())?,
         _ => None,
@@ -57,15 +60,43 @@ fn show_again(ui: &AppWindow) {
     global.set_revision(global.get_revision().wrapping_add(1));
 }
 
-/// Reads the decks in `folder` and answers the pages. `open` shows a route, and `renamed` runs when the name of a deck changes.
-pub fn start(
-    ui: &AppWindow,
-    folder: &Path,
-    open: impl Fn(&str) + 'static,
-    renamed: impl Fn() + 'static,
-) {
+/// Changes a deck, keeps it, and shows it again.
+pub fn change(ui: &AppWindow, id: &str, f: impl FnOnce(&mut Deck)) {
+    on_shelf(|shelf| {
+        if let Some(deck) = shelf.get_mut(id) {
+            f(deck);
+            save(shelf);
+        }
+    });
+    show_again(ui);
+}
+
+/// Puts a new deck with the others and opens it.
+pub fn put(ui: &AppWindow, deck: Deck) {
+    let id = on_shelf(|shelf| {
+        let id = shelf.put(deck);
+        save(shelf);
+        id
+    });
+    show_again(ui);
+    if let Some(id) = id {
+        open(ui, &Route::Deck(id));
+    }
+}
+
+fn open(ui: &AppWindow, route: &Route) {
+    ui.global::<Companion>().invoke_open(route.path().into());
+}
+
+/// The id of the deck that is shared at this address.
+pub fn shared_as(address: &str) -> Option<String> {
+    let here = |deck: &&Deck| deck.shared.as_ref().is_some_and(|s| s.address == address);
+    on_shelf(|shelf| Some(shelf.decks.iter().find(here)?.id.clone()))?
+}
+
+/// Reads the decks in `folder` and answers the pages. `renamed` runs when the name of a deck changes.
+pub fn start(ui: &AppWindow, folder: &Path, renamed: impl Fn() + 'static) {
     SHELF.with(|shelf| *shelf.borrow_mut() = Some(Shelf::load(folder)));
-    let open = Rc::new(open);
     let global = ui.global::<Decks>();
     global.on_all(|_| model(ask(all)));
     global.on_view(|route, _| {
@@ -87,43 +118,31 @@ pub fn start(
         let Some(Route::Deck(id)) = Route::parse(route) else {
             return;
         };
-        on_shelf(|shelf| {
-            if let Some(deck) = shelf.get_mut(&id) {
-                f(deck);
-                save(shelf);
-            }
-        });
         if let Some(ui) = weak.upgrade() {
-            show_again(&ui);
-        }
-    });
-    // Puts a new deck with the others and opens it.
-    let (weak, show) = (ui.as_weak(), open.clone());
-    let keep = Rc::new(move |deck: Deck| {
-        let id = on_shelf(|shelf| {
-            let id = shelf.put(deck);
-            save(shelf);
-            id
-        });
-        if let Some(ui) = weak.upgrade() {
-            show_again(&ui);
-        }
-        if let Some(id) = id {
-            show(&Route::Deck(id).path());
+            self::change(&ui, &id, f);
         }
     });
 
-    let put = keep.clone();
+    let weak = ui.as_weak();
     global.on_create(move || {
-        let name = language().pick("New deck", "Novo baralho");
-        put(Deck::new(name, &version()));
+        if let Some(ui) = weak.upgrade() {
+            let name = language().pick("New deck", "Novo baralho");
+            put(&ui, Deck::new(name, &version()));
+        }
     });
-    let put = keep.clone();
+    let weak = ui.as_weak();
     global.on_bring_in(move |code| {
+        let Some(ui) = weak.upgrade() else {
+            return "".into();
+        };
+        if let Some(address) = address_in(&code) {
+            open(&ui, &Route::Build(address.to_owned()));
+            return "".into();
+        }
         let read = ask(|c, _| Some(Deck::from_code(&code, &c.library)));
         let wrong = match read {
             Some(Ok(deck)) => {
-                put(deck);
+                put(&ui, deck);
                 ""
             }
             Some(Err(CodeError::NotACode)) => "not-a-code",
@@ -132,16 +151,19 @@ pub fn start(
         };
         wrong.into()
     });
+    let weak = ui.as_weak();
     global.on_duplicate(move |route| {
-        if let Some(deck) = deck_at(&route) {
+        if let (Some(ui), Some(deck)) = (weak.upgrade(), deck_at(&route)) {
             let name = language()
                 .pick("{} (copy)", "{} (cópia)")
                 .replace("{}", &deck.name);
-            keep(Deck {
+            let copy = Deck {
                 id: Deck::new("", "").id,
                 name,
+                shared: None,
                 ..deck
-            });
+            };
+            put(&ui, copy);
         }
     });
     let set = change.clone();
@@ -180,8 +202,14 @@ pub fn start(
             });
             if let Some(ui) = weak.upgrade() {
                 show_again(&ui);
+                open(&ui, &Route::MyDecks);
             }
-            open(&Route::MyDecks.path());
+        }
+    });
+    let weak = ui.as_weak();
+    global.on_follow_original(move |route, take| {
+        if let Some(ui) = weak.upgrade() {
+            online::follow_original(&ui, &route, take);
         }
     });
 }
@@ -221,11 +249,22 @@ fn all(content: &Content, language: Language) -> Vec<TableDataRow> {
             "" => language.pick("Deck", "Baralho"),
             name => name,
         };
-        let cells: [SharedString; 4] = [
+        let shared = deck
+            .shared
+            .as_ref()
+            .map(|shared| shared.visibility.as_str());
+        let shared = match shared {
+            None => "",
+            Some("everyone") => language.pick("Everyone", "Todos"),
+            Some("link") => language.pick("Who has the link", "Quem tem o link"),
+            Some(_) => language.pick("Only you", "Só você"),
+        };
+        let cells: [SharedString; 5] = [
             name.into(),
             hero.unwrap_or_default().into(),
             deck.total().to_string().into(),
             state(content, language, deck).into(),
+            shared.into(),
         ];
         TableDataRow {
             id: deck.id.as_str().into(),
@@ -238,7 +277,7 @@ fn all(content: &Content, language: Language) -> Vec<TableDataRow> {
 }
 
 /// What the player should do about a deck, in a few words.
-fn state(content: &Content, language: Language, deck: &Deck) -> &'static str {
+pub fn state(content: &Content, language: Language, deck: &Deck) -> &'static str {
     let library = &content.library;
     let fits = |rule: &Rule| rule.fits(deck, library);
     if !deck.rules(library).iter().all(fits) {
@@ -279,7 +318,7 @@ fn card_row(library: &Library, language: Language, card: &Card, count: u32) -> O
     })
 }
 
-fn view(content: &Content, language: Language, deck: &Deck) -> DeckView {
+pub fn view(content: &Content, language: Language, deck: &Deck) -> DeckView {
     let library = &content.library;
     let hero = deck.hero(library);
     let page = hero.and_then(|card| library.card_page(language, &card.id));
@@ -339,6 +378,8 @@ fn view(content: &Content, language: Language, deck: &Deck) -> DeckView {
         curve: model(curve.collect()),
         kinds: model(kinds.collect()),
         changed: model(changed.collect()),
+        original: online::original_view(content, language, deck),
+        share: online::share_view(deck),
     }
 }
 

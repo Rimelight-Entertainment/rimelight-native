@@ -22,7 +22,7 @@ const ANDROID_TARGET: &str = "aarch64-linux-android";
 const SLINT_APPS: [&str; 4] = [
     "apps/rimelight-space/crates/space_ui_slint",
     "apps/rimelight-personal/crates/rimelight_personal_ui_slint",
-    "apps/rimelight-companion/crates/companion_ui",
+    "apps/rimelight-companion/crates/companion_ui_slint",
     "apps/rimelight-media/apps/desktop",
 ];
 

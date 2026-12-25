@@ -15,6 +15,7 @@ import { Select } from "@rimelight_ui/components/select.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
+import { Online, SharePanel } from "online.slint";
 import { Companion, ContentState, LinkRow, PageColumn, NoContent, Section, Body, Caption, Line, IconTile } from "pages.slint";
 
 export struct DeckCard {
@@ -42,6 +43,31 @@ export struct CurveBar {
     share: float,
 }
 
+// What the original of a copy has different by now, one line each: "Wolf: 2, now 3".
+export struct OriginalView {
+    // Empty for a deck that isn't a copy.
+    address: string,
+    route: string,
+    name: string,
+    // Its author took it away.
+    gone: bool,
+    changes: [string],
+}
+
+// How the player shares a deck.
+export struct ShareView {
+    // Empty for a deck that isn't shared.
+    address: string,
+    route: string,
+    // everyone, link or me.
+    visibility: string,
+    tags: string,
+    // The deck was changed after it was sent.
+    edited: bool,
+    // It has a name and cards.
+    fits: bool,
+}
+
 export struct DeckView {
     known: bool,
     name: string,
@@ -56,6 +82,8 @@ export struct DeckView {
     kinds: [LinkRow],
     // The versions that changed something in it since the player last looked.
     changed: [LinkRow],
+    original: OriginalView,
+    share: ShareView,
 }
 
 export global Decks {
@@ -70,7 +98,8 @@ export global Decks {
     pure callback costs(revision: int) -> [SelectItem];
 
     callback create();
-    // Makes a deck from a code. It answers with nothing, or with what is wrong: not-a-code, broken or unknown.
+    // Makes a deck from a code, or opens the shared deck of a link. It answers with nothing, or with what is wrong: not-a-code,
+    // broken or unknown.
     callback bring-in(code: string) -> string;
     callback add(route: string, card: string, by: int);
     callback set-hero(route: string, card: string);
@@ -82,6 +111,8 @@ export global Decks {
     // The player has seen what changed.
     callback checked(route: string);
     callback drop-gone(route: string);
+    // Changes a copy as its original changed, or leaves it as it is and forgets those changes.
+    callback follow-original(route: string, take: bool);
 }
 
 // ---- The list ----
@@ -93,6 +124,7 @@ export component MyDecksPage inherits Rectangle {
         { id: "hero", header: @tr("Hero") },
         { id: "cards", header: @tr("Cards") },
         { id: "state", header: @tr("State") },
+        { id: "shared", header: @tr("Shared with") },
     ];
     property <string> problem;
     property <bool> ready: Companion.state == ContentState.ready;
@@ -133,14 +165,14 @@ export component MyDecksPage inherits Rectangle {
                 variant: EmptyVariant.ghost;
                 icon: "book-marked";
                 title: @tr("No decks yet");
-                description: @tr("Make one, or bring in a code that a friend gave you. Your decks stay on this computer.");
+                description: @tr("Make one, or bring in one that a friend gave you. Your decks stay on this computer unless you share them.");
             }
         }
 
         Section {
             vertical-stretch: 0;
-            name: @tr("Bring in a deck from a code");
-            detail: root.ready ? @tr("Codes work without a connection.") : @tr("This works once the game's content is on this computer.");
+            name: @tr("Bring in a deck");
+            detail: root.ready ? @tr("Paste a code or a link. Codes work without a connection.") : @tr("This works once the game's content is on this computer.");
 
             VerticalLayout {
                 spacing: Tokens.space-2;
@@ -148,7 +180,7 @@ export component MyDecksPage inherits Rectangle {
                     spacing: Tokens.space-2;
                     code := Input {
                         placeholder: "TC1-…";
-                        aria-label: @tr("Deck code");
+                        aria-label: @tr("Deck code or link");
                         disabled: !root.ready;
                         invalid: root.problem != "";
                         update-value(value) => { root.problem = ""; }
@@ -163,7 +195,7 @@ export component MyDecksPage inherits Rectangle {
                 }
                 if root.problem != "" : Caption {
                     color: Tokens.status-danger;
-                    text: root.problem == "not-a-code" ? @tr("This isn't a deck code. A deck code starts with TC1-.")
+                    text: root.problem == "not-a-code" ? @tr("This isn't a deck code or a link to one. A code starts with TC1-.")
                         : (root.problem == "unknown" ? @tr("This deck has a card that isn't in your version of the game.")
                         : @tr("A part of this code is missing or wrong. Copy it again."));
                 }
@@ -341,7 +373,7 @@ component Rules inherits VerticalLayout {
     }
 }
 
-component Curve inherits HorizontalLayout {
+export component Curve inherits HorizontalLayout {
     in property <[CurveBar]> bars;
     spacing: Tokens.space-1;
 
@@ -460,6 +492,50 @@ component DeckPanel inherits VerticalLayout {
                 }
             }
         }
+    }
+
+    if root.view.original.address != "" : Section {
+        name: @tr("Made from another deck");
+        detail: root.view.original.gone ? @tr("Its author doesn't share it any more. Your copy stays as it is.")
+            : (root.view.original.changes.length > 0 ? @tr("The original changed since you last looked:") : "");
+        VerticalLayout {
+            spacing: Tokens.space-2;
+            if !root.view.original.gone : HorizontalLayout {
+                alignment: start;
+                Link {
+                    label: root.view.original.name;
+                    click => { Companion.open(root.view.original.route); }
+                }
+            }
+            for change in root.view.original.changes : Body { text: change; }
+            if root.view.original.changes.length > 0 : HorizontalLayout {
+                alignment: start;
+                spacing: Tokens.space-2;
+                Button {
+                    label: @tr("Change mine too");
+                    color: UiPalette.primary;
+                    click => {
+                        Decks.follow-original(root.route, true);
+                        root.fill();
+                    }
+                }
+                Button {
+                    label: @tr("Keep mine as it is");
+                    variant: ButtonVariant.outline;
+                    click => { Decks.follow-original(root.route, false); }
+                }
+            }
+        }
+    }
+
+    SharePanel {
+        route: root.route;
+        address: root.view.share.address;
+        page: root.view.share.route;
+        visibility: root.view.share.visibility;
+        tags: root.view.share.tags;
+        edited: root.view.share.edited;
+        fits: root.view.share.fits;
     }
 
     Section {
@@ -622,7 +698,8 @@ export component DeckPage inherits Rectangle {
 
     sure := Confirm {
         title: @tr("Delete this deck?");
-        description: @tr("It is only on this computer, so it can't be brought back.");
+        description: root.view.share.address == "" ? @tr("It is only on this computer, so it can't be brought back.")
+            : @tr("It goes from this computer. What you shared stays on the website until you stop sharing it.");
         action-label: @tr("Delete");
         cancel-label: @tr("Keep it");
         color: UiPalette.error;

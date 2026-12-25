@@ -23,7 +23,6 @@ import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { CalendarGridDay } from "@rimelight_ui/components/calendar-grid.slint";
 
-import { Icons } from "@rimelight_design/generated/icons.slint";
 export { Icons } from "@rimelight_design/generated/icons.slint";
 
 // Re-exports for the Rust side (crate::generated). Every type the glue names must be listed here.
@@ -73,7 +72,11 @@ export { SidebarItemKind } from "@rimelight_design/generated/enums.slint";
 
 import { Companion, HomePage, ListsPage, ListPage, RecordPage, NotesPage, VersionPage, LaterPage } from "pages.slint";
 import { MyDecksPage, DeckPage } from "decks.slint";
-export { Decks, DeckCard, DeckRule, CurveBar, DeckView } from "decks.slint";
+export { Decks, DeckCard, DeckRule, CurveBar, DeckView, OriginalView, ShareView } from "decks.slint";
+import { AccountPage } from "online.slint";
+export { Online, AccountView, KnownRow } from "online.slint";
+import { BuildsPage, BuildPage, AuthorPage } from "builds.slint";
+export { Builds, BuildsView, BuildView, AuthorView } from "builds.slint";
 export { Companion, ContentState, LinkRow, FactRow, FactGroup, TextRow, ChangeRow, ChangeGroup, VersionView, RecordView, ListData } from "pages.slint";
 import { SettingsState, SettingsContent } from "settings.slint";
 export { SettingsState } from "settings.slint";
@@ -111,6 +114,10 @@ export component AppWindow inherits ShellWindow {
             if Companion.kind-of(tile.route) == "version" : VersionPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
             if Companion.kind-of(tile.route) == "decks" : MyDecksPage { width: parent.body-width; height: parent.body-height; }
             if Companion.kind-of(tile.route) == "deck" : DeckPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
+            if Companion.kind-of(tile.route) == "builds" : BuildsPage { width: parent.body-width; height: parent.body-height; }
+            if Companion.kind-of(tile.route) == "build" : BuildPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
+            if Companion.kind-of(tile.route) == "author" : AuthorPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
+            if Companion.kind-of(tile.route) == "account" : AccountPage { width: parent.body-width; height: parent.body-height; }
             if Companion.kind-of(tile.route) == "later" : LaterPage { width: parent.body-width; height: parent.body-height; }
         }
     }

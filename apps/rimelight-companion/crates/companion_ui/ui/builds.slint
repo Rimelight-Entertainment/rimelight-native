@@ -1,0 +1,484 @@
+// The decks that players share: the list of them, one of them, and an author with theirs. They ask `Builds` for what they show, as
+// the other pages do. Everything comes from the website, so each page can be waiting for it or say what went wrong.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, BadgeVariant, ActionButtonVariant, EmptyVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { Badge } from "@rimelight_ui/components/badge.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Empty } from "@rimelight_ui/components/empty.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { Confirm } from "@rimelight_ui/components/modal.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
+import { Textarea } from "@rimelight_ui/components/textarea.slint";
+import { Companion, ContentState, PageColumn, NoContent, Section, LinkWord, Body, Caption, Line } from "pages.slint";
+import { Decks, DeckView, Curve } from "decks.slint";
+import { Online } from "online.slint";
+
+export struct BuildsView {
+    // loading, ready, or what went wrong: offline, unauthorized or failed.
+    state: string,
+    rows: [TableDataRow],
+    more: bool,
+}
+
+export struct BuildView {
+    // As above, and not_found.
+    state: string,
+    deck: DeckView,
+    address: string,
+    // Empty for a player who left.
+    author: string,
+    author-route: string,
+    tags: [string],
+    // What a player should know before copying it: "Up to date", or "Its cards changed".
+    fresh: string,
+    votes: int,
+    followers: int,
+    voted: bool,
+    followed: bool,
+    featured: bool,
+    mine: bool,
+    // Staff's reason for removing it, which only its author sees.
+    removed: bool,
+    reason: string,
+    // The page of the deck it is a copy of.
+    original-route: string,
+}
+
+export struct AuthorView {
+    state: string,
+    name: string,
+    about: string,
+    followers: int,
+    followed: bool,
+    blocked: bool,
+    mine: bool,
+}
+
+export global Builds {
+    // `from` is everyone, following or mine. `pages` is how many pages of the list are shown.
+    pure callback list(from: string, words: string, hero: string, tag: string, sort: string, pages: int, revision: int) -> BuildsView;
+    pure callback view(route: string, revision: int) -> BuildView;
+    pure callback author(route: string, revision: int) -> AuthorView;
+    pure callback by-author(route: string, pages: int, revision: int) -> BuildsView;
+
+    callback vote(address: string, on: bool);
+    callback follow(address: string, on: bool);
+    callback follow-author(name: string, on: bool);
+    callback block-author(name: string, on: bool);
+    // Makes a deck of the player's own from it. For the player's own shared deck it opens the one it came from.
+    callback copy(address: string);
+    callback report(address: string, kind: string, text: string);
+}
+
+// Shown while the website hasn't answered, and when it can't.
+component Waiting inherits Empty {
+    in property <string> state;
+    property <bool> again: root.state == "offline" || root.state == "failed";
+    variant: EmptyVariant.ghost;
+    loading: root.state == "loading";
+    icon: root.state == "offline" ? "server-off" : (root.state == "unauthorized" ? "user-round" : "circle-question-mark");
+    title: root.state == "loading" ? @tr("Getting it from the website…")
+        : (root.state == "offline" ? @tr("No connection")
+        : (root.state == "unauthorized" ? @tr("Sign in first")
+        : (root.state == "not_found" ? @tr("Nothing here") : @tr("Something went wrong"))));
+    description: root.state == "offline" ? @tr("What players share is on the website, so this page needs a connection.")
+        : (root.state == "unauthorized" ? @tr("This shows what belongs to your account.")
+        : (root.state == "not_found" ? @tr("It was taken away, or it isn't shared any more.")
+        : (root.state == "failed" ? @tr("The website didn't answer as it should.") : "")));
+    actions: root.again ? [
+        { label: @tr("Try again"), icon: "rotate-cw", color: UiPalette.primary, variant: ActionButtonVariant.solid, href: "", value: "retry" },
+    ] : (root.state == "unauthorized" ? [
+        { label: @tr("Your account"), icon: "", color: UiPalette.primary, variant: ActionButtonVariant.solid, href: "", value: "account" },
+    ] : []);
+    action(value) => {
+        if (value == "retry") {
+            Online.retry();
+        } else {
+            Companion.open("/account");
+        }
+    }
+}
+
+component BuildTable inherits VerticalLayout {
+    in property <BuildsView> view;
+    callback more();
+    property <[TableColumn]> columns: [
+        { id: "name", header: @tr("Name") },
+        { id: "author", header: @tr("Author") },
+        { id: "hero", header: @tr("Hero") },
+        { id: "tags", header: @tr("Good for") },
+        { id: "votes", header: @tr("Votes") },
+        { id: "followers", header: @tr("Followers") },
+        { id: "state", header: @tr("State") },
+    ];
+    spacing: Tokens.space-3;
+
+    Table {
+        vertical-stretch: 1;
+        columns: root.columns;
+        data: root.view.rows;
+        select(id, shift, ctrl) => { Companion.open("/tale-c/decks/" + id); }
+        row-activate(id) => { Companion.open("/tale-c/decks/" + id); }
+    }
+    if root.view.more : HorizontalLayout {
+        alignment: center;
+        Button {
+            label: @tr("Show more");
+            variant: ButtonVariant.outline;
+            click => { root.more(); }
+        }
+    }
+}
+
+export component BuildsPage inherits Rectangle {
+    property <string> words;
+    property <string> hero <=> heroes.value;
+    property <string> tag <=> tags.value;
+    property <string> from: "everyone";
+    property <string> sort: "new";
+    property <int> pages: 1;
+    property <BuildsView> view: Builds.list(root.from, root.words, root.hero, root.tag, root.sort, root.pages, Companion.revision);
+    property <string> asked: root.from + "/" + root.hero + "/" + root.tag + "/" + root.sort + "/" + root.words;
+    changed asked => { root.pages = 1; }
+
+    // The website is asked once the player pauses, not at every letter.
+    Timer {
+        interval: 500ms;
+        running: find.value != root.words;
+        triggered => { root.words = find.value; }
+    }
+
+    VerticalLayout {
+        padding: Tokens.space-6;
+        spacing: Tokens.space-4;
+
+        HorizontalLayout {
+            spacing: Tokens.space-2;
+            find := Input {
+                horizontal-stretch: 2;
+                leading-icon: "search";
+                placeholder: @tr("Find a deck or an author");
+                aria-label: @tr("Find a deck or an author");
+                clearable: true;
+                submit(value) => { root.words = value; }
+            }
+            heroes := Select {
+                max-width: 170px;
+                items: Decks.heroes(Companion.revision);
+                placeholder: @tr("Any hero");
+                aria-label: @tr("Hero");
+                clearable: true;
+            }
+            tags := Select {
+                max-width: 170px;
+                items: Online.tags(Companion.revision);
+                placeholder: @tr("Good for");
+                aria-label: @tr("Good for");
+                clearable: true;
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: Tokens.space-2;
+            Select {
+                width: 190px;
+                value: root.from;
+                items: [
+                    { value: "everyone", label: @tr("From everyone") },
+                    { value: "following", label: @tr("What I follow") },
+                    { value: "mine", label: @tr("What I share") },
+                ];
+                aria-label: @tr("Whose decks");
+                update-value(value) => { root.from = value; }
+            }
+            Select {
+                width: 190px;
+                value: root.sort;
+                items: [
+                    { value: "new", label: @tr("Newest first") },
+                    { value: "votes", label: @tr("Most votes") },
+                    { value: "followers", label: @tr("Most followers") },
+                ];
+                aria-label: @tr("Order");
+                update-value(value) => { root.sort = value; }
+            }
+        }
+
+        if root.view.rows.length > 0 : BuildTable {
+            vertical-stretch: 1;
+            view: root.view;
+            more => { root.pages += 1; }
+        }
+        if root.view.rows.length == 0 : Rectangle {
+            vertical-stretch: 1;
+            if root.view.state != "ready" : Waiting {
+                width: parent.width;
+                height: parent.height;
+                state: root.view.state;
+            }
+            if root.view.state == "ready" : Empty {
+                width: parent.width;
+                height: parent.height;
+                variant: EmptyVariant.ghost;
+                icon: "users";
+                title: @tr("No decks here");
+                description: root.from == "mine" ? @tr("You share a deck from its own page, under My decks.")
+                    : (root.from == "following" ? @tr("Follow a deck or an author, and they appear here.")
+                    : @tr("Nobody has shared one that fits. Yours could be the first."));
+            }
+        }
+    }
+}
+
+export component BuildPage inherits Rectangle {
+    in property <string> route;
+    property <BuildView> view: Builds.view(root.route, Companion.revision);
+    property <bool> ready: Companion.state == ContentState.ready;
+    // The report the player is writing.
+    property <string> wrong: "offensive";
+    property <string> words;
+
+    if !root.ready : NoContent { width: root.width; height: root.height; }
+    if root.ready && root.view.state != "ready" : Waiting {
+        width: root.width;
+        height: root.height;
+        state: root.view.state;
+    }
+
+    if root.ready && root.view.state == "ready" : PageColumn {
+        width: root.width;
+        height: root.height;
+        route: root.route;
+
+        Section {
+            VerticalLayout {
+                spacing: Tokens.space-3;
+
+                if root.view.removed : Body {
+                    text: @tr("Staff removed this deck, so only you see it. Their reason: {}", root.view.reason);
+                    color: Tokens.status-danger;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: Tokens.space-2;
+                    Body {
+                        text: root.view.author == "" ? @tr("By a former player") : @tr("By");
+                        vertical-alignment: center;
+                    }
+                    if root.view.author != "" : LinkWord {
+                        label: root.view.author;
+                        click => { Companion.open(root.view.author-route); }
+                    }
+                    if root.view.featured : Badge {
+                        label: @tr("Picked by staff");
+                        leading-icon: "star";
+                        variant: BadgeVariant.soft;
+                        size: Size.sm;
+                    }
+                    for tag in root.view.tags : Badge {
+                        label: tag;
+                        variant: BadgeVariant.outline;
+                        size: Size.sm;
+                    }
+                }
+                if root.view.original-route != "" : HorizontalLayout {
+                    alignment: start;
+                    LinkWord {
+                        label: @tr("See the deck it was made from");
+                        click => { Companion.open(root.view.original-route); }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: Tokens.space-2;
+                    Button {
+                        label: root.view.mine ? @tr("Change it") : @tr("Make my own copy");
+                        icon: root.view.mine ? "pencil" : "copy";
+                        color: UiPalette.primary;
+                        click => { Builds.copy(root.view.address); }
+                    }
+                    if !root.view.mine : Button {
+                        label: @tr("Vote");
+                        icon: "arrow-up";
+                        variant: root.view.voted ? ButtonVariant.soft : ButtonVariant.outline;
+                        disabled: Online.busy;
+                        click => { Builds.vote(root.view.address, !root.view.voted); }
+                    }
+                    if !root.view.mine : Button {
+                        label: root.view.followed ? @tr("Following") : @tr("Follow");
+                        icon: "bell";
+                        variant: root.view.followed ? ButtonVariant.soft : ButtonVariant.outline;
+                        disabled: Online.busy;
+                        click => { Builds.follow(root.view.address, !root.view.followed); }
+                    }
+                    Button {
+                        label: @tr("Copy link");
+                        icon: "link";
+                        variant: ButtonVariant.ghost;
+                        click => { Online.copy-link(root.view.address); }
+                    }
+                    if !root.view.mine : Button {
+                        label: @tr("Report");
+                        icon: "flag";
+                        variant: ButtonVariant.ghost;
+                        click => { report.show(); }
+                    }
+                }
+                Caption { text: @tr("Made for version {}. {}", root.view.deck.version, root.view.fresh); }
+                Caption {
+                    text: @tr("{n} vote" | "{n} votes" % root.view.votes) + " · " + @tr("{n} follower" | "{n} followers" % root.view.followers);
+                }
+            }
+        }
+
+        if root.view.deck.notes != "" : Section {
+            name: @tr("How to play it");
+            Body { text: root.view.deck.notes; }
+        }
+
+        Section {
+            name: @tr("{n} card" | "{n} cards" % root.view.deck.total);
+            VerticalLayout {
+                if root.view.deck.hero-route != "" : HorizontalLayout {
+                    alignment: start;
+                    spacing: Tokens.space-2;
+                    padding-bottom: Tokens.space-2;
+                    Body {
+                        text: @tr("Hero");
+                        color: Tokens.text-muted;
+                    }
+                    LinkWord {
+                        label: root.view.deck.hero;
+                        click => { Companion.open(root.view.deck.hero-route); }
+                    }
+                }
+                for card in root.view.deck.cards : VerticalLayout {
+                    Line { }
+                    HorizontalLayout {
+                        padding-top: Tokens.space-2;
+                        padding-bottom: Tokens.space-2;
+                        spacing: Tokens.space-3;
+                        Body {
+                            width: Tokens.space-8;
+                            text: card.count + "×";
+                            horizontal-alignment: right;
+                        }
+                        LinkWord {
+                            horizontal-stretch: 1;
+                            label: card.name;
+                            click => { Companion.open(card.route); }
+                        }
+                        Caption {
+                            text: card.detail;
+                            vertical-alignment: center;
+                        }
+                        Body {
+                            width: Tokens.space-6;
+                            text: card.cost;
+                            color: Tokens.text-muted;
+                            horizontal-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.view.deck.curve.length > 0 : Section {
+            name: @tr("Mana curve");
+            detail: @tr("How many cards there are of each cost.");
+            Curve { bars: root.view.deck.curve; }
+        }
+    }
+
+    report := Confirm {
+        title: @tr("Report this deck");
+        description: @tr("Staff read every report. The author doesn't learn who sent it.");
+        action-label: @tr("Send the report");
+        cancel-label: @tr("Cancel");
+        color: UiPalette.error;
+        confirm => {
+            Builds.report(root.view.address, root.wrong, root.words);
+            root.words = "";
+        }
+        VerticalLayout {
+            spacing: Tokens.space-3;
+            Select {
+                value <=> root.wrong;
+                items: [
+                    { value: "offensive", label: @tr("It is offensive") },
+                    { value: "spam", label: @tr("It is spam or an advertisement") },
+                    { value: "personal", label: @tr("It has someone's personal details") },
+                    { value: "illegal", label: @tr("It is against the law") },
+                    { value: "other", label: @tr("Something else") },
+                ];
+                aria-label: @tr("What is wrong with it");
+            }
+            Textarea {
+                value <=> root.words;
+                rows: 3;
+                placeholder: @tr("Anything staff should know");
+                aria-label: @tr("Anything staff should know");
+            }
+        }
+    }
+}
+
+export component AuthorPage inherits Rectangle {
+    in property <string> route;
+    property <int> pages: 1;
+    property <AuthorView> view: Builds.author(root.route, Companion.revision);
+    property <BuildsView> builds: Builds.by-author(root.route, root.pages, Companion.revision);
+    changed route => { root.pages = 1; }
+
+    if root.view.state != "ready" : Waiting {
+        width: root.width;
+        height: root.height;
+        state: root.view.state;
+    }
+    if root.view.state == "ready" : VerticalLayout {
+        padding: Tokens.space-6;
+        spacing: Tokens.space-4;
+
+        Section {
+            vertical-stretch: 0;
+            name: root.view.name;
+            detail: @tr("{n} follower" | "{n} followers" % root.view.followers);
+            VerticalLayout {
+                spacing: Tokens.space-3;
+                if root.view.about != "" : Body { text: root.view.about; }
+                if root.view.blocked : Caption { text: @tr("You blocked this author, so you don't see their decks."); }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: Tokens.space-2;
+                    if root.view.mine : Button {
+                        label: @tr("Your account");
+                        variant: ButtonVariant.outline;
+                        click => { Companion.open("/account"); }
+                    }
+                    if !root.view.mine && !root.view.blocked : Button {
+                        label: root.view.followed ? @tr("Following") : @tr("Follow");
+                        icon: "bell";
+                        variant: root.view.followed ? ButtonVariant.soft : ButtonVariant.solid;
+                        color: UiPalette.primary;
+                        disabled: Online.busy;
+                        click => { Builds.follow-author(root.view.name, !root.view.followed); }
+                    }
+                    if !root.view.mine : Button {
+                        label: root.view.blocked ? @tr("Unblock") : @tr("Block");
+                        variant: ButtonVariant.ghost;
+                        color: UiPalette.error;
+                        disabled: Online.busy;
+                        click => { Builds.block-author(root.view.name, !root.view.blocked); }
+                    }
+                }
+            }
+        }
+        if root.builds.rows.length > 0 : BuildTable {
+            vertical-stretch: 1;
+            view: root.builds;
+            more => { root.pages += 1; }
+        }
+        if root.builds.rows.length == 0 : Rectangle { vertical-stretch: 1; }
+    }
+}

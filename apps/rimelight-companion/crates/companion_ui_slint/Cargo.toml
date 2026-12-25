@@ -1,0 +1,25 @@
+[package]
+name = "companion_ui_slint"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# There is nothing to test here, and a test build would make the window a second time.
+[lib]
+test = false
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# The feature is the one companion_ui uses. With the same ones everywhere, this is built once and not for each command.
+slint = { workspace = true, features = ["unstable-winit-030"] }
+
+[build-dependencies]
+slint-build.workspace = true
+rimelight_design.workspace = true
+rimelight_ui.workspace = true
+rimelight_shell.workspace = true

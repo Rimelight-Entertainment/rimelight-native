@@ -1433,7 +1433,7 @@ fn wire_navigation(ui: &AppWindow, host: &Rc<Host>) {
     let titled = tabs.clone();
     ui.on_canvas_title_changed(move |id, title| {
         crate::slint_ui::routes::set_canvas_name(id.as_str(), title.as_str());
-        if let Some(ui) = weak.upgrade() {
+        if weak.upgrade().is_some() {
             titled.retitle();
         }
     });

@@ -425,7 +425,10 @@ fn sign_in(ui: &AppWindow) {
             with(|state| state.stop = None);
             forget(&ui);
             match gave {
-                Ok(()) => rimelight_platform::focus_window(ui.window()),
+                Ok(()) => {
+                    #[cfg(windows)]
+                    rimelight_platform::focus_window(ui.window());
+                }
                 Err(problem) if problem.is("cancelled") => {}
                 Err(problem) => announce(Tone::Danger, say(&problem, language())),
             }

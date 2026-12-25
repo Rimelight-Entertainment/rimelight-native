@@ -4,6 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use slint::ComponentHandle as _;
 use space_ui::slint_ui::Shell;
 use space_ui::slint_ui::app_shell::{self, App, NoLocation};
 use space_ui::slint_ui::workspace::{Store, Workspaces};

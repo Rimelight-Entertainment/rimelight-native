@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use slint::Model;
+use slint::{ComponentHandle as _, Model};
 use space_client::error::ClientError;
 use space_proto::people::{OrgNode, PersonProfile, PersonSummary, PersonalInfo, Profile};
 use space_ui::slint_ui::Shell;

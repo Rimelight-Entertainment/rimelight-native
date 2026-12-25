@@ -71,6 +71,17 @@ pub fn change(ui: &AppWindow, id: &str, f: impl FnOnce(&mut Deck)) {
     show_again(ui);
 }
 
+/// Forgets that decks are on the website: the account they were shared with is gone.
+pub fn unshare_all(ui: &AppWindow) {
+    on_shelf(|shelf| {
+        for deck in &mut shelf.decks {
+            deck.shared = None;
+        }
+        save(shelf);
+    });
+    show_again(ui);
+}
+
 /// Puts a new deck with the others and opens it.
 pub fn put(ui: &AppWindow, deck: Deck) {
     let id = on_shelf(|shelf| {

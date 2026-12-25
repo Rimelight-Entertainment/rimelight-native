@@ -5,6 +5,7 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
 import { FormField } from "@rimelight_ui/components/field.slint";
+import { Switch } from "@rimelight_ui/components/switch.slint";
 import { Select } from "@rimelight_ui/components/select.slint";
 import { KeyboardShortcutsSettings, KeyboardShortcutSection } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
 
@@ -13,10 +14,12 @@ export global SettingsState {
     in property <string> theme: "system";
     in property <string> language: "en";
     in property <string> zoom: "100";
+    in property <bool> notices: true;
 
     callback theme-picked(string);
     callback language-picked(string);
     callback zoom-picked(string);
+    callback notices-picked(bool);
 
     in-out property <[KeyboardShortcutSection]> keyboard-sections;
     in-out property <bool> keyboard-any-changed: false;
@@ -97,6 +100,17 @@ export component SettingsContent inherits VerticalLayout {
                 value: SettingsState.zoom;
                 update-value(value) => { SettingsState.zoom-picked(value); }
             }
+        }
+    }
+
+    Part {
+        name: @tr("Notifications");
+
+        Switch {
+            label: @tr("Show them in Windows too");
+            description: @tr("When a deck you follow changes, or an author you follow shares a new one. The bell always has them.");
+            checked: SettingsState.notices;
+            update-checked(on) => { SettingsState.notices-picked(on); }
         }
     }
 

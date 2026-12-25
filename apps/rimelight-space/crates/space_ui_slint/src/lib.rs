@@ -198,6 +198,7 @@ space_area_content::wire_game_releases!(
     ReleaseChangeItem,
     PatchTextItem,
     GameSuggestionsState,
+    GameSharedState,
     TableDataRow
 );
 

@@ -1,5 +1,5 @@
 //! Game releases (`/p/:key/content/releases`), over a server kept in memory: a candidate from a ready draft, its approval, the
-//! test slot and going live. Then its patch notes, opening the wiki and what players suggest about it.
+//! test slot and going live. Then its patch notes, opening the wiki, what players suggest about it and the decks they share.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -11,7 +11,9 @@ use space_client::api::{ApiClient, BoxFuture, HttpRequest, HttpResponse, Method,
 use space_client::error::ClientError;
 use space_client::session_store::{MemorySessionStore, SessionStore as _, StoredSession};
 use space_page_kit::page_data::DataSource;
-use space_ui::slint_ui::{AppWindow, GameReleasesState, GameSuggestionsState, app_shell};
+use space_ui::slint_ui::{
+    AppWindow, GameReleasesState, GameSharedState, GameSuggestionsState, app_shell,
+};
 use space_ui::theme::ThemeMode;
 
 const FRUIT: &str = "00000000-0000-4000-8000-000000000001";
@@ -40,6 +42,8 @@ struct Server {
     emergency: Mutex<Vec<(String, Value)>>,
     /// The status of the one suggestion there is.
     suggestion: Mutex<String>,
+    /// What was decided about the one shared deck.
+    shared: Mutex<Option<Value>>,
 }
 
 fn apple() -> Value {
@@ -107,6 +111,7 @@ impl Server {
                     assert_eq!(sent["draft"], "fruit.apple");
                     *suggestion = sent["status"].as_str().unwrap().into();
                 }
+                "/builds/bcdf2345/decide" => *self.shared.lock().unwrap() = Some(sent),
                 "/releases/1/revoke" | "/blocks" | "/blocks/4/lift" | "/maintenance"
                 | "/maintenance/open" => {
                     let step = (path.to_string(), sent);
@@ -157,6 +162,19 @@ impl Server {
             }
             "/releases/1/contents" => {
                 json!({ "types": types(), "languages": [], "records": [apple()], "unseen": [], "next": null })
+            }
+            _ if path.starts_with("/builds?") => {
+                let removed = self.shared.lock().unwrap().is_some();
+                let one = json!({ "address": "bcdf2345", "name": "Wolves", "notes": "Be quick.", "version": "0.1.0",
+                    "visibility": "everyone", "updated_at": "2026-12-23T10:00:00.000Z", "featured": false,
+                    "removed_reason": removed.then_some("Spam"), "author": "Bo", "about": "", "blocked": removed,
+                    "reports": if removed { json!([]) } else { json!([{ "kind": "spam", "text": "Gold" }]) } });
+                let wanted = if removed {
+                    "/builds?view=removed&q=wo%20lf"
+                } else {
+                    "/builds?view=reported&q="
+                };
+                json!({ "reported": u32::from(!removed), "builds": if path == wanted { json!([one]) } else { json!([]) } })
             }
             _ if path.starts_with("/suggestions?") => {
                 let now = if suggestion.is_empty() {
@@ -399,4 +417,24 @@ pub fn a_draft_goes_live_step_by_step() {
         queue.get_statuses().row_data(2).unwrap().label,
         "Accepted (1)"
     );
+
+    // A reported deck is removed, and its author stopped. It is then in the list of removed ones.
+    ui.invoke_content_opened("/p/GAME/content/shared".into());
+    let decks = ui.global::<GameSharedState>();
+    wait_until(|| !decks.get_busy() && decks.get_table_rows().row_count() == 1);
+    assert_eq!(decks.get_views().row_data(0).unwrap().label, "Reported (1)");
+    decks.invoke_open("bcdf2345".into());
+    assert_eq!(decks.get_reports(), "Spam or advertisement: Gold");
+    assert!(decks.get_can_block() && decks.get_can_feature() && !decks.get_removed());
+    decks.invoke_decide("remove".into(), "Spam".into(), true);
+    wait_until(|| !decks.get_busy() && decks.get_table_rows().row_count() == 0);
+    assert!(!decks.get_dialog_open());
+    assert_eq!(
+        *server.shared.lock().unwrap(),
+        Some(json!({ "action": "remove", "reason": "Spam", "block": true }))
+    );
+    decks.invoke_look("removed".into(), "wo lf".into());
+    wait_until(|| !decks.get_busy() && decks.get_table_rows().row_count() == 1);
+    decks.invoke_open("bcdf2345".into());
+    assert!(decks.get_removed() && !decks.get_can_feature());
 }

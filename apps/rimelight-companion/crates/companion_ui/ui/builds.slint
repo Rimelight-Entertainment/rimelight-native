@@ -259,8 +259,8 @@ export component BuildPage inherits Rectangle {
                     text: @tr("Staff removed this deck, so only you see it. Their reason: {}", root.view.reason);
                     color: Tokens.status-danger;
                 }
-                HorizontalLayout {
-                    alignment: start;
+                // Goes on in the next line when the window is narrow.
+                FlexboxLayout {
                     spacing: Tokens.space-2;
                     Body {
                         text: root.view.author == "" ? @tr("By a former player") : @tr("By");
@@ -289,8 +289,7 @@ export component BuildPage inherits Rectangle {
                         click => { Companion.open(root.view.original-route); }
                     }
                 }
-                HorizontalLayout {
-                    alignment: start;
+                FlexboxLayout {
                     spacing: Tokens.space-2;
                     Button {
                         label: root.view.mine ? @tr("Change it") : @tr("Make my own copy");
@@ -371,6 +370,10 @@ export component BuildPage inherits Rectangle {
                         }
                         Caption {
                             text: card.detail;
+                            // Gives way when the window is narrow.
+                            min-width: 0px;
+                            wrap: no-wrap;
+                            overflow: elide;
                             vertical-alignment: center;
                         }
                         Body {

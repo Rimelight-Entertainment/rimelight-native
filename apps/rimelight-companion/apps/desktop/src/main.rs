@@ -16,11 +16,19 @@
 
 use std::process::ExitCode;
 
+use companion_ui::online::APP_ID;
 use companion_ui::shell::{Start, is_route, route_from_link, run};
 use rimelight_ui_kit::theme::Mode;
 
 fn main() -> ExitCode {
     set_log_file();
+    // Windows shows the app's notices only for an id it knows.
+    #[cfg(windows)]
+    if let Err(reason) =
+        rimelight_platform::register_app_user_model_id(APP_ID, "Rimelight Companion")
+    {
+        rimelight_platform::log_line(&format!("notices may not show: {reason}"));
+    }
     let started = read_arguments(std::env::args().skip(1))
         .and_then(|start| run(start).map_err(|error| error.to_string()));
     match started {

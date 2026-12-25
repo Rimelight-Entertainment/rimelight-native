@@ -4,14 +4,16 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use companion_core::Language;
 use companion_core::decks::{Deck, Difference, Shared, Snapshot};
 use companion_core::nav::Route;
+use companion_core::news::{Item, News, What};
 use companion_core::online::{self, Author, Build, Me, Mine, Online as Website, Problem, Search};
 use companion_core::pack::fold;
 use companion_core::store::Content;
@@ -19,17 +21,23 @@ use ehttp::Method;
 use rimelight_ui_kit::toast::{Tone, announce};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use slint::{ComponentHandle as _, SharedString};
+use slint::{ComponentHandle as _, SharedString, Timer, TimerMode};
 
 use crate::decks;
 use crate::generated::{
-    AccountView, AppWindow, AuthorView, BuildView, Builds, BuildsView, Companion, KnownRow, Online,
-    OriginalView, SelectItem, ShareView, TableDataRow,
+    AccountView, AppWindow, AuthorView, BuildView, Builds, BuildsView, Companion, KnownRow,
+    NotificationRow, Online, OriginalView, SelectItem, ShareView, Shell, TableDataRow,
 };
 use crate::pages::{ask, language, model, show_again};
 
 /// How long an answer is good for.
 const GOOD_FOR: Duration = Duration::from_secs(120);
+/// How often the app looks for something new.
+const LOOK_AGAIN: Duration = Duration::from_secs(600);
+/// The most notices Windows shows for one look.
+const AT_ONCE: usize = 3;
+/// The id Windows knows the app by.
+pub const APP_ID: &str = "velopack.RimelightCompanion";
 /// How many decks the website gives at once.
 const PAGE: usize = 30;
 /// The tags in the order the page of a deck shows them.
@@ -56,6 +64,10 @@ struct State {
     window: slint::Weak<AppWindow>,
     /// Runs when the name of a deck is known or another one.
     renamed: Rc<dyn Fn()>,
+    news: News,
+    /// Whether Windows shows what is new too.
+    notices: bool,
+    _timer: Timer,
 }
 
 thread_local! {
@@ -126,9 +138,167 @@ fn arrive(ui: &AppWindow, path: &str, turn: u32, answer: Result<Vec<u8>, Problem
         Some(state.renamed.clone())
     });
     if let Some(renamed) = renamed.flatten() {
+        if path == online::mine() {
+            take_news(ui);
+        }
         show_again(ui);
         renamed();
     }
+}
+
+/// Asks for what belongs to the player, so `take_news` can compare it.
+fn look_for_news() {
+    let signed_in = with(|state| {
+        if let Some(kept) = state.kept.get_mut(&online::mine()) {
+            kept.asked = None;
+        }
+        state.site.signed_in()
+    });
+    if signed_in == Some(true) {
+        look::<Mine>(&online::mine());
+    }
+}
+
+/// Puts what is new since the last look in the bell, and shows it in Windows.
+fn take_news(ui: &AppWindow) {
+    let answer = with(|state| state.kept.get(&online::mine())?.answer.clone()).flatten();
+    let Look::Got(mine) = read::<Mine>(answer) else {
+        return;
+    };
+    let fresh = with(|state| (state.news.look(&mine, seconds()), state.notices));
+    show_news(ui);
+    let Some((fresh, true)) = fresh else { return };
+    let language = language();
+    for item in fresh.iter().take(AT_ONCE) {
+        let (title, body) = telling(item, language);
+        let notice = rimelight_platform::OsNotification {
+            id: item.address.clone(),
+            title,
+            body,
+        };
+        let (window, address) = (ui.as_weak(), item.address.clone());
+        let clicked = move || {
+            let _ = window.upgrade_in_event_loop(move |ui| {
+                #[cfg(windows)]
+                rimelight_platform::focus_window(ui.window());
+                open_news(&ui, &address);
+            });
+        };
+        if let Err(reason) =
+            rimelight_platform::show_notification(APP_ID, &notice, Box::new(clicked))
+        {
+            rimelight_platform::log_line(&format!("a notice was not shown: {reason}"));
+        }
+    }
+}
+
+fn seconds() -> u64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH);
+    since.unwrap_or_default().as_secs()
+}
+
+/// A notice's title and the line under it.
+fn telling(item: &Item, language: Language) -> (String, String) {
+    let author = item.author.as_deref();
+    let author = author.unwrap_or(language.pick("Former player", "Ex-jogador"));
+    let (title, body) = match item.what {
+        What::Changed => (
+            language.pick(
+                "A deck you follow changed",
+                "Um baralho que você segue mudou",
+            ),
+            language.pick("{} by {author}", "{}, de {author}"),
+        ),
+        What::New => (
+            language.pick("New deck by {author}", "Novo baralho de {author}"),
+            "{}",
+        ),
+        What::Removed => (
+            language.pick("Staff removed your deck", "A equipe removeu seu baralho"),
+            language.pick("{}. Open it to read why", "{}. Abra para ler o motivo"),
+        ),
+    };
+    let fill = |text: &str| text.replace("{author}", author).replace("{}", &item.name);
+    (fill(title), fill(body))
+}
+
+/// How long ago something was.
+fn ago(seconds: u64, language: Language) -> String {
+    let (count, unit) = match seconds / 60 {
+        0 => return language.pick("now", "agora").to_owned(),
+        minutes @ 1..60 => (minutes, "min"),
+        minutes @ 60..1440 => (minutes / 60, "h"),
+        minutes => (minutes / 1440, "d"),
+    };
+    format!("{count} {unit}")
+}
+
+/// Fills the bell.
+fn show_news(ui: &AppWindow) {
+    let (now, language) = (seconds(), language());
+    let row = |item: &Item| {
+        let (title, body) = telling(item, language);
+        NotificationRow {
+            id: item.address.as_str().into(),
+            title: title.into(),
+            body: body.into(),
+            time: ago(now.saturating_sub(item.at), language).into(),
+            route: Route::Build(item.address.clone()).path().into(),
+            unread: item.unread,
+        }
+    };
+    let rows = with(|state| state.news.items().iter().map(row).collect::<Vec<_>>());
+    let rows = rows.unwrap_or_default();
+    let unread = rows.iter().filter(|row| row.unread).count();
+    let shell = ui.global::<Shell>();
+    shell.set_notification_count(i32::try_from(unread).unwrap_or(i32::MAX));
+    shell.set_notifications(model(rows));
+}
+
+/// Opens the deck a notice is about.
+fn open_news(ui: &AppWindow, address: &str) {
+    with(|state| {
+        state.news.read(address);
+        // What is kept may be from before the change.
+        if let Some(kept) = state.kept.get_mut(&online::build(address)) {
+            kept.asked = None;
+        }
+    });
+    show_news(ui);
+    open(ui, &Route::Build(address.to_owned()));
+}
+
+fn wire_news(ui: &AppWindow) {
+    let shell = ui.global::<Shell>();
+    let window = ui.as_weak();
+    let on = move |f: fn(&AppWindow, &str)| {
+        let window = window.clone();
+        move |id: &str| {
+            if let Some(ui) = window.upgrade() {
+                f(&ui, id);
+            }
+        }
+    };
+    // The times are as of when it is opened.
+    let clicked = on(|ui, _| show_news(ui));
+    shell.on_notifications_clicked(move || clicked(""));
+    let opened = on(open_news);
+    shell.on_notification_opened(move |id, _| opened(&id));
+    let dismissed = on(|ui, id| {
+        with(|state| state.news.dismiss(id));
+        show_news(ui);
+    });
+    shell.on_notification_dismissed(move |id| dismissed(&id));
+    let all = on(|ui, _| {
+        with(|state| state.news.read_all());
+        show_news(ui);
+    });
+    shell.on_notifications_read_all(move || all(""));
+}
+
+/// Whether Windows shows what is new.
+pub fn set_notices(on: bool) {
+    with(|state| state.notices = on);
 }
 
 /// Makes every answer old.
@@ -145,7 +315,12 @@ fn refresh(ui: &AppWindow) {
 
 /// Forgets every answer: they were for another player.
 fn forget(ui: &AppWindow) {
-    with(|state| state.kept.clear());
+    with(|state| {
+        state.kept.clear();
+        state.news.forget();
+    });
+    show_news(ui);
+    look_for_news();
     show_again(ui);
 }
 
@@ -276,18 +451,27 @@ fn with_tag(tags: &str, tag: &str, on: bool) -> String {
     kept.join(" ")
 }
 
-/// Reads who is signed in and answers the pages. `renamed` runs when the name of a deck is known.
-pub fn start(ui: &AppWindow, server: &str, renamed: impl Fn() + 'static) {
+/// Reads who is signed in and answers the pages. `folder` keeps what the bell shows. `renamed` runs when the name of a deck is
+/// known.
+pub fn start(ui: &AppWindow, server: &str, folder: &Path, renamed: impl Fn() + 'static) {
+    let timer = Timer::default();
+    timer.start(TimerMode::Repeated, LOOK_AGAIN, look_for_news);
     let state = State {
         site: Arc::new(Website::new(server)),
         kept: HashMap::new(),
         stop: None,
         window: ui.as_weak(),
         renamed: Rc::new(renamed),
+        news: News::load(folder),
+        notices: true,
+        _timer: timer,
     };
     STATE.with(|cell| *cell.borrow_mut() = Some(state));
     wire_account(ui);
     wire_builds(ui);
+    wire_news(ui);
+    show_news(ui);
+    look_for_news();
 }
 
 fn wire_account(ui: &AppWindow) {
@@ -317,6 +501,22 @@ fn wire_account(ui: &AppWindow) {
             |ui, ()| forget(ui),
         );
     }));
+    let window = ui.as_weak();
+    global.on_delete_account(move |keep| {
+        let Some(ui) = window.upgrade() else { return };
+        let body = json!({ "builds": if keep { "keep" } else { "delete" } });
+        let work = move |site: &Website| {
+            site.send(Method::DELETE, online::ME, Some(&body))?;
+            site.sign_out();
+            Ok(())
+        };
+        act(&ui, work, |ui, ()| {
+            decks::unshare_all(ui);
+            forget(ui);
+            let text = language().pick("Your account is deleted", "Sua conta foi excluída");
+            announce(Tone::Success, text);
+        });
+    });
     global.on_retry(on(refresh));
     global.on_cancel(|| {
         with(|state| {
@@ -932,6 +1132,34 @@ mod tests {
         assert_eq!(find("enorme ana", "", ""), ["Énorme pack"]);
         assert_eq!(find("joao", "", ""), ["Bears"]);
         assert_eq!(find("", "fast", ""), ["Énorme pack"]);
+    }
+
+    #[test]
+    fn a_notice_reads_well() {
+        let item = Item {
+            what: What::Changed,
+            address: "bcdf2345".to_owned(),
+            name: "Wolves".to_owned(),
+            author: Some("Ana".to_owned()),
+            at: 0,
+            unread: true,
+        };
+        let (title, body) = telling(&item, Language::English);
+        assert_eq!(
+            (title.as_str(), body.as_str()),
+            ("A deck you follow changed", "Wolves by Ana")
+        );
+        let new = Item {
+            what: What::New,
+            author: None,
+            ..item
+        };
+        assert_eq!(
+            telling(&new, Language::Portuguese).0,
+            "Novo baralho de Ex-jogador"
+        );
+        let times = [30, 60, 3_599, 3_600, 86_399, 172_800].map(|s| ago(s, Language::English));
+        assert_eq!(times, ["now", "1 min", "59 min", "1 h", "23 h", "2 d"]);
     }
 
     #[test]

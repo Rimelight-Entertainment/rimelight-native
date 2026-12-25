@@ -1,0 +1,222 @@
+// What players share from Rimelight Companion (/p/:key/content/shared), for the moderators: the decks of a list on the shared
+// Table, and a dialog that decides about one. Rust fills it.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Size, PageLoadState, UiPalette, ButtonVariant, CheckState, TableAggregation } from "@rimelight_design/generated/enums.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
+import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
+import { Textarea } from "@rimelight_ui/components/textarea.slint";
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+
+export global GameSharedState {
+    in-out property <PageLoadState> state: PageLoadState.loading;
+    in-out property <string> error;
+    // The lists, with how many are reported.
+    in-out property <[SelectItem]> views;
+    in-out property <string> view: "reported";
+    in-out property <string> words;
+    in-out property <[TableDataRow]> table-rows;
+    // A request is on its way.
+    in-out property <bool> busy;
+
+    in-out property <bool> dialog-open;
+    in-out property <string> title;
+    in-out property <string> text;
+    in-out property <string> facts;
+    in-out property <string> reports;
+    in-out property <string> reason;
+    in-out property <bool> block;
+    in-out property <bool> removed;
+    in-out property <bool> featured;
+    in-out property <bool> can-feature;
+    in-out property <bool> can-block;
+    in-out property <string> dialog-error;
+
+    callback reload();
+    callback look(view: string, words: string);
+    callback open(string);
+    // keep, remove, restore, feature or unfeature.
+    callback decide(action: string, reason: string, block: bool);
+    callback cancel();
+}
+
+export component GameSharedPage inherits Rectangle {
+    background: Tokens.surface-base;
+    in property <string> route;
+    callback opened(string);
+    init => { root.opened(root.route); }
+    changed route => { root.opened(root.route); }
+
+    // The Deck column takes the width the others leave.
+    property <[TableColumn]> columns: [
+        { id: "0", header: "Deck", field: "", width: max(200px, root.width - 2 * Tokens.space-4 - 480px), sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "1", header: "Author", field: "", width: 200px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "2", header: "Reports", field: "", width: 100px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "3", header: "Changed on", field: "", width: 180px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+    ];
+
+    VerticalLayout {
+        padding: Tokens.space-4;
+        spacing: Tokens.space-3;
+
+        HorizontalLayout {
+            spacing: Tokens.space-3;
+            Select {
+                width: 220px;
+                items: GameSharedState.views;
+                value: GameSharedState.view;
+                aria-label: "List";
+                update-value(v) => {
+                    GameSharedState.view = v;
+                    GameSharedState.look(v, GameSharedState.words);
+                }
+            }
+            find := Input {
+                width: 280px;
+                value <=> GameSharedState.words;
+                leading-icon: "search";
+                placeholder: "Name, author or link code";
+                aria-label: "Find a deck";
+                submit(value) => { GameSharedState.look(GameSharedState.view, value); }
+            }
+            Button {
+                label: "Find";
+                variant: ButtonVariant.outline;
+                click => { GameSharedState.look(GameSharedState.view, GameSharedState.words); }
+            }
+            Text {
+                text: GameSharedState.error;
+                color: Tokens.text-muted;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            if GameSharedState.error != "" : Button {
+                label: "Try again";
+                variant: ButtonVariant.ghost;
+                click => { GameSharedState.reload(); }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+            if GameSharedState.table-rows.length > 0 : Table {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                caption: "Shared decks";
+                columns: root.columns;
+                data: GameSharedState.table-rows;
+                row-activate(id) => { GameSharedState.open(id); }
+            }
+            if GameSharedState.table-rows.length == 0 && GameSharedState.error == "" : Text {
+                text: GameSharedState.state == PageLoadState.loading ? "Loading…" : (GameSharedState.view == "reported" ? "Nothing is reported." : "No decks here.");
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                color: Tokens.text-muted;
+            }
+        }
+    }
+
+    dialog := Modal {
+        size: Size.lg;
+        closed => {
+            if GameSharedState.dialog-open {
+                GameSharedState.cancel();
+            }
+        }
+
+        ModalHeader { title: GameSharedState.title; }
+
+        ModalBody {
+            ScrollView {
+                height: min(TooltipBounds.height * 0.6, 460px);
+
+                VerticalLayout {
+                    alignment: start;
+                    spacing: Tokens.space-4;
+                    // Room for the scroll bar.
+                    padding-right: Tokens.space-4;
+
+                    if GameSharedState.reports != "" : FormField {
+                        label: "Reports";
+                        Text { text: GameSharedState.reports; color: Tokens.text-primary; wrap: word-wrap; }
+                    }
+                    if GameSharedState.text != "" : FormField {
+                        label: "The author's notes";
+                        Text { text: GameSharedState.text; color: Tokens.text-primary; wrap: word-wrap; }
+                    }
+                    Text { text: GameSharedState.facts; color: Tokens.text-muted; wrap: word-wrap; }
+                    if !GameSharedState.removed : FormField {
+                        label: "Reason to remove it";
+                        description: "The author reads it.";
+                        Textarea {
+                            value: GameSharedState.reason;
+                            aria-label: "Reason to remove it";
+                            rows: 3;
+                            update-value(t) => { GameSharedState.reason = t; }
+                        }
+                    }
+                    if !GameSharedState.removed && GameSharedState.can-block : Checkbox {
+                        label: "When it is removed, also stop the author from sharing";
+                        checked: GameSharedState.block ? CheckState.checked : CheckState.unchecked;
+                        update-checked(state) => { GameSharedState.block = state == CheckState.checked; }
+                    }
+                }
+            }
+        }
+
+        ModalFooter {
+            if GameSharedState.dialog-error != "" : Text {
+                text: GameSharedState.dialog-error;
+                color: Tokens.status-danger-text-on-surface;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            Button { label: "Close"; variant: ButtonVariant.ghost; click => { dialog.close(); } }
+            if GameSharedState.can-feature : Button {
+                label: GameSharedState.featured ? "Stop featuring" : "Feature";
+                variant: ButtonVariant.outline;
+                disabled: GameSharedState.busy;
+                click => { GameSharedState.decide(GameSharedState.featured ? "unfeature" : "feature", "", false); }
+            }
+            if GameSharedState.removed : Button {
+                label: "Put it back";
+                color: UiPalette.primary;
+                disabled: GameSharedState.busy;
+                click => { GameSharedState.decide("restore", "", false); }
+            }
+            if !GameSharedState.removed : Button {
+                label: "Remove";
+                color: UiPalette.error;
+                disabled: GameSharedState.busy || GameSharedState.reason == "";
+                click => { GameSharedState.decide("remove", GameSharedState.reason, GameSharedState.block); }
+            }
+            if !GameSharedState.removed && GameSharedState.reports != "" : Button {
+                label: "Nothing wrong with it";
+                color: UiPalette.primary;
+                disabled: GameSharedState.busy;
+                click => { GameSharedState.decide("keep", "", false); }
+            }
+        }
+    }
+
+    // The dialog follows the deck that Rust shows.
+    property <bool> dialog-open: GameSharedState.dialog-open;
+    changed dialog-open => {
+        if root.dialog-open {
+            dialog.show();
+        } else {
+            dialog.close();
+        }
+    }
+}

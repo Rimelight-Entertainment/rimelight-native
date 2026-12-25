@@ -24,6 +24,7 @@ pub mod collections;
 pub mod game;
 pub mod game_form;
 pub mod game_releases;
+pub mod game_shared;
 pub mod game_suggestions;
 pub mod home;
 pub mod page;
@@ -1048,18 +1049,19 @@ macro_rules! wire_game_content {
     };
 }
 
-/// The releases and suggestions pages of game content ([`game_releases`], [`game_suggestions`]): their state globals and structs
-/// from `@space_area_content/game-releases.slint` and `game-suggestions.slint`. Call it next to [`wire_content!`], whose glue it uses.
+/// The pages about the game's releases and its players ([`game_releases`], [`game_suggestions`], [`game_shared`]): their state globals
+/// and structs from the `game-*.slint` files of `@space_area_content`. Call it next to [`wire_content!`], whose glue it uses.
 #[macro_export]
 macro_rules! wire_game_releases {
     (
         $AppWindow:ident, $ReleasesState:ident, $ReleaseChangeItem:ident, $PatchTextItem:ident,
-        $SuggestionsState:ident, $TableDataRow:ident $(,)?
+        $SuggestionsState:ident, $SharedState:ident, $TableDataRow:ident $(,)?
     ) => {
         const _: () = {
             use $crate::game_releases::{
                 Answers, ReleaseChange, ReleaseLine, ReleaseReview, ReleasesWindow,
             };
+            use $crate::game_shared::{Decision, SharedLine, SharedView, SharedWindow};
             use $crate::game_suggestions::{SuggestionLine, SuggestionView, SuggestionsWindow};
             use $crate::space_page_kit::__slint::ComponentHandle;
             use $crate::space_page_kit::load::LoadState;
@@ -1217,6 +1219,75 @@ macro_rules! wire_game_releases {
                 }
                 fn on_cancel(&self, f: impl Fn() + 'static) {
                     ComponentHandle::global::<$ReleasesState>(self).on_cancel(f);
+                }
+            }
+
+            impl SharedWindow for $AppWindow {
+                fn show_state(&self, state: LoadState) {
+                    ComponentHandle::global::<$SharedState>(self)
+                        .set_state(content_glue::load_state(state));
+                }
+                fn show_error(&self, text: &str) {
+                    ComponentHandle::global::<$SharedState>(self).set_error(text.into());
+                }
+                fn show_decks(&self, views: Vec<(String, String)>, rows: Vec<SharedLine>) {
+                    let g = ComponentHandle::global::<$SharedState>(self);
+                    g.set_views(content_glue::select_options(views));
+                    let rows = rows.into_iter().map(|r| $TableDataRow {
+                        id: r.id.into(),
+                        cells: content_glue::strings(vec![r.name, r.author, r.reports, r.changed]),
+                        ..Default::default()
+                    });
+                    g.set_table_rows(content_glue::model(rows.collect()));
+                }
+                fn show_deck(&self, deck: Option<SharedView>) {
+                    let g = ComponentHandle::global::<$SharedState>(self);
+                    let Some(d) = deck else {
+                        g.set_dialog_open(false);
+                        return;
+                    };
+                    g.set_title(d.title.into());
+                    g.set_text(d.text.into());
+                    g.set_facts(d.facts.into());
+                    g.set_reports(d.reports.into());
+                    g.set_reason(Default::default());
+                    g.set_block(false);
+                    g.set_removed(d.removed);
+                    g.set_featured(d.featured);
+                    g.set_can_feature(d.can_feature);
+                    g.set_can_block(d.can_block);
+                    g.set_dialog_open(true);
+                }
+                fn show_busy(&self, busy: bool) {
+                    ComponentHandle::global::<$SharedState>(self).set_busy(busy);
+                }
+                fn show_dialog_error(&self, text: &str) {
+                    ComponentHandle::global::<$SharedState>(self).set_dialog_error(text.into());
+                }
+                fn on_reload(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$SharedState>(self).on_reload(f);
+                }
+                fn on_look(&self, f: impl Fn(String, String) + 'static) {
+                    ComponentHandle::global::<$SharedState>(self)
+                        .on_look(move |view, words| f(view.to_string(), words.to_string()));
+                }
+                fn on_open(&self, f: impl Fn(String) + 'static) {
+                    ComponentHandle::global::<$SharedState>(self)
+                        .on_open(move |id| f(id.to_string()));
+                }
+                fn on_decide(&self, f: impl Fn(Decision) + 'static) {
+                    ComponentHandle::global::<$SharedState>(self).on_decide(
+                        move |action, reason, block| {
+                            f(Decision {
+                                action: action.to_string(),
+                                reason: reason.to_string(),
+                                block,
+                            })
+                        },
+                    );
+                }
+                fn on_cancel(&self, f: impl Fn() + 'static) {
+                    ComponentHandle::global::<$SharedState>(self).on_cancel(f);
                 }
             }
 

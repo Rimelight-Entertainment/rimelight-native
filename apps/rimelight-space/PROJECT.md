@@ -1123,7 +1123,7 @@ Still to do, with the cutover of P1 and P4: apply `20261224172906_game_emergency
 | Step | What | State |
 |---|---|---|
 | 1 | Frame, Home, settings, database, search and patch notes, on Windows | Done. The installer and updates come with the launch |
-| 2 | Accounts, Tale C decks, publishing, following, copies, sharing, profiles, reports and the moderation queue | In progress. Built in the app and on the website: accounts, decks kept offline and shared by code or link, voting, following, copies that show what their original changed, authors, blocking and reports. Left: the moderation screen in Space, deleting an account (section 13; the website has no such button yet), notifications about what a player follows, and applying `20261225175952_player_builds` to the live database |
+| 2 | Accounts, Tale C decks, publishing, following, copies, sharing, profiles, reports and the moderation queue | Built: accounts, decks kept offline and shared by code or link, voting, following, copies that show what their original changed, authors, blocking, reports, deleting an account, and notifications about what a player follows (the bell and Windows). Moderators work in Space under Content, Players' decks (`/p/:key/content/shared`). Left: applying `20261225175952_player_builds` to the live database |
 | 3 | Guides, with their editor | |
 | 4 | Overlays, starting with quick lookup | |
 | 5 | The same features on the website | |
@@ -1245,7 +1245,7 @@ Claims about Unreal localization, cooking, reference structs and floating-point 
 | ID | Slice | Status | Summary |
 |---|---|---|---|
 | CMS | Content (wiki, docs, blog, franchise) moves from the rimelight.com CMS into Space | **next (main track)** | Per-scope content with a Slint block editor in `rimelight-rs`, CRDT co-editing and phone parity; rimelight.com renders published content at today's URLs. Owner review 1 done 2026-11-24. Steps CMS.0–CMS.8 in decision 0049 |
-| GC | Grand Tale content platform | P0 to P6 built; the move of the live content waits for the database. P8 step 1 done, step 2 in progress | Game content edited in Space and published as versioned releases to the game, wiki, companion app and API. Plan and phases P0 to P9 in "Grand Tale content platform" above |
+| GC | Grand Tale content platform | P0 to P6 built; the move of the live content waits for the database. P8 step 1 done, step 2 built | Game content edited in Space and published as versioned releases to the game, wiki, companion app and API. Plan and phases P0 to P9 in "Grand Tale content platform" above |
 | S0 | Shell baseline | done | Rail, sidebar, tabs, splits, status bar, quick action, palette, phone shell. Milestone gate passed 2026-11-12 |
 | SA | Sign-in (Auth0) | in progress | Backend-brokered sign-in via the shared rimelight.com app (decision 0014). Desktop, web and Android built; online only with a full-window "Connection lost" overlay (decision 0035). Not yet run against Auth0 or on a device |
 | SP | People: profiles, directory, org chart, user admin | in progress | Schema, 300-person fixture seed, People API, Employees, Profile, Teams / org chart, Departments and Admin pages (decisions 0019–0025). Owner review pending |

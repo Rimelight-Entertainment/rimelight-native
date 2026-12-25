@@ -4,7 +4,7 @@
 //! the same page of the new project. The live children and the counts are mock data (`shell::mock_children`,
 //! `shell::mock_count`). The current project is a per-thread state, so each test sets it first and restores it at the end.
 
-use slint::Model as _;
+use slint::{ComponentHandle as _, Model as _};
 use space_nav::Area;
 use space_page_kit::projects;
 use space_ui::slint_ui::Shell;
@@ -70,6 +70,7 @@ pub fn project_tree_lists_each_project_page_for_the_current_key() {
         "/p/:key/content",
         "/p/:key/content/releases",
         "/p/:key/content/suggestions",
+        "/p/:key/content/shared",
         "/p/:key/wiki",
         "/p/:key/blog",
         "/p/:key/docs",

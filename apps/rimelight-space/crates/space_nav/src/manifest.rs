@@ -386,6 +386,13 @@ const PROJECT_DOCUMENTS: &[Row] = &[
         "message-square",
     ),
     (
+        "/p/:key/content/shared",
+        "Players' decks",
+        &[T::List],
+        6,
+        "users",
+    ),
+    (
         "/p/:key/content/pages/:page",
         "Game page",
         &[T::Doc],

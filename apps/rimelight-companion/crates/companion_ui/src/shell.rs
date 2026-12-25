@@ -410,6 +410,7 @@ pub fn run(start: Start) -> Result<(), slint::PlatformError> {
     ));
     apply_theme(&ui, mode.get());
     apply_zoom(&ui, settings.zoom.clamp(50.0, 150.0));
+    ui.global::<SettingsState>().set_notices(settings.notices);
     apply_language(&ui, Language::from_code(&settings.language));
 
     let toasts = Toasts::start(&ui);
@@ -475,7 +476,8 @@ pub fn run(start: Start) -> Result<(), slint::PlatformError> {
         }
     };
     decks::start(&ui, &folder, retitle());
-    online::start(&ui, &server, retitle());
+    online::start(&ui, &server, &folder, retitle());
+    online::set_notices(settings.notices);
     pages::start(&ui, ContentStore::new(&folder, &server), retitle());
 
     // The saved workspaces come back as they were. A start page that isn't the focused one opens as a new tab.
@@ -549,6 +551,16 @@ fn wire_settings(ui: &AppWindow, shell: &Rc<AppShell>, prefs: &Rc<Prefs>, mode: 
                 1 => Language::Portuguese,
                 _ => Language::English,
             });
+        });
+    }
+    {
+        let (weak, prefs) = (ui.as_weak(), prefs.clone());
+        state.on_notices_picked(move |on| {
+            if let Some(ui) = weak.upgrade() {
+                ui.global::<SettingsState>().set_notices(on);
+            }
+            online::set_notices(on);
+            prefs.change(|settings| settings.notices = on);
         });
     }
     state.on_language_picked(move |code| set_language(Language::from_code(&code)));

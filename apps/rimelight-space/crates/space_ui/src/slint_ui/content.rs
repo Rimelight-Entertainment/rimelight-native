@@ -15,7 +15,9 @@ use space_area_content::page::{self, EditorBinder, EditorHandle, PageDeps, Targe
 use space_area_content::presence;
 use space_area_content::routes::{self, Route};
 use space_area_content::scope::{Scope, ScopeReady, ready_scope};
-use space_area_content::{collections, game, game_releases, game_suggestions, home, review};
+use space_area_content::{
+    collections, game, game_releases, game_shared, game_suggestions, home, review,
+};
 use space_page_kit::load::LoadState;
 use space_page_kit::page_data::DataCell;
 use space_page_kit::projects;
@@ -65,7 +67,8 @@ fn editor_binder(window: slint::Weak<AppWindow>) -> EditorBinder {
 }
 
 /// The content page kind of a route, for the shell's `content-kind` callback: "home", "page", "page-types",
-/// "reviews", "game", "game-releases", "game-suggestions", or "" when the route is not a content page.
+/// "reviews", "game", "game-releases", "game-suggestions",
+/// "game-shared", or "" when the route is not a content page.
 pub fn kind(route: &str) -> &'static str {
     match routes::parse(route) {
         Some(Route::ScopeHome(..)) => "home",
@@ -75,6 +78,7 @@ pub fn kind(route: &str) -> &'static str {
         Some(Route::Game(_)) => "game",
         Some(Route::GameReleases) => "game-releases",
         Some(Route::GameSuggestions) => "game-suggestions",
+        Some(Route::GameShared) => "game-shared",
         None => "",
     }
 }
@@ -261,6 +265,7 @@ pub fn open(ui: &AppWindow, cx: &Context, route: &str) {
         Route::Game(key) => game::wire(ui, cx.data.clone(), key).load(),
         Route::GameReleases => game_releases::wire(ui, cx.data.clone()).load(),
         Route::GameSuggestions => game_suggestions::wire(ui, cx.data.clone()).load(),
+        Route::GameShared => game_shared::wire(ui, cx.data.clone()).load(),
         Route::Reviews => {
             let view = review::wire_reviews(ui, cx.data.clone());
             view.set_scopes(review_scopes());

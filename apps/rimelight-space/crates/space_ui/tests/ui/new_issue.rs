@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use slint::Model;
+use slint::{ComponentHandle as _, Model};
 use space_page_kit::projects;
 use space_ui::slint_ui::Shell;
 use space_ui::slint_ui::app_shell;

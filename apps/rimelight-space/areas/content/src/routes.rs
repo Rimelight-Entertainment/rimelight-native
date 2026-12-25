@@ -68,6 +68,8 @@ pub enum Route {
     GameReleases,
     /// What players suggest about the wiki.
     GameSuggestions,
+    /// What players share from Rimelight Companion.
+    GameShared,
 }
 
 /// The scope home's route. A team or department scope always has the wiki, so its route is the wiki's whatever
@@ -138,6 +140,7 @@ pub fn parse(path: &str) -> Option<Route> {
         ["p", key, "content"] => return Some(Route::Game(key.to_string())),
         ["p", _, "content", "releases"] => return Some(Route::GameReleases),
         ["p", _, "content", "suggestions"] => return Some(Route::GameSuggestions),
+        ["p", _, "content", "shared"] => return Some(Route::GameShared),
         ["p", key, "content", "pages", page] => {
             return Some(Route::GamePage {
                 key: key.to_string(),
@@ -289,6 +292,7 @@ mod tests {
             parse("/p/GAME/content/suggestions"),
             Some(Route::GameSuggestions)
         );
+        assert_eq!(parse("/p/GAME/content/shared"), Some(Route::GameShared));
         assert_eq!(parse(REVIEWS_ROUTE), Some(Route::Reviews));
     }
 

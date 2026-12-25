@@ -185,6 +185,44 @@ pub struct GameSuggestions {
     next: Option<usize>,
 }
 
+/// A deck that a player shared from Rimelight Companion, as the moderators see it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct SharedDeck {
+    /// The code in its link.
+    pub address: String,
+    pub name: String,
+    pub notes: String,
+    pub version: String,
+    /// `everyone`, `link` or `me`.
+    pub visibility: String,
+    pub updated_at: String,
+    pub featured: bool,
+    /// Why staff removed it. None while it isn't removed.
+    pub removed_reason: Option<String>,
+    /// None for a player who left.
+    pub author: Option<String>,
+    /// What the author says about themselves.
+    pub about: String,
+    /// The author can't share any more.
+    pub blocked: bool,
+    /// The reports that nobody has decided.
+    pub reports: Vec<DeckReport>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct DeckReport {
+    /// `offensive`, `spam`, `personal`, `illegal` or `other`.
+    pub kind: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+pub struct SharedDecks {
+    /// How many decks have reports that nobody has decided.
+    pub reported: u32,
+    pub builds: Vec<SharedDeck>,
+}
+
 #[derive(Deserialize)]
 struct Page {
     records: Vec<GameRecord>,
@@ -524,6 +562,31 @@ impl ApiClient {
         body: Value,
     ) -> Result<(), ClientError> {
         let path = format!("{BASE}/suggestions/{id}");
+        self.send(Method::Post, &path, Some(token), Some(body.to_string()))
+            .await?;
+        Ok(())
+    }
+
+    /// The shared decks of a list (`reported`, `everyone`, `featured` or `removed`) with `words` in their name, author or address.
+    pub async fn shared_decks(
+        &self,
+        token: &str,
+        view: &str,
+        words: &str,
+    ) -> Result<SharedDecks, ClientError> {
+        let words = encode_query_value(words);
+        let path = format!("/builds?view={view}&q={words}");
+        self.game_page(token, &path, None).await
+    }
+
+    /// Keeps, removes, restores or features a shared deck: `{ action, reason, block }`.
+    pub async fn decide_shared_deck(
+        &self,
+        token: &str,
+        address: &str,
+        body: Value,
+    ) -> Result<(), ClientError> {
+        let path = format!("{BASE}/builds/{address}/decide");
         self.send(Method::Post, &path, Some(token), Some(body.to_string()))
             .await?;
         Ok(())

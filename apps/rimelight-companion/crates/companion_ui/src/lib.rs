@@ -3,7 +3,7 @@
 
 mod decks;
 mod keymap;
-mod online;
+pub mod online;
 mod pages;
 pub mod shell;
 mod theme;

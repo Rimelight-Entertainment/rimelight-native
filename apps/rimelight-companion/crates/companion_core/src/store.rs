@@ -211,6 +211,8 @@ pub struct Settings {
     pub language: String,
     /// Per cent.
     pub zoom: f32,
+    /// Whether Windows shows what is new, besides the bell.
+    pub notices: bool,
 }
 
 impl Default for Settings {
@@ -219,6 +221,7 @@ impl Default for Settings {
             theme: "system".to_owned(),
             language: "en".to_owned(),
             zoom: 100.0,
+            notices: true,
         }
     }
 }
@@ -235,7 +238,7 @@ impl Settings {
     }
 }
 
-fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
+pub(crate) fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
     serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
 

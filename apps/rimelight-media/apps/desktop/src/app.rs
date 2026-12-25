@@ -74,6 +74,8 @@ pub fn post(f: impl FnOnce(&Rc<App>) + Send + 'static) {
 
 pub fn build(background: bool) -> Result<Rc<App>, slint::PlatformError> {
     let ui = ui::AppWindow::new()?;
+    // The window draws its own frame: the title bar moves, minimises, maximises and closes it.
+    rimelight_platform::wire_frame!(ui, ui::WindowCtl);
     // Media has no routes, so `Router.navigate` is a no-op. It logs once, so a markup link that reaches it is visible.
     ui::style::install_ui_strings(&ui, false);
     ui::style::install_ui(&ui, |href| {
@@ -143,13 +145,6 @@ fn wire_shell(app: &Rc<App>) {
         })
     });
     shell.on_go(|page| with_app(|a| go(a, &page)));
-    shell.on_toggle_full_screen(|| with_app(toggle_full_screen));
-    app.ui
-        .global::<ui::BarState>()
-        .on_fullscreen_clicked(|| with_app(toggle_full_screen));
-    app.ui
-        .global::<ui::BarState>()
-        .on_pin_toggled(|on| with_app(move |a| set_pinned(a, on)));
     shell.on_key(|text, ctrl, shift, alt, meta| {
         let mut handled = false;
         with_app(|a| handled = on_key(a, &text, ctrl, shift, alt, meta));
@@ -555,18 +550,6 @@ fn toast_color(tone: Tone) -> UiPalette {
     }
 }
 
-/// Keeps the window above the others (`on`) or in the normal order. Set on the window now, and again when it is shown.
-pub fn set_pinned(app: &Rc<App>, on: bool) {
-    use slint::winit_030::{WinitWindowAccessor as _, winit::window::WindowLevel};
-    app.ui.window().with_winit_window(|w| {
-        w.set_window_level(if on {
-            WindowLevel::AlwaysOnTop
-        } else {
-            WindowLevel::Normal
-        });
-    });
-}
-
 /// Shows and raises the main window.
 pub fn show_main(app: &Rc<App>) {
     // The tray copy runs on the software renderer: let the caller finish (open the snip, pick the tab), then hand over.
@@ -580,28 +563,28 @@ pub fn show_main(app: &Rc<App>) {
         rimelight_platform::center_window(&app.ui);
     }
     let _ = app.ui.show();
-    use slint::winit_030::WinitWindowAccessor as _;
+    use slint::winit_030::{WinitWindowAccessor as _, winit::window::WindowLevel};
+    let pinned = app.ui.global::<ui::WindowCtl>().get_pinned();
     app.ui.window().with_winit_window(|w| {
         w.set_minimized(false);
         w.focus_window();
+        // A hidden window can lose its level, so the pin the user set is applied again.
+        w.set_window_level(if pinned {
+            WindowLevel::AlwaysOnTop
+        } else {
+            WindowLevel::Normal
+        });
     });
-    // A hidden window can lose its level: the pin the user set (shared through BarState) is applied again.
-    set_pinned(app, app.ui.global::<ui::BarState>().get_pinned());
 }
 
 pub fn toggle_full_screen(app: &Rc<App>) {
-    let shell = app.ui.global::<ui::Shell>();
-    let on = !shell.get_full_screen();
-    app.ui.window().set_fullscreen(on);
-    shell.set_full_screen(on);
+    app.ui.global::<ui::WindowCtl>().invoke_toggle_full_screen();
 }
 
-/// F12: flips the pin. Goes through BarState like the status bar's Pin button, so the button shows the new state.
+/// F12: flips the pin, as the title bar's Pin button does.
 pub fn toggle_pinned(app: &Rc<App>) {
-    let bar = app.ui.global::<ui::BarState>();
-    let on = !bar.get_pinned();
-    bar.set_pinned(on);
-    set_pinned(app, on);
+    let window = app.ui.global::<ui::WindowCtl>();
+    window.set_pinned(!window.get_pinned());
 }
 
 pub fn open_dialog(app: &Rc<App>) {
@@ -784,7 +767,7 @@ fn media_key(app: &Rc<App>, id: &str, page: &str, shift: bool) -> bool {
         }
         "media.escape" => {
             // Leaves full screen first, then the picture's compare view or mode. Otherwise the key goes on.
-            if app.ui.global::<ui::Shell>().get_full_screen() {
+            if app.ui.global::<ui::WindowCtl>().get_full_screen() {
                 toggle_full_screen(app);
                 return true;
             }
@@ -941,7 +924,7 @@ fn clear_all(app: &Rc<App>) {
     viewer::close(app);
     mediactl::close(app);
     textctl::clear(app);
-    if app.ui.global::<ui::Shell>().get_full_screen() {
+    if app.ui.global::<ui::WindowCtl>().get_full_screen() {
         toggle_full_screen(app);
     }
     go(app, "home");

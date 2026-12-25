@@ -14,12 +14,19 @@
 //!
 //! The plain-Rust models: the page tabs ([`tabs`]), their back and forward [`history`], the tile groups ([`tiles`]), the
 //! tab drop zones ([`tile_drop`]), and the top-level workspaces and their saving ([`workspace`]). They are generic over
-//! the app's [`Routes`], which give the route titles, the Home route and the rail areas.
+//! the app's [`Routes`], which give the route titles, the Home route and the rail areas. [`desk`] holds them together for one
+//! window: the tabs, the split view, the drags and the menus.
+//!
+//! The window side: [`shell_glue!`] binds a [`desk::Desk`] to the app's own window. It fills the tab, group and workspace models,
+//! answers their callbacks, runs the shortcuts, and keeps the toasts and the clock. An app writes only what is its own: its
+//! pages, its rail and side bar, and how a page is shown ([`desk::PageHeader`] and the `TabHost` trait of the macro).
 //!
 //! The shared rules: the palette filter and highlight step ([`palette`]) and the rail badge text ([`badge`]). The row
 //! builders that read an app's route manifest stay in each app, since each app has its own manifest.
 
 pub mod badge;
+pub mod desk;
+mod glue;
 pub mod history;
 pub mod palette;
 pub mod pomodoro;

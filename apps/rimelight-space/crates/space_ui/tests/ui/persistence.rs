@@ -4,6 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use space_ui::slint_ui::Shell;
 use space_ui::slint_ui::app_shell::{self, App, NoLocation};
 use space_ui::slint_ui::workspace::{Store, Workspaces};
 use space_ui::theme::ThemeMode;
@@ -58,9 +59,13 @@ pub fn saved_workspaces_load_at_start_and_the_exit_save_writes_them_back() {
     // A window makes a state (a second workspace, named and pinned), and closing the window saves it.
     let spy = Rc::new(SpyStore::default());
     let app = open(spy.clone());
-    app.ui.invoke_new_workspace_requested();
-    app.ui.invoke_workspace_renamed(1, "Sales".into());
-    app.ui.invoke_workspace_menu_picked(1, "pin".into());
+    app.ui.global::<Shell>().invoke_new_workspace_requested();
+    app.ui
+        .global::<Shell>()
+        .invoke_workspace_renamed(1, "Sales".into());
+    app.ui
+        .global::<Shell>()
+        .invoke_workspace_menu_picked(1, "pin".into());
     app.flush();
     let saved = spy.text.borrow().clone().expect("the exit save writes");
     assert_eq!(saved, app.state_text().expect("encodes"));
@@ -91,7 +96,11 @@ pub fn a_corrupt_save_starts_with_one_workspace_and_does_not_crash() {
     .expect("window builds on a corrupt save");
     let state = app.state_text().expect("encodes");
     assert_eq!(saved_count(&state), 1, "one workspace");
-    assert_eq!(app.ui.get_shell_area(), 0, "the Home area shows");
+    assert_eq!(
+        app.ui.global::<Shell>().get_shell_area(),
+        0,
+        "the Home area shows"
+    );
 }
 
 /// A change is not saved on the spot: the save waits for the debounce timer (about a second) or for the exit. `flush` saves
@@ -107,7 +116,7 @@ pub fn a_change_waits_for_the_debounce_and_flush_saves_it_at_once() {
     let app = open(spy.clone());
     tick();
 
-    app.ui.invoke_new_workspace_requested();
+    app.ui.global::<Shell>().invoke_new_workspace_requested();
     tick();
     assert_eq!(spy.writes.get(), 0, "a change is not written on the spot");
 
@@ -127,7 +136,7 @@ pub fn closing_every_workspace_saves_the_empty_state() {
     crate::support::init();
     let spy = Rc::new(SpyStore::default());
     let app = open(spy.clone());
-    app.ui.invoke_close_workspace_requested();
+    app.ui.global::<Shell>().invoke_close_workspace_requested();
     app.flush();
     let saved = spy.text.borrow().clone().expect("the exit save writes");
     assert_eq!(saved_count(&saved), 0, "the empty state is saved");

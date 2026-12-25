@@ -43,6 +43,9 @@
 //!   CreateMutexW and CreateEventW with NUL-terminated `Local\` names, OpenEventW (EVENT_MODIFY_STATE only),
 //!   AllowSetForegroundWindow(ASFW_ANY), SetEvent, WaitForMultipleObjects on two event handles the guard keeps open until
 //!   its listener thread is joined, and CloseHandle once per handle in Drop.
+//! - `snap_layouts`, `snap_proc`: SetWindowSubclass on our own window, on the thread that made it, with a static procedure; its
+//!   data is one leaked Rc, given back once at WM_NCDESTROY. SendMessageW and TrackMouseEvent on that window; ScreenToClient,
+//!   IsZoomed and GetDpiForWindow only read.
 
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
@@ -65,6 +68,143 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::{ScreenRect, TopWindow, UserFolder, WindowList};
+
+/// What `snap_proc` keeps for its window.
+struct Snap {
+    /// The maximise button, in logical pixels (see `frame::ButtonArea`).
+    area: crate::frame::ButtonArea,
+    /// The pointer is over the button, so the window's own "the pointer left" message is not true.
+    over: std::cell::Cell<bool>,
+}
+
+/// Makes Windows see the app's own maximise button (at `area`) as one, so it opens its snap layouts over it. `hwnd` is a window
+/// of the calling thread, as `isize`.
+pub(crate) fn snap_layouts(hwnd: isize, area: crate::frame::ButtonArea) {
+    use windows_sys::Win32::UI::Shell::SetWindowSubclass;
+    let data = std::rc::Rc::into_raw(std::rc::Rc::new(Snap {
+        area,
+        over: std::cell::Cell::new(false),
+    }));
+    // SAFETY: our own window, on the thread that made it; `data` lives until snap_proc gives it back.
+    let done = unsafe { SetWindowSubclass(hwnd as HWND, Some(snap_proc), 1, data as usize) };
+    if done == 0 {
+        // SAFETY: the subclass was not set, so nothing else has the pointer from into_raw above.
+        drop(unsafe { std::rc::Rc::from_raw(data) });
+    }
+}
+
+/// The window procedure in front of winit's: the maximise button is answered as HTMAXBUTTON, and the mouse messages Windows then
+/// sends for it as part of the frame go on to winit as the plain ones, so the button works as any other.
+unsafe extern "system" fn snap_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    id: usize,
+    data: usize,
+) -> LRESULT {
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::Graphics::Gdi::ScreenToClient;
+    use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
+    use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent,
+    };
+    use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        HTMAXBUTTON, IsZoomed, SendMessageW, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
+        WM_NCDESTROY, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP,
+        WM_NCMOUSELEAVE, WM_NCMOUSEMOVE,
+    };
+    /// MK_LBUTTON: the left button is down.
+    const LEFT_DOWN: WPARAM = 1;
+    let pass = || {
+        // SAFETY: forwards this message, unchanged, to the next procedure of the same window.
+        unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
+    };
+    if msg == WM_NCDESTROY {
+        // SAFETY: the last message of the window. The pointer is the one from into_raw in snap_layouts, given back once: the
+        // subclass is removed first.
+        unsafe {
+            RemoveWindowSubclass(hwnd, Some(snap_proc), id);
+            drop(std::rc::Rc::from_raw(data as *const Snap));
+        }
+        return pass();
+    }
+    // SAFETY: `data` is the Rc from snap_layouts, given back only at WM_NCDESTROY above. The count is raised for this call, so
+    // the value stays alive even if a message sent below ends the window.
+    let snap = unsafe {
+        std::rc::Rc::increment_strong_count(data as *const Snap);
+        std::rc::Rc::from_raw(data as *const Snap)
+    };
+    // The pointer in client pixels. The two halves of lparam are signed screen coordinates.
+    let client = || {
+        let mut at = POINT {
+            x: i32::from(lparam as i16),
+            y: i32::from((lparam >> 16) as i16),
+        };
+        // SAFETY: a valid window and a POINT of our own.
+        unsafe { ScreenToClient(hwnd, &mut at) };
+        at
+    };
+    let as_lparam =
+        |at: POINT| -> LPARAM { (((at.y as u16 as u32) << 16) | u32::from(at.x as u16)) as LPARAM };
+    let on_button = wparam == HTMAXBUTTON as WPARAM;
+    match msg {
+        WM_NCHITTEST => {
+            let [x, y, w, h] = snap.area.get();
+            if w > 0.0 {
+                let at = client();
+                // SAFETY: both only read the state of a valid window.
+                let (scale, zoomed) =
+                    unsafe { (GetDpiForWindow(hwnd) as f32 / 96.0, IsZoomed(hwnd) != 0) };
+                let (px, py) = (at.x as f32 / scale, at.y as f32 / scale);
+                // The top edge stays the window's, to resize it.
+                let top = if zoomed { y } else { y + 6.0 };
+                if px >= x && px < x + w && py >= top && py < y + h {
+                    return HTMAXBUTTON as LRESULT;
+                }
+            }
+            pass()
+        }
+        WM_NCMOUSEMOVE if on_button => {
+            snap.over.set(true);
+            // SAFETY: a message to our own window, and a TRACKMOUSEEVENT of the size it states.
+            unsafe {
+                SendMessageW(hwnd, WM_MOUSEMOVE, 0, as_lparam(client()));
+                let mut track = TRACKMOUSEEVENT {
+                    cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                    dwFlags: TME_LEAVE | TME_NONCLIENT,
+                    hwndTrack: hwnd,
+                    dwHoverTime: 0,
+                };
+                TrackMouseEvent(&mut track);
+            }
+            pass()
+        }
+        // Not passed on: the default procedure would track the press itself and swallow the release.
+        WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK if on_button => {
+            // SAFETY: a message to our own window.
+            unsafe { SendMessageW(hwnd, WM_LBUTTONDOWN, LEFT_DOWN, as_lparam(client())) };
+            0
+        }
+        WM_NCLBUTTONUP if on_button => {
+            // SAFETY: a message to our own window.
+            unsafe { SendMessageW(hwnd, WM_LBUTTONUP, 0, as_lparam(client())) };
+            0
+        }
+        // winit asked for this when it got the translated move: the pointer isn't over the client area as Windows sees it.
+        WM_MOUSELEAVE if snap.over.get() => 0,
+        WM_NCMOUSELEAVE => {
+            if snap.over.replace(false) {
+                // SAFETY: a message to our own window.
+                unsafe { SendMessageW(hwnd, WM_MOUSELEAVE, 0, 0) };
+            }
+            pass()
+        }
+        _ => pass(),
+    }
+}
 
 /// The virtual screen (every monitor's bounding box).
 pub fn virtual_screen() -> ScreenRect {

@@ -8,6 +8,7 @@
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString};
 use space_nav::{Area, pages_in};
+use space_ui::slint_ui::Shell;
 use space_ui::slint_ui::app_shell::{self, App};
 use space_ui::slint_ui::history::link_for;
 use space_ui::slint_ui::shell::sidebar_entries;
@@ -35,7 +36,9 @@ fn open_in_new_tab(app: &App, route: &str) {
         .iter()
         .position(|entry| entry.route.as_deref() == Some(route))
         .expect("the route is a Home sidebar row");
-    app.ui.invoke_sidebar_opened_in_new_tab(row as i32);
+    app.ui
+        .global::<Shell>()
+        .invoke_sidebar_opened_in_new_tab(row as i32);
 }
 
 /// Whether the menu model has the row `id` and that row is enabled.
@@ -48,7 +51,8 @@ fn enabled(items: &ModelRc<MenuItem>, id: &str) -> bool {
 
 /// The number of toasts with the copy title on the toast stack.
 fn toast_count(ui: &AppWindow) -> usize {
-    ui.get_toasts()
+    ui.global::<Shell>()
+        .get_toasts()
         .iter()
         .filter(|toast| toast.title == TOAST)
         .count()
@@ -85,13 +89,20 @@ pub fn copy_link_enabled_in_each_menu_and_writes_the_page_link() {
     );
 
     // Page tab menu: the first tab's menu has Copy link enabled. A pick copies that tab's link (the start route).
-    let group = ui.get_tile_groups().row_data(0).expect("a tile group").id;
-    ui.invoke_tile_tab_context_requested(group, 0, 0.0, 0.0);
+    let group = ui
+        .global::<Shell>()
+        .get_tile_groups()
+        .row_data(0)
+        .expect("a tile group")
+        .id;
+    ui.global::<Shell>()
+        .invoke_tile_tab_context_requested(group, 0, 0.0, 0.0);
     assert!(
-        enabled(&ui.get_open_tab_menu(), "copy_link"),
+        enabled(&ui.global::<Shell>().get_open_tab_menu(), "copy_link"),
         "the page tab menu enables Copy link"
     );
-    ui.invoke_open_tab_menu_picked(0, "copy_link".into());
+    ui.global::<Shell>()
+        .invoke_open_tab_menu_picked(0, "copy_link".into());
     assert_eq!(
         ui.get_last_copied().as_str(),
         start_link,
@@ -101,10 +112,11 @@ pub fn copy_link_enabled_in_each_menu_and_writes_the_page_link() {
 
     // Share menu: enabled on the active page, and it copies the active page's link.
     assert!(
-        enabled(&ui.get_share_items(), "copy_link"),
+        enabled(&ui.global::<Shell>().get_share_items(), "copy_link"),
         "the Share menu enables Copy link"
     );
-    ui.invoke_share_menu_picked("copy_link".into());
+    ui.global::<Shell>()
+        .invoke_share_menu_picked("copy_link".into());
     assert_eq!(
         ui.get_last_copied().as_str(),
         second_link,
@@ -113,12 +125,14 @@ pub fn copy_link_enabled_in_each_menu_and_writes_the_page_link() {
     assert_eq!(toast_count(ui), 2, "the Share copy shows its toast");
 
     // Workspace menu: enabled, and it copies the workspace's active page link (the second tab is active).
-    ui.invoke_workspace_context_requested(0, 0.0, 0.0);
+    ui.global::<Shell>()
+        .invoke_workspace_context_requested(0, 0.0, 0.0);
     assert!(
-        enabled(&ui.get_open_workspace_menu(), "copy_link"),
+        enabled(&ui.global::<Shell>().get_open_workspace_menu(), "copy_link"),
         "the workspace menu enables Copy link"
     );
-    ui.invoke_workspace_menu_picked(0, "copy_link".into());
+    ui.global::<Shell>()
+        .invoke_workspace_menu_picked(0, "copy_link".into());
     assert_eq!(
         ui.get_last_copied().as_str(),
         second_link,
@@ -128,7 +142,10 @@ pub fn copy_link_enabled_in_each_menu_and_writes_the_page_link() {
 
     // Ctrl+K still opens the palette after the copies: the writer took no focus from the shell's key scope.
     ctrl_k(ui);
-    assert!(ui.get_palette_open(), "Ctrl+K works after a copy");
-    ui.invoke_palette_closed();
-    assert!(!ui.get_palette_open());
+    assert!(
+        ui.global::<Shell>().get_palette_open(),
+        "Ctrl+K works after a copy"
+    );
+    ui.global::<Shell>().invoke_palette_closed();
+    assert!(!ui.global::<Shell>().get_palette_open());
 }

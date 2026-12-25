@@ -8,6 +8,7 @@
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, Model as _, SharedString};
 use space_nav::{Area, pages_in};
+use space_ui::slint_ui::Shell;
 use space_ui::slint_ui::app_shell::{self, App};
 use space_ui::slint_ui::shell::sidebar_entries;
 use space_ui::slint_ui::{AppWindow, MenuItemKind};
@@ -41,12 +42,15 @@ fn open_in_new_tab(app: &App, route: &str) {
         .iter()
         .position(|entry| entry.route.as_deref() == Some(route))
         .expect("the route is a Home sidebar row");
-    app.ui.invoke_sidebar_opened_in_new_tab(row as i32);
+    app.ui
+        .global::<Shell>()
+        .invoke_sidebar_opened_in_new_tab(row as i32);
 }
 
 /// The labels of the open page tabs, in strip order.
 fn tab_labels(ui: &AppWindow) -> Vec<String> {
-    ui.get_open_tabs()
+    ui.global::<Shell>()
+        .get_open_tabs()
         .iter()
         .map(|tab| tab.label.to_string())
         .collect()
@@ -56,6 +60,7 @@ fn tab_labels(ui: &AppWindow) -> Vec<String> {
 /// the strip's own right press, without its pointer position).
 fn right_click_tab(ui: &AppWindow, index: usize) {
     let group = ui
+        .global::<Shell>()
         .get_tile_groups()
         .iter()
         .find(|group| group.focused)
@@ -67,7 +72,8 @@ fn right_click_tab(ui: &AppWindow, index: usize) {
 
 /// The page tab menu rows as the window holds them: (label, enabled, separator).
 fn menu_rows(ui: &AppWindow) -> Vec<(String, bool, bool)> {
-    ui.get_open_tab_menu()
+    ui.global::<Shell>()
+        .get_open_tab_menu()
         .iter()
         .map(|item| {
             (
@@ -96,7 +102,10 @@ pub fn page_tab_menu_right_click_and_actions() {
 
     // A right press on the middle tab opens its menu, with the actions in the owner's order.
     right_click_tab(ui, 1);
-    assert!(ui.get_tab_menu_open(), "a right press opens the tab menu");
+    assert!(
+        ui.get_shell_probe().tab_menu_open,
+        "a right press opens the tab menu"
+    );
     let rows = menu_rows(ui);
     let order: Vec<&str> = rows.iter().map(|(label, _, _)| label.as_str()).collect();
     assert_eq!(
@@ -132,10 +141,14 @@ pub fn page_tab_menu_right_click_and_actions() {
     assert!(rows[10].1, "Copy link is enabled (gaps D2)");
     assert!(!rows[12].1, "Reopen is disabled while nothing was closed");
     press_key(ui, Key::Escape);
-    assert!(!ui.get_tab_menu_open(), "Escape closes the menu");
+    assert!(
+        !ui.get_shell_probe().tab_menu_open,
+        "Escape closes the menu"
+    );
 
     // Close others on the middle tab keeps that tab. The two others go to the closed stack.
-    ui.invoke_open_tab_menu_picked(1, "close_others".into());
+    ui.global::<Shell>()
+        .invoke_open_tab_menu_picked(1, "close_others".into());
     assert_eq!(
         tab_labels(ui),
         [labels[1].clone()],
@@ -146,7 +159,7 @@ pub fn page_tab_menu_right_click_and_actions() {
     right_click_tab(ui, 0);
     assert!(menu_rows(ui)[12].1, "Reopen is enabled after a close");
     press_key(ui, Key::Escape);
-    ui.invoke_reopen_tab_requested();
+    ui.global::<Shell>().invoke_reopen_tab_requested();
     let reopened = tab_labels(ui);
     assert_eq!(reopened.len(), 2, "one tab is reopened");
     assert_eq!(
@@ -162,11 +175,12 @@ pub fn page_tab_menu_right_click_and_actions() {
     // Pin moves the right-most tab to the pinned group at the left, and it stays active.
     right_click_tab(ui, 1);
     press_key(ui, Key::Escape);
-    ui.invoke_open_tab_menu_picked(1, "pin".into());
-    let strip = ui.get_open_tabs();
+    ui.global::<Shell>()
+        .invoke_open_tab_menu_picked(1, "pin".into());
+    let strip = ui.global::<Shell>().get_open_tabs();
     let first = strip.row_data(0).expect("the strip has a first tab");
     assert!(
-        ui.get_open_pinned_count() > 0,
+        ui.global::<Shell>().get_open_pinned_count() > 0,
         "the tab moved left is pinned"
     );
     assert_eq!(
@@ -174,7 +188,11 @@ pub fn page_tab_menu_right_click_and_actions() {
         labels[2],
         "it is the tab that was pinned"
     );
-    assert_eq!(ui.get_open_pinned_count(), 1, "one tab is pinned");
+    assert_eq!(
+        ui.global::<Shell>().get_open_pinned_count(),
+        1,
+        "one tab is pinned"
+    );
     assert_eq!(
         ui.get_page_route().as_str(),
         routes[1],
@@ -182,7 +200,8 @@ pub fn page_tab_menu_right_click_and_actions() {
     );
 
     // Plain Close closes a pinned tab too, with no confirmation.
-    ui.invoke_open_tab_menu_picked(0, "close".into());
+    ui.global::<Shell>()
+        .invoke_open_tab_menu_picked(0, "close".into());
     assert_eq!(
         tab_labels(ui),
         [labels[1].clone()],

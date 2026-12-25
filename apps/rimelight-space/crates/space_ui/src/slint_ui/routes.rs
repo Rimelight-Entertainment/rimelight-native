@@ -1,6 +1,6 @@
 //! Space's routes for the shared shell models (`rimelight_shell`, ST2.5b): the rail areas, the Home route and the page
 //! titles, all read from the `space_nav` manifest. The models are generic over [`rimelight_shell::Routes`], and
-//! Space names [`SpaceRoutes`] as their type parameter (see the type aliases in `tiles.rs`, `workspace.rs` and `app_shell.rs`).
+//! Space names [`SpaceRoutes`] as their type parameter (`workspace.rs` and `app_shell.rs`).
 
 use std::cell::RefCell;
 use std::collections::HashMap;

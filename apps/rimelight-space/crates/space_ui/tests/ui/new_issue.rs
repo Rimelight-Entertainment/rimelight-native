@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use slint::Model;
 use space_page_kit::projects;
+use space_ui::slint_ui::Shell;
 use space_ui::slint_ui::app_shell;
 use space_ui::theme::ThemeMode;
 
@@ -152,7 +153,8 @@ pub fn quick_action_opens_the_dialog_with_the_project_preselected() {
     set_projects();
     let app = open_window("/p/OPS/issues");
     let ui = &app.ui;
-    ui.invoke_quick_item_picked("new_issue".into());
+    ui.global::<Shell>()
+        .invoke_quick_item_picked("new_issue".into());
     assert!(
         ui.get_new_issue_is_open(),
         "the quick action opens the dialog"
@@ -162,7 +164,8 @@ pub fn quick_action_opens_the_dialog_with_the_project_preselected() {
     // Off a project route, the first editable project is chosen.
     let app = open_window("/home");
     let ui = &app.ui;
-    ui.invoke_quick_item_picked("new_issue".into());
+    ui.global::<Shell>()
+        .invoke_quick_item_picked("new_issue".into());
     assert!(ui.get_new_issue_is_open());
     assert_eq!(ui.get_new_issue_project(), "EMB");
 }
@@ -171,7 +174,7 @@ pub fn quick_action_new_issue_is_disabled_without_an_editable_project() {
     projects::set_list(Vec::new());
     projects::set_editable(Vec::new());
     let app = open_window("/home");
-    let categories = app.ui.get_quick_categories();
+    let categories = app.ui.global::<Shell>().get_quick_categories();
     let entry = (0..categories.row_count())
         .filter_map(|row| categories.row_data(row))
         .flat_map(|category| {

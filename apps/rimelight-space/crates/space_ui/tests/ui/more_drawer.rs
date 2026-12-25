@@ -10,6 +10,7 @@ use slint::platform::WindowEvent;
 use slint::{ComponentHandle, LogicalSize, Model as _, ModelRc, VecModel};
 use space_nav::Area;
 use space_ui::slint_ui::{JobItem as AppJob, app_shell};
+use space_ui::slint_ui::{Shell, WindowCtl};
 use space_ui::theme::ThemeMode;
 
 pub use space_ui_test_slint::*;
@@ -177,9 +178,12 @@ pub fn more_drawer_window_routes_areas_and_footer_on_phone() {
     ui.window()
         .dispatch_event(WindowEvent::Resized { size: phone_size });
     slint::platform::update_timers_and_animations();
-    assert!(ui.get_phone(), "390 px is below the phone breakpoint");
+    assert!(
+        ui.global::<Shell>().get_phone(),
+        "390 px is below the phone breakpoint"
+    );
 
-    let rows = ui.get_more_areas();
+    let rows = ui.global::<Shell>().get_more_areas();
     let row_titles: Vec<String> = (0..rows.row_count())
         .map(|i| rows.row_data(i).expect("area row").label.to_string())
         .collect();
@@ -190,78 +194,115 @@ pub fn more_drawer_window_routes_areas_and_footer_on_phone() {
 
     // Opening the More drawer: the More panel is shown, not the area tree. The drawer is parked off the left edge until
     // it opens, so the timer checks come after the open.
-    assert!(!ui.get_drawer_open());
-    ui.invoke_tab_activated(4);
-    assert!(ui.get_drawer_open(), "the More tab opens the drawer");
-    assert!(ui.get_more_view(), "the More tab shows the More panel");
+    assert!(!ui.global::<Shell>().get_drawer_open());
+    ui.global::<Shell>().invoke_tab_activated(4);
+    assert!(
+        ui.global::<Shell>().get_drawer_open(),
+        "the More tab opens the drawer"
+    );
+    assert!(
+        ui.global::<Shell>().get_more_view(),
+        "the More tab shows the More panel"
+    );
     // The slide-in is an animation on the mock clock: run it to the end so the panel is on screen.
     i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_secs(1));
 
     // The timer is in the drawer and shows only while it runs (the drawer shows the timer text exactly when running).
-    ui.set_timer_text("1:02:03".into());
+    ui.global::<Shell>().set_timer_text("1:02:03".into());
     assert!(
-        !ui.get_timer_running(),
+        !ui.global::<Shell>().get_timer_running(),
         "the timer is hidden when not running"
     );
-    ui.set_timer_running(true);
-    assert!(ui.get_timer_running(), "the timer shows while running");
-    ui.set_timer_running(false);
+    ui.global::<Shell>().set_timer_running(true);
+    assert!(
+        ui.global::<Shell>().get_timer_running(),
+        "the timer shows while running"
+    );
+    ui.global::<Shell>().set_timer_running(false);
 
     // The three phone checks below read the app window's presence hooks (real drawn state).
     assert!(ui.get_test_has_record(), "the More panel has Record");
     assert_eq!(
-        ui.get_theme_label().as_str(),
+        ui.global::<WindowCtl>().get_theme_label().as_str(),
         "Theme: light",
         "the More panel has Theme"
     );
-    assert!(!ui.get_test_has_fullscreen(), "no Fullscreen on a phone");
-    assert!(!ui.get_test_has_shortcuts(), "no Shortcuts on a phone");
+    assert!(
+        !ui.get_shell_probe().tools_shown,
+        "no Full screen and no Shortcuts on a phone"
+    );
 
     // Theme cycles light, dark, system, from the drawer as from the status bar.
-    ui.invoke_theme_clicked();
-    assert_eq!(ui.get_theme_label().as_str(), "Theme: dark");
+    ui.global::<WindowCtl>().invoke_theme_clicked();
+    assert_eq!(
+        ui.global::<WindowCtl>().get_theme_label().as_str(),
+        "Theme: dark"
+    );
 
-    // Record and Language use the same callbacks as the status bar. The Language row only opens its list, so the pick
-    // is sent to the language callback directly.
+    // Record uses the same callback as the status bar.
     ui.invoke_record_clicked();
-    ui.invoke_language_picked(1);
-    assert_eq!(ui.get_language_index(), 1, "a language pick is recorded");
 
     // Choosing an area shows its tree in the drawer, and the drawer stays open. People is the first More area.
-    ui.invoke_more_area_activated(0);
-    assert!(!ui.get_more_view(), "a pick leaves the More panel");
+    ui.global::<Shell>().invoke_more_area_activated(0);
     assert!(
-        ui.get_drawer_open(),
+        !ui.global::<Shell>().get_more_view(),
+        "a pick leaves the More panel"
+    );
+    assert!(
+        ui.global::<Shell>().get_drawer_open(),
         "the drawer stays open on the area tree"
     );
-    assert_eq!(ui.get_sidebar_title().as_str(), "People");
+    assert_eq!(ui.global::<Shell>().get_sidebar_title().as_str(), "People");
 
     // The footer: each opens its shell screen and closes the drawer. Reopen the drawer between picks.
-    ui.invoke_tab_activated(4);
+    ui.global::<Shell>().invoke_tab_activated(4);
     ui.invoke_test_pick_more_footer(0);
-    assert!(ui.get_about_open(), "About opens its screen");
-    assert!(!ui.get_drawer_open(), "a footer pick closes the drawer");
-    assert!(!ui.get_report_open() && !ui.get_settings_open());
+    assert!(
+        ui.global::<Shell>().get_about_open(),
+        "About opens its screen"
+    );
+    assert!(
+        !ui.global::<Shell>().get_drawer_open(),
+        "a footer pick closes the drawer"
+    );
+    assert!(!ui.global::<Shell>().get_report_open() && !ui.global::<Shell>().get_settings_open());
 
-    ui.invoke_tab_activated(4);
+    ui.global::<Shell>().invoke_tab_activated(4);
     ui.invoke_test_pick_more_footer(1);
-    assert!(ui.get_report_open(), "Report Issue opens its screen");
-    assert!(!ui.get_about_open(), "only one shell screen is open");
+    assert!(
+        ui.global::<Shell>().get_report_open(),
+        "Report Issue opens its screen"
+    );
+    assert!(
+        !ui.global::<Shell>().get_about_open(),
+        "only one shell screen is open"
+    );
 
-    ui.invoke_tab_activated(4);
+    ui.global::<Shell>().invoke_tab_activated(4);
     ui.invoke_test_pick_more_footer(2);
-    assert!(ui.get_settings_open(), "Settings opens its screen");
-    assert!(!ui.get_report_open(), "only one shell screen is open");
+    assert!(
+        ui.global::<Shell>().get_settings_open(),
+        "Settings opens its screen"
+    );
+    assert!(
+        !ui.global::<Shell>().get_report_open(),
+        "only one shell screen is open"
+    );
 
     // Background jobs show in the drawer while there are jobs (the jobs row is shown exactly when the list is not empty).
-    ui.invoke_tab_activated(4);
-    assert_eq!(ui.get_jobs().row_count(), 0, "no jobs row while idle");
-    ui.set_jobs(ModelRc::new(VecModel::from(vec![AppJob {
-        title: "Export payroll".into(),
-        state: "Queued".into(),
-    }])));
+    ui.global::<Shell>().invoke_tab_activated(4);
+    assert_eq!(
+        ui.global::<Shell>().get_jobs().row_count(),
+        0,
+        "no jobs row while idle"
+    );
+    ui.global::<Shell>()
+        .set_jobs(ModelRc::new(VecModel::from(vec![AppJob {
+            title: "Export payroll".into(),
+            state: "Queued".into(),
+        }])));
     assert!(
-        ui.get_jobs().row_count() > 0,
+        ui.global::<Shell>().get_jobs().row_count() > 0,
         "the jobs row shows in the drawer"
     );
 }
@@ -278,24 +319,39 @@ pub fn more_drawer_back_row_returns_from_an_area_to_the_more_list() {
     ui.window()
         .dispatch_event(WindowEvent::Resized { size: phone_size });
     slint::platform::update_timers_and_animations();
-    assert!(ui.get_phone(), "390 px is below the phone breakpoint");
+    assert!(
+        ui.global::<Shell>().get_phone(),
+        "390 px is below the phone breakpoint"
+    );
 
     // More, then People: the area's tree replaces the More list, and the drawer stays open.
-    ui.invoke_tab_activated(4);
+    ui.global::<Shell>().invoke_tab_activated(4);
     i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_secs(1));
-    assert!(ui.get_more_view(), "the More list shows first");
-    ui.invoke_more_area_activated(0);
+    assert!(
+        ui.global::<Shell>().get_more_view(),
+        "the More list shows first"
+    );
+    ui.global::<Shell>().invoke_more_area_activated(0);
     i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_secs(1));
-    assert!(!ui.get_more_view(), "the area tree replaces the More list");
-    assert_eq!(ui.get_sidebar_title().as_str(), "People");
+    assert!(
+        !ui.global::<Shell>().get_more_view(),
+        "the area tree replaces the More list"
+    );
+    assert_eq!(ui.global::<Shell>().get_sidebar_title().as_str(), "People");
 
     // The back row returns to the More list.
     ui.invoke_test_back_to_more();
-    assert!(ui.get_more_view(), "the back row shows the More list again");
-    assert!(ui.get_drawer_open(), "the drawer stays open");
+    assert!(
+        ui.global::<Shell>().get_more_view(),
+        "the back row shows the More list again"
+    );
+    assert!(
+        ui.global::<Shell>().get_drawer_open(),
+        "the drawer stays open"
+    );
     i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_secs(1));
     assert!(
-        ui.get_more_view(),
+        ui.global::<Shell>().get_more_view(),
         "the More list stays after the slide ends"
     );
 }

@@ -15,6 +15,7 @@ const FEED_ENV: &str = "RIMELIGHT_PERSONAL_UPDATE_URL";
 // installed copy has it.
 rimelight_update::update_window_gate!(
     rimelight_update_slint::UpdateWindow,
+    rimelight_update_slint::WindowCtl,
     "Rimelight Personal",
     slint::Image::load_from_svg_data(include_bytes!(concat!(
         env!("CARGO_MANIFEST_DIR"),

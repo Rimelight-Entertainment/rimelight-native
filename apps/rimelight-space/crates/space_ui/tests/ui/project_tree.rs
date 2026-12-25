@@ -7,6 +7,7 @@
 use slint::Model as _;
 use space_nav::Area;
 use space_page_kit::projects;
+use space_ui::slint_ui::Shell;
 use space_ui::slint_ui::shell::{is_heading, sidebar_entries};
 use space_ui::slint_ui::{app_shell, palette};
 use space_ui::theme::ThemeMode;
@@ -134,21 +135,34 @@ pub fn project_switch_moves_every_project_row_and_the_active_page() {
     let app = app_shell::build("/p/grand-tale/issues", ThemeMode::Light).expect("window builds");
     let ui = &app.ui;
     assert!(
-        ui.get_sidebar_switcher(),
+        ui.global::<Shell>().get_sidebar_switcher(),
         "Projects has the project switcher in its header"
     );
-    assert_eq!(ui.get_sidebar_title().as_str(), "Grand Tale");
-    assert_eq!(ui.get_project_key().as_str(), START);
+    assert_eq!(
+        ui.global::<Shell>().get_sidebar_title().as_str(),
+        "Grand Tale"
+    );
+    assert_eq!(ui.global::<Shell>().get_project_key().as_str(), START);
 
-    ui.invoke_project_picked("harbor-run".into());
-    assert_eq!(ui.get_project_key().as_str(), "harbor-run");
-    assert_eq!(ui.get_sidebar_title().as_str(), "Harbor Run");
+    ui.global::<Shell>()
+        .invoke_project_picked("harbor-run".into());
+    assert_eq!(
+        ui.global::<Shell>().get_project_key().as_str(),
+        "harbor-run"
+    );
+    assert_eq!(
+        ui.global::<Shell>().get_sidebar_title().as_str(),
+        "Harbor Run"
+    );
     assert_eq!(
         ui.get_page_route().as_str(),
         "/p/harbor-run/issues",
         "the active project page moves to the new project"
     );
-    assert!(ui.get_can_back(), "the move is a step in the history");
+    assert!(
+        ui.global::<Shell>().get_can_back(),
+        "the move is a step in the history"
+    );
     assert!(
         project_row_routes()
             .iter()
@@ -163,8 +177,12 @@ pub fn project_switch_moves_every_project_row_and_the_active_page() {
     );
 
     // A pick of an unknown key changes nothing.
-    ui.invoke_project_picked("no-such-project".into());
-    assert_eq!(ui.get_project_key().as_str(), "harbor-run");
+    ui.global::<Shell>()
+        .invoke_project_picked("no-such-project".into());
+    assert_eq!(
+        ui.global::<Shell>().get_project_key().as_str(),
+        "harbor-run"
+    );
 
     projects::set_current(START);
 }
@@ -178,7 +196,7 @@ pub fn project_switcher_filter_narrows_by_name_or_key() {
     let app = app_shell::build("/home", ThemeMode::Light).expect("window builds");
     let ui = &app.ui;
     let choices = || -> Vec<(String, String)> {
-        let rows = ui.get_project_choices();
+        let rows = ui.global::<Shell>().get_project_choices();
         (0..rows.row_count())
             .map(|i| {
                 let row = rows.row_data(i).expect("project row");
@@ -188,29 +206,36 @@ pub fn project_switcher_filter_narrows_by_name_or_key() {
     };
     assert_eq!(choices().len(), 3, "the switcher lists every project");
 
-    ui.invoke_project_filter_changed("LAN".into());
+    ui.global::<Shell>()
+        .invoke_project_filter_changed("LAN".into());
     assert_eq!(
         choices(),
         vec![("lantern-keep".to_owned(), "Lantern Keep".to_owned())],
         "a name match ignores case"
     );
 
-    ui.invoke_project_filter_changed("harb".into());
+    ui.global::<Shell>()
+        .invoke_project_filter_changed("harb".into());
     assert_eq!(
         choices(),
         vec![("harbor-run".to_owned(), "Harbor Run".to_owned())],
         "a key match"
     );
 
-    ui.invoke_project_filter_changed("zzz".into());
+    ui.global::<Shell>()
+        .invoke_project_filter_changed("zzz".into());
     assert!(choices().is_empty(), "no match, no rows");
 
-    ui.invoke_project_filter_changed("  ".into());
+    ui.global::<Shell>()
+        .invoke_project_filter_changed("  ".into());
     assert_eq!(choices().len(), 3, "a blank filter lists every project");
 
     // Pages outside Projects show their own header, not the switcher.
     let home = app_shell::build("/home", ThemeMode::Light).expect("window builds");
-    assert!(!home.ui.get_sidebar_switcher(), "Home has no switcher");
+    assert!(
+        !home.ui.global::<Shell>().get_sidebar_switcher(),
+        "Home has no switcher"
+    );
 
     projects::set_current(START);
 }

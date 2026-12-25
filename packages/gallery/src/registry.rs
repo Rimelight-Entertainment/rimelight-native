@@ -611,7 +611,7 @@ const ORDER: &[Entry] = &[
     }),
     Entry::Own(Story {
         id: "shell/status-bar",
-        title: "Status bar",
+        title: "Title bar and status bar",
         section: Section::Shell,
         variants: &[DEFAULT],
     }),

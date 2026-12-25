@@ -8,6 +8,7 @@
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, Model as _, SharedString};
 use space_nav::{Area, pages_in};
+use space_ui::slint_ui::Shell;
 use space_ui::slint_ui::app_shell::{self, App};
 use space_ui::slint_ui::shell::sidebar_entries;
 use space_ui::slint_ui::{AppWindow, MenuItemKind};
@@ -69,22 +70,25 @@ fn open_in_new_tab(app: &App, route: &str) {
         .iter()
         .position(|entry| entry.route.as_deref() == Some(route))
         .expect("the route is a Home sidebar row");
-    app.ui.invoke_sidebar_opened_in_new_tab(row as i32);
+    app.ui
+        .global::<Shell>()
+        .invoke_sidebar_opened_in_new_tab(row as i32);
 }
 
 /// The number of open workspaces, as the strip shows them.
 fn workspace_count(ui: &AppWindow) -> usize {
-    ui.get_workspace_tabs().row_count()
+    ui.global::<Shell>().get_workspace_tabs().row_count()
 }
 
 /// The number of page tabs of the active workspace, as the page strip shows them.
 fn page_tab_count(ui: &AppWindow) -> usize {
-    ui.get_open_tabs().row_count()
+    ui.global::<Shell>().get_open_tabs().row_count()
 }
 
 /// The workspace menu rows as the window holds them: (label, enabled, separator).
 fn workspace_menu_rows(ui: &AppWindow) -> Vec<(String, bool, bool)> {
-    ui.get_open_workspace_menu()
+    ui.global::<Shell>()
+        .get_open_workspace_menu()
         .iter()
         .map(|item| {
             (
@@ -107,27 +111,34 @@ pub fn workspace_strip_shortcuts_menu_and_empty_state() {
     // The strip shows the one start workspace, the "+" button is drawn, and the window is not in the empty state.
     assert_eq!(workspace_count(ui), 1, "one workspace at the start");
     assert!(
-        ui.get_workspace_can_add(),
+        ui.global::<Shell>().get_workspace_can_add(),
         "a workspace can be added below the cap"
     );
-    assert!(!ui.get_no_workspace(), "the start has a workspace");
     assert!(
-        ui.get_workspace_add_shown(),
+        !ui.global::<Shell>().get_no_workspace(),
+        "the start has a workspace"
+    );
+    assert!(
+        ui.global::<Shell>().get_show_workspace_strip(),
         "the + button is drawn in the strip"
     );
 
     // The workspace strip is as tall as the sidebar context header (SidebarSize.header-height, 64 px), not the page-tab height.
     // The strip's row is given that height (`workspace-height`), and the strip fills it.
     assert_eq!(
-        ui.get_workspace_height(),
+        ui.global::<Shell>().get_workspace_height(),
         64.0,
         "the workspace strip matches the sidebar header height"
     );
 
     // "+" opens a workspace on Home and makes it active. Its strip tab is the active one.
-    ui.invoke_new_workspace_requested();
+    ui.global::<Shell>().invoke_new_workspace_requested();
     assert_eq!(workspace_count(ui), 2, "the + button adds a workspace");
-    assert_eq!(ui.get_workspace_active(), 1, "the new workspace is active");
+    assert_eq!(
+        ui.global::<Shell>().get_workspace_active(),
+        1,
+        "the new workspace is active"
+    );
     assert_eq!(ui.get_page_route().as_str(), HOME, "it opens on Home");
     assert_eq!(page_tab_count(ui), 1, "it has one page tab");
 
@@ -143,7 +154,7 @@ pub fn workspace_strip_shortcuts_menu_and_empty_state() {
     // Ctrl+Alt+1 switches to the start workspace: its one page tab and its page come back.
     chord(ui, "1");
     assert_eq!(
-        ui.get_workspace_active(),
+        ui.global::<Shell>().get_workspace_active(),
         0,
         "Ctrl+Alt+1 activates workspace 1"
     );
@@ -157,7 +168,7 @@ pub fn workspace_strip_shortcuts_menu_and_empty_state() {
     // Ctrl+Alt+2 switches back: its two page tabs and its active page.
     chord(ui, "2");
     assert_eq!(
-        ui.get_workspace_active(),
+        ui.global::<Shell>().get_workspace_active(),
         1,
         "Ctrl+Alt+2 activates workspace 2"
     );
@@ -171,7 +182,7 @@ pub fn workspace_strip_shortcuts_menu_and_empty_state() {
     // Plain Ctrl+Alt+T (no Shift) adds a workspace on Home, after the last one.
     chord(ui, "t");
     assert_eq!(workspace_count(ui), 3, "Ctrl+Alt+T adds a workspace");
-    assert_eq!(ui.get_workspace_active(), 2);
+    assert_eq!(ui.global::<Shell>().get_workspace_active(), 2);
     assert_eq!(ui.get_page_route().as_str(), HOME);
 
     // Ctrl+Alt+W closes the active (third) workspace; the one before it becomes active.
@@ -182,7 +193,7 @@ pub fn workspace_strip_shortcuts_menu_and_empty_state() {
         "Ctrl+Alt+W closes the active workspace"
     );
     assert_eq!(
-        ui.get_workspace_active(),
+        ui.global::<Shell>().get_workspace_active(),
         1,
         "the workspace before it is active"
     );
@@ -190,7 +201,8 @@ pub fn workspace_strip_shortcuts_menu_and_empty_state() {
 
     // The menu of the second workspace (the last one): the bulk closes that would do something are enabled, Close to the
     // right is not, Copy link is enabled, and Reopen is enabled (Ctrl+Alt+W closed one above), in the menu's order.
-    ui.invoke_workspace_context_requested(1, 0.0, 0.0);
+    ui.global::<Shell>()
+        .invoke_workspace_context_requested(1, 0.0, 0.0);
     let rows = workspace_menu_rows(ui);
     let order: Vec<&str> = rows.iter().map(|(label, _, _)| label.as_str()).collect();
     assert_eq!(
@@ -230,9 +242,10 @@ pub fn workspace_strip_shortcuts_menu_and_empty_state() {
     assert_eq!(separators, [5, 10], "two separators");
 
     // Close others on the second workspace keeps it. The first one goes onto the closed stack.
-    ui.invoke_workspace_menu_picked(1, "close_others".into());
+    ui.global::<Shell>()
+        .invoke_workspace_menu_picked(1, "close_others".into());
     assert_eq!(workspace_count(ui), 1, "Close others leaves one workspace");
-    assert_eq!(ui.get_workspace_active(), 0);
+    assert_eq!(ui.global::<Shell>().get_workspace_active(), 0);
     assert_eq!(
         ui.get_page_route().as_str(),
         route,
@@ -240,49 +253,63 @@ pub fn workspace_strip_shortcuts_menu_and_empty_state() {
     );
 
     // Reopen is enabled now, and brings back the closed start workspace at the end, as the active one.
-    ui.invoke_workspace_context_requested(0, 0.0, 0.0);
+    ui.global::<Shell>()
+        .invoke_workspace_context_requested(0, 0.0, 0.0);
     assert!(
         workspace_menu_rows(ui)[11].1,
         "Reopen is enabled after a close"
     );
-    ui.invoke_workspace_menu_picked(0, "reopen".into());
+    ui.global::<Shell>()
+        .invoke_workspace_menu_picked(0, "reopen".into());
     assert_eq!(workspace_count(ui), 2, "the closed workspace comes back");
     assert_eq!(
-        ui.get_workspace_active(),
+        ui.global::<Shell>().get_workspace_active(),
         1,
         "the reopened workspace is active"
     );
     assert_eq!(ui.get_page_route().as_str(), START, "with its page");
 
     // Pin on the first workspace moves it to the pinned group (it is already first), and the active one stays active.
-    ui.invoke_workspace_menu_picked(0, "pin".into());
+    ui.global::<Shell>()
+        .invoke_workspace_menu_picked(0, "pin".into());
     assert_eq!(
-        ui.get_workspace_pinned_count(),
+        ui.global::<Shell>().get_workspace_pinned_count(),
         1,
         "one workspace is pinned"
     );
     assert_eq!(
-        ui.get_workspace_active(),
+        ui.global::<Shell>().get_workspace_active(),
         1,
         "pinning keeps the active workspace"
     );
 
     // Rename on the first workspace opens the dialog, and the name it is sent shows on its strip tab. An empty name is
     // automatic again: the strip then shows the page title.
-    ui.invoke_workspace_menu_picked(0, "rename".into());
-    ui.invoke_workspace_renamed(0, "Sales".into());
-    let first = ui.get_workspace_tabs().row_data(0).expect("first tab");
+    ui.global::<Shell>()
+        .invoke_workspace_menu_picked(0, "rename".into());
+    ui.global::<Shell>()
+        .invoke_workspace_renamed(0, "Sales".into());
+    let first = ui
+        .global::<Shell>()
+        .get_workspace_tabs()
+        .row_data(0)
+        .expect("first tab");
     assert_eq!(
         first.label.as_str(),
         "Sales",
         "the rename shows on the strip"
     );
     assert!(
-        ui.get_workspace_pinned_count() > 0,
+        ui.global::<Shell>().get_workspace_pinned_count() > 0,
         "the renamed workspace stays pinned"
     );
-    ui.invoke_workspace_renamed(0, "   ".into());
-    let first = ui.get_workspace_tabs().row_data(0).expect("first tab");
+    ui.global::<Shell>()
+        .invoke_workspace_renamed(0, "   ".into());
+    let first = ui
+        .global::<Shell>()
+        .get_workspace_tabs()
+        .row_data(0)
+        .expect("first tab");
     assert_ne!(
         first.label.as_str(),
         "Sales",
@@ -294,48 +321,52 @@ pub fn workspace_strip_shortcuts_menu_and_empty_state() {
     );
 
     // Plain Close closes a pinned workspace too. Ctrl+Alt+W then closes the last one: the empty state shows.
-    ui.invoke_workspace_menu_picked(0, "close".into());
+    ui.global::<Shell>()
+        .invoke_workspace_menu_picked(0, "close".into());
     assert_eq!(workspace_count(ui), 1);
-    ui.invoke_close_workspace_requested();
+    ui.global::<Shell>().invoke_close_workspace_requested();
     assert_eq!(workspace_count(ui), 0, "the last workspace closes");
     assert!(
-        ui.get_no_workspace(),
+        ui.global::<Shell>().get_no_workspace(),
         "the empty state shows with no workspace"
     );
     assert_eq!(page_tab_count(ui), 0, "no page tab is left");
     assert_eq!(ui.get_page_route().as_str(), "", "no page is shown");
     assert!(
-        ui.get_workspace_active() < 0,
+        ui.global::<Shell>().get_workspace_active() < 0,
         "no workspace is active in the empty state"
     );
 
     // The rail still works with no workspace: a pick opens a workspace for its page.
-    ui.invoke_rail_activated(0);
+    ui.global::<Shell>().invoke_rail_activated(0);
     assert_eq!(workspace_count(ui), 1, "a rail pick opens a workspace");
-    assert!(!ui.get_no_workspace());
+    assert!(!ui.global::<Shell>().get_no_workspace());
     assert!(
         !ui.get_page_route().is_empty(),
         "the page the rail opened is shown"
     );
 
     // The empty state again, then "New workspace" restores the normal view on Home.
-    ui.invoke_close_workspace_requested();
-    assert!(ui.get_no_workspace());
-    ui.invoke_new_workspace_requested();
-    assert!(!ui.get_no_workspace(), "New workspace restores the view");
+    ui.global::<Shell>().invoke_close_workspace_requested();
+    assert!(ui.global::<Shell>().get_no_workspace());
+    ui.global::<Shell>().invoke_new_workspace_requested();
+    assert!(
+        !ui.global::<Shell>().get_no_workspace(),
+        "New workspace restores the view"
+    );
     assert_eq!(workspace_count(ui), 1);
     assert_eq!(ui.get_page_route().as_str(), HOME);
 
     // The cap: nine more workspaces make ten, and the "+" is then disabled. A tenth request adds nothing.
     for _ in 0..9 {
-        ui.invoke_new_workspace_requested();
+        ui.global::<Shell>().invoke_new_workspace_requested();
     }
     assert_eq!(workspace_count(ui), 10, "ten workspaces is the cap");
     assert!(
-        !ui.get_workspace_can_add(),
+        !ui.global::<Shell>().get_workspace_can_add(),
         "the + button is disabled at the cap"
     );
-    ui.invoke_new_workspace_requested();
+    ui.global::<Shell>().invoke_new_workspace_requested();
     assert_eq!(workspace_count(ui), 10, "no eleventh workspace");
 
     // Ctrl+Alt+T at the cap is a no-op too.

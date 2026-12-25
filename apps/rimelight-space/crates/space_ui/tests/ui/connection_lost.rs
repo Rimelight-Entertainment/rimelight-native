@@ -32,8 +32,8 @@ fn overlay_text_visible(ui: &AppWindow) -> bool {
 /// Clicks the centre of the quick action button: a press and a release, as a pointer does.
 fn click_quick_action(ui: &AppWindow) {
     let at = LogicalPosition::new(
-        ui.get_test_quick_x() + ui.get_test_quick_w() / 2.0,
-        ui.get_test_quick_y() + ui.get_test_quick_h() / 2.0,
+        ui.get_shell_probe().quick_x + ui.get_shell_probe().quick_w / 2.0,
+        ui.get_shell_probe().quick_y + ui.get_shell_probe().quick_h / 2.0,
     );
     ui.window().dispatch_event(WindowEvent::PointerPressed {
         position: at,
@@ -66,7 +66,7 @@ pub fn disconnect_shows_the_overlay_and_blocks_clicks_underneath() {
 
     click_quick_action(ui);
     assert!(
-        !ui.get_quick_menu_open(),
+        !ui.get_shell_probe().quick_menu_open,
         "a click on a control underneath the overlay reaches nothing"
     );
 }
@@ -92,7 +92,7 @@ pub fn reconnect_hides_the_overlay_and_restores_clicks() {
 
     click_quick_action(ui);
     assert!(
-        ui.get_quick_menu_open(),
+        ui.get_shell_probe().quick_menu_open,
         "a click on a control reaches it again once reconnected"
     );
 }

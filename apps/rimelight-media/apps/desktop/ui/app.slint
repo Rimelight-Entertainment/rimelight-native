@@ -36,7 +36,7 @@ import { Brand } from "brand.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { ButtonVariant, ButtonActiveVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
-import { Choice, MediaStatusBar, EmptyState, ShortcutsCtl, BarState } from "widgets.slint";
+import { Choice, MediaStatusBar, EmptyState, ShortcutsCtl } from "widgets.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 import { Tooltip, TooltipOverlay, TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
@@ -56,6 +56,7 @@ import { VoicePage } from "voice_page.slint";
 import { CameraPage } from "camera_page.slint";
 import { SettingsContent } from "settings_page.slint";
 import { SettingsModal } from "@rimelight_shell/app-shell.slint";
+import { FrameWindow, TitleBar, WindowTools, WindowCtl } from "@rimelight_shell/window-frame.slint";
 import { TextPage } from "text_page.slint";
 import { AboutModal, CreditEntry, FeedbackDialog, ReportDialog } from "@rimelight_shell/about.slint";
 import { AppMenu } from "@rimelight_shell/components/account-menu.slint";
@@ -66,7 +67,7 @@ import { Popover } from "@rimelight_ui/components/popover.slint";
 import { PopoverAlign } from "@rimelight_design/generated/enums.slint";
 
 export { Shell, Viewer, Player, Voice, Camera, Settings, TextDoc, Tokens, ThemeChoice, RecentItem, Mark, MdBlock, MdCell, JsonRow, Choice, Cast, ShortcutsCtl }
-export { Files, TableDataRow, TableColumn, BarState }
+export { Files, TableDataRow, TableColumn, WindowCtl }
 export { BreadcrumbItem, SelectItem } from "@rimelight_design/generated/structs.slint";
 export { SelectNav } from "@rimelight_ui/components/select.slint";
 export { MenuRow, MenuNav } from "@rimelight_ui/components/menu.slint";
@@ -91,7 +92,7 @@ component MediaSlot inherits Rectangle {
     VerticalLayout {
         // Left: file actions (Open, Save, Save as, Share), then the trim edits (Undo, Redo, Discard). Right: Trim, and
         // the frame snapshot on video only. Buttons that need a file are disabled when nothing is open.
-        if !Shell.full-screen: ToolbarRow {
+        if !WindowCtl.full-screen: ToolbarRow {
             Tooltip {
                 body: root.want-video ? "Open a video (Ctrl+O)" : "Open a song (Ctrl+O)";
                 placement: TooltipPlacement.bottom;
@@ -285,16 +286,10 @@ component MediaSlot inherits Rectangle {
                 clear-recents => { Shell.clear-recents(root.want-video ? "video" : "audio"); }
             }
         }
-
-        // A loaded player brings its own StatusBar (media_page.slint), so this one shows only when nothing is loaded.
-        if !Shell.full-screen && !root.loaded: MediaStatusBar {
-            // Nothing on the left: the spacer pushes the shell's controls to the right.
-            Rectangle { horizontal-stretch: 1; }
-        }
     }
 }
 
-export component AppWindow inherits Window {
+export component AppWindow inherits FrameWindow {
     // True once the unsaved-changes question has been answered by a button, so the close that follows does not answer again.
     property <bool> unsaved-decided: false;
     // The help menu's forms: Rust opens the GitHub issue for a submit and sets the status (0 nothing, 1 opened, 2 failed).
@@ -310,17 +305,6 @@ export component AppWindow inherits Window {
     in property <[ToastItem]> toasts: [];
     callback toast-action(string);
     callback toast-close(string);
-    // The viewport: popups (Popover, Menu, ContextMenu) flip and clamp inside the window on both axes.
-    // The window size, for TooltipBounds (tooltips and the overlays of every page use it).
-    init => {
-        Ui.viewport-width = root.width;
-        Ui.viewport-height = root.height;
-        TooltipBounds.width = root.width;
-        TooltipBounds.height = root.height;
-    }
-    changed width => { Ui.viewport-width = self.width; TooltipBounds.width = root.width; }
-    changed height => { Ui.viewport-height = self.height; TooltipBounds.height = root.height; }
-
     title: Shell.title == "" ? "Rimelight Media" : Shell.title + " - Rimelight Media";
     icon: Brand.logo;
     preferred-width: 1200px;
@@ -331,9 +315,8 @@ export component AppWindow inherits Window {
     // which would stop the window opening at its preferred size and growing.
     max-width: 100000px;
     max-height: 100000px;
-    background: Tokens.surface-base;
-    default-font-family: Type.body.family;
-    default-font-size: Type.body.size;
+    // No bar in full screen: the picture or the video has the whole window.
+    bar-height: WindowCtl.full-screen ? 0px : Tokens.component-toolbar-height;
 
     // True while the title's file name is being typed over.
     property <bool> renaming;
@@ -351,12 +334,13 @@ export component AppWindow inherits Window {
         }
 
         VerticalLayout {
-            // Top bar (hidden in full screen).
-            if !Shell.full-screen: Rectangle {
+            padding-top: root.bar-height;
+
+            // The pages' tabs and the tools (hidden in full screen).
+            if !WindowCtl.full-screen: Rectangle {
                 height: Tokens.component-toolbar-height;
                 background: Tokens.surface-raised;
-                // Left: the tabs. Right: capture, open, settings. The title is centred on the whole bar, over both.
-                left-group := HorizontalLayout {
+                HorizontalLayout {
                     x: Tokens.space-2;
                     width: self.preferred-width;
                     padding-top: 6px;
@@ -377,7 +361,7 @@ export component AppWindow inherits Window {
                         update-value(v) => { Shell.go(v); }
                     }
                 }
-                right-group := HorizontalLayout {
+                HorizontalLayout {
                     x: parent.width - self.width - Tokens.space-2;
                     width: self.preferred-width;
                     padding-top: 6px;
@@ -402,79 +386,6 @@ export component AppWindow inherits Window {
                         CastPanel { width: 100%; }
                     }
                     Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "folder-open"; aria-label: "Open (Ctrl+O)"; tooltip: "Open (Ctrl+O)"; click => { Shell.open-file(); } }
-                    // The help menu (the hamburger): About, Give Feedback, Report Issue and Settings, as in the other apps.
-                    // The menu owns the hamburger button (the trigger).
-                    help-menu := AppMenu {
-                        about-clicked => { help-menu.close(); about-modal.open(); }
-                        submit-feedback-clicked => { help-menu.close(); feedback-dlg.open(); }
-                        report-issue-clicked => { help-menu.close(); report-dlg.open(); }
-                        settings-clicked => { help-menu.close(); settings-modal.show(); root.settings-opened(); }
-                        quit-clicked => { help-menu.close(); root.quit-clicked(); }
-
-                        trigger << Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "menu"; aria-label: "Menu"; tooltip: "Menu"; }
-                    }
-                }
-                // Centred on the window; only as wide as the space both groups leave free on each side.
-                // Click the file name to rename it: Enter renames the file, Escape or leaving the box cancels.
-                title-box := Rectangle {
-                    property <length> room: parent.width - 2 * max(left-group.width, right-group.width) - 2 * Tokens.space-4;
-                    width: max(0px, min(title-text.preferred-width, self.room));
-                    height: parent.height;
-                    x: (parent.width - self.width) / 2;
-                    title-text := Text {
-                        width: parent.width;
-                        height: parent.height;
-                        text: Shell.title;
-                        color: Tokens.text-muted;
-                        font-size: Type.caption.size;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                        overflow: elide;
-                        visible: !root.renaming;
-                    }
-                    title-ta := TouchArea {
-                        mouse-cursor: pointer;
-                        enabled: Shell.title-name != "" && !root.renaming;
-                        clicked => { root.renaming = true; }
-                    }
-                    // Edits in place: the title's font and colour, a 1px border with radius 4, padding 2px 6px, as wide as
-                    // the text (at least 120 px) and centred on the title. No selection: the caret goes to the end.
-                    if root.renaming: Rectangle {
-                        width: max(120px, min(rename-input.preferred-width + 14px, parent.room));
-                        height: 22px;
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                        border-radius: 4px;
-                        background: Tokens.surface-sunken;
-                        border-width: 1px;
-                        border-color: Tokens.border-subtle;
-                        rename-input := TextInput {
-                            x: 6px;
-                            y: 2px;
-                            width: parent.width - 12px;
-                            height: parent.height - 4px;
-                            text: Shell.title-name;
-                            color: Tokens.text-muted;
-                            font-size: Type.caption.size;
-                            horizontal-alignment: left;
-                            vertical-alignment: center;
-                            init => { self.focus(); self.set-selection-offsets(self.text.character-count, self.text.character-count); }
-                            accepted => {
-                                root.renaming = false;
-                                Shell.rename(self.text);
-                            }
-                            key-pressed(e) => {
-                                if e.text == "\u{1b}" {
-                                    root.renaming = false;
-                                    return accept;
-                                }
-                                reject
-                            }
-                            changed has-focus => {
-                                if !self.has-focus { root.renaming = false; }
-                            }
-                        }
-                    }
                 }
                 Rectangle { y: parent.height - 1px; height: 1px; background: Tokens.border-subtle; }
             }
@@ -492,7 +403,96 @@ export component AppWindow inherits Window {
             }
         }
 
-        // The unsaved-changes question (over everything, including the top bar). Escape, the close control and a scrim press
+        // The title bar: the window's tools and the menu, then the window buttons.
+        title-bar := TitleBar {
+            logo: Brand.logo;
+            app-name: "Media";
+            middle-room: 480px;
+
+            WindowTools {
+                shortcuts-clicked => { ShortcutsCtl.open = true; }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                // The help menu (the hamburger): About, Give Feedback, Report Issue and Settings, as in the other apps.
+                // The menu owns the hamburger button (the trigger).
+                help-menu := AppMenu {
+                    about-clicked => { help-menu.close(); about-modal.open(); }
+                    submit-feedback-clicked => { help-menu.close(); feedback-dlg.open(); }
+                    report-issue-clicked => { help-menu.close(); report-dlg.open(); }
+                    settings-clicked => { help-menu.close(); settings-modal.show(); root.settings-opened(); }
+                    quit-clicked => { help-menu.close(); root.quit-clicked(); }
+
+                    trigger << Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "menu"; aria-label: "Menu"; tooltip: "Menu"; }
+                }
+            }
+        }
+
+        // The file name, in the middle of the title bar. Click it to rename: Enter renames the file, Escape or leaving the box cancels.
+        title-box := Rectangle {
+            width: min(title-text.preferred-width, title-bar.middle-width);
+            height: root.bar-height;
+            x: title-bar.middle-x + (title-bar.middle-width - self.width) / 2;
+            y: 0px;
+            visible: root.bar-height > 0px;
+            title-text := Text {
+                width: parent.width;
+                height: parent.height;
+                text: Shell.title;
+                color: Tokens.text-muted;
+                font-size: Type.caption.size;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+                visible: !root.renaming;
+            }
+            title-ta := TouchArea {
+                mouse-cursor: pointer;
+                enabled: Shell.title-name != "" && !root.renaming;
+                clicked => { root.renaming = true; }
+            }
+            // Edits in place: the title's font and colour, a 1px border with radius 4, padding 2px 6px, as wide as
+            // the text (at least 120 px) and centred on the title. No selection: the caret goes to the end.
+            if root.renaming: Rectangle {
+                width: max(120px, min(rename-input.preferred-width + 14px, title-bar.middle-width));
+                height: 22px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                border-radius: 4px;
+                background: Tokens.surface-sunken;
+                border-width: 1px;
+                border-color: Tokens.border-subtle;
+                rename-input := TextInput {
+                    x: 6px;
+                    y: 2px;
+                    width: parent.width - 12px;
+                    height: parent.height - 4px;
+                    text: Shell.title-name;
+                    color: Tokens.text-muted;
+                    font-size: Type.caption.size;
+                    horizontal-alignment: left;
+                    vertical-alignment: center;
+                    init => { self.focus(); self.set-selection-offsets(self.text.character-count, self.text.character-count); }
+                    accepted => {
+                        root.renaming = false;
+                        Shell.rename(self.text);
+                    }
+                    key-pressed(e) => {
+                        if e.text == "\u{1b}" {
+                            root.renaming = false;
+                            return accept;
+                        }
+                        reject
+                    }
+                    changed has-focus => {
+                        if !self.has-focus { root.renaming = false; }
+                    }
+                }
+            }
+        }
+
+        // The unsaved-changes question (over everything). Escape, the close control and a scrim press
         // are Cancel (answer 2). Once a button answers, Rust clears confirm-open before the popup closes, so `closed` only
         // reports a dismissal.
         // The unsaved-changes question: the shared Confirm (Cancel, the discarding answer in error colour, then the primary
@@ -560,52 +560,45 @@ export component AppWindow inherits Window {
         // The toasts: the bottom-right stack, above the status bar and over everything. Rust owns the model (app.rs).
         Toaster {
             x: root.width - self.width - Tokens.space-4;
-            y: root.height - self.height - (Shell.full-screen ? Tokens.space-4 : Tokens.component-status-bar-height + Tokens.space-4);
+            y: root.height - self.height - (WindowCtl.full-screen ? Tokens.space-4 : Tokens.component-status-bar-height + Tokens.space-4);
             toasts: root.toasts;
             dismiss(id) => { root.toast-close(id); }
             action(id) => { root.toast-action(id); }
         }
     }
 
-    // Tooltips draw here, above everything in the window (the shared TooltipLayer). Without it no tooltip shows.
-    TooltipOverlay {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
+    // About: the version, install and updates, the Slint attribution and the third-party list. Opened from the menu.
+    about-modal := AboutModal {
+        app-name: "Rimelight Media";
+        version: Settings.version;
+        update-state: Settings.update-state;
+        can-check: Settings.installed;
+        credits: [
+            { name: "Rust", role: "Programming language", licence: "MIT or Apache-2.0", link: "rust-lang.org", url: "https://www.rust-lang.org" },
+            { name: "Slint", role: "User interface toolkit", licence: "Royalty-free", link: "slint.dev", url: "https://slint.dev" },
+            { name: "FFmpeg", role: "Video and sound", licence: "LGPL", link: "ffmpeg.org", url: "https://ffmpeg.org" },
+            { name: "image", role: "Picture decoding and saving", licence: "MIT or Apache-2.0", link: "crates.io", url: "https://crates.io/crates/image" },
+            { name: "resvg", role: "SVG pictures", licence: "MPL-2.0", link: "crates.io", url: "https://crates.io/crates/resvg" },
+            { name: "Lucide", role: "Icons", licence: "ISC", link: "lucide.dev", url: "https://lucide.dev" },
+        ];
+        check-clicked => { Settings.check-updates(); }
+        open-link(url) => { Settings.open-link(url); }
+        // Media's own install action: Windows' Default apps page for Rimelight Media.
+        Button { variant: ButtonVariant.outline; label: "Set as default app"; leading-icon: "external-link"; click => { Settings.open-default-settings(); }}
     }
-                // About: the version, install and updates, the Slint attribution and the third-party list. Opened from the menu.
-                about-modal := AboutModal {
-                    app-name: "Rimelight Media";
-                    version: Settings.version;
-                    update-state: Settings.update-state;
-                    can-check: Settings.installed;
-                    credits: [
-                        { name: "Rust", role: "Programming language", licence: "MIT or Apache-2.0", link: "rust-lang.org", url: "https://www.rust-lang.org" },
-                        { name: "Slint", role: "User interface toolkit", licence: "Royalty-free", link: "slint.dev", url: "https://slint.dev" },
-                        { name: "FFmpeg", role: "Video and sound", licence: "LGPL", link: "ffmpeg.org", url: "https://ffmpeg.org" },
-                        { name: "image", role: "Picture decoding and saving", licence: "MIT or Apache-2.0", link: "crates.io", url: "https://crates.io/crates/image" },
-                        { name: "resvg", role: "SVG pictures", licence: "MPL-2.0", link: "crates.io", url: "https://crates.io/crates/resvg" },
-                        { name: "Lucide", role: "Icons", licence: "ISC", link: "lucide.dev", url: "https://lucide.dev" },
-                    ];
-                    check-clicked => { Settings.check-updates(); }
-                    open-link(url) => { Settings.open-link(url); }
-                    // Media's own install action: Windows' Default apps page for Rimelight Media.
-                    Button { variant: ButtonVariant.outline; label: "Set as default app"; leading-icon: "external-link"; click => { Settings.open-default-settings(); }}
-                }
-                // Give Feedback and Report Issue: forms that open a GitHub issue in the browser (Rust builds the link).
-                feedback-dlg := FeedbackDialog {
-                    status-code: root.feedback-status;
-                    status-detail: root.feedback-detail;
-                    submit(kind, message) => { root.feedback-submitted(kind, message); }
-                }
-                report-dlg := ReportDialog {
-                    status-code: root.report-status;
-                    status-detail: root.report-detail;
-                    submit(title, description) => { root.report-submitted(title, description); }
-                }
-                // Settings: a modal over the window, opened from the help menu.
-                settings-modal := SettingsModal { SettingsContent { } }
+    // Give Feedback and Report Issue: forms that open a GitHub issue in the browser (Rust builds the link).
+    feedback-dlg := FeedbackDialog {
+        status-code: root.feedback-status;
+        status-detail: root.feedback-detail;
+        submit(kind, message) => { root.feedback-submitted(kind, message); }
+    }
+    report-dlg := ReportDialog {
+        status-code: root.report-status;
+        status-detail: root.report-detail;
+        submit(title, description) => { root.report-submitted(title, description); }
+    }
+    // Settings: a modal over the window, opened from the help menu.
+    settings-modal := SettingsModal { SettingsContent { } }
 }
 
 export { LayerStack } from "@rimelight_ui/components/header.slint";

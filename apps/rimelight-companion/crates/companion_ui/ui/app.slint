@@ -1,44 +1,28 @@
 export { TreeModel, TreeRowInfo } from "@rimelight_ui/components/tree.slint";
 export { TreeItem } from "@rimelight_design/generated/structs.slint";
-// The Rimelight Companion window (crate companion_ui). The frame is the shared AppShell, the same one Rimelight Space and Rimelight
-// Personal use. This file binds its properties, answers its callbacks, and puts the pages (pages.slint) into the tile groups. The
-// Rust side (src/shell.rs) fills the models.
+// The Rimelight Companion window (crate companion_ui): the shared shell window (ShellWindow in @rimelight_shell/app-shell.slint: the title
+// bar, the rail, the sidebar, the tab row, the menus and the shell's dialogs) with Companion's pages, dialogs and status bar. The shell's
+// state is in the `Shell` global and the window's in `WindowCtl`; the Rust side (src/shell.rs) fills them and answers the callbacks.
 
 import { Tokens, ThemeChoice } from "@rimelight_design/tokens.slint";
-import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Ui } from "@rimelight_ui/ui.slint";
 export { Ui, Router, UiState, UiEnv, BoxStyle, UiTextStyle, CursorKind } from "@rimelight_ui/ui.slint";
 export { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
-import { SidebarItem, SidebarItemStatus, SidebarItemLeading, SidebarSize } from "@rimelight_ui/components/sidebar.slint";
+import { SidebarItem, SidebarItemStatus, SidebarItemLeading } from "@rimelight_ui/components/sidebar.slint";
 import { RailItem } from "@rimelight_design/generated/structs.slint";
-import { AppShell, ShellTileFrame, TileGroup, NotificationRow, WorkspaceSwitchRow, SettingsModal } from "@rimelight_shell/app-shell.slint";
-import { StatusBar, StatusButton, StatusPin, StatusZoom, StatusLanguage, StatusClock } from "@rimelight_shell/components/status-bar.slint";
+import { ShellWindow, ShellTile, TileArea, ShellZoom, ShellClock, SettingsModal, Shell } from "@rimelight_shell/app-shell.slint";
+import { StatusBar, StatusClock } from "@rimelight_shell/components/status-bar.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { ClipboardWriter } from "@rimelight_ui/components/clipboard-writer.slint";
 import { ToastItem, CommandItem } from "@rimelight_design/generated/structs.slint";
-import { TabStripItem, TabStrip } from "@rimelight_ui/components/tabs.slint";
-import { Tooltip, TooltipBounds, TooltipHub, TooltipOverlay } from "@rimelight_ui/components/tooltip.slint";
-import { PopoverTrigger } from "@rimelight_ui/components/popover.slint";
-import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
-import { InputFocus } from "@rimelight_ui/components/input-focus.slint";
-import { ShortcutsDialog, ShortcutSection } from "@rimelight_ui/components/shortcuts-dialog.slint";
-import { AboutModal, CreditEntry } from "@rimelight_shell/about.slint";
-import { ContextMenu, MenuNav, MenuRow } from "@rimelight_ui/components/menu.slint";
+import { TabStripItem } from "@rimelight_ui/components/tabs.slint";
+import { MenuNav, MenuRow } from "@rimelight_ui/components/menu.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState } from "@rimelight_design/generated/enums.slint";
-import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
-import { Input } from "@rimelight_ui/components/input.slint";
-import { Slideover, SlideoverSize } from "@rimelight_ui/components/slideover.slint";
-import { SlideoverSide } from "@rimelight_design/generated/enums.slint";
-import { Button } from "@rimelight_ui/components/button.slint";
-import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { CalendarGridDay } from "@rimelight_ui/components/calendar-grid.slint";
 
-import { Size } from "@rimelight_design/generated/enums.slint";
-import { Type } from "@rimelight_ui/typography.slint";
-import { FeedbackDialog, ReportDialog } from "@rimelight_shell/about.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 export { Icons } from "@rimelight_design/generated/icons.slint";
 
@@ -47,7 +31,8 @@ export { Tokens, ThemeChoice } from "@rimelight_design/tokens.slint";
 export { SidebarItem, SidebarItemStatus, SidebarItemLeading } from "@rimelight_ui/components/sidebar.slint";
 export { RailItem } from "@rimelight_design/generated/structs.slint";
 export { TabStripItem } from "@rimelight_ui/components/tabs.slint";
-export { TileGroup } from "@rimelight_shell/app-shell.slint";
+export { Shell, TileGroup, TileHandle, NotificationRow } from "@rimelight_shell/app-shell.slint";
+export { WindowCtl } from "@rimelight_shell/window-frame.slint";
 export { BreadcrumbItem } from "@rimelight_design/generated/structs.slint";
 export { MenuRow, MenuNav } from "@rimelight_ui/components/menu.slint";
 export { MenuItem } from "@rimelight_design/generated/structs.slint";
@@ -60,7 +45,6 @@ export { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint"
 export { CalendarGridDay } from "@rimelight_ui/components/calendar-grid.slint";
 export { CalendarDay } from "@rimelight_design/generated/structs.slint";
 export { KeyboardShortcutSection, KeyboardShortcutRow, KeyboardShortcutChord } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
-export { NotificationRow } from "@rimelight_shell/app-shell.slint";
 // The globals and structs the shared UI wiring (`wire_ui!`, src/theme.rs) names on this crate's generated types.
 export { TableModel, TableSort, TableColumnFilter, TableCellSpan, TableAggregation } from "@rimelight_ui/components/table.slint";
 export { RadioNav, RadioItem } from "@rimelight_ui/components/radio-group.slint";
@@ -94,679 +78,46 @@ export { Companion, ContentState, LinkRow, FactRow, FactGroup, TextRow, ChangeRo
 import { SettingsState, SettingsContent } from "settings.slint";
 export { SettingsState } from "settings.slint";
 
-// One bar between two tile groups (Rimelight Space's TileHandle, the same struct).
-export struct TileHandle {
-    x: float,
-    y: float,
-    w: float,
-    h: float,
-    vertical-bar: bool,
-}
-
-export component AppWindow inherits Window {
+export component AppWindow inherits ShellWindow {
     title: "Rimelight Companion";
     icon: @image-url("../../../assets/logo/logo_color.svg");
-    preferred-width: 1200px;
-    preferred-height: 800px;
-    min-width: 320px;
-    // Popups flip and clamp inside the window on both axes (the viewport sets both, as the Popover reads them).
-    min-height: 480px;
-    background: Tokens.surface-base;
-    // Ctrl+K is read by `keys` when no control has focus. Focus moves to the palette while it is open.
-    forward-focus: keys;
-
-    // Phone layout (as Rimelight Space): below the breakpoint the rail and sidebar give way to the tab bar and the drawer. Set
-    // from width changes, not bound to it, so the layouts that read `phone` do not form a binding loop with the window size.
-    out property <bool> phone: false;
-    init => {
-        Ui.viewport-width = root.width;
-        Ui.viewport-height = root.height;
-        root.phone = root.width < Tokens.size-phone-breakpoint;
-        TooltipBounds.width = root.width;
-        TooltipBounds.height = root.height;
-    }
-    changed width => { Ui.viewport-width = self.width;
-        root.phone = root.width < Tokens.size-phone-breakpoint;
-        TooltipBounds.width = root.width;
-    }
-    changed height => { Ui.viewport-height = self.height; TooltipBounds.height = root.height; }
+    app-name: "Companion";
+    palette-row-height: 52px;
 
     // The open route (a concrete path such as "/finances/bills") of the focused page, and its navbar title, set by the Rust shell.
     in-out property <string> route: "/";
     in-out property <string> page-title: "Dashboard";
 
-    // Rail and sidebar. `shell-area` is the active rail domain (its index in Domain::ALL); `sidebar-selected` the highlighted row.
-    in property <[RailItem]> rail-items;
-    in-out property <int> shell-area: 0;
-    in property <[SidebarItem]> sidebar-rows;
-    in property <string> sidebar-title;
-    in property <string> sidebar-icon;
-    in-out property <int> sidebar-selected: -1;
-    in-out property <bool> sidebar-collapsed: false;
-    callback rail-activated(int);
-    callback sidebar-activated(int);
-    callback sidebar-opened-in-new-tab(int);
+    // Rust reaches the shell window through these: Slint gives Rust only what the window declares itself.
+    public function copy-text(value: string) { root.copy(value); }
+    public function open-shortcuts() { root.show-shortcuts(); }
+    public function open-workspace-rename(index: int, name: string) { root.rename-workspace(index, name); }
+    public function close-topmost-overlay() -> bool { return root.close-shell-overlay(); }
 
-    // Phone tab bar and More drawer: the first four domains are tabs, the rest are listed under More (Rust fills both).
-    in property <[RailItem]> tab-items;
-    in property <int> tab-selected: -1;
-    in-out property <bool> drawer-open: false;
-    in-out property <bool> more-view: false;
-    in property <[RailItem]> more-areas;
-    callback tab-activated(int);
-    callback more-area-activated(int);
+    // One tile per group (Rust fills the groups). Each tile's page is the chain below, on the tile's own route.
+    pages << TileArea {
+        for tile in Shell.tile-groups : ShellTile {
+            group: tile;
+            tab-menu-requested(index, x, y) => { root.show-tab-menu(tile.id, index, x, y); }
+            share-requested(x, y) => { root.show-share-menu(x, y); }
+            page-menu-requested(x, y) => { root.show-page-menu(x, y); }
+            strip-left => { root.focus-shell(); }
 
-    // Tabs and tile groups (T2a). The focused group's strip mirrors `open-tabs`; `tile-groups` are the groups of the active
-    // workspace, each with its page tab strip and its active page. `tile-handles` are the bars between the groups.
-    in property <[TabStripItem]> open-tabs;
-    in property <int> open-active: 0;
-    in property <int> open-pinned-count: 0;
-    in property <[TileGroup]> tile-groups;
-    in property <[TileHandle]> tile-handles;
-    in property <bool> can-back: false;
-    in property <bool> can-forward: false;
-    in property <string> primary-action-label;
-    callback back-requested();
-    callback forward-requested();
-    callback tile-group-focused(int);
-    callback tile-tab-activated(int, int);
-    callback tile-tab-closed(int, int);
-    callback tile-tab-context-requested(int, int, float, float);
-    callback tile-handle-dragged(int, float, float);
-    callback tile-area-resized(float, float);
-    callback crumb-activated(int);
-    callback primary-action-requested();
-    // A page tab dragged in a group's strip (the source group, the tab, and the pointer in page area px), its release, and Escape.
-    callback tile-drag-moved(int, int, float, float);
-    callback tile-drag-dropped(int, int, float, float);
-    callback tile-drag-escaped();
-    // The drag ghost (the dragged tab's label at the pointer) and the drop preview of the group under the pointer (T2b).
-    in property <int> drag-group: -1;
-    in property <int> drag-zone: 0;
-    in property <int> drag-mark: -1;
-    in property <bool> drag-refused: false;
-    in property <bool> tile-ghost-visible: false;
-    in property <string> tile-ghost-label;
-    in property <float> tile-ghost-x;
-    in property <float> tile-ghost-y;
-    in property <bool> tile-ghost-refused: false;
-    // The tab and page menus, filled by Rust for the tab right-clicked (`open-tab-menu`) and the shared Share and page menus.
-    in property <[MenuItem]> open-tab-menu;
-    in property <[MenuItem]> share-items;
-    in property <[MenuItem]> page-menu-items;
-    callback open-tab-menu-picked(int, string);
-    callback share-menu-picked(string);
-    callback page-menu-picked(string);
-    // Keyboard focus back to the strip that opened a menu (`refocus-tick` changes on each close).
-    property <int> tab-menu-target: -1;
-    property <int> strip-to-refocus: -2;
-    property <int> refocus-tick: 0;
-    out property <bool> tab-menu-open: tab-menu.menu-open;
-
-    // Keyboard focus on a tab strip (gaps D3). `strip-focus-owner` is -1 for the workspace strip, the group's id for a page-tab
-    // strip, and -2 when no strip has the focus. `strip-focus-tab` is the focused tab (-1 for none).
-    out property <int> strip-focus-owner: -2;
-    out property <int> strip-focus-tab: -1;
-    // The pinned-tab tooltip (gaps D4): the text shown, or empty. The owner of the strip that shows it is `tip-owner`.
-    property <int> tip-owner: -2;
-    property <bool> tip-shown: false;
-    property <string> tip-text;
-    property <length> tip-x;
-    property <length> tip-y;
-    property <length> tip-w;
-    property <length> tip-h;
-    out property <string> pinned-tip-text: root.tip-shown ? root.tip-text : "";
-
-    // A strip's pinned tooltip changed (`owner`: -1 the workspace strip, else the group id). A hide only clears the tooltip the
-    // same strip showed.
-    function set-tip(owner: int, shown: bool, text: string, x: float, y: float, w: float, h: float) {
-        if (shown) {
-            root.tip-owner = owner;
-            root.tip-text = text;
-            root.tip-x = x * 1px;
-            root.tip-y = y * 1px;
-            root.tip-w = w * 1px;
-            root.tip-h = h * 1px;
-            root.tip-shown = true;
-        } else if (root.tip-owner == owner) {
-            root.tip-shown = false;
-        }
-    }
-
-    // A strip's keyboard focus changed. A page-tab strip's focus also focuses its group (so Back, Forward and the sidebar act on it).
-    function strip-focus-changed(owner: int, focused: bool, index: int) {
-        if (focused) {
-            root.strip-focus-owner = owner;
-            root.strip-focus-tab = index;
-            if (owner >= 0) {
-                root.tile-group-focused(owner);
-            }
-        } else if (root.strip-focus-owner == owner) {
-            root.strip-focus-owner = -2;
-            root.strip-focus-tab = -1;
-        }
-    }
-
-    // Workspaces (B2, desktop). The strip shows one tab per open workspace; the sheet lists them on a phone or the web.
-    in property <[TabStripItem]> workspace-tabs;
-    in property <int> workspace-active: -1;
-    in property <int> workspace-pinned-count: 0;
-    in property <int> workspace-drop-mark: -1;
-    in property <bool> workspace-can-add: true;
-    in property <bool> workspace-can-reopen: false;
-    in property <bool> show-workspace-strip: true;
-    // The switcher button in the top bar: always on a phone; on the web (strip hidden) when more than one workspace is open.
-    out property <bool> show-switcher: root.phone || (!root.show-workspace-strip && root.workspace-tabs.length > 1);
-    in property <[MenuItem]> open-workspace-menu;
-    property <int> workspace-menu-target: -1;
-    out property <bool> workspace-menu-open: workspace-menu.menu-open;
-    // The rename dialog: the workspace index and its current name (Rust opens it with `open-workspace-rename`).
-    property <int> rename-index: -1;
-    property <string> rename-text;
-    callback workspace-activated(int);
-    callback workspace-closed(int);
-    callback workspace-drag-moved(int, float, float);
-    callback workspace-drag-dropped(int, float, float);
-    callback workspace-context-requested(int, float, float);
-    callback workspace-sheet-menu-requested(int, float, float);
-    callback workspace-menu-picked(int, string);
-    callback workspace-renamed(int, string);
-    callback workspace-leave-requested();
-    callback new-workspace-requested();
-    callback close-workspace-requested();
-    callback reopen-workspace-requested();
-    callback switch-workspace-requested(string);
-    callback reopen-tab-requested();
-    callback open-workspace-sheet();
-    property <bool> workspace-sheet-open: false;
-
-    // Tile geometry, from the shell. The page top sits under the strip, the top bar and the divider.
-    out property <length> workspace-height: root.phone ? 0px : SidebarSize.header-height;
-    property <length> topbar-height: Tokens.size-control-md + Tokens.space-2 * 2;
-    property <length> profile-width: 264px;
-    out property <length> page-top: root.workspace-height + root.topbar-height + 1px;
-
-    callback about-clicked();
-    callback open-link(string);
-    callback open-feedback();
-    callback open-report();
-    callback open-settings();
-    // The forms' status (0 nothing sent, 1 the issue page opened, 2 the browser could not be opened) and submits.
-    in-out property <int> feedback-status: 0;
-    in property <string> feedback-detail;
-    in-out property <int> report-status: 0;
-    in property <string> report-detail;
-    callback feedback-submitted(string, string);
-    callback report-submitted(string, string);
-    callback settings-clicked();
-    callback quit-clicked();
-
-    // Status bar: the theme button (Rust cycles the mode), the Language menu (`language-index`, 0 English, 1 Português; the
-    // translation is not wired yet), the zoom slider (-50 to 150, neutral 100) and the clock (set by Rust once a second).
-    in property <string> theme-icon;
-    in property <string> theme-label;
-    in-out property <int> language-index: 0;
-    in-out property <float> zoom-percent: 100;
-    // The zoom the token layer uses. Every length token scales, so each change re-lays out the window.
-    in-out property <float> zoom-applied: 100;
-    changed zoom-applied => {
-        Tokens.zoom-percent = round(root.zoom-applied);
-    }
-    in property <string> clock-text: "";
-    callback zoom-changed(float);
-    callback theme-clicked();
-    callback language-picked(int);
-    callback fullscreen-clicked();
-    // The status bar Pin button. `window-pinned` is its state (two-way); the app sets the window level on `pin-toggled`.
-    // `pin-supported` is false where the app cannot pin (then the button is not drawn).
-    in-out property <bool> window-pinned: false;
-    in property <bool> pin-supported: false;
-    callback pin-toggled(bool);
-    // Flips the window's pin, as the status bar Pin button does (the button flips `window-pinned` and reports `pin-toggled`).
-    // F12 runs this too, so the button's look follows the key.
-    public function toggle-pin() {
-        root.window-pinned = !root.window-pinned;
-        root.pin-toggled(root.window-pinned);
-    }
-
-    // Modifier keys held down, set from the key events of the modifier keys themselves (see `keys`). Slint clears Ctrl and Alt for
-    // a character made with AltGr on Windows, so the held keys are the reliable source for the shortcuts that use them.
-    property <bool> ctrl-held: false;
-    property <bool> alt-held: false;
-    property <bool> meta-held: false;
-
-    // The About overlay (the profile menu opens it). Rust fills the version and runs the update check.
-    in-out property <bool> about-open: false;
-    in property <string> about-version: "";
-    in property <string> about-status: "";
-    in property <bool> about-can-check: false;
-    in property <bool> about-checking: false;
-    callback about-check-requested();
-
-    // The command palette (Ctrl+K). Rust fills and filters the rows and answers the callbacks.
-    in property <bool> palette-open: false;
-    in property <[CommandItem]> palette-rows: [];
-    in-out property <string> palette-query;
-    callback palette-requested();
-    callback palette-query-changed(string);
-    callback palette-picked(string);
-    callback palette-closed();
-
-    // Toasts, newest first. Rust owns the queue and its countdown (rimelight_ui_kit::toast).
-    in property <[ToastItem]> toasts: [];
-    callback toast-action(string);
-    callback toast-exit(string);
-
-    // True on macOS: Cmd+K opens the palette there, Ctrl+K elsewhere (set from Rust).
-    in property <bool> mac-keys: false;
-    // True while a text field has keyboard focus (components/input-focus.slint).
-    in-out property <bool> input-focused: InputFocus.focused-count > 0;
-
-    // Android system Back (planned feature A3; gaps D7): closes the topmost open overlay this window owns, through its own close path,
-    // and returns true. Order, topmost first: the tab, Share, page and workspace menus, the shell's popovers (profile, notifications,
-    // quick action, project switchers, status bar), the rename and shortcuts dialogs, the command palette, the workspace sheet, the
-    // About overlay and the phone drawer. Returns false when none is open; Rust then steps the active tab's history (system-back).
-    public function close-topmost-overlay() -> bool {
-        if (root.tab-menu-open) {
-            tab-menu.close();
-            return true;
-        }
-        if (share-menu.menu-open) {
-            share-menu.close();
-            return true;
-        }
-        if (page-menu.menu-open) {
-            page-menu.close();
-            return true;
-        }
-        if (workspace-menu.menu-open) {
-            workspace-menu.close();
-            return true;
-        }
-        if (shell.close-topmost-shell-overlay()) {
-            return true;
-        }
-        if (status-language.is-open) {
-            status-language.close();
-            return true;
-        }
-        if (rename-dialog.open) {
-            rename-dialog.close();
-            return true;
-        }
-        if (shortcuts.open) {
-            shortcuts.close();
-            return true;
-        }
-        if (root.palette-open) {
-            root.palette-closed();
-            return true;
-        }
-        if (workspace-sheet.open) {
-            workspace-sheet.close();
-            return true;
-        }
-        if (root.about-open) {
-            about-modal.close();
-            return true;
-        }
-        if (root.phone && root.drawer-open) {
-            if (root.more-view) {
-                root.drawer-open = false;
-            } else {
-                root.more-view = true;
-            }
-            return true;
-        }
-        return false;
-    }
-
-    // Android system Back, after the overlays: Rust steps the active tab's history (true when it did).
-    callback system-back() -> bool;
-    // A key press on the window (text, Ctrl or Cmd, Alt, Shift, Meta), answered by the keymap in Rust (shell.rs `window_key`):
-    // it returns whether a shortcut ran. The capture-phase key handler sends every key here.
-    callback window-key(string, bool, bool, bool, bool) -> bool;
-    // Copy text to the clipboard through the hidden writer (rimelight_ui's ClipboardWriter). Rust calls it as `invoke_copy_text`.
-    public function copy-text(value: string) {
-        clipboard.copy-text(value);
-    }
-    clipboard := ClipboardWriter {}
-
-    // Opens the shortcuts dialog (the status bar's Shortcuts button and "?"). It does nothing on a phone or while the palette is open.
-    public function open-shortcuts() {
-        if (!root.phone && !root.palette-open) {
-            shortcuts.show();
-        }
-    }
-
-    // Opens the rename dialog for workspace `index`, with its current name (empty when the name is automatic). Rust calls it from
-    // the workspace menu's Rename row.
-    public function open-workspace-rename(index: int, name: string) {
-        workspace-sheet.close();
-        root.rename-index = index;
-        root.rename-text = name;
-        rename-dialog.show();
-    }
-
-    // The shortcuts list (web: the "?" key), from the shared ShortcutsDialog. Rust fills its rows from the keymap
-    // (shell.rs `refresh_shortcuts`).
-    in-out property <[ShortcutSection]> shortcut-sections: [];
-    shortcuts := ShortcutsDialog {
-        host-width: root.width;
-        host-height: root.height;
-        sections: root.shortcut-sections;
-    }
-
-    // Window keyboard entry point (capture phase), as Rimelight Space: the modifier keys, Ctrl+K, the zoom keys, the tab and workspace
-    // shortcuts, and back and forward.
-    keys := FocusScope {
-        capture-key-pressed(event) => {
-            // Every key press dismisses the tooltips (TooltipHub). The key that moves focus is seen first.
-            TooltipHub.key-down();
-            // Modifier keys arrive as key events too. Track which ones are held (they are not shortcuts on their own).
-            if (event.text == Key.Control || event.text == Key.ControlR) {
-                root.ctrl-held = true;
-                return reject;
-            }
-            if (event.text == Key.Alt || event.text == Key.AltGr) {
-                root.alt-held = true;
-                return reject;
-            }
-            if (event.text == Key.Meta || event.text == Key.MetaR) {
-                root.meta-held = true;
-                return reject;
-            }
-            // Every other key is answered by the keymap in Rust (`window-key`, shell.rs): the window's shortcuts, Escape (a tab
-            // drag), and Android Back. Rust returns true when it ran one; the key is then taken, otherwise it goes on.
-            if (root.window-key(event.text, root.ctrl-held, root.alt-held, event.modifiers.shift, root.meta-held)) {
-                return accept;
-            }
-            return reject;
-        }
-        capture-key-released(event) => {
-            if (event.text == Key.Control || event.text == Key.ControlR) {
-                root.ctrl-held = false;
-            } else if (event.text == Key.Alt || event.text == Key.AltGr) {
-                root.alt-held = false;
-            } else if (event.text == Key.Meta || event.text == Key.MetaR) {
-                root.meta-held = false;
-            }
-            return reject;
-        }
-
-        // The page tab menu (IA section 6). Zero-sized, at the window's top left: the popup opens at the pointer, in window
-        // coordinates. Its items are filled by Rust (`open-tab-menu`).
-        tab-menu := ContextMenu {
-            x: 0px;
-            y: 0px;
-            width: 0px;
-            height: 0px;
-            aria-label: "Page tab";
-            trigger << PopoverTrigger { }
-            menu-width: 240px;
-            items: root.open-tab-menu;
-            select(id) => { root.open-tab-menu-picked(root.tab-menu-target, id); }
-            update-open(o) => { if (!o) { root.refocus-tick += 1; } }
-        }
-
-        // The Share menu and the page overflow menu (IA section 6), opened at a button's bottom left by its click.
-        share-menu := ContextMenu {
-            x: 0px;
-            y: 0px;
-            width: 0px;
-            height: 0px;
-            aria-label: "Share";
-            trigger << PopoverTrigger { }
-            menu-width: 260px;
-            items: root.share-items;
-            select(id) => { root.share-menu-picked(id); }
-        }
-
-        page-menu := ContextMenu {
-            x: 0px;
-            y: 0px;
-            width: 0px;
-            height: 0px;
-            aria-label: "More page actions";
-            trigger << PopoverTrigger { }
-            menu-width: 240px;
-            items: root.page-menu-items;
-            select(id) => { root.page-menu-picked(id); }
-        }
-
-        // The workspace menu: the same menu as the page tabs, with a Rename row. Filled by Rust.
-        workspace-menu := ContextMenu {
-            x: 0px;
-            y: 0px;
-            width: 0px;
-            height: 0px;
-            aria-label: "Workspace";
-            trigger << PopoverTrigger { }
-            menu-width: 240px;
-            items: root.open-workspace-menu;
-            select(id) => { root.workspace-menu-picked(root.workspace-menu-target, id); }
-            update-open(o) => { if (!o) { root.refocus-tick += 1; } }
-        }
-    }
-
-    // Mouse buttons 4 and 5 (Back and Forward). This layer is drawn under the shell, so a control that takes the press keeps it.
-    mouse-history := TouchArea {
-        pointer-event(event) => {
-            if (event.kind == PointerEventKind.up && event.button == PointerEventButton.back) {
-                root.back-requested();
-            } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.forward) {
-                root.forward-requested();
-            }
-        }
-    }
-
-    // The shell frame (AppShell in app-shell.slint): the rail, the sidebar, the tab row, the top bar, the quick action, the status
-    // bar, the phone tab bar and drawers, the command palette and the toasts. Its page column takes the tile groups below.
-    shell := AppShell {
-        // There is no account in the app yet, so nobody is signed in.
-        phone: root.phone;
-        workspace-height: root.workspace-height;
-        topbar-height: root.topbar-height;
-        profile-width: root.profile-width;
-        page-top: root.page-top;
-        rail-items: root.rail-items;
-        shell-area <=> root.shell-area;
-        sidebar-rows: root.sidebar-rows;
-        sidebar-title: root.sidebar-title;
-        sidebar-icon: root.sidebar-icon;
-        sidebar-selected <=> root.sidebar-selected;
-        sidebar-collapsed <=> root.sidebar-collapsed;
-        tab-items: root.tab-items;
-        tab-selected: root.tab-selected;
-        drawer-open <=> root.drawer-open;
-        more-view <=> root.more-view;
-        more-areas: root.more-areas;
-        can-back: root.can-back;
-        can-forward: root.can-forward;
-        mac-keys: root.mac-keys;
-        show-workspace-strip: root.show-workspace-strip;
-        show-switcher: root.show-switcher;
-        workspace-can-add: root.workspace-can-add;
-        workspace-tabs: root.workspace-tabs;
-        workspace-active: root.workspace-active;
-        workspace-pinned-count: root.workspace-pinned-count;
-        workspace-drop-mark: root.workspace-drop-mark;
-        strip-to-refocus: root.strip-to-refocus;
-        refocus-tick: root.refocus-tick;
-        input-focused: root.input-focused;
-        theme-icon: root.theme-icon;
-        theme-label: root.theme-label;
-        language-index: root.language-index;
-        bottom-bar-height: root.phone ? 0px : Tokens.component-status-bar-height;
-        palette-open: root.palette-open;
-        palette-rows: root.palette-rows;
-        palette-query <=> root.palette-query;
-        palette-row-height: 52px;
-        toasts: root.toasts;
-
-        rail-activated(index) => { root.rail-activated(index); }
-        sidebar-activated(index) => { root.sidebar-activated(index); }
-        sidebar-opened-in-new-tab(index) => { root.sidebar-opened-in-new-tab(index); }
-        tab-activated(index) => { root.tab-activated(index); }
-        more-area-activated(index) => { root.more-area-activated(index); }
-        back-requested => { root.back-requested(); }
-        forward-requested => { root.forward-requested(); }
-        new-workspace-requested => { root.new-workspace-requested(); }
-        workspace-activated(index) => { root.workspace-activated(index); }
-        workspace-closed(index) => { root.workspace-closed(index); }
-        workspace-drag-moved(index, x, y) => { root.workspace-drag-moved(index, x, y); }
-        workspace-drag-dropped(index, x, y) => { root.workspace-drag-dropped(index, x, y); }
-        workspace-context-requested(index, x, y) => {
-            // Rust fills the menu for this workspace first, then the menu opens at the pointer.
-            root.workspace-context-requested(index, x, y);
-            root.strip-to-refocus = -1;
-            root.workspace-menu-target = index;
-            workspace-menu.open-at(x * 1px, y * 1px);
-        }
-        workspace-leave-requested => { keys.focus(); }
-        open-workspace-sheet => { workspace-sheet.show(); }
-        palette-requested => { root.palette-requested(); }
-        workspace-focus-changed(focused, index) => { root.strip-focus-changed(-1, focused, index); }
-        workspace-tip-changed(shown, text, x, y, w, h) => { root.set-tip(-1, shown, text, x, y, w, h); }
-        about-clicked => {
-            root.about-open = true;
-            about-modal.open();
-            root.about-clicked();
-        }
-        submit-feedback-clicked => { feedback-dlg.open(); }
-        report-issue-clicked => { report-dlg.open(); }
-        settings-clicked => { root.settings-clicked(); }
-        quit-clicked => { root.quit-clicked(); }
-        language-picked(index) => { root.language-picked(index); }
-        theme-clicked => { root.theme-clicked(); }
-        palette-query-changed(value) => { root.palette-query-changed(value); }
-        palette-picked(value) => { root.palette-picked(value); }
-        palette-closed => { root.palette-closed(); }
-        toast-action(id) => { root.toast-action(id); }
-        toast-exit(id) => { root.toast-exit(id); }
-
-        VerticalLayout {
-            // The page area: one ShellTileFrame per tile group (Rust fills the groups). Each group's page is the route chain below,
-            // on the group's own route. The bars between groups and the drag ghost are drawn over the groups.
-            tile-area := Rectangle {
-                vertical-stretch: 1;
-                horizontal-stretch: 1;
-                clip: true;
-                init => { root.tile-area-resized(self.width / 1px, self.height / 1px); }
-                changed width => { root.tile-area-resized(self.width / 1px, self.height / 1px); }
-                changed height => { root.tile-area-resized(self.width / 1px, self.height / 1px); }
-
-                for tile[group-index] in root.tile-groups : ShellTileFrame {
-                    group: tile;
-                    phone: root.phone;
-                    can-back: root.can-back;
-                    primary-action-label: root.primary-action-label;
-                    strip-refocus: root.strip-to-refocus == tile.id;
-                    refocus-tick: root.refocus-tick;
-                    drop-mark: root.drag-group == tile.id ? root.drag-mark : -1;
-                    drop-zone: root.drag-group == tile.id ? root.drag-zone : 0;
-                    drop-refused: root.drag-refused;
-                    group-focused => { root.tile-group-focused(tile.id); }
-                    back-requested => {
-                        root.tile-group-focused(tile.id);
-                        root.back-requested();
-                    }
-                    primary-action-requested => {
-                        root.tile-group-focused(tile.id);
-                        root.primary-action-requested();
-                    }
-                    crumb-picked(index) => {
-                        root.tile-group-focused(tile.id);
-                        root.crumb-activated(index);
-                    }
-                    share-requested(x, y) => {
-                        root.tile-group-focused(tile.id);
-                        share-menu.open-at(x, y);
-                    }
-                    page-menu-requested(x, y) => {
-                        root.tile-group-focused(tile.id);
-                        page-menu.open-at(x, y);
-                    }
-                    strip-left => { keys.focus(); }
-                    strip-focus-changed(focused, index) => { root.strip-focus-changed(tile.id, focused, index); }
-                    strip-tip-changed(shown, text, x, y, w, h) => { root.set-tip(tile.id, shown, text, x, y, w, h); }
-                    tab-activated(index) => { root.tile-tab-activated(tile.id, index); }
-                    tab-closed(index) => { root.tile-tab-closed(tile.id, index); }
-                    // The strip reports in its own px; the group's offset makes them page area px.
-                    tab-drag-moved(index, x, y) => { root.tile-drag-moved(tile.id, index, tile.x + x, tile.y + y); }
-                    tab-drag-dropped(index, x, y) => { root.tile-drag-dropped(tile.id, index, tile.x + x, tile.y + y); }
-                    tab-context-requested(index, x, y) => {
-                        // Rust focuses this group and fills the menu for the tab first, then the menu opens.
-                        root.tile-tab-context-requested(tile.id, index, x, y);
-                        root.strip-to-refocus = tile.id;
-                        root.tab-menu-target = index;
-                        tab-menu.open-at(x * 1px, y * 1px);
-                    }
-
-                    if Companion.kind-of(tile.route) == "home" : HomePage { width: parent.body-width; height: parent.body-height; }
-                    if Companion.kind-of(tile.route) == "lists" : ListsPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
-                    if Companion.kind-of(tile.route) == "list" : ListPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
-                    if Companion.kind-of(tile.route) == "record" : RecordPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
-                    if Companion.kind-of(tile.route) == "notes" : NotesPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
-                    if Companion.kind-of(tile.route) == "version" : VersionPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
-                    if Companion.kind-of(tile.route) == "decks" : MyDecksPage { width: parent.body-width; height: parent.body-height; }
-                    if Companion.kind-of(tile.route) == "deck" : DeckPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
-                    if Companion.kind-of(tile.route) == "later" : LaterPage { width: parent.body-width; height: parent.body-height; }
-                }
-
-                // The bars between groups. A drag reports the pointer in page area coordinates.
-                for handle[index] in root.tile-handles : Rectangle {
-                    x: handle.x * 1px;
-                    y: handle.y * 1px;
-                    width: handle.w * 1px;
-                    height: handle.h * 1px;
-                    background: Tokens.border-subtle;
-
-                    TouchArea {
-                        mouse-cursor: handle.vertical-bar ? MouseCursor.ew-resize : MouseCursor.ns-resize;
-                        moved => {
-                            if (self.pressed) {
-                                root.tile-handle-dragged(index,
-                                    (parent.x + self.mouse-x) / 1px,
-                                    (parent.y + self.mouse-y) / 1px);
-                            }
-                        }
-                    }
-                }
-
-                // The drag ghost (T2b): the dragged tab's label follows the pointer. Red outline when refused.
-                if root.tile-ghost-visible : Rectangle {
-                    x: root.tile-ghost-x * 1px + Tokens.space-2;
-                    y: root.tile-ghost-y * 1px + Tokens.space-2;
-                    width: Tokens.size-control-md * 4;
-                    height: Tokens.size-control-md;
-                    z: 20;
-                    background: Tokens.surface-raised;
-                    border-radius: Tokens.radius-control;
-                    border-width: 1px;
-                    border-color: root.tile-ghost-refused ? Tokens.status-danger : Tokens.border-subtle;
-                    opacity: 0.9;
-
-                    Text {
-                        x: Tokens.space-3;
-                        width: parent.width - Tokens.space-6;
-                        height: parent.height;
-                        text: root.tile-ghost-label;
-                        color: root.tile-ghost-refused ? Tokens.status-danger : Tokens.text-primary;
-                        font-family: Type.body.family;
-                        font-size: Type.body.size;
-                        font-weight: Type.body.weight;
-                        overflow: elide;
-                        vertical-alignment: center;
-                    }
-                }
-            }
+            if Companion.kind-of(tile.route) == "home" : HomePage { width: parent.body-width; height: parent.body-height; }
+            if Companion.kind-of(tile.route) == "lists" : ListsPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
+            if Companion.kind-of(tile.route) == "list" : ListPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
+            if Companion.kind-of(tile.route) == "record" : RecordPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
+            if Companion.kind-of(tile.route) == "notes" : NotesPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
+            if Companion.kind-of(tile.route) == "version" : VersionPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
+            if Companion.kind-of(tile.route) == "decks" : MyDecksPage { width: parent.body-width; height: parent.body-height; }
+            if Companion.kind-of(tile.route) == "deck" : DeckPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
+            if Companion.kind-of(tile.route) == "later" : LaterPage { width: parent.body-width; height: parent.body-height; }
         }
     }
 
     // The status bar, along the bottom of the window: the version of the game's content, then the shared parts.
-    status-bar := StatusBar {
-        visible: !root.phone;
+    StatusBar {
+        visible: !Shell.phone;
         y: root.height - self.height;
         width: root.width;
 
@@ -788,221 +139,14 @@ export component AppWindow inherits Window {
 
         Rectangle { horizontal-stretch: 1; }
 
-        StatusZoom {
-            zoom-percent <=> root.zoom-percent;
-            zoom-changed(value) => { root.zoom-changed(value); }
-        }
+        ShellZoom { }
 
-        StatusButton {
-            icon: "lucide:maximize";
-            aria-label: "Full screen";
-            tooltip: "Fullscreen (F11)";
-            click => { root.fullscreen-clicked(); }
-        }
-
-        shortcuts-btn := StatusButton {
-            icon: "lucide:keyboard";
-            aria-label: "Shortcuts";
-            tooltip: "Shortcuts";
-            click => {
-                // Focus the button first, so the shortcuts dialog gives focus back to it when it closes.
-                shortcuts-btn.focus-me();
-                root.open-shortcuts();
-            }
-        }
-
-        status-language := StatusLanguage {
-            language-index <=> root.language-index;
-            language-picked(index) => { root.language-picked(index); }
-        }
-
-        StatusButton {
-            icon: root.theme-icon;
-            aria-label: root.theme-label;
-            tooltip: root.theme-label;
-            click => { root.theme-clicked(); }
-        }
-
-        if root.pin-supported : StatusPin {
-            pinned <=> root.window-pinned;
-            toggled(on) => { root.pin-toggled(on); }
-        }
-
-        if root.clock-text != "" : StatusClock {
-            text: root.clock-text;
-        }
+        ShellClock { }
     }
 
-
-    // The rename dialog (Rimelight Space's): Save answers `workspace-renamed` with the name; an empty name is automatic.
-    rename-dialog := Modal {
-        host-width: root.width;
-        host-height: root.height;
-
-        ModalHeader {
-            title: "Rename workspace";
-            description: "Leave the name empty to use the title of the active page.";
-        }
-
-        ModalBody {
-            VerticalLayout {
-                spacing: Tokens.space-3;
-
-                Input {
-                    value <=> root.rename-text;
-                    placeholder: "Automatic";
-                    aria-label: "Workspace name";
-                    submit(value) => {
-                        root.workspace-renamed(root.rename-index, value);
-                        rename-dialog.close();
-                    }
-                }
-            }
-        }
-
-        ModalFooter {
-            Button { label: "Cancel"; variant: ButtonVariant.outline; click => {
-                rename-dialog.close();
-            }}
-            Button {
-                label: "Save";
-                color: UiPalette.primary;
-                click => {
-                    root.workspace-renamed(root.rename-index, root.rename-text);
-                    rename-dialog.close();
-                }
-            }
-        }
-    }
-
-    // The workspace switcher sheet (the phone's way to the workspaces, and the web's when the strip is hidden and two or more are
-    // open). Each row switches (and closes the sheet); a row's X closes that workspace (not a pinned one). "New workspace" opens
-    // one on Home; "Reopen closed" brings back the last closed one.
-    workspace-sheet := Slideover {
-        title: "Workspaces";
-        description: "Pick a workspace to switch to it. Pinned workspaces stay until you unpin them.";
-        side: SlideoverSide.bottom;
-        size: SlideoverSize.lg;
-        aria-label: "Close workspaces";
-        host-width: root.width;
-        host-height: root.height;
-        child-open: workspace-menu.menu-open;
-        back-to-child => { workspace-menu.close(); }
-
-        VerticalLayout {
-            spacing: Tokens.space-2;
-
-            ScrollView {
-
-                VerticalLayout {
-                    spacing: Tokens.space-1;
-
-                    for tab[index] in root.workspace-tabs : WorkspaceSwitchRow {
-                        label: "Workspace \{index + 1}: \{tab.label}";
-                        name: tab.label;
-                        pinned: index < root.workspace-pinned-count;
-                        active: index == root.workspace-active;
-                        activated => {
-                            root.workspace-activated(index);
-                            workspace-sheet.close();
-                        }
-                        closed => { root.workspace-closed(index); }
-                        more-requested(x, y) => {
-                            // Rust fills the compact menu for this workspace first, then the shared menu opens below the button.
-                            root.workspace-sheet-menu-requested(index, x, y);
-                            root.workspace-menu-target = index;
-                            workspace-menu.open-at(x * 1px, y * 1px);
-                        }
-                    }
-                }
-            }
-
-            Button {
-                label: "New workspace";
-                color: UiPalette.primary;
-                disabled: !(root.workspace-can-add);
-                click => {
-                    root.new-workspace-requested();
-                    workspace-sheet.close();
-                }}
-
-            Button {
-                label: "Reopen closed";
-                variant: ButtonVariant.ghost;
-                disabled: !(root.workspace-can-reopen);
-                click => { root.reopen-workspace-requested(); }}
-        }
-    }
-
-    // About, the same dialog as Rimelight Media and Rimelight Space (opened from the profile menu).
-    about-modal := AboutModal {
-        app-name: "Rimelight Companion";
-        version: root.about-version;
-        update-state: root.about-status;
-        can-check: root.about-can-check;
-        checking: root.about-checking;
-        credits: [
-            { name: "Rust", role: "Programming language", licence: "MIT or Apache-2.0", link: "rust-lang.org", url: "https://www.rust-lang.org" },
-            { name: "Slint", role: "User interface toolkit", licence: "Royalty-free", link: "slint.dev", url: "https://slint.dev" },
-            { name: "Lucide", role: "Icons", licence: "ISC", link: "lucide.dev", url: "https://lucide.dev" },
-        ];
-        check-clicked => { root.about-check-requested(); }
-        closed => { root.about-open = false; }
-        open-link(url) => { root.open-link(url); }
-    }
-
-    // Give Feedback and Report Issue: the shared forms (opened from the profile menu or the palette). Rust opens the GitHub
-    // issue for a submit and sets the status.
-    feedback-dlg := FeedbackDialog {
-        status-code: root.feedback-status;
-        status-detail: root.feedback-detail;
-        submit(kind, message) => { root.feedback-submitted(kind, message); }
-    }
-    report-dlg := ReportDialog {
-        status-code: root.report-status;
-        status-detail: root.report-detail;
-        submit(title, description) => { root.report-submitted(title, description); }
-    }
-    open-feedback => { feedback-dlg.open(); }
-    open-report => { report-dlg.open(); }
-    open-settings => { settings-modal.show(); }
-    settings-modal := SettingsModal { SettingsContent { } }
-
-    // The palette takes the keyboard when it opens, and the window's keys take it back when it closes.
-    changed palette-open => {
-        if (root.palette-open) {
-            shell.focus-palette();
-        } else {
-            keys.focus();
-        }
-    }
-
-    // Tooltips draw here, above everything in the window (TooltipLayer).
-    TooltipOverlay {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
-    }
-
-    // The pinned-tab tooltip (gaps D4). Drawn here, at window level and last, so the strip's clip does not cut it. The strips report
-    // the tab (window px) through `set-tip`. The zero-sized wrapper sits at the tab's top left, so the Tooltip is anchored on the tab.
-    Rectangle {
-        x: root.tip-x;
-        y: root.tip-y;
-        width: 0px;
-        height: 0px;
-
-        // Zero-sized: a Tooltip's hover area would take the clicks on the tab under it, so the bubble anchors on the tab's
-        // top left point (the tab's width is not passed to the Tooltip).
-        Tooltip {
-            body: root.tip-text;
-            placement: TooltipPlacement.bottom;
-            open: root.tip-shown;
-            width: 0px;
-            height: 0px;
-            trigger << PopoverTrigger { }
-        }
+    SettingsModal {
+        open <=> Shell.settings-open;
+        SettingsContent { }
     }
 }
 

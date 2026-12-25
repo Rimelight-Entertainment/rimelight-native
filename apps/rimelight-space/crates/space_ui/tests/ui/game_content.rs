@@ -349,7 +349,10 @@ pub fn a_grid_is_typed_in_and_saved() {
     assert_eq!(cell(1), "22");
     press(ui, Key::RightArrow, false);
     press(ui, "?", false);
-    assert!(!ui.get_shortcuts_open(), "it is typed, not a shortcut");
+    assert!(
+        !ui.get_shell_probe().shortcuts_open,
+        "it is typed, not a shortcut"
+    );
     press(ui, Key::Return, false);
     assert!(state.get_grid_error().contains("isn't Yes or No"));
     // A table is as wide as its rows, wherever it is pasted.

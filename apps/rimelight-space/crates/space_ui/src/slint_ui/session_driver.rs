@@ -42,7 +42,7 @@ use space_client::web_signin;
 use super::app_shell::App;
 use super::session::{SignInProblem, sign_in_error_text};
 use super::{AdminOrgState, AdminRolesState, AdminUsersState, HomeState, LocationsState};
-use super::{AppWindow, ConnectionState, SessionPhase};
+use super::{AppWindow, ConnectionState, SessionPhase, Shell};
 use space_page_kit::page_data::DataSource;
 use space_page_kit::person::initials;
 use space_page_kit::task::spawn_task;
@@ -168,7 +168,8 @@ fn wire(
     });
 
     let (a, s, w) = (api.clone(), store.clone(), weak.clone());
-    ui.on_sign_out_clicked(move || sign_out(a.clone(), s.clone(), w.clone()));
+    ui.global::<Shell>()
+        .on_sign_out_clicked(move || sign_out(a.clone(), s.clone(), w.clone()));
 
     let (a, s, w) = (api.clone(), store.clone(), weak.clone());
     ui.on_sign_in_retry_clicked(move || retry_startup(a.clone(), s.clone(), w.clone()));
@@ -279,9 +280,10 @@ fn apply(ui: &AppWindow, update: Update) {
         }
         Update::SignedIn { id, name, email } => {
             ui.set_user_id(id.into());
-            ui.set_user_initials(initials(&name).into());
-            ui.set_user_name(name.into());
-            ui.set_user_email(email.into());
+            ui.global::<Shell>()
+                .set_user_initials(initials(&name).into());
+            ui.global::<Shell>().set_user_name(name.into());
+            ui.global::<Shell>().set_user_email(email.into());
             ui.set_sign_in_error("".into());
             ui.set_session_phase(SessionPhase::SignedIn);
             // A new session for Mail (after any previous one has ended): the mailbox loads, and the list refreshes each minute.

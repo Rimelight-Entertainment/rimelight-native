@@ -7,6 +7,7 @@
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, LogicalSize, Model as _, ModelRc, SharedString, VecModel};
 use space_nav::{Area, pages_in};
+use space_ui::slint_ui::Shell;
 use space_ui::slint_ui::app_shell::{self, App};
 use space_ui::slint_ui::shell::sidebar_entries;
 use space_ui::slint_ui::{AppWindow, JobItem};
@@ -50,7 +51,10 @@ fn to_phone(ui: &AppWindow) {
     ui.window().set_size(size);
     ui.window().dispatch_event(WindowEvent::Resized { size });
     slint::platform::update_timers_and_animations();
-    assert!(ui.get_phone(), "390 px is below the phone breakpoint");
+    assert!(
+        ui.global::<Shell>().get_phone(),
+        "390 px is below the phone breakpoint"
+    );
 }
 
 /// Two Home pages other than the start route, as (sidebar label, route).
@@ -73,7 +77,7 @@ fn pick_home_row(ui: &AppWindow, route: &str) {
         .iter()
         .position(|entry| entry.route.as_deref() == Some(route))
         .expect("the route is a Home sidebar row");
-    ui.invoke_sidebar_activated(row as i32);
+    ui.global::<Shell>().invoke_sidebar_activated(row as i32);
     slint::platform::update_timers_and_animations();
 }
 
@@ -84,7 +88,10 @@ fn with_history() -> (App, &'static str) {
     let app = app_shell::build(START, ThemeMode::Light).expect("window builds");
     pick_home_row(&app.ui, pages[0].1);
     assert_eq!(app.ui.get_page_route().as_str(), pages[0].1);
-    assert!(app.ui.get_can_back(), "one history step to go back to");
+    assert!(
+        app.ui.global::<Shell>().get_can_back(),
+        "one history step to go back to"
+    );
     (app, pages[0].1)
 }
 
@@ -106,7 +113,7 @@ fn assert_back_closes_without_history(
         "Back on {what} leaves the page alone"
     );
     assert!(
-        ui.get_can_back(),
+        ui.global::<Shell>().get_can_back(),
         "Back on {what} leaves the history step in place"
     );
 }
@@ -115,9 +122,12 @@ pub fn back_closes_page_tab_menu() {
     let (app, route) = with_history();
     let ui = &app.ui;
     right_click_first_tab(ui);
-    assert!(ui.get_tab_menu_open(), "the page tab menu is open");
+    assert!(
+        ui.get_shell_probe().tab_menu_open,
+        "the page tab menu is open"
+    );
     assert_back_closes_without_history(&app, route, "the page tab menu", |ui| {
-        !ui.get_tab_menu_open()
+        !ui.get_shell_probe().tab_menu_open
     });
 }
 
@@ -125,9 +135,12 @@ pub fn back_closes_share_menu() {
     let (app, route) = with_history();
     let ui = &app.ui;
     ui.invoke_test_open_share_menu();
-    assert!(ui.get_share_menu_open(), "the Share menu is open");
+    assert!(
+        ui.get_shell_probe().share_menu_open,
+        "the Share menu is open"
+    );
     assert_back_closes_without_history(&app, route, "the Share menu", |ui| {
-        !ui.get_share_menu_open()
+        !ui.get_shell_probe().share_menu_open
     });
 }
 
@@ -135,9 +148,12 @@ pub fn back_closes_page_overflow_menu() {
     let (app, route) = with_history();
     let ui = &app.ui;
     ui.invoke_test_open_page_menu();
-    assert!(ui.get_page_menu_open(), "the page overflow menu is open");
+    assert!(
+        ui.get_shell_probe().page_menu_open,
+        "the page overflow menu is open"
+    );
     assert_back_closes_without_history(&app, route, "the page overflow menu", |ui| {
-        !ui.get_page_menu_open()
+        !ui.get_shell_probe().page_menu_open
     });
 }
 
@@ -151,14 +167,14 @@ pub fn back_closes_workspace_menu_on_the_phone_sheet() {
     // Back to the open menu (`child-open`, `back-to-child`), so the menu closes and the sheet stays.
     slint::platform::update_timers_and_animations();
     assert!(
-        ui.get_workspace_menu_open(),
+        ui.get_shell_probe().workspace_menu_open,
         "the workspace row menu is open"
     );
     assert_back_closes_without_history(&app, route, "the workspace row menu", |ui| {
-        !ui.get_workspace_menu_open()
+        !ui.get_shell_probe().workspace_menu_open
     });
     assert!(
-        ui.get_workspace_sheet_open(),
+        ui.get_shell_probe().workspace_sheet_open,
         "Back closed the menu, not the sheet"
     );
 }
@@ -171,9 +187,12 @@ pub fn back_closes_quick_action_menu() {
     press(ui, "n");
     release(ui, Key::Alt);
     release(ui, Key::Control);
-    assert!(ui.get_quick_menu_open(), "the quick action menu is open");
+    assert!(
+        ui.get_shell_probe().quick_menu_open,
+        "the quick action menu is open"
+    );
     assert_back_closes_without_history(&app, route, "the quick action menu", |ui| {
-        !ui.get_quick_menu_open()
+        !ui.get_shell_probe().quick_menu_open
     });
 }
 
@@ -185,7 +204,7 @@ pub fn back_closes_status_bar_jobs_popover() {
         title: "Upload report.pdf".into(),
         state: "40%".into(),
     }]);
-    ui.set_jobs(ModelRc::new(jobs));
+    ui.global::<Shell>().set_jobs(ModelRc::new(jobs));
     ui.invoke_test_click_jobs();
     slint::platform::update_timers_and_animations();
     assert!(ui.get_status_jobs_open(), "the jobs popover is open");
@@ -199,9 +218,12 @@ pub fn back_closes_status_bar_language_popover() {
     let ui = &app.ui;
     ui.invoke_test_click_language();
     slint::platform::update_timers_and_animations();
-    assert!(ui.get_status_language_open(), "the Language menu is open");
+    assert!(
+        ui.get_shell_probe().language_open,
+        "the Language menu is open"
+    );
     assert_back_closes_without_history(&app, route, "the Language menu", |ui| {
-        !ui.get_status_language_open()
+        !ui.get_shell_probe().language_open
     });
 }
 
@@ -209,9 +231,12 @@ pub fn back_closes_rename_dialog() {
     let (app, route) = with_history();
     let ui = &app.ui;
     ui.invoke_open_workspace_rename(0, "Launch".into());
-    assert!(ui.get_workspace_rename_open(), "the rename dialog is open");
+    assert!(
+        ui.get_shell_probe().workspace_rename_open,
+        "the rename dialog is open"
+    );
     assert_back_closes_without_history(&app, route, "the rename dialog", |ui| {
-        !ui.get_workspace_rename_open()
+        !ui.get_shell_probe().workspace_rename_open
     });
 }
 
@@ -219,9 +244,12 @@ pub fn back_closes_shortcuts_dialog() {
     let (app, route) = with_history();
     let ui = &app.ui;
     press(ui, "?");
-    assert!(ui.get_shortcuts_open(), "the shortcuts dialog is open");
+    assert!(
+        ui.get_shell_probe().shortcuts_open,
+        "the shortcuts dialog is open"
+    );
     assert_back_closes_without_history(&app, route, "the shortcuts dialog", |ui| {
-        !ui.get_shortcuts_open()
+        !ui.get_shell_probe().shortcuts_open
     });
 }
 
@@ -231,9 +259,12 @@ pub fn back_closes_command_palette() {
     hold(ui, Key::Control);
     press(ui, "k");
     release(ui, Key::Control);
-    assert!(ui.get_palette_open(), "the command palette is open");
+    assert!(
+        ui.global::<Shell>().get_palette_open(),
+        "the command palette is open"
+    );
     assert_back_closes_without_history(&app, route, "the command palette", |ui| {
-        !ui.get_palette_open()
+        !ui.global::<Shell>().get_palette_open()
     });
 }
 
@@ -242,9 +273,12 @@ pub fn back_closes_workspace_sheet() {
     let ui = &app.ui;
     to_phone(ui);
     ui.invoke_test_open_workspace_sheet();
-    assert!(ui.get_workspace_sheet_open(), "the workspace sheet is open");
+    assert!(
+        ui.get_shell_probe().workspace_sheet_open,
+        "the workspace sheet is open"
+    );
     assert_back_closes_without_history(&app, route, "the workspace sheet", |ui| {
-        !ui.get_workspace_sheet_open()
+        !ui.get_shell_probe().workspace_sheet_open
     });
 }
 
@@ -256,27 +290,41 @@ pub fn back_on_the_phone_drawer_returns_to_more_then_closes_the_drawer() {
     let route = ui.get_page_route().to_string();
 
     // The More list opens the drawer.
-    ui.invoke_tab_activated(4);
+    ui.global::<Shell>().invoke_tab_activated(4);
     assert!(
-        ui.get_drawer_open() && ui.get_more_view(),
+        ui.global::<Shell>().get_drawer_open() && ui.global::<Shell>().get_more_view(),
         "the More list is open"
     );
     // An area tree opened from More: Back returns to the More list, and the drawer stays open.
     i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_secs(1));
     let people = ui
+        .global::<Shell>()
         .get_more_areas()
         .iter()
         .position(|area| area.label.as_str() == "People")
         .expect("the More list has People");
-    ui.invoke_more_area_activated(people as i32);
+    ui.global::<Shell>()
+        .invoke_more_area_activated(people as i32);
     i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_secs(1));
-    assert!(!ui.get_more_view(), "the area tree is open");
+    assert!(
+        !ui.global::<Shell>().get_more_view(),
+        "the area tree is open"
+    );
     back(ui);
-    assert!(ui.get_drawer_open(), "Back keeps the drawer open");
-    assert!(ui.get_more_view(), "Back returns to the More list first");
+    assert!(
+        ui.global::<Shell>().get_drawer_open(),
+        "Back keeps the drawer open"
+    );
+    assert!(
+        ui.global::<Shell>().get_more_view(),
+        "Back returns to the More list first"
+    );
     // Back on the More list closes the drawer.
     back(ui);
-    assert!(!ui.get_drawer_open(), "Back closes the drawer");
+    assert!(
+        !ui.global::<Shell>().get_drawer_open(),
+        "Back closes the drawer"
+    );
     assert_eq!(
         ui.get_page_route().as_str(),
         route,
@@ -287,17 +335,26 @@ pub fn back_on_the_phone_drawer_returns_to_more_then_closes_the_drawer() {
 pub fn back_closes_about_report_and_settings_screens() {
     let (app, route) = with_history();
     let ui = &app.ui;
-    ui.invoke_about_clicked();
-    assert!(ui.get_about_open(), "About is open");
-    assert_back_closes_without_history(&app, route, "About", |ui| !ui.get_about_open());
+    ui.global::<Shell>().invoke_about_clicked();
+    assert!(ui.global::<Shell>().get_about_open(), "About is open");
+    assert_back_closes_without_history(&app, route, "About", |ui| {
+        !ui.global::<Shell>().get_about_open()
+    });
 
-    ui.invoke_report_issue_clicked();
-    assert!(ui.get_report_open(), "Report Issue is open");
-    assert_back_closes_without_history(&app, route, "Report Issue", |ui| !ui.get_report_open());
+    ui.global::<Shell>().invoke_report_issue_clicked();
+    assert!(
+        ui.global::<Shell>().get_report_open(),
+        "Report Issue is open"
+    );
+    assert_back_closes_without_history(&app, route, "Report Issue", |ui| {
+        !ui.global::<Shell>().get_report_open()
+    });
 
-    ui.invoke_settings_clicked();
-    assert!(ui.get_settings_open(), "Settings is open");
-    assert_back_closes_without_history(&app, route, "Settings", |ui| !ui.get_settings_open());
+    ui.global::<Shell>().invoke_settings_clicked();
+    assert!(ui.global::<Shell>().get_settings_open(), "Settings is open");
+    assert_back_closes_without_history(&app, route, "Settings", |ui| {
+        !ui.global::<Shell>().get_settings_open()
+    });
 }
 
 /// A pointer click (press and release) at `x`, `y`, then one update.
@@ -319,29 +376,35 @@ pub fn about_and_settings_reopen_after_a_scrim_click() {
     let (app, _route) = with_history();
     let ui = &app.ui;
     for round in 1..=3 {
-        ui.invoke_about_clicked();
+        ui.global::<Shell>().invoke_about_clicked();
         slint::platform::update_timers_and_animations();
-        assert!(ui.get_about_shown(), "round {round}: About shows");
+        assert!(
+            ui.get_shell_probe().about_open,
+            "round {round}: About shows"
+        );
         click(ui, 4.0, 4.0);
         assert!(
-            !ui.get_about_shown(),
+            !ui.get_shell_probe().about_open,
             "round {round}: a scrim click closes About"
         );
         assert!(
-            !ui.get_about_open(),
+            !ui.global::<Shell>().get_about_open(),
             "round {round}: the close clears the flag"
         );
 
-        ui.invoke_settings_clicked();
+        ui.global::<Shell>().invoke_settings_clicked();
         slint::platform::update_timers_and_animations();
-        assert!(ui.get_settings_shown(), "round {round}: Settings shows");
+        assert!(
+            ui.get_shell_probe().settings_open,
+            "round {round}: Settings shows"
+        );
         click(ui, 4.0, 4.0);
         assert!(
-            !ui.get_settings_shown(),
+            !ui.get_shell_probe().settings_open,
             "round {round}: a scrim click closes Settings"
         );
         assert!(
-            !ui.get_settings_open(),
+            !ui.global::<Shell>().get_settings_open(),
             "round {round}: the close clears the flag"
         );
     }
@@ -356,11 +419,14 @@ pub fn back_with_nothing_open_steps_history_then_is_not_accepted() {
         START,
         "Back with nothing open steps the history"
     );
-    assert!(!ui.get_can_back(), "no step left to go back to");
+    assert!(
+        !ui.global::<Shell>().get_can_back(),
+        "no step left to go back to"
+    );
 
     // At the first entry with nothing open, Back is not accepted: the system finishes the activity.
     assert!(
-        !ui.invoke_system_back(),
+        !ui.global::<Shell>().invoke_system_back(),
         "system-back returns false with no history left"
     );
     back(ui);
@@ -370,6 +436,7 @@ pub fn back_with_nothing_open_steps_history_then_is_not_accepted() {
 /// The right press on the first page tab of the focused group: the strip's context request, then its menu opens.
 fn right_click_first_tab(ui: &AppWindow) {
     let group = ui
+        .global::<Shell>()
         .get_tile_groups()
         .iter()
         .find(|group| group.focused)

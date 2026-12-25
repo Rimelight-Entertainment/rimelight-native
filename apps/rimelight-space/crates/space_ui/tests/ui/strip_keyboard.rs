@@ -9,6 +9,7 @@
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, Model as _, SharedString};
 use space_nav::{Area, pages_in};
+use space_ui::slint_ui::Shell;
 use space_ui::slint_ui::app_shell::{self, App};
 use space_ui::slint_ui::shell::sidebar_entries;
 use space_ui::slint_ui::{AppWindow, MenuItemKind};
@@ -82,12 +83,15 @@ fn open_in_new_tab(app: &App, route: &str) {
         .iter()
         .position(|entry| entry.route.as_deref() == Some(route))
         .expect("the route is a Home sidebar row");
-    app.ui.invoke_sidebar_opened_in_new_tab(row as i32);
+    app.ui
+        .global::<Shell>()
+        .invoke_sidebar_opened_in_new_tab(row as i32);
 }
 
 /// The labels of the focused group's page tabs, in strip order.
 fn tab_labels(ui: &AppWindow) -> Vec<String> {
-    ui.get_open_tabs()
+    ui.global::<Shell>()
+        .get_open_tabs()
         .iter()
         .map(|tab| tab.label.to_string())
         .collect()
@@ -95,13 +99,17 @@ fn tab_labels(ui: &AppWindow) -> Vec<String> {
 
 /// The id of the first (and only) tile group.
 fn group_id(ui: &AppWindow) -> i32 {
-    ui.get_tile_groups().row_data(0).expect("one tile group").id
+    ui.global::<Shell>()
+        .get_tile_groups()
+        .row_data(0)
+        .expect("one tile group")
+        .id
 }
 
 /// Presses Tab until `owner` holds the keyboard focus. Fails when Tab never gets there.
 fn tab_into(ui: &AppWindow, owner: i32) {
     for _ in 0..200 {
-        if ui.get_strip_focus_owner() == owner {
+        if ui.global::<Shell>().get_strip_focus_owner() == owner {
             return;
         }
         press(ui, Key::Tab);
@@ -111,7 +119,8 @@ fn tab_into(ui: &AppWindow, owner: i32) {
 
 /// The page tab menu's selectable rows, as the Down key moves through them (the separators are skipped).
 fn selectable_rows(ui: &AppWindow) -> Vec<(usize, String)> {
-    ui.get_open_tab_menu()
+    ui.global::<Shell>()
+        .get_open_tab_menu()
         .iter()
         .enumerate()
         .filter(|(_, item)| {
@@ -152,45 +161,78 @@ pub fn strip_keyboard_roving_focus_menus_and_tooltip() {
 
     // Tab enters the page-tab strip on its active tab, and the strip's group is focused.
     tab_into(ui, group);
-    let active = ui.get_open_active();
+    let active = ui.global::<Shell>().get_open_active();
     assert_eq!(
-        ui.get_strip_focus_tab(),
+        ui.global::<Shell>().get_strip_focus_tab(),
         active,
         "Tab enters the strip on the active tab"
     );
     assert!(
-        ui.get_tile_groups().row_data(0).expect("group").focused,
+        ui.global::<Shell>()
+            .get_tile_groups()
+            .row_data(0)
+            .expect("group")
+            .focused,
         "the strip's group is focused"
     );
 
     // Right and Left move the focus only: the active tab does not change.
     press(ui, Key::RightArrow);
     assert_eq!(
-        ui.get_strip_focus_tab(),
+        ui.global::<Shell>().get_strip_focus_tab(),
         (active + 1) % 3,
         "Right moves the focus to the next tab"
     );
-    assert_eq!(ui.get_open_active(), active, "Right does not activate");
+    assert_eq!(
+        ui.global::<Shell>().get_open_active(),
+        active,
+        "Right does not activate"
+    );
     press(ui, Key::LeftArrow);
-    assert_eq!(ui.get_strip_focus_tab(), active, "Left moves back");
+    assert_eq!(
+        ui.global::<Shell>().get_strip_focus_tab(),
+        active,
+        "Left moves back"
+    );
 
     // Home and End jump to the first and last tab.
     press(ui, Key::Home);
-    assert_eq!(ui.get_strip_focus_tab(), 0, "Home goes to the first tab");
+    assert_eq!(
+        ui.global::<Shell>().get_strip_focus_tab(),
+        0,
+        "Home goes to the first tab"
+    );
     press(ui, Key::End);
-    assert_eq!(ui.get_strip_focus_tab(), 2, "End goes to the last tab");
-    assert_eq!(ui.get_open_active(), active, "Home and End do not activate");
+    assert_eq!(
+        ui.global::<Shell>().get_strip_focus_tab(),
+        2,
+        "End goes to the last tab"
+    );
+    assert_eq!(
+        ui.global::<Shell>().get_open_active(),
+        active,
+        "Home and End do not activate"
+    );
 
     // Enter activates the focused tab.
     press(ui, Key::Home);
     press(ui, Key::Return);
-    assert_eq!(ui.get_open_active(), 0, "Enter activates the focused tab");
+    assert_eq!(
+        ui.global::<Shell>().get_open_active(),
+        0,
+        "Enter activates the focused tab"
+    );
 
     // Pin the second tab from its menu (the same action as the menu test): the pinned tab moves to the front.
-    ui.invoke_open_tab_menu_picked(1, "pin".into());
-    let first = ui.get_open_tabs().row_data(0).expect("a first tab");
+    ui.global::<Shell>()
+        .invoke_open_tab_menu_picked(1, "pin".into());
+    let first = ui
+        .global::<Shell>()
+        .get_open_tabs()
+        .row_data(0)
+        .expect("a first tab");
     assert!(
-        ui.get_open_pinned_count() > 0,
+        ui.global::<Shell>().get_open_pinned_count() > 0,
         "the tab moved to the front is pinned"
     );
     let pinned_title = first.label.to_string();
@@ -198,13 +240,13 @@ pub fn strip_keyboard_roving_focus_menus_and_tooltip() {
     // A pinned tab shows its full title on keyboard focus, and an unpinned one shows nothing.
     press(ui, Key::Home);
     assert_eq!(
-        ui.get_pinned_tip_text().as_str(),
+        ui.global::<Shell>().get_pinned_tip_text().as_str(),
         pinned_title,
         "a pinned tab shows its full title on focus"
     );
     press(ui, Key::RightArrow);
     assert_eq!(
-        ui.get_pinned_tip_text().as_str(),
+        ui.global::<Shell>().get_pinned_tip_text().as_str(),
         "",
         "an unpinned tab shows no pinned tooltip"
     );
@@ -227,39 +269,45 @@ pub fn strip_keyboard_roving_focus_menus_and_tooltip() {
         "Delete closes the unpinned tab"
     );
     assert_eq!(
-        ui.get_strip_focus_owner(),
+        ui.global::<Shell>().get_strip_focus_owner(),
         group,
         "the strip keeps the keyboard focus after a close"
     );
 
     // Shift+F10 opens the tab menu for the focused tab. Escape closes it and the focus goes back to the tab.
-    let focused = ui.get_strip_focus_tab();
+    let focused = ui.global::<Shell>().get_strip_focus_tab();
     shift_press(ui, Key::F10);
-    assert!(ui.get_tab_menu_open(), "Shift+F10 opens the tab menu");
+    assert!(
+        ui.get_shell_probe().tab_menu_open,
+        "Shift+F10 opens the tab menu"
+    );
     press(ui, Key::Escape);
-    assert!(!ui.get_tab_menu_open(), "Escape closes the tab menu");
+    assert!(
+        !ui.get_shell_probe().tab_menu_open,
+        "Escape closes the tab menu"
+    );
     assert_eq!(
-        ui.get_strip_focus_owner(),
+        ui.global::<Shell>().get_strip_focus_owner(),
         group,
         "Escape gives the focus back to the tab strip"
     );
     assert_eq!(
-        ui.get_strip_focus_tab(),
+        ui.global::<Shell>().get_strip_focus_tab(),
         focused,
         "the focus is on the same tab"
     );
 
     // The menu's keys: Down moves to Pin, Enter picks it, and the menu closes.
     shift_press(ui, Key::F10);
-    assert!(ui.get_tab_menu_open(), "the menu opens again");
-    let pinned_before = ui.get_open_pinned_count();
+    assert!(ui.get_shell_probe().tab_menu_open, "the menu opens again");
+    let pinned_before = ui.global::<Shell>().get_open_pinned_count();
     pick_menu_row(ui, "Pin tab");
     assert!(
-        !ui.get_tab_menu_open(),
+        !ui.get_shell_probe().tab_menu_open,
         "Enter picks the row and closes the menu"
     );
     assert_eq!(
-        ui.get_open_pinned_count(),
+        ui.global::<Shell>().get_open_pinned_count(),
         pinned_before + 1,
         "the Pin row pinned the focused tab"
     );
@@ -274,33 +322,37 @@ pub fn strip_keyboard_roving_focus_menus_and_tooltip() {
         "the Close row closes the tab"
     );
     assert_eq!(
-        ui.get_strip_focus_owner(),
+        ui.global::<Shell>().get_strip_focus_owner(),
         group,
         "the focus is back on the strip after a menu pick"
     );
 
     // Escape gives the focus back to the content.
     press(ui, Key::Escape);
-    assert_eq!(ui.get_strip_focus_owner(), NONE, "Escape leaves the strip");
+    assert_eq!(
+        ui.global::<Shell>().get_strip_focus_owner(),
+        NONE,
+        "Escape leaves the strip"
+    );
 
     // The workspace strip: a second workspace, then Tab into the strip.
-    ui.invoke_new_workspace_requested();
+    ui.global::<Shell>().invoke_new_workspace_requested();
     tab_into(ui, WORKSPACES);
-    let workspace_active = ui.get_workspace_active();
+    let workspace_active = ui.global::<Shell>().get_workspace_active();
     assert_eq!(
-        ui.get_strip_focus_tab(),
+        ui.global::<Shell>().get_strip_focus_tab(),
         workspace_active,
         "Tab enters the workspace strip on the active workspace"
     );
     press(ui, Key::LeftArrow);
     assert_eq!(
-        ui.get_workspace_active(),
+        ui.global::<Shell>().get_workspace_active(),
         workspace_active,
         "Left does not switch the workspace"
     );
     press(ui, Key::Return);
     assert_eq!(
-        ui.get_workspace_active(),
+        ui.global::<Shell>().get_workspace_active(),
         0,
         "Enter switches to the focused workspace"
     );
@@ -308,16 +360,16 @@ pub fn strip_keyboard_roving_focus_menus_and_tooltip() {
     // Shift+F10 opens the workspace menu on the focused workspace; Escape closes it and the focus is back on the strip.
     shift_press(ui, Key::F10);
     assert!(
-        ui.get_workspace_menu_open(),
+        ui.get_shell_probe().workspace_menu_open,
         "Shift+F10 opens the workspace menu"
     );
     press(ui, Key::Escape);
     assert!(
-        !ui.get_workspace_menu_open(),
+        !ui.get_shell_probe().workspace_menu_open,
         "Escape closes the workspace menu"
     );
     assert_eq!(
-        ui.get_strip_focus_owner(),
+        ui.global::<Shell>().get_strip_focus_owner(),
         WORKSPACES,
         "the workspace strip keeps the focus"
     );
@@ -325,13 +377,13 @@ pub fn strip_keyboard_roving_focus_menus_and_tooltip() {
     // Escape leaves the workspace strip, and a shortcut still works after the strip interaction.
     press(ui, Key::Escape);
     assert_eq!(
-        ui.get_strip_focus_owner(),
+        ui.global::<Shell>().get_strip_focus_owner(),
         NONE,
         "Escape leaves the workspace strip"
     );
     ctrl_press(ui, "k");
     assert!(
-        ui.get_palette_open(),
+        ui.global::<Shell>().get_palette_open(),
         "Ctrl+K still opens the palette after strip keys"
     );
 }

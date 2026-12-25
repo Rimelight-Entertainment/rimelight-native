@@ -20,9 +20,9 @@ use space_page_kit::load::LoadState;
 use space_page_kit::page_data::DataCell;
 use space_page_kit::projects;
 
-use crate::slint_ui::AppWindow;
 use crate::slint_ui::block_editor::{BlockEditorBinding, bind_block_editor};
 use crate::slint_ui::webviews::WebHost;
+use crate::slint_ui::{AppWindow, Shell};
 use slint::ComponentHandle as _;
 
 // wire_content! is expanded in space_ui_slint, where AppWindow is generated (orphan rule), as the other areas do.
@@ -212,7 +212,7 @@ fn page_deps(ui: &AppWindow, cx: &Context) -> PageDeps {
     PageDeps {
         binder: editor_binder(ui.as_weak()),
         on_web: Box::new(move |event| web.borrow_mut().on_editor_event(event)),
-        name: ui.get_user_name().to_string(),
+        name: ui.global::<Shell>().get_user_name().to_string(),
         // The caller's stable presence colour: the hash of their user id (`presence::colour_for`).
         color: presence::colour_hex(ui.get_user_id().as_str()),
     }

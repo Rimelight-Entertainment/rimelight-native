@@ -8,6 +8,7 @@
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, LogicalSize, Model as _, SharedString};
 use space_nav::quick;
+use space_ui::slint_ui::Shell;
 use space_ui::slint_ui::{AppWindow, app_shell};
 use space_ui::theme::ThemeMode;
 
@@ -34,7 +35,7 @@ fn release(ui: &impl ComponentHandle, key: Key) {
 
 /// Whether the quick action button is drawn (the window's own condition for its visibility).
 fn quick_button_present(ui: &AppWindow) -> bool {
-    ui.get_quick_button_shown()
+    ui.get_shell_probe().quick_shown
 }
 
 pub fn quick_action_button_menu_shortcut_and_phone_hiding() {
@@ -43,7 +44,7 @@ pub fn quick_action_button_menu_shortcut_and_phone_hiding() {
     // The model the menu is fed from is the nav category model, in the nav order.
     let app = app_shell::build("/home", ThemeMode::Light).expect("window builds");
     let ui = &app.ui;
-    let categories = ui.get_quick_categories();
+    let categories = ui.global::<Shell>().get_quick_categories();
     for (index, category) in quick::categories().iter().enumerate() {
         let row = categories.row_data(index).expect("category row");
         assert_eq!(row.title.as_str(), category.title);
@@ -51,18 +52,18 @@ pub fn quick_action_button_menu_shortcut_and_phone_hiding() {
 
     // Desktop: the button is present, and a focused field does not hide it (OQ25 is a phone rule).
     assert!(quick_button_present(ui), "the quick action is on desktop");
-    ui.set_input_focused(true);
+    ui.global::<Shell>().set_input_focused(true);
     assert!(
         quick_button_present(ui),
         "desktop keeps the button while a field has focus"
     );
-    ui.set_input_focused(false);
+    ui.global::<Shell>().set_input_focused(false);
 
     // A pick: the button opens the menu, and clicking an item records its id.
     ui.invoke_test_tap_quick_action();
     slint::platform::update_timers_and_animations();
     assert!(
-        ui.get_quick_menu_open(),
+        ui.get_shell_probe().quick_menu_open,
         "the Chat category is in the open menu"
     );
     ui.invoke_test_pick_quick_item("new_chat".into());
@@ -82,7 +83,7 @@ pub fn quick_action_button_menu_shortcut_and_phone_hiding() {
         Key::Control
     };
     assert!(
-        !ui.get_quick_menu_open(),
+        !ui.get_shell_probe().quick_menu_open,
         "the menu is closed before the shortcut"
     );
     hold(ui, modifier);
@@ -90,7 +91,10 @@ pub fn quick_action_button_menu_shortcut_and_phone_hiding() {
     press(ui, "n");
     release(ui, Key::Alt);
     release(ui, modifier);
-    assert!(ui.get_quick_menu_open(), "the shortcut opens the menu");
+    assert!(
+        ui.get_shell_probe().quick_menu_open,
+        "the shortcut opens the menu"
+    );
     drop(app);
 
     // Phone: the button is shown on every page, and removed while input-focused is true.
@@ -101,15 +105,18 @@ pub fn quick_action_button_menu_shortcut_and_phone_hiding() {
     ui.window()
         .dispatch_event(WindowEvent::Resized { size: phone_size });
     slint::platform::update_timers_and_animations();
-    assert!(ui.get_phone(), "390 px is below the phone breakpoint");
+    assert!(
+        ui.global::<Shell>().get_phone(),
+        "390 px is below the phone breakpoint"
+    );
     assert!(quick_button_present(ui), "the phone shows the quick action");
-    ui.set_input_focused(true);
+    ui.global::<Shell>().set_input_focused(true);
     slint::platform::update_timers_and_animations();
     assert!(
         !quick_button_present(ui),
         "the phone hides the quick action while a composer or form has focus"
     );
-    ui.set_input_focused(false);
+    ui.global::<Shell>().set_input_focused(false);
     slint::platform::update_timers_and_animations();
     assert!(
         quick_button_present(ui),

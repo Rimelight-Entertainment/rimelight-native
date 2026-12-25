@@ -802,7 +802,7 @@ These must be added together to `MAPPING.md`, both registries, both mappings, fi
 | Part | Purpose |
 |---|---|
 | `apps/rimelight-companion/crates/companion_core` | The public pack, its cache on disk, search, patch notes, and later builds, share codes and planner logic. No Slint, FFmpeg or app crate |
-| `apps/rimelight-companion/crates/companion_ui` | The window: the shared `AppShell`, the pages and their glue |
+| `apps/rimelight-companion/crates/companion_ui` | The window: the shared `ShellWindow`, the pages and their glue |
 | `apps/rimelight-companion/apps/desktop` | The Windows app, a thin entry |
 
 - The website's version comes from the same core as WebAssembly, in an npm package `@rimelight/game-core`, built and published from a local command. Only calculations run as WebAssembly; the web pages themselves are Solid (D6).

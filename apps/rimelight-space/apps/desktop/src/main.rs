@@ -38,11 +38,11 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use space_client::api::ApiClient;
 use space_client::session_store::{KeyringStore, MemorySessionStore, SessionStore, StoredSession};
 use space_nav::parse;
-use space_ui::slint_ui::SessionPhase;
 use space_ui::slint_ui::app_shell;
 use space_ui::slint_ui::drive_page;
 use space_ui::slint_ui::session_driver;
 use space_ui::slint_ui::workspace::{APP_FOLDER, FileStore, MemoryStore, Store};
+use space_ui::slint_ui::{SessionPhase, Shell, WindowCtl};
 use space_ui::theme::ThemeMode;
 
 const TOOL: &str = "space_desktop";
@@ -146,10 +146,6 @@ fn main() -> ExitCode {
         }
     };
     app_shell::set_tray_setting(tray_setting());
-    // The status bar Pin button's window level (winit). Installed before the window is built: the shell draws the button only
-    // where a hook is installed.
-    #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
-    app_shell::install_pin_hook(Box::new(popout::set_on_top));
     let app = match app_shell::build_with_store(
         route.as_deref(),
         mode,
@@ -162,6 +158,9 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    // The window draws its own frame: the title bar moves, minimises, maximises and closes it.
+    #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+    rimelight_platform::wire_frame!(app.ui, WindowCtl);
     // The window opens on the loading phase; the session driver checks the stored session and sets the next phase.
     // One running copy: a later start shows this window and exits. Hidden in the tray, the window is still the one copy.
     #[cfg(windows)]
@@ -191,62 +190,73 @@ fn main() -> ExitCode {
     app.ui.set_session_phase(SessionPhase::Loading);
     // The About dialog: its credit links open in the browser, and an installed copy checks for updates on a worker thread
     // (the check blocks on the network).
-    app.ui.on_open_link(|url| {
+    app.ui.global::<Shell>().on_open_link(|url| {
         let _ = rimelight_platform::open_uri(url.as_str());
     });
-    app.ui.on_quit_clicked(|| std::process::exit(0));
+    app.ui
+        .global::<Shell>()
+        .on_quit_clicked(|| std::process::exit(0));
     // The Give Feedback and Report Issue forms: each submit opens a GitHub issue in the browser and reports whether it opened.
     let weak = app.ui.as_weak();
-    app.ui.on_feedback_submitted(move |kind, message| {
-        let Some(ui) = weak.upgrade() else { return };
-        let title = rimelight_platform::issue_title(&format!("Feedback ({kind}): {message}"));
-        let opened = rimelight_platform::open_uri(&rimelight_platform::new_issue_url(
-            &title, &message, "feedback",
-        ));
-        ui.set_feedback_status(if opened { 1 } else { 2 });
-        ui.set_feedback_detail(
-            if opened {
-                ""
-            } else {
-                "Check your default browser."
-            }
-            .into(),
-        );
-    });
+    app.ui
+        .global::<Shell>()
+        .on_feedback_submitted(move |kind, message| {
+            let Some(ui) = weak.upgrade() else { return };
+            let title = rimelight_platform::issue_title(&format!("Feedback ({kind}): {message}"));
+            let opened = rimelight_platform::open_uri(&rimelight_platform::new_issue_url(
+                &title, &message, "feedback",
+            ));
+            ui.global::<Shell>()
+                .set_feedback_status(if opened { 1 } else { 2 });
+            ui.global::<Shell>().set_feedback_detail(
+                if opened {
+                    ""
+                } else {
+                    "Check your default browser."
+                }
+                .into(),
+            );
+        });
     let weak = app.ui.as_weak();
-    app.ui.on_report_submitted(move |title, description| {
-        let Some(ui) = weak.upgrade() else { return };
-        let url = rimelight_platform::new_issue_url(
-            &rimelight_platform::issue_title(&title),
-            &description,
-            "bug",
-        );
-        let opened = rimelight_platform::open_uri(&url);
-        ui.set_report_status(if opened { 1 } else { 2 });
-        ui.set_report_detail(
-            if opened {
-                ""
-            } else {
-                "Check your default browser."
-            }
-            .into(),
-        );
-    });
+    app.ui
+        .global::<Shell>()
+        .on_report_submitted(move |title, description| {
+            let Some(ui) = weak.upgrade() else { return };
+            let url = rimelight_platform::new_issue_url(
+                &rimelight_platform::issue_title(&title),
+                &description,
+                "bug",
+            );
+            let opened = rimelight_platform::open_uri(&url);
+            ui.global::<Shell>()
+                .set_report_status(if opened { 1 } else { 2 });
+            ui.global::<Shell>().set_report_detail(
+                if opened {
+                    ""
+                } else {
+                    "Check your default browser."
+                }
+                .into(),
+            );
+        });
     let about_check = about_check();
-    app.ui.set_about_can_check(about_check.is_some());
+    app.ui
+        .global::<Shell>()
+        .set_about_can_check(about_check.is_some());
     if let Some(check) = about_check {
         let weak = app.ui.as_weak();
-        app.ui.on_about_check_requested(move || {
+        app.ui.global::<Shell>().on_about_check_requested(move || {
             let Some(ui) = weak.upgrade() else { return };
-            ui.set_about_checking(true);
-            ui.set_about_status("Checking for updates...".into());
+            ui.global::<Shell>().set_about_checking(true);
+            ui.global::<Shell>()
+                .set_about_status("Checking for updates...".into());
             let check = check.clone();
             let weak = weak.clone();
             std::thread::spawn(move || {
                 let answer = check();
                 let _ = weak.upgrade_in_event_loop(move |ui| {
-                    ui.set_about_checking(false);
-                    ui.set_about_status(answer.into());
+                    ui.global::<Shell>().set_about_checking(false);
+                    ui.global::<Shell>().set_about_status(answer.into());
                 });
             });
         });

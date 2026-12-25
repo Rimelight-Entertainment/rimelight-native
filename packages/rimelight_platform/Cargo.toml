@@ -14,6 +14,11 @@ workspace = true
 # The window handle a native web view is attached to (Windows). Same major version as wry and Slint use.
 raw-window-handle = "0.6"
 
+# The app's own window frame (`frame`), and centring a window once its winit window exists (`center_window`). Desktop only: the
+# winit feature breaks the Android backend build. The workspace pin.
+[target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
+slint = { workspace = true, features = ["unstable-winit-030"] }
+
 # Win32 and WinRT, used only on Windows. Feature lists are the union of Rimelight Media's and Rimelight Space's.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [
@@ -29,7 +34,9 @@ windows-sys = { version = "0.59", features = [
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_UI_Accessibility",
+    "Win32_UI_Controls",
     "Win32_UI_Controls_Dialogs",
+    "Win32_UI_HiDpi",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
@@ -51,9 +58,6 @@ windows = { version = "0.62", features = [
     "Win32_System_Com",
     "Win32_UI_Shell",
 ] }
-# Centres a window once its winit window exists (`center_window`). Windows only; the workspace pin.
-slint = { workspace = true, features = ["unstable-winit-030"] }
-
 # Native file, folder and save dialogs (Windows only). Synchronous, no parent window. Default features off: the Windows
 # backend needs none, and the Linux portal and GTK backends are not built.
 rfd = { version = "0.15", default-features = false }

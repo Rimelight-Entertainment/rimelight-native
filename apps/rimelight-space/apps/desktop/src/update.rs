@@ -23,6 +23,7 @@ const DEFAULT_FEED_URL: &str = "https://rimelight.com/v1/releases/win";
 // binary, so an installed copy has it.
 rimelight_update::update_window_gate!(
     rimelight_update_slint::UpdateWindow,
+    rimelight_update_slint::WindowCtl,
     "Rimelight Space",
     slint::Image::load_from_svg_data(include_bytes!(concat!(
         env!("CARGO_MANIFEST_DIR"),

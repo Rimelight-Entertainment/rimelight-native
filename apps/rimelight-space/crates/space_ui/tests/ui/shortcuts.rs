@@ -8,6 +8,7 @@
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, LogicalSize, Model as _, SharedString};
 use space_ui::slint_ui::AppWindow;
+use space_ui::slint_ui::Shell;
 use space_ui::slint_ui::app_shell;
 use space_ui::theme::ThemeMode;
 
@@ -27,7 +28,7 @@ fn press(ui: &impl ComponentHandle, text: impl Into<SharedString>) {
 /// `shortcut-sections`, which the drawn rows are built from. No way means the action has no key.
 fn rows(ui: &AppWindow) -> Vec<(String, String, usize)> {
     let mut out = Vec::new();
-    for section in ui.get_shortcut_sections().iter() {
+    for section in ui.global::<Shell>().get_shortcut_sections().iter() {
         let title = section.title.to_string();
         for row in section.rows.iter() {
             out.push((
@@ -42,7 +43,8 @@ fn rows(ui: &AppWindow) -> Vec<(String, String, usize)> {
 
 /// The list's group titles, in order.
 fn titles(ui: &AppWindow) -> Vec<String> {
-    ui.get_shortcut_sections()
+    ui.global::<Shell>()
+        .get_shortcut_sections()
         .iter()
         .map(|section| section.title.to_string())
         .collect()
@@ -64,13 +66,13 @@ pub fn shortcuts_dialog_opens_lists_and_closes() {
     let app = app_shell::build("/home", ThemeMode::Light).expect("window builds");
     let ui = &app.ui;
     assert!(
-        !ui.get_shortcuts_open(),
+        !ui.get_shell_probe().shortcuts_open,
         "the shortcuts list is closed at start"
     );
     // The status bar's Shortcuts button calls `open-shortcuts` (its clicked handler).
     ui.invoke_open_shortcuts();
     assert!(
-        ui.get_shortcuts_open(),
+        ui.get_shell_probe().shortcuts_open,
         "the Shortcuts button opens the list"
     );
 
@@ -122,42 +124,57 @@ pub fn shortcuts_dialog_opens_lists_and_closes() {
 
     // Esc closes it.
     press(ui, Key::Escape);
-    assert!(!ui.get_shortcuts_open(), "Escape closes the list");
+    assert!(
+        !ui.get_shell_probe().shortcuts_open,
+        "Escape closes the list"
+    );
     drop(app);
 
     // "?" opens it when no text field has focus.
     let app = app_shell::build("/home", ThemeMode::Light).expect("window builds");
     let ui = &app.ui;
     press(ui, "?");
-    assert!(ui.get_shortcuts_open(), "? opens the list");
+    assert!(ui.get_shell_probe().shortcuts_open, "? opens the list");
     press(ui, Key::Escape);
-    assert!(!ui.get_shortcuts_open(), "Escape closes it again");
+    assert!(
+        !ui.get_shell_probe().shortcuts_open,
+        "Escape closes it again"
+    );
 
     // "?" closes the list it opened: the same key toggles the dialog.
     press(ui, "?");
-    assert!(ui.get_shortcuts_open(), "? opens the list again");
+    assert!(
+        ui.get_shell_probe().shortcuts_open,
+        "? opens the list again"
+    );
     press(ui, "?");
-    assert!(!ui.get_shortcuts_open(), "? closes the open shortcuts list");
+    assert!(
+        !ui.get_shell_probe().shortcuts_open,
+        "? closes the open shortcuts list"
+    );
     // Escape still closes it after a toggle reopen.
     press(ui, "?");
-    assert!(ui.get_shortcuts_open(), "? reopens the list");
+    assert!(ui.get_shell_probe().shortcuts_open, "? reopens the list");
     press(ui, Key::Escape);
-    assert!(!ui.get_shortcuts_open(), "Escape still closes it");
+    assert!(
+        !ui.get_shell_probe().shortcuts_open,
+        "Escape still closes it"
+    );
 
     // "?" with a text field focused does not open it, so typing "?" still types.
-    ui.set_input_focused(true);
+    ui.global::<Shell>().set_input_focused(true);
     press(ui, "?");
     assert!(
-        !ui.get_shortcuts_open(),
+        !ui.get_shell_probe().shortcuts_open,
         "? does not open the list while a text field has focus"
     );
-    ui.set_input_focused(false);
+    ui.global::<Shell>().set_input_focused(false);
 
     // "?" with the palette open does not open it either.
-    ui.invoke_palette_requested();
+    ui.global::<Shell>().invoke_palette_requested();
     press(ui, "?");
     assert!(
-        !ui.get_shortcuts_open(),
+        !ui.get_shell_probe().shortcuts_open,
         "? does not open the list while the palette is open"
     );
     drop(app);
@@ -166,10 +183,16 @@ pub fn shortcuts_dialog_opens_lists_and_closes() {
     let app = app_shell::build("/home", ThemeMode::Light).expect("window builds");
     let ui = &app.ui;
     ui.invoke_open_shortcuts();
-    assert!(ui.get_shortcuts_open(), "open_shortcuts opens the list");
+    assert!(
+        ui.get_shell_probe().shortcuts_open,
+        "open_shortcuts opens the list"
+    );
     // The dialog's close control closes the list (the same close the Escape key takes).
     ui.invoke_test_close_shortcuts();
-    assert!(!ui.get_shortcuts_open(), "the close control closes it");
+    assert!(
+        !ui.get_shell_probe().shortcuts_open,
+        "the close control closes it"
+    );
     drop(app);
 
     // Phone: no status bar, and "?" does nothing.
@@ -180,10 +203,13 @@ pub fn shortcuts_dialog_opens_lists_and_closes() {
     ui.window()
         .dispatch_event(WindowEvent::Resized { size: phone_size });
     slint::platform::update_timers_and_animations();
-    assert!(ui.get_phone(), "390 px is below the phone breakpoint");
+    assert!(
+        ui.global::<Shell>().get_phone(),
+        "390 px is below the phone breakpoint"
+    );
     press(ui, "?");
     assert!(
-        !ui.get_shortcuts_open(),
+        !ui.get_shell_probe().shortcuts_open,
         "? does not open the list on a phone"
     );
 }

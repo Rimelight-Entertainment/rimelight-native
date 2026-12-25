@@ -8,6 +8,7 @@ use std::rc::Rc;
 use slint::ComponentHandle;
 use slint::SharedString;
 use slint::platform::{Key, WindowEvent};
+use space_ui::slint_ui::Shell;
 use space_ui::slint_ui::{AppWindow, SessionPhase, app_shell};
 use space_ui::theme::ThemeMode;
 
@@ -106,14 +107,15 @@ pub fn avatar_menu_shows_the_injected_user() {
     crate::support::init();
     let app = window();
     let ui: &AppWindow = &app.ui;
-    ui.set_user_name("Ana Souza".into());
-    ui.set_user_initials("AS".into());
-    ui.set_user_email("ana.souza@example.com".into());
+    ui.global::<Shell>().set_user_name("Ana Souza".into());
+    ui.global::<Shell>().set_user_initials("AS".into());
+    ui.global::<Shell>()
+        .set_user_email("ana.souza@example.com".into());
     slint::platform::update_timers_and_animations();
 
     // The top bar's avatar draws the injected initials.
     assert_eq!(
-        ui.get_avatar_initials(),
+        ui.get_shell_probe().avatar_initials,
         "AS",
         "the top bar avatar shows the user's initials"
     );
@@ -136,7 +138,8 @@ pub fn sign_out_calls_back_and_returns_to_sign_in() {
     let ui: &AppWindow = &app.ui;
     let signouts = Rc::new(Cell::new(0u32));
     let count = signouts.clone();
-    ui.on_sign_out_clicked(move || count.set(count.get() + 1));
+    ui.global::<Shell>()
+        .on_sign_out_clicked(move || count.set(count.get() + 1));
 
     // Sign out in the profile menu calls the window's sign-out callback (the menu is wired to it in the window).
     let form = profile_form::SignInProfileForm::new().expect("profile form builds");
@@ -148,7 +151,7 @@ pub fn sign_out_calls_back_and_returns_to_sign_in() {
     assert_eq!(signouts.get(), 1, "Sign out fires its callback");
 
     // The window's own callback is still a plain callback: the host answers it by showing the sign-in screen.
-    ui.invoke_sign_out_clicked();
+    ui.global::<Shell>().invoke_sign_out_clicked();
     assert_eq!(signouts.get(), 2, "the window forwards the callback");
 
     // The host clears the session and shows the sign-in screen again.
@@ -185,17 +188,17 @@ pub fn shell_shortcuts_are_off_while_signed_out() {
     assert!(ui.get_sign_in_placed());
     press_ctrl(ui, "k");
     assert!(
-        !ui.get_palette_open(),
+        !ui.global::<Shell>().get_palette_open(),
         "Ctrl+K must not reach the shell while signed out"
     );
 
     ui.set_session_phase(SessionPhase::SignedIn);
     press_ctrl(ui, "k");
     assert!(
-        ui.get_palette_open(),
+        ui.global::<Shell>().get_palette_open(),
         "Ctrl+K opens the palette once signed in"
     );
-    ui.invoke_palette_closed();
+    ui.global::<Shell>().invoke_palette_closed();
 }
 
 /// SA.8: when start-up cannot reach the server, the window shows "Can't reach Rimelight Space" with Retry, and no sign-in

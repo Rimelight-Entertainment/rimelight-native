@@ -34,7 +34,7 @@ pub mod session_driver;
 // Chat sidebar tree (SF.4 scaffold): the Teams-style rows of the Chat area, mock data and collapse state.
 pub mod chat_sidebar;
 
-// App shell (S9.4): the window apps/desktop opens, its wiring and the toast timer (src/slint_ui/app_shell.rs).
+// App shell (S9.4): the window apps/desktop opens, its pages and wiring (src/slint_ui/app_shell.rs).
 pub mod app_shell;
 
 // Attachment previews for Home > Mail (src/slint_ui/attachment_preview.rs). Desktop only: the player is not on web or Android.
@@ -43,12 +43,6 @@ pub mod attachment_preview;
 
 // Top-level workspaces (planned feature B) and their text persistence (src/slint_ui/workspace.rs). Always compiled.
 pub mod workspace;
-
-// Tile groups (planned feature B, tiles): the plain-Rust tree of page-tab groups in each workspace (src/slint_ui/tiles.rs).
-pub mod tiles;
-
-// Tab drag rules (planned feature B, tiles, T2b): the hit test and the drop plan for dragged page tabs (src/slint_ui/tile_drop.rs).
-pub mod tile_drop;
 
 // Back and forward history of one page tab (planned feature A): the route rules over the shared History (src/slint_ui/history.rs).
 pub mod history;

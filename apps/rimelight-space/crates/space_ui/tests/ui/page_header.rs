@@ -8,6 +8,7 @@
 use slint::platform::WindowEvent;
 use slint::{ComponentHandle, LogicalSize, Model as _, ModelRc};
 use space_nav::pages;
+use space_ui::slint_ui::Shell;
 use space_ui::slint_ui::{MenuItem, app_shell};
 use space_ui::theme::ThemeMode;
 
@@ -32,7 +33,7 @@ pub fn page_header_share_menu_rows_by_page_kind() {
 
     let plain = app_shell::build("/home", ThemeMode::Light).expect("window builds");
     assert_eq!(
-        menu(plain.ui.get_share_items()),
+        menu(plain.ui.global::<Shell>().get_share_items()),
         vec![row("copy_link", false, "")],
         "a plain page has Copy link only, enabled (gaps D2)"
     );
@@ -40,7 +41,7 @@ pub fn page_header_share_menu_rows_by_page_kind() {
     space_page_kit::projects::set_list(space_page_kit::projects::fixture());
     assert!(space_page_kit::projects::set_current("grand-tale"));
     let docs = app_shell::build("/p/grand-tale/docs", ThemeMode::Light).expect("window builds");
-    let rows = menu(docs.ui.get_share_items());
+    let rows = menu(docs.ui.global::<Shell>().get_share_items());
     assert_eq!(
         rows.last().cloned(),
         Some(row("public_link", true, "Not available yet")),
@@ -62,34 +63,49 @@ pub fn page_header_overflow_menu_reuses_the_tab_operations() {
     let app = app_shell::build("/home", ThemeMode::Light).expect("window builds");
     let ui = &app.ui;
     assert_eq!(
-        menu(ui.get_page_menu_items()),
+        menu(ui.global::<Shell>().get_page_menu_items()),
         vec![row("open_new_tab", false, ""), row("duplicate", false, "")],
         "the overflow menu lists the two tab operations"
     );
-    assert_eq!(ui.get_open_tabs().row_count(), 1, "one tab to start");
+    assert_eq!(
+        ui.global::<Shell>().get_open_tabs().row_count(),
+        1,
+        "one tab to start"
+    );
 
     ui.invoke_test_open_page_menu();
-    ui.invoke_page_menu_picked("open_new_tab".into());
+    ui.global::<Shell>()
+        .invoke_page_menu_picked("open_new_tab".into());
     assert_eq!(
-        ui.get_open_tabs().row_count(),
+        ui.global::<Shell>().get_open_tabs().row_count(),
         2,
         "open in new tab adds a tab"
     );
-    assert_eq!(ui.get_open_active(), 1, "the new tab is active");
+    assert_eq!(
+        ui.global::<Shell>().get_open_active(),
+        1,
+        "the new tab is active"
+    );
     assert_eq!(
         ui.get_page_route().as_str(),
         "/home",
         "the new tab shows the same page"
     );
 
-    ui.invoke_page_menu_picked("duplicate".into());
-    assert_eq!(ui.get_open_tabs().row_count(), 3, "duplicate adds a tab");
+    ui.global::<Shell>()
+        .invoke_page_menu_picked("duplicate".into());
+    assert_eq!(
+        ui.global::<Shell>().get_open_tabs().row_count(),
+        3,
+        "duplicate adds a tab"
+    );
     assert_eq!(ui.get_page_route().as_str(), "/home");
 
     // An unknown id changes nothing.
-    ui.invoke_page_menu_picked("archive".into());
+    ui.global::<Shell>()
+        .invoke_page_menu_picked("archive".into());
     assert_eq!(
-        ui.get_open_tabs().row_count(),
+        ui.global::<Shell>().get_open_tabs().row_count(),
         3,
         "an unknown row changes nothing"
     );
@@ -109,10 +125,13 @@ pub fn page_header_primary_action_slot_is_empty_until_a_page_has_one() {
 
     let app = app_shell::build("/home", ThemeMode::Light).expect("window builds");
     assert!(
-        app.ui.get_primary_action_label().is_empty(),
+        app.ui
+            .global::<Shell>()
+            .get_primary_action_label()
+            .is_empty(),
         "no primary action button on a page without one"
     );
-    app.ui.invoke_primary_action_requested();
+    app.ui.global::<Shell>().invoke_primary_action_requested();
     assert!(
         app.last_quick_pick.borrow().is_none(),
         "a request with no primary action opens nothing"
@@ -196,24 +215,25 @@ pub fn page_header_phone_back_arrow_steps_back_and_hides_without_history() {
     ui.window()
         .dispatch_event(WindowEvent::Resized { size: phone_size });
     slint::platform::update_timers_and_animations();
-    assert!(ui.get_phone(), "390 px is below the phone breakpoint");
-
-    assert!(!ui.get_can_back(), "no history at the start");
     assert!(
-        !ui.get_back_arrow_shown(),
-        "no back arrow without a step back"
+        ui.global::<Shell>().get_phone(),
+        "390 px is below the phone breakpoint"
+    );
+
+    assert!(
+        !ui.global::<Shell>().get_can_back(),
+        "no history at the start"
     );
 
     // Projects (phone tab 2), then Home (phone tab 0): two entries in the history. Projects opens on its first page, the Overview.
-    ui.invoke_tab_activated(2);
-    ui.invoke_tab_activated(0);
-    assert!(ui.get_can_back(), "the history has a step back");
+    ui.global::<Shell>().invoke_tab_activated(2);
+    ui.global::<Shell>().invoke_tab_activated(0);
     assert!(
-        ui.get_back_arrow_shown(),
-        "the back arrow shows while there is a step back"
+        ui.global::<Shell>().get_can_back(),
+        "the history has a step back"
     );
 
-    ui.invoke_back_requested();
+    ui.global::<Shell>().invoke_back_requested();
     assert_eq!(
         ui.get_page_route().as_str(),
         "/p/grand-tale",
@@ -241,7 +261,7 @@ pub fn page_header_project_crumb_shows_the_project_name() {
         "the project page's crumbs name the project"
     );
 
-    ui.invoke_crumb_activated(1);
+    ui.global::<Shell>().invoke_crumb_activated(1);
     assert_eq!(
         ui.get_page_route().as_str(),
         "/p/grand-tale",

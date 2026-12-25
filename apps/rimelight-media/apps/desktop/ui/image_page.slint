@@ -8,6 +8,7 @@ import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
+import { WindowCtl } from "@rimelight_shell/window-frame.slint";
 import { MediaStatusBar, EmptyState, ColourLoupe } from "widgets.slint";
 import { Tooltip } from "@rimelight_ui/components/tooltip.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
@@ -108,7 +109,7 @@ export component ImagePage inherits Rectangle {
     VerticalLayout {
         // Main toolbar, the same on every tab: file actions on the left, edit tools on the right. Nothing is hidden
         // when no picture is open; the buttons that need one are disabled. Hidden in full screen.
-        if !Shell.full-screen: ToolbarRow {
+        if !WindowCtl.full-screen: ToolbarRow {
             Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; icon: "folder-open"; aria-label: "Open a file (Ctrl+O)"; tooltip: "Open a file (Ctrl+O)"; click => { Shell.open-file(); } }
             Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; icon: "folder-search"; aria-label: "Show in folder"; tooltip: "Show in folder"; disabled: !(Viewer.can-share); click => { Viewer.open-folder(); } }
             ToolDivider { }
@@ -163,7 +164,7 @@ export component ImagePage inherits Rectangle {
 
         // The edit in progress (crop, draw, resize), under the toolbar. Markup takes two rows: the tools and the
         // selection actions, then the colours.
-        if Viewer.mode == "crop" && !Shell.full-screen: ActionRow {
+        if Viewer.mode == "crop" && !WindowCtl.full-screen: ActionRow {
             show-confirm: true;
             confirm-text: "Apply crop";
             cancel => { Viewer.set-mode(""); }
@@ -186,7 +187,7 @@ export component ImagePage inherits Rectangle {
             }
         }
 
-        if Viewer.mode == "resize" && !Shell.full-screen: ActionRow {
+        if Viewer.mode == "resize" && !WindowCtl.full-screen: ActionRow {
             show-confirm: true;
             cancel => { Viewer.set-mode(""); }
             confirm => { Viewer.apply-resize(); }
@@ -220,7 +221,7 @@ export component ImagePage inherits Rectangle {
             Button { variant: ButtonVariant.ghost; label: "200%"; click => { Viewer.resize-w = round(Viewer.pic-w * 2) + ""; Viewer.resize-h = round(Viewer.pic-h * 2) + ""; } }
         }
 
-        if Viewer.mode == "markup" && !Shell.full-screen: ActionRow {
+        if Viewer.mode == "markup" && !WindowCtl.full-screen: ActionRow {
             show-confirm: true;
             confirm-text: "Done";
             cancel => { Viewer.set-mode(""); }
@@ -267,7 +268,7 @@ export component ImagePage inherits Rectangle {
             Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; icon: "trash"; aria-label: "Clear all marks"; tooltip: "Clear all marks"; disabled: !(Viewer.marks.length > 0); click => { Viewer.clear-marks(); } }
         }
         // The second markup row: the colours, the custom colour, and the selection actions.
-        if Viewer.mode == "markup" && !Shell.full-screen: Rectangle {
+        if Viewer.mode == "markup" && !WindowCtl.full-screen: Rectangle {
             height: Tokens.component-action-row-height;
             background: Tokens.surface-base;
             HorizontalLayout {
@@ -845,7 +846,7 @@ export component ImagePage inherits Rectangle {
                     background: Tokens.extension-media-stage;
                     property <length> cw: (self.width - 2 * Tokens.space-3) / max(1, Viewer.compare-cols);
                     // The bottom strip keeps the close button clear of the grid (none in full screen).
-                    property <length> foot: Shell.full-screen ? Tokens.space-3 : Tokens.size-control-md + 2 * Tokens.space-3;
+                    property <length> foot: WindowCtl.full-screen ? Tokens.space-3 : Tokens.size-control-md + 2 * Tokens.space-3;
                     property <length> ch: (self.height - Tokens.space-3 - grid.foot) / max(1, Viewer.compare-rows);
                     for img[i] in Viewer.compare-images: Image {
                         x: Tokens.space-3 + mod(i, Viewer.compare-cols) * grid.cw;
@@ -855,7 +856,7 @@ export component ImagePage inherits Rectangle {
                         source: img;
                         image-fit: contain;
                     }
-                    if !Shell.full-screen: Button { variant: ButtonVariant.outline;
+                    if !WindowCtl.full-screen: Button { variant: ButtonVariant.outline;
                         x: Tokens.space-3;
                         width: parent.width - 2 * Tokens.space-3;
                         y: parent.height - self.height - Tokens.space-3;
@@ -895,7 +896,7 @@ export component ImagePage inherits Rectangle {
         }
 
         // Filmstrip: the pictures in the folder. Click to open; Ctrl+click to pick several and compare them.
-        if Viewer.filmstrip && !Shell.full-screen && !Viewer.canvas: Rectangle {
+        if Viewer.filmstrip && !WindowCtl.full-screen && !Viewer.canvas: Rectangle {
             height: 104px;
             background: Tokens.surface-sunken;
             ScrollView {
@@ -946,11 +947,9 @@ export component ImagePage inherits Rectangle {
             }
         }
 
-        // Status bar (the same on every tab): the picture's tools and facts on the left, its position in the middle, then the
-        // shell's Shortcuts, Language, Theme and Full screen. Hidden in full screen with the other bars.
-        if !Shell.full-screen: MediaStatusBar {
-            // The picture's tools and facts on the left, its position in the middle, the frame controls, then its zoom on the
-            // right (the scale, not the shell's zoom). The shell's Shortcuts, Language, Theme and Full screen come after.
+        // Status bar (the same on every tab): the picture's tools and facts on the left, its position in the middle,
+        // the frame controls, then its zoom on the right (the scale, not the shell's zoom). Hidden in full screen with the other bars.
+        if !WindowCtl.full-screen: MediaStatusBar {
             HorizontalLayout {
                 horizontal-stretch: 1;
                 spacing: 6px;
@@ -1006,7 +1005,7 @@ export component ImagePage inherits Rectangle {
                         min-width: 44px;
                         horizontal-stretch: 0;
                     }
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; icon: "fullscreen"; aria-label: "Full screen (F11)"; tooltip: "Full screen (F11)"; size: Size.sm; click => { Shell.toggle-full-screen(); } }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; icon: "fullscreen"; aria-label: "Full screen (F11)"; tooltip: "Full screen (F11)"; size: Size.sm; click => { WindowCtl.toggle-full-screen(); } }
                 }
             }
         }

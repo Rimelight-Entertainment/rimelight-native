@@ -17,7 +17,7 @@ use rimelight_personal_core::settings::{self, Settings};
 use rimelight_personal_core::{InstanceConfig, signin::open_system_browser};
 use rimelight_personal_ui_slint::shell::{BackendOutcome, BackendStep};
 
-use crate::windows_ui::{SelectItem, SelectNav, SetupWindow};
+use crate::windows_ui::{SelectItem, SelectNav, SetupWindow, WindowCtl};
 
 /// The Select rules for the set-up window's sending-mail picker (`SelectNav` answers its label and keys).
 mod select_glue {
@@ -39,6 +39,8 @@ pub fn run() -> Result<InstanceConfig, String> {
     let path = settings::settings_path()
         .ok_or_else(|| "no settings folder on this computer".to_owned())?;
     let ui = SetupWindow::new().map_err(|e| e.to_string())?;
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+    rimelight_platform::wire_frame!(ui, WindowCtl);
     select_glue::wire_nav(&ui.global::<SelectNav>());
     let finished: Arc<Mutex<Option<Settings>>> = Arc::new(Mutex::new(None));
 

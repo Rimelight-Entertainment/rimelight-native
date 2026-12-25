@@ -6,8 +6,11 @@ import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Progress } from "@rimelight_ui/components/progress.slint";
+import { FrameWindow, TitleBar, WindowCtl } from "@rimelight_shell/window-frame.slint";
 
-export component UpdateWindow inherits Window {
+export { WindowCtl }
+
+export component UpdateWindow inherits FrameWindow {
     in property <image> app-icon;
     in property <string> heading;
     in property <string> status: "Checking for updates";
@@ -20,14 +23,18 @@ export component UpdateWindow inherits Window {
     icon: root.app-icon;
     title: root.heading;
     preferred-width: 440px;
-    preferred-height: 220px;
+    preferred-height: 220px + root.bar-height;
     min-width: 440px;
-    min-height: 220px;
-    background: Tokens.surface-base;
-    default-font-family: Type.body.family;
+    min-height: 220px + root.bar-height;
+
+    TitleBar {
+        logo: root.app-icon;
+        app-name: root.heading;
+    }
 
     VerticalLayout {
         padding: Tokens.space-6;
+        padding-top: root.bar-height + Tokens.space-6;
         spacing: Tokens.space-4;
         alignment: center;
 

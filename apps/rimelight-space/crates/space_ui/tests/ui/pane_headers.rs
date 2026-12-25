@@ -9,6 +9,7 @@
 use slint::platform::WindowEvent;
 use slint::{ComponentHandle as _, LogicalSize, Model as _};
 use space_nav::{Area, pages_in};
+use space_ui::slint_ui::Shell;
 use space_ui::slint_ui::app_shell::{self, App};
 use space_ui::slint_ui::history::link_for;
 use space_ui::slint_ui::shell::sidebar_entries;
@@ -40,19 +41,24 @@ fn row_of(route: &str) -> i32 {
 
 /// Opens a Home route in a new tab of the focused group, as a Ctrl+click on its sidebar row does.
 fn open_in_new_tab(app: &App, route: &str) {
-    app.ui.invoke_sidebar_opened_in_new_tab(row_of(route));
+    app.ui
+        .global::<Shell>()
+        .invoke_sidebar_opened_in_new_tab(row_of(route));
 }
 
 /// Right-clicks tab `index` of group `id`, then picks `item` from its menu.
 fn pick_on_tab(app: &App, id: i32, index: i32, item: &str) {
     app.ui
+        .global::<Shell>()
         .invoke_tile_tab_context_requested(id, index, 0.0, 0.0);
-    app.ui.invoke_open_tab_menu_picked(index, item.into());
+    app.ui
+        .global::<Shell>()
+        .invoke_open_tab_menu_picked(index, item.into());
 }
 
 /// The tile groups of the active workspace, in model order.
 fn groups(ui: &AppWindow) -> Vec<TileGroup> {
-    ui.get_tile_groups().iter().collect()
+    ui.global::<Shell>().get_tile_groups().iter().collect()
 }
 
 /// The id of the focused group.
@@ -92,9 +98,9 @@ fn three_groups() -> App {
         .find(|group| group.id != left)
         .map(|group| group.id)
         .expect("the split made a second group");
-    ui.invoke_tile_group_focused(left);
+    ui.global::<Shell>().invoke_tile_group_focused(left);
     open_in_new_tab(&app, routes[2]);
-    ui.invoke_tile_group_focused(right);
+    ui.global::<Shell>().invoke_tile_group_focused(right);
     open_in_new_tab(&app, routes[3]);
     open_in_new_tab(&app, routes[5]);
     let last = groups(ui)
@@ -109,9 +115,9 @@ fn three_groups() -> App {
         .find(|group| group.id != left && group.id != right)
         .map(|group| group.id)
         .expect("the nested split made a third group");
-    ui.invoke_tile_group_focused(bottom);
+    ui.global::<Shell>().invoke_tile_group_focused(bottom);
     open_in_new_tab(&app, routes[4]);
-    ui.invoke_tile_group_focused(left);
+    ui.global::<Shell>().invoke_tile_group_focused(left);
     settle();
     assert_eq!(groups(ui).len(), 3, "the layout has three groups");
     app
@@ -177,8 +183,8 @@ pub fn breadcrumb_in_pane_b_navigates_pane_b_and_focuses_it() {
 
     // The first crumb is the area. Pane B has crumbs to click.
     assert!(before[b].crumbs.row_count() > 0, "pane B has crumbs");
-    ui.invoke_tile_group_focused(before[b].id);
-    ui.invoke_crumb_activated(0);
+    ui.global::<Shell>().invoke_tile_group_focused(before[b].id);
+    ui.global::<Shell>().invoke_crumb_activated(0);
     settle();
 
     let after = groups(ui);
@@ -215,13 +221,14 @@ pub fn share_copy_link_in_pane_b_copies_pane_bs_link() {
     let copied_before = ui.get_last_copied().to_string();
 
     // Share in pane B: focus the group, then open the Share menu, as the Share button does.
-    ui.invoke_tile_group_focused(id_b);
+    ui.global::<Shell>().invoke_tile_group_focused(id_b);
     ui.invoke_test_open_share_menu();
     settle();
     assert_eq!(focused_id(ui), id_b, "Share focused pane B");
 
     // Copy link in the menu that Share opened.
-    ui.invoke_share_menu_picked("copy_link".into());
+    ui.global::<Shell>()
+        .invoke_share_menu_picked("copy_link".into());
     settle();
 
     assert_eq!(

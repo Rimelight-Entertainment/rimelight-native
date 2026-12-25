@@ -10,6 +10,7 @@
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle as _, LogicalPosition, Model as _, SharedString};
 use space_nav::{Area, pages_in, parse};
+use space_ui::slint_ui::Shell;
 use space_ui::slint_ui::app_shell::{self, App};
 use space_ui::slint_ui::shell::sidebar_entries;
 use space_ui::slint_ui::{AppWindow, TileGroup};
@@ -37,7 +38,9 @@ fn title_of(route: &str) -> String {
 }
 
 fn open_in_new_tab(app: &App, route: &str) {
-    app.ui.invoke_sidebar_opened_in_new_tab(row_of(route));
+    app.ui
+        .global::<Shell>()
+        .invoke_sidebar_opened_in_new_tab(row_of(route));
 }
 
 /// The shown window, laid out: a snapshot forces the first layout, so the page area reports its real size to the groups.
@@ -51,7 +54,7 @@ fn window() -> App {
 }
 
 fn groups(ui: &AppWindow) -> Vec<TileGroup> {
-    ui.get_tile_groups().iter().collect()
+    ui.global::<Shell>().get_tile_groups().iter().collect()
 }
 
 fn group(ui: &AppWindow, id: i32) -> TileGroup {
@@ -123,7 +126,7 @@ fn workspace_tab(ui: &AppWindow, index: i32) -> Rect {
 
 /// The workspace tabs, left to right: one rectangle per entry of the `workspace-tabs` model.
 fn workspace_tabs(ui: &AppWindow) -> Vec<Rect> {
-    (0..ui.get_workspace_tabs().row_count())
+    (0..ui.global::<Shell>().get_workspace_tabs().row_count())
         .map(|index| workspace_tab(ui, index as i32))
         .collect()
 }
@@ -217,16 +220,23 @@ pub fn press_drag_to_the_edge_splits_with_pointer_events() {
     let edge = right_edge(ui, 0);
     drag_tab(ui, &moved, edge);
     assert!(
-        ui.get_tile_ghost_visible(),
+        ui.global::<Shell>().get_tile_ghost_visible(),
         "(d) the ghost is visible during the drag"
     );
     assert_eq!(
-        ui.get_tile_ghost_label().as_str(),
+        ui.global::<Shell>().get_tile_ghost_label().as_str(),
         moved,
         "(d) the ghost shows the dragged tab"
     );
-    assert_eq!(ui.get_drag_zone(), 2, "(d) the right edge overlay is shown");
-    assert!(!ui.get_tile_ghost_refused(), "a split is allowed here");
+    assert_eq!(
+        ui.global::<Shell>().get_drag_zone(),
+        2,
+        "(d) the right edge overlay is shown"
+    );
+    assert!(
+        !ui.global::<Shell>().get_tile_ghost_refused(),
+        "a split is allowed here"
+    );
 
     pointer_release(ui, edge);
     assert_eq!(groups(ui).len(), 2, "(a) the edge drop split the group");
@@ -245,10 +255,14 @@ pub fn press_drag_to_the_edge_splits_with_pointer_events() {
         "(a) the new group holds the tab"
     );
     assert!(
-        !ui.get_tile_ghost_visible(),
+        !ui.global::<Shell>().get_tile_ghost_visible(),
         "the ghost is gone after the drop"
     );
-    assert_eq!(ui.get_drag_zone(), 0, "the overlay is gone after the drop");
+    assert_eq!(
+        ui.global::<Shell>().get_drag_zone(),
+        0,
+        "the overlay is gone after the drop"
+    );
 }
 
 /// (b) Press a tab and move it within its strip: the mark shows the slot, and the drop reorders the strip.
@@ -264,14 +278,22 @@ pub fn press_drag_within_a_strip_reorders_with_pointer_events() {
     // Past the centre of the last tab: the insertion mark is the end slot.
     let target = LogicalPosition::new(last.x + 30.0, last.y);
     drag_tab(ui, &start, target);
-    assert_eq!(ui.get_drag_mark(), 3, "(b) the mark is after the last tab");
+    assert_eq!(
+        ui.global::<Shell>().get_drag_mark(),
+        3,
+        "(b) the mark is after the last tab"
+    );
     pointer_release(ui, target);
     assert_eq!(
         labels(&group(ui, 0)),
         [title_of(routes[0]), title_of(routes[1]), start],
         "(b) the pressed tab moved to the end"
     );
-    assert_eq!(ui.get_drag_mark(), -1, "no mark after the drop");
+    assert_eq!(
+        ui.global::<Shell>().get_drag_mark(),
+        -1,
+        "no mark after the drop"
+    );
 }
 
 /// (c) Press a tab and drop it on another group's strip: it joins that strip.
@@ -312,10 +334,20 @@ pub fn escape_during_a_pointer_drag_cancels_it() {
     open_in_new_tab(&app, routes[0]);
     let edge = right_edge(ui, 0);
     drag_tab(ui, &title_of(routes[0]), edge);
-    assert!(ui.get_tile_ghost_visible(), "the drag is running");
+    assert!(
+        ui.global::<Shell>().get_tile_ghost_visible(),
+        "the drag is running"
+    );
     key(ui, Key::Escape);
-    assert!(!ui.get_tile_ghost_visible(), "(e) Escape removes the ghost");
-    assert_eq!(ui.get_drag_zone(), 0, "(e) Escape removes the overlay");
+    assert!(
+        !ui.global::<Shell>().get_tile_ghost_visible(),
+        "(e) Escape removes the ghost"
+    );
+    assert_eq!(
+        ui.global::<Shell>().get_drag_zone(),
+        0,
+        "(e) Escape removes the overlay"
+    );
     pointer_release(ui, edge);
     assert_eq!(
         groups(ui).len(),
@@ -336,17 +368,24 @@ pub fn release_outside_every_group_cancels_a_pointer_drag() {
     pointer_release(ui, outside);
     assert_eq!(groups(ui).len(), 1, "(f) a release outside does nothing");
     assert_eq!(labels(&group(ui, 0)).len(), 2, "(f) both tabs stay");
-    assert!(!ui.get_tile_ghost_visible(), "(f) the ghost is gone");
+    assert!(
+        !ui.global::<Shell>().get_tile_ghost_visible(),
+        "(f) the ghost is gone"
+    );
 }
 
 /// (g) A workspace tab dragged in the workspace strip with pointer events moves to the first slot.
 pub fn press_drag_reorders_the_workspace_strip_with_pointer_events() {
     let app = window();
     let ui = &app.ui;
-    ui.invoke_new_workspace_requested();
-    ui.invoke_new_workspace_requested();
+    ui.global::<Shell>().invoke_new_workspace_requested();
+    ui.global::<Shell>().invoke_new_workspace_requested();
     assert_eq!(workspace_tabs(ui).len(), 3, "three workspace tabs");
-    assert_eq!(ui.get_workspace_active(), 2, "the newest is active");
+    assert_eq!(
+        ui.global::<Shell>().get_workspace_active(),
+        2,
+        "the newest is active"
+    );
 
     let first = centre_of(workspace_tabs(ui)[0]);
     let from = centre_of(workspace_tabs(ui)[2]);
@@ -355,18 +394,18 @@ pub fn press_drag_reorders_the_workspace_strip_with_pointer_events() {
     let target = LogicalPosition::new(first.x - 20.0, first.y);
     pointer_move(ui, target);
     assert_eq!(
-        ui.get_workspace_drop_mark(),
+        ui.global::<Shell>().get_workspace_drop_mark(),
         0,
         "(g) the mark is the first slot"
     );
     pointer_release(ui, target);
     assert_eq!(
-        ui.get_workspace_drop_mark(),
+        ui.global::<Shell>().get_workspace_drop_mark(),
         -1,
         "(g) no mark after the drop"
     );
     assert_eq!(
-        ui.get_workspace_active(),
+        ui.global::<Shell>().get_workspace_active(),
         0,
         "(g) the moved workspace is first and active"
     );
@@ -378,10 +417,15 @@ fn pinned_tab_title(ui: &AppWindow, app: &App) -> String {
     let routes = home_routes();
     open_in_new_tab(app, routes[0]);
     open_in_new_tab(app, routes[1]);
-    ui.invoke_open_tab_menu_picked(1, "pin".into());
-    let first = ui.get_open_tabs().row_data(0).expect("a first tab");
+    ui.global::<Shell>()
+        .invoke_open_tab_menu_picked(1, "pin".into());
+    let first = ui
+        .global::<Shell>()
+        .get_open_tabs()
+        .row_data(0)
+        .expect("a first tab");
     assert!(
-        ui.get_open_pinned_count() > 0,
+        ui.global::<Shell>().get_open_pinned_count() > 0,
         "the tab moved to the front is pinned"
     );
     first.label.to_string()
@@ -397,26 +441,26 @@ pub fn pinned_tab_tooltip_goes_on_press_and_drag_and_stays_gone() {
 
     pointer_move(ui, centre);
     assert_eq!(
-        ui.get_pinned_tip_text().as_str(),
+        ui.global::<Shell>().get_pinned_tip_text().as_str(),
         title,
         "hovering a pinned tab shows its title"
     );
     pointer_press(ui, centre);
     assert_eq!(
-        ui.get_pinned_tip_text().as_str(),
+        ui.global::<Shell>().get_pinned_tip_text().as_str(),
         "",
         "a press hides the tooltip"
     );
     pointer_move(ui, LogicalPosition::new(centre.x + 10.0, centre.y));
     pointer_move(ui, LogicalPosition::new(centre.x + 80.0, centre.y));
     assert_eq!(
-        ui.get_pinned_tip_text().as_str(),
+        ui.global::<Shell>().get_pinned_tip_text().as_str(),
         "",
         "it stays gone during the drag"
     );
     pointer_release(ui, LogicalPosition::new(centre.x + 80.0, centre.y));
     assert_eq!(
-        ui.get_pinned_tip_text().as_str(),
+        ui.global::<Shell>().get_pinned_tip_text().as_str(),
         "",
         "it stays gone after the drop"
     );
@@ -424,9 +468,10 @@ pub fn pinned_tab_tooltip_goes_on_press_and_drag_and_stays_gone() {
     // Leave and re-enter: it shows again.
     pointer_move(ui, away);
     let title = ui
+        .global::<Shell>()
         .get_open_tabs()
         .iter()
-        .take(ui.get_open_pinned_count() as usize)
+        .take(ui.global::<Shell>().get_open_pinned_count() as usize)
         .next()
         .expect("the pinned tab")
         .label
@@ -434,7 +479,7 @@ pub fn pinned_tab_tooltip_goes_on_press_and_drag_and_stays_gone() {
     let centre = centre_of(page_tab(ui, &title));
     pointer_move(ui, centre);
     assert_eq!(
-        ui.get_pinned_tip_text().as_str(),
+        ui.global::<Shell>().get_pinned_tip_text().as_str(),
         title,
         "re-entering the tab shows the tooltip again"
     );
@@ -448,9 +493,12 @@ pub fn pinned_tab_tooltip_goes_on_press_and_drag_and_stays_gone() {
         position: centre,
         button: PointerEventButton::Right,
     });
-    assert!(ui.get_tab_menu_open(), "the context menu is open");
+    assert!(
+        ui.get_shell_probe().tab_menu_open,
+        "the context menu is open"
+    );
     assert_eq!(
-        ui.get_pinned_tip_text().as_str(),
+        ui.global::<Shell>().get_pinned_tip_text().as_str(),
         "",
         "no tooltip with an open context menu"
     );
@@ -459,9 +507,9 @@ pub fn pinned_tab_tooltip_goes_on_press_and_drag_and_stays_gone() {
 /// The "New workspace" button's window rectangle (its x and width are read; the row gives its y and height).
 fn plus_button(ui: &AppWindow) -> Rect {
     Rect {
-        x: ui.get_test_plus_x(),
+        x: ui.get_shell_probe().plus_x,
         y: ui.invoke_test_ws_y(),
-        w: ui.get_test_plus_w(),
+        w: ui.get_shell_probe().plus_w,
         h: ui.invoke_test_ws_h(),
     }
 }
@@ -474,7 +522,7 @@ pub fn workspace_plus_button_follows_the_last_tab_and_pins_right_on_overflow() {
     for count in [1usize, 3, 10] {
         let have = workspace_tabs(ui).len();
         for _ in have..count {
-            ui.invoke_new_workspace_requested();
+            ui.global::<Shell>().invoke_new_workspace_requested();
         }
         let _ = ui.window().take_snapshot();
         slint::platform::update_timers_and_animations();
@@ -506,7 +554,11 @@ pub fn workspace_plus_button_follows_the_last_tab_and_pins_right_on_overflow() {
 /// The centre of handle `index` in window px (the handle rows are in page area px, whose origin is group 0's corner).
 fn handle_centre(ui: &AppWindow, index: usize) -> LogicalPosition {
     let o = group_origin(ui, 0);
-    let h = ui.get_tile_handles().row_data(index).expect("a handle");
+    let h = ui
+        .global::<Shell>()
+        .get_tile_handles()
+        .row_data(index)
+        .expect("a handle");
     LogicalPosition::new(o.x + h.x + h.w / 2.0, o.y + h.y + h.h / 2.0)
 }
 

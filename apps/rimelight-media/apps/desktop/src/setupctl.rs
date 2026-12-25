@@ -13,6 +13,7 @@ pub fn show(app: &Rc<App>) -> bool {
     let Ok(w) = ui::SetupWindow::new() else {
         return false;
     };
+    rimelight_platform::wire_frame!(w, ui::WindowCtl);
     {
         let p = app.prefs.borrow();
         w.set_startup(true);

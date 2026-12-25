@@ -9,6 +9,7 @@ use slint::{ComponentHandle, LogicalSize, Model as _, ModelRc, SharedString, Vec
 use space_nav::Area;
 use space_ui::slint_ui::shell::sidebar_entries;
 use space_ui::slint_ui::{MailInboxRow, MailState, app_shell};
+use space_ui::slint_ui::{Shell, WindowCtl};
 use space_ui::theme::ThemeMode;
 
 /// One key press and release, as an OS key event would deliver them.
@@ -29,25 +30,30 @@ pub fn app_shell_palette_about_and_theme_work_headless() {
 
     let app = app_shell::build("/home", ThemeMode::Light).expect("window builds");
     let ui = &app.ui;
-    assert!(!ui.get_palette_open());
+    assert!(!ui.global::<Shell>().get_palette_open());
 
-    ui.invoke_palette_requested();
-    assert!(ui.get_palette_open());
+    ui.global::<Shell>().invoke_palette_requested();
+    assert!(ui.global::<Shell>().get_palette_open());
     assert!(
-        ui.get_palette_rows().row_count() > 0,
+        ui.global::<Shell>().get_palette_rows().row_count() > 0,
         "every page is listed"
     );
 
-    ui.invoke_palette_query_changed("calendar".into());
+    ui.global::<Shell>()
+        .invoke_palette_query_changed("calendar".into());
     let expected = ui
+        .global::<Shell>()
         .get_palette_rows()
         .row_data(0)
         .expect("a calendar page matches")
         .route
         .to_string();
 
-    ui.invoke_palette_picked("0".into());
-    assert!(!ui.get_palette_open(), "a pick closes the palette");
+    ui.global::<Shell>().invoke_palette_picked("0".into());
+    assert!(
+        !ui.global::<Shell>().get_palette_open(),
+        "a pick closes the palette"
+    );
     assert_eq!(ui.get_page_route().as_str(), expected);
 
     // Ctrl+K with a control focused: Tab moves focus from the window into the shell, then Control+K still opens the
@@ -61,20 +67,26 @@ pub fn app_shell_palette_about_and_theme_work_headless() {
     ui.window()
         .dispatch_event(WindowEvent::KeyReleased { text: control });
     assert!(
-        ui.get_palette_open(),
+        ui.global::<Shell>().get_palette_open(),
         "Ctrl+K opens the palette while a control has focus"
     );
-    ui.invoke_palette_closed();
-    assert!(!ui.get_palette_open());
+    ui.global::<Shell>().invoke_palette_closed();
+    assert!(!ui.global::<Shell>().get_palette_open());
 
-    ui.invoke_about_clicked();
-    assert!(ui.get_about_open());
+    ui.global::<Shell>().invoke_about_clicked();
+    assert!(ui.global::<Shell>().get_about_open());
 
-    assert_eq!(ui.get_theme_label().as_str(), "Theme: light");
-    ui.invoke_theme_clicked();
-    assert_eq!(ui.get_theme_label().as_str(), "Theme: dark");
     assert_eq!(
-        ui.get_toasts().row_count(),
+        ui.global::<WindowCtl>().get_theme_label().as_str(),
+        "Theme: light"
+    );
+    ui.global::<WindowCtl>().invoke_theme_clicked();
+    assert_eq!(
+        ui.global::<WindowCtl>().get_theme_label().as_str(),
+        "Theme: dark"
+    );
+    assert_eq!(
+        ui.global::<Shell>().get_toasts().row_count(),
         0,
         "the theme switch shows no toast"
     );
@@ -86,32 +98,41 @@ pub fn app_shell_palette_about_and_theme_work_headless() {
         .dispatch_event(WindowEvent::Resized { size: phone_size });
     // The `changed width` handler that sets `phone` runs on the next update, so run one before reading it.
     slint::platform::update_timers_and_animations();
-    assert!(ui.get_phone(), "390 px is below the phone breakpoint");
     assert!(
-        !ui.get_rail_shown(),
-        "the rail is hidden on a phone (Calendar is a rail item only)"
-    );
-    assert!(
-        ui.get_tab_bar_shown(),
-        "the bottom tab bar shows the Chat tab"
+        ui.global::<Shell>().get_phone(),
+        "390 px is below the phone breakpoint: the tab bar instead of the rail"
     );
 
     // The phone top bar has a search button that opens the command palette, the same as Ctrl+K.
-    assert!(!ui.get_palette_open());
-    ui.invoke_palette_requested();
-    assert!(ui.get_palette_open(), "Search opens the command palette");
-    ui.invoke_palette_closed();
-    assert!(!ui.get_palette_open());
+    assert!(!ui.global::<Shell>().get_palette_open());
+    ui.global::<Shell>().invoke_palette_requested();
+    assert!(
+        ui.global::<Shell>().get_palette_open(),
+        "Search opens the command palette"
+    );
+    ui.global::<Shell>().invoke_palette_closed();
+    assert!(!ui.global::<Shell>().get_palette_open());
 
     // Tapping a tab changes the area.
-    ui.invoke_tab_activated(1);
-    assert_eq!(ui.get_shell_area(), 1, "Chat is area index 1");
-    assert_eq!(ui.get_tab_selected(), 1, "the Chat tab is marked active");
-    assert!(!ui.get_drawer_open());
+    ui.global::<Shell>().invoke_tab_activated(1);
+    assert_eq!(
+        ui.global::<Shell>().get_shell_area(),
+        1,
+        "Chat is area index 1"
+    );
+    assert_eq!(
+        ui.global::<Shell>().get_tab_selected(),
+        1,
+        "the Chat tab is marked active"
+    );
+    assert!(!ui.global::<Shell>().get_drawer_open());
 
     // More opens the drawer with the area's rows; picking a row navigates and closes it.
-    ui.invoke_tab_activated(4);
-    assert!(ui.get_drawer_open(), "More opens the drawer");
+    ui.global::<Shell>().invoke_tab_activated(4);
+    assert!(
+        ui.global::<Shell>().get_drawer_open(),
+        "More opens the drawer"
+    );
 
     // The index of the Chat page row in the sidebar, as the sidebar callback takes it.
     let (row, route) = sidebar_entries(Area::Chat)
@@ -122,7 +143,10 @@ pub fn app_shell_palette_about_and_theme_work_headless() {
     // The drawer's row pick: the drawer closes, then the row fires (the hook does what the drawer's own handler does).
     ui.invoke_test_pick_drawer_row(row);
     assert_eq!(ui.get_page_route().as_str(), route, "the row navigates");
-    assert!(!ui.get_drawer_open(), "a row pick closes the drawer");
+    assert!(
+        !ui.global::<Shell>().get_drawer_open(),
+        "a row pick closes the drawer"
+    );
 }
 
 /// Home > Mail (`/mail`): the quick action's "New Email" opens the Mail route, and signing out clears the mail page, so one
@@ -130,7 +154,9 @@ pub fn app_shell_palette_about_and_theme_work_headless() {
 pub fn new_email_opens_mail_and_sign_out_clears_it() {
     crate::support::init();
     let app = app_shell::build("/home", ThemeMode::Light).expect("window builds");
-    app.ui.invoke_quick_item_picked("new_mail".into());
+    app.ui
+        .global::<Shell>()
+        .invoke_quick_item_picked("new_mail".into());
     assert_eq!(app.ui.get_page_route().as_str(), "/mail");
 
     // The page holds mail. Signing out clears it: no inbox and no loaded state are left on the page.

@@ -23,21 +23,22 @@ rimelight_ui_kit.workspace = true
 canvas_ui.workspace = true
 
 # The canvas pop-out window (CV.12, src/popout.rs): winit window calls and the click-through hotkey (Ctrl+Alt+Shift+M). Desktop
-# targets only, as Rimelight Space's desktop app. The Win32 calls are Windows only (rimelight_platform, below).
+# targets only, as Rimelight Space's desktop app. rimelight_platform draws the windows' own frames, and has the log file.
 [target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
 slint = { workspace = true, features = ["unstable-winit-030"] }
 global-hotkey = "0.7"
+rimelight_platform.workspace = true
 
-# Windows only: the installed-copy update gate (rimelight_update), the shared update window (rimelight_update_slint), and the log file
-# (rimelight_platform). The same pins as rimelight-space's desktop app.
+# Windows only: the installed-copy update gate (rimelight_update), and the shared update window (rimelight_update_slint).
+# The same pins as rimelight-space's desktop app.
 [target.'cfg(windows)'.dependencies]
 rimelight_update.workspace = true
 rimelight_update_slint.workspace = true
-rimelight_platform.workspace = true
 slint.workspace = true
 
 [build-dependencies]
 slint-build.workspace = true
 rimelight_design.workspace = true
 rimelight_ui.workspace = true
+rimelight_shell.workspace = true
 rimelight_build.workspace = true

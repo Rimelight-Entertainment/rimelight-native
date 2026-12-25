@@ -1,59 +1,28 @@
-// App shell (S9.4, SF.4): the window apps/desktop opens. Rail and sidebar (from space_nav), a top bar, the page area
-// (a placeholder per route, or a shell screen: About, Report Issue or Settings), the command palette (Ctrl+K), the toast stack and the status bar at the
-// bottom. The Rust side (src/slint_ui/app_shell.rs) fills every model and answers every callback; this markup only draws
-// and reports input.
-//
-// Tab row (desktop): the top-level row above the top bar. Left to right: the sidebar collapse button, Back, Forward, the
-// workspace tabs and the "+" button. The three controls sit on a surface-raised block, like the top bar.
-// Top bar (SF.4, IA owner direction 1): a surface-raised strip across the content column. Right, left to right: the search input (opens the command palette), the
-// notifications button, and the avatar. The avatar opens the profile menu (presence picker, Profile, About, Report Issue, Settings, Sign out); the
-// presence is local UI state held here. Every top bar control is centred vertically in the bar.
-//
-// Draw order. The top bar is drawn after the page area, so its tooltips and popovers draw over the tab strip and the page.
-import { Ui } from "@rimelight_ui/ui.slint";
+// Rimelight Space's window: the shared shell window (ShellWindow in @rimelight_shell/app-shell.slint: the title bar, the rail, the
+// sidebar, the tab row, the menus and the shell's dialogs) with Space's pages, dialogs and status bar. The shell's state is in the
+// `Shell` global and the window's in `WindowCtl`; the Rust side (src/slint_ui/app_shell.rs) fills them and answers every callback.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { ButtonVariant, ActionButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { RailItem, RailBadge, CommandItem } from "@rimelight_design/generated/structs.slint";
-import { Rail } from "@rimelight_ui/components/rail.slint";
-import { Sidebar, SidebarItem, ProjectChoice, SidebarSize } from "@rimelight_ui/components/sidebar.slint";
-import { CommandPalette } from "@rimelight_ui/components/command-palette.slint";
-import { JobItem, StatusBar, StatusTimer, StatusJobs, StatusButton, StatusPin, StatusZoom, StatusLanguage, StatusClock } from "@rimelight_shell/components/status-bar.slint";
-import { TabBar } from "@rimelight_ui/components/tab-bar.slint";
-import { MoreDrawer } from "@rimelight_shell/components/more-drawer.slint";
-import { ToastItem } from "@rimelight_ui/components/toast.slint";
-import { ClipboardWriter } from "@rimelight_ui/components/clipboard-writer.slint";
+import { StatusBar, StatusTimer, StatusJobs, StatusButton } from "@rimelight_shell/components/status-bar.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
-import { TabStrip, TabStripItem } from "@rimelight_ui/components/tabs.slint";
-import { ContextMenu } from "@rimelight_ui/components/menu.slint";
-import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
-import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
-import { AboutModal, FeedbackDialog, ReportDialog } from "@rimelight_shell/about.slint";
 import { KeyboardShortcutsSettings, KeyboardShortcutSection } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
-import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
+import { Modal, ModalBody } from "@rimelight_ui/components/modal.slint";
 
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { Avatar } from "@rimelight_ui/components/avatar.slint";
-import { Popover, PopoverTrigger } from "@rimelight_ui/components/popover.slint";
-import { Search } from "@rimelight_ui/components/search.slint";
-import { PresenceMark, UserPresence } from "@rimelight_shell/components/account-menu.slint";
-import { AppShell, ShellTopBar, ShellTabRow, ShellTileFrame, TileGroup, WorkspaceSwitchRow } from "@rimelight_shell/app-shell.slint";
-import { Tooltip, TooltipBounds, TooltipHub, TooltipOverlay } from "@rimelight_ui/components/tooltip.slint";
-import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
-import { QuickAction } from "@rimelight_ui/components/quick-action.slint";
-import { QuickCategory, TreeItem } from "@rimelight_design/generated/structs.slint";
+import { UserPresence } from "@rimelight_shell/components/account-menu.slint";
+import { ShellWindow, ShellTile, TileArea, ShellZoom, ShellClock, SettingsModal, Shell, ShellProbe } from "@rimelight_shell/app-shell.slint";
+import { WindowCtl } from "@rimelight_shell/window-frame.slint";
+import { TreeItem } from "@rimelight_design/generated/structs.slint";
 import { ConnectionState } from "@rimelight_shell/components/connection-state.slint";
 import { Spinner } from "@rimelight_ui/components/spinner.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
 import { SignInScreen, SessionPhase } from "@rimelight_shell/components/sign-in-screen.slint";
-import { ShortcutsDialog, ShortcutSection } from "@rimelight_ui/components/shortcuts-dialog.slint";
-import { Input } from "@rimelight_ui/components/input.slint";
-import { Slideover, SlideoverSize } from "@rimelight_ui/components/slideover.slint";
-import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
-import { PageLoadState, SlideoverSide } from "@rimelight_design/generated/enums.slint";
-import { EmployeesPage, EmployeeRow } from "@space_area_company/employees.slint";
+import { ShortcutSection } from "@rimelight_ui/components/shortcuts-dialog.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
+import { EmployeesPage } from "@space_area_company/employees.slint";
 import { HomePage } from "@space_area_home/home.slint";
 import { IssuesPage } from "@space_area_projects/issues.slint";
 import { BoardLane } from "@rimelight_shell/templates/board-page.slint";
@@ -102,18 +71,7 @@ import { ContentReviewsPage } from "@space_area_content/reviews.slint";
 import { BlockEditor } from "@rimelight_editor/block-editor.slint";
 import { SelectItem, BreadcrumbItem } from "@rimelight_design/generated/structs.slint";
 
-export { TileGroup } from "@rimelight_shell/app-shell.slint";
-export { BreadcrumbItem } from "@rimelight_design/generated/structs.slint";
-// A bar between the two children of a split. `vertical-bar` is true for a side-by-side split (the bar runs down).
-export struct TileHandle {
-    x: float,
-    y: float,
-    w: float,
-    h: float,
-    vertical-bar: bool,
-}
-
-export component AppWindow inherits Window {
+export component AppWindow inherits ShellWindow {
     // The quick to-do modal (Home > Tasks, "New Task"): set by the app shell (src/slint_ui/app_shell.rs).
     in property <bool> quick-todo-open: false;
     in property <bool> quick-todo-busy: false;
@@ -122,62 +80,15 @@ export component AppWindow inherits Window {
     callback quick-todo-cancel();
     title: "Rimelight Space";
     icon: @image-url("../../../assets/logo/logo_color.svg");
-    // Popups flip and clamp inside the window on both axes (the viewport sets both, as the Popover and ContextMenu read them).
-    preferred-width: 1280px;
-    preferred-height: 800px;
-    min-width: 320px;
-    min-height: 480px;
-    background: Tokens.surface-base;
-    // Ctrl+K is read by `keys` when no control has focus. Focus moves to the palette while it is open.
-    forward-focus: keys;
+    app-name: "Space";
+    // The sign-in screen covers the shell, and the connection-lost dialog blocks it.
+    shell-hidden: root.session-phase != SessionPhase.signed-in;
+    shell-blocked: root.connection-lost-shown;
+    more-tools: [{ label: "Record", icon: Icons.video }];
+    more-tool-clicked(index) => { root.record-clicked(); }
 
-    // Rail and sidebar. `shell-area` is the active area (rail index); `sidebar-selected` the highlighted sidebar row.
-    in property <[RailItem]> rail-items;
-    // Work-queue badges (OQ3), one per area in rail order. Empty by default, so no area shows a badge.
-    in property <[RailBadge]> rail-badges;
-    in-out property <int> shell-area: 0;
-    in property <[SidebarItem]> sidebar-rows;
-    in property <string> sidebar-title;
-    in property <string> sidebar-icon;
-    // The project switcher (tail C3): on the Projects area the sidebar header is the switcher, over `project-choices` (the list
-    // the shell narrows by the filter), with `project-key` the current project.
-    in property <bool> sidebar-switcher: false;
-    in property <[ProjectChoice]> project-choices;
-    in property <string> project-key;
-    // The current project's picture (empty when it has none), drawn in the switcher's trigger.
-    in property <image> project-image;
-    in property <bool> project-has-image: false;
-    // The current project's initials, drawn in the switcher's trigger when it has no picture.
-    in property <string> project-initials;
-    callback project-filter-changed(string);
-    callback project-picked(string);
-    callback project-create-requested();
-    in-out property <int> sidebar-selected: -1;
-    // Desktop only: true when the user has collapsed the sidebar. The tab row's collapse button then reads "Show sidebar".
-    in-out property <bool> sidebar-collapsed: false;
-
-    // Phone layout (PLAN 6.2): below the breakpoint the rail, sidebar and status bar give way to the bottom tab bar
-    // (`tab-items`, the last one is More) and a drawer that lists the active area's sidebar rows.
-    // Set from width changes (not bound to it), so the layouts that read `phone` do not form a binding loop with the window size.
-    out property <bool> phone: false;
-    init => {
-        Ui.viewport-width = root.width;
-        Ui.viewport-height = root.height;
-        root.phone = root.width < Tokens.size-phone-breakpoint;
-        TooltipBounds.width = root.width;
-        TooltipBounds.height = root.height;
-    }
-    changed width => { Ui.viewport-width = self.width;
-        root.phone = root.width < Tokens.size-phone-breakpoint;
-        TooltipBounds.width = root.width;
-    }
-    changed height => { Ui.viewport-height = self.height; TooltipBounds.height = root.height; }
-    in property <[RailItem]> tab-items;
-    in-out property <int> tab-selected: -1;
-    in-out property <bool> drawer-open: false;
-    // Phone More drawer (OQ24, OQ29): true while the More panel shows instead of the active area's tree.
-    in-out property <bool> more-view: false;
-    in property <[RailItem]> more-areas;
+    // What is open in the shell, for the tests.
+    out property <ShellProbe> shell-probe: root.probe;
 
     // The page placeholder: title, route, description and the area icon.
     in property <string> page-title;
@@ -464,25 +375,6 @@ export component AppWindow inherits Window {
     callback dept-open-team(string);
     callback dept-open-person(string);
 
-    // Shell screens that replace the page while open: About, Report Issue and Settings. Rust sets one at a time.
-    in-out property <bool> about-open: false;
-    in-out property <bool> feedback-open: false;
-    in-out property <bool> report-open: false;
-    // The About dialog's update section: an installed copy can check (Rust sets it and answers the check).
-    in property <bool> about-can-check: false;
-    in property <bool> about-checking: false;
-    in property <string> about-status: "";
-    callback about-check-requested();
-    callback open-link(string);
-    // The Give Feedback and Report Issue forms: Rust opens the GitHub issue for a submit and sets the status (0 nothing,
-    // 1 opened, 2 failed).
-    in-out property <int> feedback-status: 0;
-    in property <string> feedback-detail;
-    in-out property <int> report-status: 0;
-    in property <string> report-detail;
-    callback feedback-submitted(string, string);
-    callback report-submitted(string, string);
-    in-out property <bool> settings-open: false;
     // Keyboard shortcuts in the Settings sheet: the list from keymap.rs, and the callbacks that answer its changes.
     in-out property <[KeyboardShortcutSection]> keyboard-sections;
     in-out property <bool> keyboard-any-changed: false;
@@ -491,20 +383,12 @@ export component AppWindow inherits Window {
     callback keyboard-binding-set(string, string, bool, bool, bool, bool, string);
     callback keyboard-reset(string, string);
     callback keyboard-reset-all(string);
-    out property <bool> overlay-open: root.about-open || root.feedback-open || root.report-open || root.settings-open;
-    in property <string> app-version: "0.1.0";
+    out property <bool> overlay-open: Shell.about-open || Shell.feedback-open || Shell.report-open || Shell.settings-open;
 
     // Top bar height: a control, with a gap above and below.
-    property <length> topbar-height: Tokens.size-control-md + Tokens.space-2 * 2;
-    // Width of the profile menu panel. The panel is right-aligned under the avatar.
-    property <length> profile-width: 264px;
 
-    // The signed-in person. Placeholders until sign-in exists.
-    in property <string> user-name: "You";
-    in property <string> user-initials: "Y";
     // The signed-in person's id (SP.3c): the avatar menu's Profile row opens /company/employees/{user-id}.
     in-out property <string> user-id;
-    in property <string> user-email: "you@rimelight";
     // Sign-in (SA.4). The phase the window shows: the sign-in screen covers the shell unless it is signed-in. Signed-in is the
     // default, so a window built without the desktop session (tests, phone, web) keeps the shell. The desktop app sets the
     // phase, the error line and the connection. `sign-in-placed` is the test state of the screen.
@@ -522,235 +406,21 @@ export component AppWindow inherits Window {
     out property <bool> sign-in-unreachable-shown: sign-in.unreachable-shown;
     out property <bool> sign-in-error-shown: sign-in.error-shown;
     out property <string> sign-in-status-text: sign-in.status-text;
-    // Presence, shown on the avatar and set from the profile menu. Local UI state only.
-    in-out property <UserPresence> presence: UserPresence.online;
 
     // Page header and open pages (SF.4). `page-crumbs` is Area, Section, Page (the last is the current page); Rust fills it.
-    // Page header and tile groups (T2a). The page header is global and shows the focused group's page. `tile-groups` are
-    // the groups of the active workspace (each with its own page tab strip), and `tile-handles` the bars between them.
-    // `open-tabs`, `open-active` and `open-pinned-count` mirror the focused group's strip.
     in property <[BreadcrumbItem]> page-crumbs;
-    in property <[TileGroup]> tile-groups;
-    in property <[TileHandle]> tile-handles;
-    // The tab drag ghost (T2b): the chip with the dragged tab's label, drawn over the page area at the pointer (page area px).
-    // `tile-ghost-refused` shows the not-allowed state.
-    // The drop preview (T2b) lives in root properties, not in the group rows: a pointer move during a drag must not touch the
-    // `tile-groups` model, or the repeater would reset the strip under the pointer. `drag-group` is the group the preview is
-    // over (-1 none); `drag-zone` 0 none, 1 left, 2 right, 3 top, 4 bottom, 5 centre; `drag-mark` the strip insertion slot
-    // (-1 none); `drag-refused` whether the drop is refused.
-    in property <int> drag-group: -1;
-    in property <int> drag-zone: 0;
-    in property <int> drag-mark: -1;
-    in property <bool> drag-refused: false;
-    in property <bool> tile-ghost-visible: false;
-    in property <string> tile-ghost-label;
-    in property <float> tile-ghost-x;
-    in property <float> tile-ghost-y;
-    in property <bool> tile-ghost-refused: false;
-    // Keyboard focus on a tab strip (gaps D3). `strip-focus-owner` is -1 for the workspace strip, the group's id for a page-tab
-    // strip, and -2 when no strip has the focus. `strip-focus-tab` is the focused tab (-1 for none).
-    out property <int> strip-focus-owner: -2;
-    out property <int> strip-focus-tab: -1;
-    // The pinned-tab tooltip (gaps D4): the text shown, or empty. The owner of the strip that shows it is `tip-owner`.
-    property <int> tip-owner: -2;
-    property <bool> tip-shown: false;
-    property <string> tip-text;
-    property <length> tip-x;
-    property <length> tip-y;
-    property <length> tip-w;
-    property <length> tip-h;
-    out property <string> pinned-tip-text: root.tip-shown ? root.tip-text : "";
-
-    // A strip's pinned tooltip changed (`owner`: -1 the workspace strip, else the group id). A hide only clears the tooltip the
-    // same strip showed.
-    function set-tip(owner: int, shown: bool, text: string, x: float, y: float, w: float, h: float) {
-        if (shown) {
-            root.tip-owner = owner;
-            root.tip-text = text;
-            root.tip-x = x * 1px;
-            root.tip-y = y * 1px;
-            root.tip-w = w * 1px;
-            root.tip-h = h * 1px;
-            root.tip-shown = true;
-        } else if (root.tip-owner == owner) {
-            root.tip-shown = false;
-        }
-    }
-
-    // The strip whose menu is open (-1 the workspace strip, the group id for a page-tab strip, -2 none). It takes the keyboard focus
-    // back when the menu closes (`refocus-tick` changes on each close; see TabStrip.refocus).
-    property <int> strip-to-refocus: -2;
-    property <int> refocus-tick: 0;
-
-    // A strip's keyboard focus changed. A page-tab strip's focus also focuses its group (so Back, Forward and the sidebar act on it).
-    function strip-focus-changed(owner: int, focused: bool, index: int) {
-        if (focused) {
-            root.strip-focus-owner = owner;
-            root.strip-focus-tab = index;
-            if (owner >= 0) {
-                root.tile-group-focused(owner);
-            }
-        } else if (root.strip-focus-owner == owner) {
-            root.strip-focus-owner = -2;
-            root.strip-focus-tab = -1;
-        }
-    }
-
-    in property <[TabStripItem]> open-tabs;
-    in-out property <int> open-active: 0;
-    // The pinned tabs are the first `open-pinned-count` tabs (Rust keeps them first).
-    in property <int> open-pinned-count: 0;
-    // The tab menu (right click on a page tab, IA section 6). Rust fills `open-tab-menu` for the tab right-clicked, and
-    // `tab-menu-target` is that tab. `tab-menu-open` is true while the menu is shown.
-    in property <[MenuItem]> open-tab-menu;
-    out property <bool> tab-menu-open: tab-menu.menu-open;
-    // True while the quick action button shows its tooltip (read by tests).
-    out property <bool> quick-tooltip-shown: shell.quick-tooltip-shown;
-    out property <bool> workspace-menu-open: workspace-menu.menu-open;
-    property <int> tab-menu-target: -1;
-
-    // Workspaces (planned feature B2, desktop only). `workspace-tabs` is the strip, one tab per workspace, drawn in its own row
-    // above the top bar (owner answer P3). `workspace-active` is -1 when none is open. With no workspace open, the page area
-    // shows the empty state and the sidebar is hidden (`no-workspace`). A phone has no strip (`workspace-height` is zero).
-    in property <[TabStripItem]> workspace-tabs;
-    in property <int> workspace-active: -1;
-    in property <int> workspace-pinned-count: 0;
-    // The insertion slot of a workspace drag over the strip (-1 for none).
-    in property <int> workspace-drop-mark: -1;
-    in property <bool> workspace-can-add: true;
-    // True when the closed stack is not empty (the sheet's "Reopen closed" footer).
-    in property <bool> workspace-can-reopen: false;
-    out property <bool> no-workspace: root.workspace-tabs.length == 0;
-    // The strip is shown on desktop. The web hides it (`show-workspace-strip` false: browser tabs do the job, IA P5), and the
-    // phone has none: the switcher sheet does the job there (`workspace-sheet`). The tab row stays on desktop (the collapse,
-    // Back and Forward buttons live in it); only the strip and the "+" button are hidden on the web.
-    in property <bool> show-workspace-strip: true;
-    out property <length> workspace-height: root.phone ? 0px : SidebarSize.header-height;
-    // Where the page area starts: under the strip, the top bar and the divider.
-    out property <length> page-top: root.workspace-height + root.topbar-height + 1px;
-    // The switcher button in the top bar: always on a phone; on the web (strip hidden) only when more than one workspace is open.
-    out property <bool> show-switcher: root.phone || (!root.show-workspace-strip && root.workspace-tabs.length > 1);
-    // The workspace switcher sheet (bottom sheet): open state for tests and the top bar button.
-    out property <bool> workspace-sheet-open: workspace-sheet.open;
-    // The workspace tab menu (right click on a workspace), filled by Rust for the workspace right-clicked.
-    in property <[MenuItem]> open-workspace-menu;
-    property <int> workspace-menu-target: -1;
-    // The rename dialog: the workspace index and its current name (Rust opens it with `open-workspace-rename`).
-    property <int> rename-index: -1;
-    property <string> rename-text;
-
-    // Status bar, left side (OQ18): the running timer (shown only while `timer-running`) and the background jobs (empty is
-    // idle, so no indicator). Mock data: the shell sets these; no clock or job system runs yet.
-    in property <bool> timer-running: false;
-    in property <string> timer-text: "";
-    in property <[JobItem]> jobs: [];
     callback jobs-clicked();
-    // Status bar: the theme button. Rust cycles the mode on click; `theme-icon` and `theme-label` show the current one.
-    in property <string> theme-label;
-    in property <string> theme-icon;
-    // Status bar: the Language menu. `language-index` is the checked locale (0 English, 1 Português); Rust sets it when a
-    // pick is made. Switching the Slint translation is not wired yet, so a pick only records the choice.
-    in-out property <int> language-index: 0;
-    // Status bar, bottom right: the zoom slider (-50 to 150, neutral 100; Rust applies it) and the clock text (set by Rust
-    // every second, empty hides it).
-    in-out property <float> zoom-percent: 100;
-    in property <string> clock-text: "";
-    callback zoom-changed(float);
-    // The zoom the token layer uses. Every length token scales, so each change re-lays out the whole window. A drag sets
-    // `zoom-percent` on every step, so Rust sets this at most every 50 ms (see `zoom-changed` in app_shell.rs). Keys set
-    // it at once.
-    in-out property <float> zoom-applied: 100;
-    changed zoom-applied => {
-        Tokens.zoom-percent = round(root.zoom-applied);
-    }
-
-    // Command palette (Ctrl+K). Rust fills and filters the rows; the palette only draws and reports keys.
-    in property <bool> palette-open: false;
-    in property <[CommandItem]> palette-rows;
-    in-out property <string> palette-query;
-
-    // Toasts, newest first. Rust owns the queue; Slint owns the countdown and the exit (the Toaster draws them).
-    in property <[ToastItem]> toasts;
 
     // Connection (OQ26, SA.9): the state Rust sets from the periodic health check. While signed in and offline, the
     // full-window "Connection lost" overlay blocks the whole app (see the overlay at the end of this component).
     in property <ConnectionState> connection: ConnectionState.connected;
 
-    callback rail-activated(int);
-    callback sidebar-activated(int);
-    // A collapsible sidebar row (section, pinned or group) was clicked. Rust flips its state and rebuilds the rows (SF.4).
-    callback sidebar-toggled(int);
-    callback tab-activated(int);
-    callback more-area-activated(int);
-    callback crumb-activated(int);
-    // Tile groups (T2a). A press on a tab of group `group` (its id) activates or closes tab `index` of that group. A
-    // click in a group focuses it. A right press on a tab (window coordinates x, y) fills the tab menu for that group.
-    callback tile-tab-activated(int, int);
-    callback tile-tab-closed(int, int);
-    callback tile-group-focused(int);
-    callback tile-tab-context-requested(int, int, float, float);
-    // A drag of handle `index` to the pointer (x, y) in page area coordinates.
-    callback tile-handle-dragged(int, float, float);
-    // The page area's size (width, height) in pixels, on init and on every resize.
-    callback tile-area-resized(float, float);
-    // A tab drag in a group's strip (T2b): the source group, the tab index and the pointer in page area px. Moves and the
-    // release. Escape cancels a drag (`tile-drag-escaped`).
-    callback tile-drag-moved(int, int, float, float);
-    callback tile-drag-dropped(int, int, float, float);
-    callback tile-drag-escaped();
-    // A workspace drag in the strip: the tab index and the pointer in strip px.
-    callback workspace-drag-moved(int, float, float);
-    callback workspace-drag-dropped(int, float, float);
-    // A tab menu pick: the tab it was opened on and the item id (see src/slint_ui/app_shell.rs).
-    callback open-tab-menu-picked(int, string);
-    // Ctrl+Alt+Shift+T (Cmd+Option+Shift+T on macOS): reopen the last closed page tab.
-    callback reopen-tab-requested();
-    // Workspaces (B2): a click on a workspace tab, its X or middle button, its right press (x, y in window coordinates), a
-    // workspace menu pick (the workspace it was opened on and the item id), and the rename dialog's Save.
-    callback workspace-activated(int);
-    callback workspace-closed(int);
-    callback workspace-context-requested(int, float, float);
-    callback workspace-menu-picked(int, string);
-    // The sheet row's "more" button (D12): Rust fills the compact menu for that workspace, then the menu opens.
-    callback workspace-sheet-menu-requested(int, float, float);
-    callback workspace-renamed(int, string);
-    // "+", the empty state's button and Ctrl+Alt+T: a workspace on Home. Ctrl+Alt+W closes the active one, Ctrl+Alt+Shift+W
-    // reopens the last closed one, and Ctrl+Alt+1 to 9 switch to that workspace (the digit is the text of the callback).
-    callback new-workspace-requested();
-    callback close-workspace-requested();
-    callback reopen-workspace-requested();
-    callback switch-workspace-requested(string);
     callback open-home-clicked();
-    callback theme-clicked();
-    callback language-picked(int);
-    callback about-clicked();
-    callback submit-feedback-clicked();
-    callback report-issue-clicked();
-    callback settings-clicked();
-    callback notifications-clicked();
-    callback profile-clicked();
-    callback sign-out-clicked();
-    callback quit-clicked();
-    // The help menu dialogs follow their flags (Rust sets them; a close from the dialog clears them).
-    changed about-open => { if (root.about-open) { about-modal.open(); } else { about-modal.close(); } }
-    changed feedback-open => { if (root.feedback-open) { feedback-dlg.open(); } else { feedback-dlg.close(); } }
-    changed report-open => { if (root.report-open) { report-dlg.open(); } else { report-dlg.close(); } }
-    changed settings-open => { if (root.settings-open) { settings-modal.show(); } else { settings-modal.close(); } }
-    // Settings: the app's own settings sheet. Appearance is the one control so far: the theme, as in the status bar.
-    settings-modal := Modal {
-        host-width: root.width;
-        host-height: root.height;
-        size: Size.lg;
-        aria-label: "Close Settings";
-        closed => { root.settings-open = false; }
 
-        ModalHeader {
-            title: "Settings";
-        }
-        ModalBody {
-        ScrollView {
-            height: min(640px, TooltipBounds.height - 200px);
-            content-width: self.width;
+    // Settings: the theme and the keyboard shortcuts.
+    SettingsModal {
+        open <=> Shell.settings-open;
+
         VerticalLayout {
             padding-right: Tokens.space-4;
             spacing: Tokens.space-2;
@@ -758,7 +428,7 @@ export component AppWindow inherits Window {
             Text { text: "Theme"; color: Tokens.text-primary; font-size: Type.body.size; font-weight: Type.body-strong.weight; }
             HorizontalLayout {
                 alignment: start;
-                Button { label: root.theme-label; leading-icon: root.theme-icon; variant: ButtonVariant.ghost; click => { root.theme-clicked(); }}
+                Button { label: WindowCtl.theme-label; leading-icon: WindowCtl.theme-icon; variant: ButtonVariant.ghost; click => { WindowCtl.theme-clicked(); }}
             }
             Text { text: "Keyboard shortcuts"; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: Type.subheading.weight; }
             KeyboardShortcutsSettings {
@@ -771,346 +441,148 @@ export component AppWindow inherits Window {
                 reset-all-requested(query) => { root.keyboard-reset-all(query); }
             }
         }
-        }
     }
-    }
-    callback record-clicked();
-    callback fullscreen-clicked();
-    // The status bar Pin button. `window-pinned` is its state (two-way); the app sets the window level on `pin-toggled`.
-    // `pin-supported` is false where the app cannot pin (then the button is not drawn).
-    in-out property <bool> window-pinned: false;
-    in property <bool> pin-supported: false;
-    callback pin-toggled(bool);
-    // Flips the window's pin, as the status bar Pin button does (the button flips `window-pinned` and reports `pin-toggled`).
-    // F12 runs this too, so the button's look follows the key.
-    public function toggle-pin() {
-        root.window-pinned = !root.window-pinned;
-        root.pin-toggled(root.window-pinned);
-    }
-    callback palette-requested();
-    callback palette-query-changed(string);
-    callback palette-picked(string);
-    callback palette-closed();
-    callback toast-action(string);
-    callback toast-exit(string);
 
-    // Quick action (SF.4 mock): the menu sections and their item count, fed from Rust (src/slint_ui/app_shell.rs).
-    in property <[QuickCategory]> quick-categories;
-    in property <int> quick-item-count: 0;
-    callback quick-item-picked(string);
-    // Back and forward in the active page tab's history (IA section 6; planned feature A). The top bar buttons and the
-    // shortcuts call the two callbacks; Rust sets the flags from the active tab's history.
-    in property <bool> can-back: false;
-    in property <bool> can-forward: false;
-    callback back-requested();
-    callback forward-requested();
-    // Page header actions (IA section 6; tail C1). The primary action's label is empty when the page has none (every page
-    // today), and then no button is drawn. Share and the overflow menu are context menus whose rows Rust fills per page.
-    in property <string> primary-action-label;
-    callback primary-action-requested();
-    in property <[MenuItem]> share-items;
-    callback share-menu-picked(string);
+    callback record-clicked();
+
     // The text the last Copy link wrote to the clipboard (the desktop and Android path; the web writes through the browser).
     out property <string> last-copied;
-    in property <[MenuItem]> page-menu-items;
-    callback page-menu-picked(string);
     // The inspector toggle (IA sections 6 and 7, OQ22, OQ23). Enabled only on Detail, Split and Board pages. The dock is not
     // built yet, so the toggle only records its state.
     in property <bool> inspector-available: false;
     in-out property <bool> inspector-open: false;
-    // The Android system Back key (planned feature A3). Returns true when Rust took it as a step back in the active tab; false
-    // lets the key reach the system, which finishes the activity (the Slint Android backend does that for an unaccepted key).
-    callback system-back() -> bool;
-    // A key press on the window (text, Ctrl or Cmd, Alt, Shift, Meta). Rust answers it from the keymap and returns whether it
-    // ran a shortcut (app_shell.rs `window_key`). The key FocusScope below sends every key here.
-    callback window-key(string, bool, bool, bool, bool) -> bool;
-    // Raised by the quick action shortcut (Rust calls it); the quick action opens its menu on each change.
-    public function request-quick-menu() {
-        root.quick-menu-request += 1;
-    }
-    // A sidebar row was asked to open in a new tab (Ctrl+click, Cmd+click or a middle-button click). A plain click is
-    // `sidebar-activated`, which replaces the active tab's route.
-    callback sidebar-opened-in-new-tab(int);
-    // True on macOS: the menu shortcut uses Cmd+Option+N there, Ctrl+Alt+N elsewhere (set from Rust).
-    in property <bool> mac-keys: false;
-    // True while anything that takes text has the keyboard: a field, the page editor or a grid.
-    in-out property <bool> input-focused: TextInputInterface.text-input-focused;
-    // Raised by Ctrl+Alt+N (Cmd+Option+N on macOS); the quick action opens its menu on each change (OQ17).
-    property <int> quick-menu-request: 0;
-    // Modifier keys held down, set from the key events of the modifier keys themselves (capture-key-pressed and
-    // capture-key-released on `keys`). Slint reports the modifier flags of an event too, but on Windows it clears Ctrl and
-    // Alt for a character made with AltGr, so the held keys are the reliable source for the shortcuts that use them.
-    property <bool> ctrl-held: false;
-    property <bool> alt-held: false;
-    property <bool> meta-held: false;
-
-    // Opens the shortcuts dialog (IA section 9). The status bar Shortcuts button and "?" call it; Rust can call it too
-    // (`invoke_open_shortcuts`). It does nothing on a phone (OQ29, no status bar there) or while the palette is open.
-    // Copy link writes through this zero-size writer (components/clipboard-writer.slint). Rust calls `copy-link`.
-    clipboard := ClipboardWriter {}
-
+    // Copies a link, and keeps it for the tests.
     public function copy-link(link: string) {
         root.last-copied = link;
-        clipboard.copy-text(link);
+        root.copy(link);
     }
 
-    public function open-shortcuts() {
-        if (!root.phone && !root.palette-open) {
-            shortcuts.show();
-        }
-    }
+    // Rust reaches the shell window through these: Slint gives Rust only what the window declares itself.
+    public function open-shortcuts() { root.show-shortcuts(); }
+    public function open-workspace-rename(index: int, name: string) { root.rename-workspace(index, name); }
 
-    // Android Back (planned feature A3; gaps D7, owner decision): closes the topmost open overlay that Slint owns, through its own
-    // close path, and returns true. Order, topmost first: the context menus (page tab, Share, page overflow, workspace), the
-    // popovers (profile, quick action, project switcher, status bar jobs and Language), the dialogs (rename, shortcuts), the
-    // command palette, the workspace sheet, and the phone drawer (from an area opened from More, Back returns to the More list
-    // first; then the drawer closes). Returns false when none is open: Rust then closes a shell screen (About, Report Issue,
-    // Settings) and steps the active tab's history. Escape is not changed: it still works through each overlay's own keys.
+    // Android Back: closes the topmost open overlay, and returns whether there was one.
     public function close-topmost-overlay() -> bool {
-        if (root.tab-menu-open) {
-            tab-menu.close();
-            return true;
-        }
-        if (share-menu.menu-open) {
-            share-menu.close();
-            return true;
-        }
-        if (page-menu.menu-open) {
-            page-menu.close();
-            return true;
-        }
-        if (workspace-menu.menu-open) {
-            workspace-menu.close();
-            return true;
-        }
-        if (shell.close-topmost-shell-overlay()) {
-            return true;
-        }
         if (bar-jobs.jobs-open) {
             bar-jobs.close();
             return true;
         }
-        if (bar-language.is-open) {
-            bar-language.close();
-            return true;
-        }
-        if (rename-dialog.open) {
-            rename-dialog.close();
-            return true;
-        }
-        if (shortcuts.open) {
-            shortcuts.close();
-            return true;
-        }
-        if (root.palette-open) {
-            root.palette-closed();
-            return true;
-        }
-        if (workspace-sheet.open) {
-            workspace-sheet.close();
-            return true;
-        }
-        if (root.phone && root.drawer-open) {
-            if (root.more-view) {
-                root.drawer-open = false;
-            } else {
-                root.more-view = true;
-            }
-            return true;
-        }
-        return false;
+        return root.close-shell-overlay();
     }
 
-    // Opens the rename dialog for workspace `index`, with its current name (empty when the name is automatic). Rust calls it
-    // from the workspace menu's Rename row.
-    public function open-workspace-rename(index: int, name: string) {
-        // The workspace sheet may be open (its row menu's Rename): it closes first, so the dialog is not under it.
-        workspace-sheet.close();
-        root.rename-index = index;
-        root.rename-text = name;
-        rename-dialog.show();
-    }
-
-    // Test state (the UI tests read these instead of looking up elements). Each one is the condition the element uses.
-    out property <bool> rail-shown: !root.phone;
-    out property <bool> tab-bar-shown: root.phone;
-    out property <bool> back-arrow-shown: root.phone && root.can-back;
-    out property <bool> share-menu-open: share-menu.menu-open;
-    out property <bool> page-menu-open: page-menu.menu-open;
-    out property <bool> profile-open: shell.profile-open;
-    // The profile menu's shown name, for the tests (it is read from the injected user name).
-    // The initials the top bar's avatar draws (the user's, from the injected user).
-    out property <string> avatar-initials: shell.avatar-initials;
-    // SA.9: the connection-lost overlay is shown (signed in and offline). Read by the tests.
+    // Test state (the UI tests read these, and `shell-probe`, instead of looking up elements).
     out property <bool> connection-lost-shown: root.session-phase == SessionPhase.signed-in && root.connection == ConnectionState.offline;
-    // The collapse button's label reads "Show sidebar": the sidebar is collapsed on desktop.
-    out property <bool> show-sidebar-shown: root.sidebar-collapsed && !root.phone;
-    // The workspace strip's "+" button is drawn (the strip is on desktop only).
-    out property <bool> workspace-add-shown: !root.phone && root.show-workspace-strip;
-    // The quick action button is drawn, and its menu is open (its items are in the tree then).
-    out property <bool> quick-button-shown: shell.quick-visible;
-    // Presence hooks (real drawn state, forwarded from the owning element or the element that holds it).
-    // Decision 0034 (c): state the connection and departments tests read instead of an element lookup.
     out property <bool> test-lost-overlay-drawn: lost-overlay.open;
     in-out property <length> test-dept-body-height;
-    out property <bool> test-has-notifications: shell.has-notifications;
-    out property <bool> test-has-avatar: shell.has-avatar;
-    out property <bool> test-has-collapse: shell.collapse-shown;
-    // The More drawer exists only on a phone (`if root.phone`), and its Record row is always drawn; the status bar is
-    // drawn on the desktop only.
-    out property <bool> test-has-record: root.phone || bar-record.visible;
-    out property <bool> test-has-fullscreen: !root.phone && bar-fullscreen.visible;
-    out property <bool> test-has-shortcuts: !root.phone && bar-shortcuts.visible;
-    out property <bool> quick-menu-open: shell.quick-menu-open;
-    // Test geometry (window px): the quick action button, the "New workspace" button, and the tile area that holds the page
-    // tab strips (a group's strip sits at the tile area origin plus the group's x and y).
-    out property <length> test-quick-x: shell.quick-x;
-    out property <length> test-quick-y: shell.quick-y;
-    out property <length> test-quick-w: shell.quick-w;
-    out property <length> test-quick-h: shell.quick-h;
-    // Geometry copied out of the conditional elements below (tile-area) by its `changed` handler: an id
-    // inside an `if` cannot be read from the root. The "+" row is not inside an `if` (it is hidden with `visible`), so its
-    // hooks read the button live.
-    // The "+" button and the workspace strip live in ShellTabRow; its geometry is forwarded here for the tests.
-    out property <length> test-plus-x: shell.plus-x;
-    out property <length> test-plus-w: shell.plus-w;
-    out property <length> test-tile-x: shell.content-x;
-    out property <length> test-tile-y: shell.content-y;
-    out property <length> test-strip-x: shell.strip-x;
-    out property <length> test-strip-y: shell.strip-y;
-    out property <length> test-strip-h: shell.strip-h;
-    // The top bar's live geometry (window px). The bar is not inside an `if`, so it is read directly.
-    out property <length> test-topbar-x: shell.topbar-abs-x;
-    out property <length> test-topbar-y: shell.topbar-abs-y;
-    out property <length> test-topbar-width: shell.topbar-w;
-    out property <length> test-topbar-height: shell.topbar-h;
-    // The desktop project switcher's list is open.
-    out property <bool> project-switcher-open: shell.desk-switcher-open;
-    // The status bar's jobs popover and Language popover are open.
+    // The phone's More drawer always has the Record row; the desktop's status bar has the button.
+    out property <bool> test-has-record: Shell.phone || bar-record.visible;
     out property <bool> status-jobs-open: bar-jobs.jobs-open;
-    out property <bool> status-language-open: bar-language.is-open;
 
     // Test hooks (the UI tests call them as `invoke_test_*`). Each one does what the element it stands for does on a click.
     public function test-open-share-menu() {
-        share-menu.open-at(0px, 0px);
+        root.show-share-menu(0px, 0px);
     }
 
     public function test-open-page-menu() {
-        page-menu.open-at(0px, 0px);
+        root.show-page-menu(0px, 0px);
     }
 
     public function test-open-profile() {
-        shell.trigger-profile();
+        root.toggle-profile();
     }
 
     public function test-open-workspace-sheet() {
-        workspace-sheet.show();
+        root.open-workspace-sheet();
     }
 
     // A right press on workspace tab `index` (as the workspace strip's context-requested handler does). The menu's position is
     // not checked, so it opens at the origin.
     public function test-open-workspace-menu(index: int) {
-        root.workspace-context-requested(index, 0.0, 0.0);
-        root.strip-to-refocus = -1;
-        root.workspace-menu-target = index;
-        workspace-menu.open-at(0px, 0px);
+        root.show-workspace-menu(index, 0px, 0px);
     }
 
     // The pointer over the first (pinned) workspace tab: its tooltip is shown with the tab's slot, as the strip reports a hover.
     // The workspace strip (inside a conditional, so its id is not reachable here) reports the tab 0 tooltip through its own
     // `tip-changed` when this tick changes; the report uses the strip's geometry, as its hover handler does.
-    in-out property <int> test-hover-tick: 0;
     public function test-hover-pinned-workspace() {
-        root.test-hover-tick += 1;
+        Shell.test-hover-tick += 1;
     }
 
     // A sheet row's label: switches to that workspace and closes the sheet.
     public function test-pick-sheet-row(index: int) {
-        root.workspace-activated(index);
-        workspace-sheet.close();
+        Shell.workspace-activated(index);
+        root.close-workspace-sheet();
     }
 
     // The sheet's "New workspace" button: adds one and closes the sheet.
     public function test-sheet-new-workspace() {
-        root.new-workspace-requested();
-        workspace-sheet.close();
+        Shell.new-workspace-requested();
+        root.close-workspace-sheet();
     }
 
     // A sheet row's "more" button: Rust fills the compact menu for the row, then the shared workspace menu opens.
     public function test-open-sheet-row-menu(index: int) {
-        root.workspace-sheet-menu-requested(index, 0, 0);
-        root.workspace-menu-target = index;
-        workspace-menu.open-at(0px, 0px);
+        root.show-sheet-row-menu(index, 0px, 0px);
     }
 
     public function test-close-shortcuts() {
-        shortcuts.close();
+        root.close-shortcuts();
     }
 
     // A row pick in the phone drawer: the drawer closes, then the row fires (as the drawer's activated handler does).
     public function test-pick-drawer-row(index: int) {
-        root.sidebar-activated(index);
-        root.drawer-open = false;
+        Shell.sidebar-activated(index);
+        Shell.drawer-open = false;
     }
 
     // A footer pick in the phone More drawer (0 About, 1 Report Issue, 2 Settings): the drawer closes, then the callback
     // fires (as the More drawer's footer handlers do).
     public function test-pick-more-footer(index: int) {
-        root.drawer-open = false;
-        if (index == 0) {
-            root.about-clicked();
-        } else if (index == 1) {
-            root.report-issue-clicked();
-        } else {
-            root.settings-clicked();
-        }
+        root.pick-more-footer(index);
     }
 
     // The drawer's Back to More row: the More panel shows again and the drawer stays open (as the sidebar's back handler does).
     public function test-back-to-more() {
-        root.more-view = true;
+        Shell.more-view = true;
     }
 
     // A right press on page tab `index` of tile group `group`: the strip's context request, then the tab menu opens (as the
     // strip's context-requested handler does). The menu's position is not checked, so it opens at the origin.
     public function test-open-tab-menu(group: int, index: int) {
-        root.tile-tab-context-requested(group, index, 0.0, 0.0);
-        root.strip-to-refocus = group;
-        root.tab-menu-target = index;
-        tab-menu.open-at(0px, 0px);
+        root.show-tab-menu(group, index, 0px, 0px);
     }
 
     // The tab row's collapse button (as its clicked handler does): collapse, then show.
     public function test-collapse-sidebar() {
-        root.sidebar-collapsed = true;
+        Shell.sidebar-collapsed = true;
     }
 
     public function test-show-sidebar() {
-        root.sidebar-collapsed = false;
+        Shell.sidebar-collapsed = false;
     }
 
     // The quick action button's tap, and the pick of menu item `id` (as the button's and the items' handlers do).
     public function test-tap-quick-action() {
-        shell.test-tap-quick-action();
+        root.tap-quick-action();
     }
 
     // Test geometry for page tabs. `row` is the index in `tile-groups`, `index` the tab in that group. Each returns window px.
     // The group's strip sits at the tile area origin plus the group's x and y; its tabs follow the TabStrip slot rule (pinned
     // tabs first, `size-control-height` wide, the others four times that), as src/slint_ui and components/tabs.slint lay them.
     public function test-page-tab-x(row: int, index: int) -> length {
-        return root.test-tile-x + root.tile-groups[row].x * 1px
-            + (index < root.tile-groups[row].pinned-count
+        return root.probe.page-x + Shell.tile-groups[row].x * 1px
+            + (index < Shell.tile-groups[row].pinned-count
                 ? index * Tokens.size-control-md
-                : root.tile-groups[row].pinned-count * Tokens.size-control-md
-                    + (index - root.tile-groups[row].pinned-count) * Tokens.size-control-md * 4);
+                : Shell.tile-groups[row].pinned-count * Tokens.size-control-md
+                    + (index - Shell.tile-groups[row].pinned-count) * Tokens.size-control-md * 4);
     }
 
     public function test-page-tab-w(row: int, index: int) -> length {
-        return index < root.tile-groups[row].pinned-count ? Tokens.size-control-md : Tokens.size-control-md * 4;
+        return index < Shell.tile-groups[row].pinned-count ? Tokens.size-control-md : Tokens.size-control-md * 4;
     }
 
     public function test-page-strip-y(row: int) -> length {
-        return root.test-tile-y + root.tile-groups[row].y * 1px;
+        return root.probe.page-y + Shell.tile-groups[row].y * 1px;
     }
 
     // The height of a page tab strip (its tabs' height), as the TabStrip default.
@@ -1121,31 +593,31 @@ export component AppWindow inherits Window {
     // Test geometry for workspace tabs: the strip's tab `index` (window px), its top and its height.
     public function test-ws-tab-x(index: int) -> length {
         // The strip's slot rule (components/tabs.slint, slot-x): pinned tabs first, one control height wide, the others four.
-        return root.test-strip-x + (index < root.workspace-pinned-count
+        return root.probe.strip-x + (index < Shell.workspace-pinned-count
             ? index * Tokens.size-control-md
-            : root.workspace-pinned-count * Tokens.size-control-md
-                + (index - root.workspace-pinned-count) * Tokens.size-control-md * 4);
+            : Shell.workspace-pinned-count * Tokens.size-control-md
+                + (index - Shell.workspace-pinned-count) * Tokens.size-control-md * 4);
     }
 
     public function test-ws-tab-w(index: int) -> length {
-        return index < root.workspace-pinned-count ? Tokens.size-control-md : Tokens.size-control-md * 4;
+        return index < Shell.workspace-pinned-count ? Tokens.size-control-md : Tokens.size-control-md * 4;
     }
 
     public function test-ws-y() -> length {
-        return root.test-strip-y;
+        return root.probe.strip-y;
     }
 
     public function test-ws-h() -> length {
-        return root.test-strip-h;
+        return root.probe.strip-h;
     }
 
     public function test-pick-quick-item(id: string) {
-        shell.test-pick-quick-item(id);
+        root.pick-quick-item(id);
     }
 
     // The desktop project switcher's name click (opens its project list).
     public function test-open-project-switcher() {
-        shell.test-open-switcher();
+        root.open-project-switcher();
     }
 
     // The status bar's jobs indicator click, and its Language button click (as the bar's handlers do).
@@ -1154,1064 +626,650 @@ export component AppWindow inherits Window {
     }
 
     public function test-click-language() {
-        bar-language.test-click();
+        root.toggle-language();
     }
 
-    changed palette-open => {
-        if (root.palette-open) {
-            shell.focus-palette();
-        } else {
-            keys.focus();
-        }
-    }
-
-    // Window keyboard entry point. Ctrl+K is taken in the capture phase, which Slint visits from the window down to the
-    // focused control, so it opens the palette even when a control inside the shell has keyboard focus.
-    keys := FocusScope {
-        capture-key-pressed(event) => {
-            // While the sign-in screen covers the shell (SA.4, decision 0016), no shell shortcut runs: the key is not taken.
-            if (root.session-phase != SessionPhase.signed-in) {
-                return reject;
-            }
-            // SA.9: while the connection-lost overlay blocks the app, every key is taken here, so no shortcut runs underneath.
-            if (root.connection-lost-shown) {
-                return accept;
-            }
-            // Every key press dismisses the tooltips (TooltipHub). The key that moves focus is seen first, so the control that
-            // takes the focus shows its tooltip afterwards.
-            TooltipHub.key-down();
-            // Modifier keys arrive as key events too. Track which ones are held (they are not shortcuts on their own).
-            if (event.text == Key.Control || event.text == Key.ControlR) {
-                root.ctrl-held = true;
-                return reject;
-            }
-            if (event.text == Key.Alt || event.text == Key.AltGr) {
-                root.alt-held = true;
-                return reject;
-            }
-            if (event.text == Key.Meta || event.text == Key.MetaR) {
-                root.meta-held = true;
-                return reject;
-            }
-            // Every other key is answered by the keymap in Rust (`window-key`, app_shell.rs): the window's shortcuts, Escape
-            // (a tab drag), and Android Back. Rust returns true when it ran one; the key is then taken, otherwise it goes on.
-            if (root.window-key(event.text, root.ctrl-held, root.alt-held, event.modifiers.shift, root.meta-held)) {
-                return accept;
-            }
-            return reject;
+    pages << VerticalLayout {
+        // No workspace open (B2): the empty state offers one. Nothing else is shown in the page area.
+        if !root.overlay-open && Shell.no-workspace : Empty {
+            vertical-stretch: 1;
+            icon: "app-window";
+            title: "No workspace open";
+            description: "Open a workspace to start working.";
+            actions: [{ label: "New workspace", icon: "", color: UiPalette.primary, variant: ActionButtonVariant.solid, href: "", value: "new-workspace" }];
+            action => { Shell.new-workspace-requested(); }
         }
 
-        capture-key-released(event) => {
-            if (event.text == Key.Control || event.text == Key.ControlR) {
-                root.ctrl-held = false;
-            } else if (event.text == Key.Alt || event.text == Key.AltGr) {
-                root.alt-held = false;
-            } else if (event.text == Key.Meta || event.text == Key.MetaR) {
-                root.meta-held = false;
-            }
-            return reject;
+        // No open tab: the empty state below stands in for the page header and body.
+        if !root.overlay-open && !Shell.no-workspace && Shell.open-tabs.length == 0 : Empty {
+            vertical-stretch: 1;
+            icon: "app-window";
+            title: "No open pages";
+            description: "Open a page from the rail, the sidebar or Ctrl+K.";
+            actions: [{ label: "Open Dashboard", icon: "", color: UiPalette.primary, variant: ActionButtonVariant.solid, href: "", value: "open-dashboard" }];
+            action => { root.open-home-clicked(); }
         }
 
-        // The page tab menu (IA section 6). Zero-sized, at the window's top left: the popup opens at the pointer, which is in
-        // window coordinates. It sits inside `keys`, so the capture-phase keys still reach `keys` while the menu's target
-        // holds the focus. Its items are filled by Rust (`open-tab-menu`).
-        tab-menu := ContextMenu {
-            x: 0px;
-            y: 0px;
-            width: 0px;
-            height: 0px;
-            aria-label: "Page tab";
-            trigger << PopoverTrigger { }
-            menu-width: 240px;
-            items: root.open-tab-menu;
-            select(id) => { root.open-tab-menu-picked(root.tab-menu-target, id); }
-            update-open(open) => { if (!open) { root.refocus-tick += 1; } }
-        }
+        // Tile groups (T2a; `PROJECT.md section 6.6` "Tile groups"). Rust lays the groups out from the
+        // page area's size: each group is a page tab strip over its active page, and the bars between
+        // groups resize them. The page area's size goes back to Rust on init and on every resize.
+        if !root.overlay-open && Shell.open-tabs.length > 0 : TileArea {
+            for tile in Shell.tile-groups : ShellTile {
+                group: tile;
+                tab-menu-requested(index, x, y) => { root.show-tab-menu(tile.id, index, x, y); }
+                share-requested(x, y) => { root.show-share-menu(x, y); }
+                page-menu-requested(x, y) => { root.show-page-menu(x, y); }
+                strip-left => { root.focus-shell(); }
 
-        // The Share menu and the page overflow menu (IA section 6). Zero-sized at the window's top left, opened at a button's
-        // bottom left by its click. Their rows are filled by Rust for each page.
-        share-menu := ContextMenu {
-            x: 0px;
-            y: 0px;
-            width: 0px;
-            height: 0px;
-            aria-label: "Share";
-            trigger << PopoverTrigger { }
-            menu-width: 260px;
-            items: root.share-items;
-            select(id) => { root.share-menu-picked(id); }
-        }
-
-        page-menu := ContextMenu {
-            x: 0px;
-            y: 0px;
-            width: 0px;
-            height: 0px;
-            aria-label: "More page actions";
-            trigger << PopoverTrigger { }
-            menu-width: 240px;
-            items: root.page-menu-items;
-            select(id) => { root.page-menu-picked(id); }
-        }
-
-        // The workspace menu (planned feature B2): the same menu as the page tabs, with a Rename row. Filled by Rust.
-        workspace-menu := ContextMenu {
-            x: 0px;
-            y: 0px;
-            width: 0px;
-            height: 0px;
-            aria-label: "Workspace";
-            trigger << PopoverTrigger { }
-            menu-width: 240px;
-            items: root.open-workspace-menu;
-            select(id) => { root.workspace-menu-picked(root.workspace-menu-target, id); }
-            update-open(open) => { if (!open) { root.refocus-tick += 1; } }
-        }
-
-        // Mouse buttons 4 and 5 (Back and Forward; Slint reports them as PointerEventButton.back and .forward). This layer is
-        // drawn under the shell, so a control that takes the press (a button, a sidebar row) keeps it and it does not navigate.
-        mouse-history := TouchArea {
-            scroll-event(event) => {
-                TooltipHub.dismiss();
-                return reject;
-            }
-            pointer-event(event) => {
-                if (event.kind == PointerEventKind.down) {
-                    TooltipHub.pointer-down();
+                if !root.is-canvas-route(tile.route) && !root.is-canvas-list-route(tile.route) && tile.route != "/home" && tile.route != "/company/employees" && !root.is-overview-route(tile.route) && !root.is-issues-route(tile.route) && !root.is-issue-route(tile.route) && !root.is-profile-route(tile.route) && tile.route != "/company/teams" && !root.is-team-route(tile.route) && tile.route != "/company/departments" && tile.route != "/company/locations" && tile.route != "/admin/users" && tile.route != "/admin/organisation" && tile.route != "/admin/roles" && tile.route != "/admin/types-tags" && tile.route != "/admin/mail" && tile.route != "/admin/audit" && tile.route != "/admin/content/asset-tags" && tile.route != "/admin/content/asset-roles" && tile.route != "/admin/content/asset-access" && tile.route != "/mail" && tile.route != "/home/tasks" && !root.is-notebook-route(tile.route) && !(tile.route.starts-with("/p/") && (tile.route.ends-with("/settings") || tile.route.ends-with("/members"))) && root.content-kind(tile.route) == "" && !root.is-assets-route(tile.route) : Empty {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                    icon: tile.icon;
+                    title: root.empty-title;
+                    // A short group keeps the icon and the title only, so the card never overruns the group.
+                    // The header takes about 180px above the body, so a group under about 380px gets the short card:
+                    // the small size, and no description.
+                    size: (tile.h * 1px - Tokens.size-control-md) < 380px ? Size.sm : Size.md;
+                    description: (tile.h * 1px - Tokens.size-control-md) < 380px ? "" : root.empty-description;
                 }
-                if (event.kind == PointerEventKind.up && event.button == PointerEventButton.back) {
-                    root.back-requested();
-                } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.forward) {
-                    root.forward-requested();
+
+                // Home > Dashboard (S2): the cards that have a backend today. It loads when it appears.
+                if tile.route == "/home" : HomePage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
                 }
-            }
-        }
 
-            // The shell frame (AppShell in app-shell.slint): the rail, sidebars, tab row, top bar, status bar, phone tab bar and
-            // drawers, command palette and toasts. Its page column takes the page content below as its children.
-            shell := AppShell {
-                phone: root.phone;
-                inset-top: root.safe-area-insets.top;
-                inset-bottom: root.safe-area-insets.bottom;
-                inset-left: root.safe-area-insets.left;
-                inset-right: root.safe-area-insets.right;
-                workspace-height: root.workspace-height;
-                topbar-height: root.topbar-height;
-                profile-width: root.profile-width;
-                page-top: root.page-top;
-                rail-items: root.rail-items;
-                rail-badges: root.rail-badges;
-                shell-area <=> root.shell-area;
-                sidebar-rows: root.sidebar-rows;
-                sidebar-title: root.sidebar-title;
-                sidebar-icon: root.sidebar-icon;
-                sidebar-switcher: root.sidebar-switcher;
-                project-choices: root.project-choices;
-                project-key: root.project-key;
-                project-image: root.project-image;
-                project-has-image: root.project-has-image;
-                project-initials: root.project-initials;
-                sidebar-selected <=> root.sidebar-selected;
-                sidebar-collapsed <=> root.sidebar-collapsed;
-                no-workspace: root.no-workspace;
-                tab-items: root.tab-items;
-                tab-selected: root.tab-selected;
-                drawer-open <=> root.drawer-open;
-                more-view <=> root.more-view;
-                more-areas: root.more-areas;
-                can-back: root.can-back;
-                can-forward: root.can-forward;
-                mac-keys: root.mac-keys;
-                show-workspace-strip: root.show-workspace-strip;
-                workspace-can-add: root.workspace-can-add;
-                workspace-tabs: root.workspace-tabs;
-                workspace-active: root.workspace-active;
-                workspace-pinned-count: root.workspace-pinned-count;
-                workspace-drop-mark: root.workspace-drop-mark;
-                strip-to-refocus: root.strip-to-refocus;
-                refocus-tick: root.refocus-tick;
-                test-hover-tick: root.test-hover-tick;
-                show-switcher: root.show-switcher;
-                user-name: root.user-name;
-                user-initials: root.user-initials;
-                user-email: root.user-email;
-                presence <=> root.presence;
-                input-focused: root.input-focused;
-                quick-categories: root.quick-categories;
-                quick-item-count: root.quick-item-count;
-                quick-menu-request: root.quick-menu-request;
-                timer-running: root.timer-running;
-                timer-text: root.timer-text;
-                jobs: root.jobs;
-                theme-icon: root.theme-icon;
-                theme-label: root.theme-label;
-                language-index: root.language-index;
-                bottom-bar-height: root.phone ? 0px : Tokens.component-status-bar-height;
-                palette-open: root.palette-open;
-                palette-rows: root.palette-rows;
-                palette-query <=> root.palette-query;
-                toasts: root.toasts;
-
-                rail-activated(index) => { root.rail-activated(index); }
-                sidebar-activated(index) => { root.sidebar-activated(index); }
-                sidebar-toggled(index) => { root.sidebar-toggled(index); }
-                sidebar-opened-in-new-tab(index) => { root.sidebar-opened-in-new-tab(index); }
-                project-filter-changed(text) => { root.project-filter-changed(text); }
-                project-picked(key) => { root.project-picked(key); }
-                project-create-requested => { root.project-create-requested(); }
-                tab-activated(index) => { root.tab-activated(index); }
-                more-area-activated(index) => { root.more-area-activated(index); }
-                back-requested => { root.back-requested(); }
-                forward-requested => { root.forward-requested(); }
-                new-workspace-requested => { root.new-workspace-requested(); }
-                workspace-activated(index) => { root.workspace-activated(index); }
-                workspace-closed(index) => { root.workspace-closed(index); }
-                workspace-drag-moved(index, x, y) => { root.workspace-drag-moved(index, x, y); }
-                workspace-drag-dropped(index, x, y) => { root.workspace-drag-dropped(index, x, y); }
-                workspace-context-requested(index, x, y) => {
-                    // Rust fills the menu for this workspace first, then the menu opens at the pointer.
-                    root.workspace-context-requested(index, x, y);
-                    root.strip-to-refocus = -1;
-                    root.workspace-menu-target = index;
-                    workspace-menu.open-at(x * 1px, y * 1px);
+                // Company > Employees (SP.3b): the people list on the real API. It loads when it appears.
+                if tile.route == "/company/employees" : EmployeesPage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                    state: root.employees-state;
+                    error: root.employees-error;
+                    has-more: root.employees-has-more;
+                    loading-more: root.employees-loading-more;
+                    opened => {
+                        root.employees-opened();
+                    }
+                    search(text) => {
+                        root.employees-search(text);
+                    }
+                    open-person(id) => {
+                        root.employees-open(id);
+                    }
+                    load-more => {
+                        root.employees-load-more();
+                    }
+                    retry => {
+                        root.employees-retry();
+                    }
                 }
-                workspace-leave-requested => { keys.focus(); }
-                workspace-focus-changed(focused, index) => { root.strip-focus-changed(-1, focused, index); }
-                workspace-tip-changed(shown, text, x, y, w, h) => { root.set-tip(-1, shown, text, x, y, w, h); }
-                open-workspace-sheet => { workspace-sheet.show(); }
-                palette-requested => { root.palette-requested(); }
-                notifications-clicked => { root.notifications-clicked(); }
-                profile-clicked => { root.profile-clicked(); }
-                about-clicked => { root.about-clicked(); }
-                submit-feedback-clicked => { root.submit-feedback-clicked(); }
-                report-issue-clicked => { root.report-issue-clicked(); }
-                settings-clicked => { root.settings-clicked(); }
-                sign-out-clicked => { root.sign-out-clicked(); }
-                quit-clicked => { root.quit-clicked(); }
-                more-tools: [{ label: "Record", icon: Icons.video }];
-                more-tool-clicked(index) => { root.record-clicked(); }
-                language-picked(index) => { root.language-picked(index); }
-                theme-clicked => { root.theme-clicked(); }
-                quick-item-picked(id) => { root.quick-item-picked(id); }
-                palette-query-changed(value) => { root.palette-query-changed(value); }
-                palette-picked(value) => { root.palette-picked(value); }
-                palette-closed => { root.palette-closed(); }
-                toast-action(id) => { root.toast-action(id); }
-                toast-exit(id) => { root.toast-exit(id); }
 
-                        VerticalLayout {
-                            // No workspace open (B2): the empty state offers one. Nothing else is shown in the page area.
-                            if !root.overlay-open && root.no-workspace : Empty {
-                                vertical-stretch: 1;
-                                icon: "app-window";
-                                title: "No workspace open";
-                                description: "Open a workspace to start working.";
-                                actions: [{ label: "New workspace", icon: "", color: UiPalette.primary, variant: ActionButtonVariant.solid, href: "", value: "new-workspace" }];
-                                action => { root.new-workspace-requested(); }
-                            }
+                // Projects > Overview: /p/:key. The summary loads when its route is shown (opened).
+                if root.is-overview-route(tile.route) : OverviewPage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                    route: tile.route;
+                    state: root.overview-state;
+                    error: root.overview-error;
+                    project-name: root.overview-project-name;
+                    project-key: root.overview-project-key;
+                    description: root.overview-description;
+                    owner: root.overview-owner;
+                    members: root.overview-members;
+                    total: root.overview-total;
+                    open: root.overview-open;
+                    closed: root.overview-closed;
+                    truncated: root.overview-truncated;
+                    states: root.overview-states;
+                    priorities: root.overview-priorities;
+                    recent-columns: root.overview-recent-columns;
+                    recent-rows: root.overview-recent-rows;
+                    sprint-present: root.overview-sprint-present;
+                    sprint-name: root.overview-sprint-name;
+                    sprint-dates: root.overview-sprint-dates;
+                    sprint-goal: root.overview-sprint-goal;
+                    sprint-counts: root.overview-sprint-counts;
+                    areas: root.overview-areas;
+                    opened(route) => {
+                        root.overview-opened(route);
+                    }
+                    retry => {
+                        root.overview-retry();
+                    }
+                    open-issue(key) => {
+                        root.overview-open-issue(key);
+                    }
+                }
 
-                            // No open tab: the empty state below stands in for the page header and body.
-                            if !root.overlay-open && !root.no-workspace && root.open-tabs.length == 0 : Empty {
-                                vertical-stretch: 1;
-                                icon: "app-window";
-                                title: "No open pages";
-                                description: "Open a page from the rail, the sidebar or Ctrl+K.";
-                                actions: [{ label: "Open Dashboard", icon: "", color: UiPalette.primary, variant: ActionButtonVariant.solid, href: "", value: "open-dashboard" }];
-                                action => { root.open-home-clicked(); }
-                            }
+                // Projects > Issues (S1.3): /p/:key/issues. The list loads when its route is shown (opened).
+                if root.is-issues-route(tile.route) : IssuesPage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                    route: tile.route;
+                    state: root.issues-state;
+                    error: root.issues-error;
+                    table-rows: root.issues-rows;
+                    has-more: root.issues-has-more;
+                    loading-more: root.issues-loading-more;
+                    query <=> root.issues-query;
+                    chip-on: root.issues-chip-on;
+                    sort-field: root.issues-sort-field;
+                    sort-desc: root.issues-sort-desc;
+                    query-message: root.issues-query-message;
+                    query-before: root.issues-query-before;
+                    query-span: root.issues-query-span;
+                    query-after: root.issues-query-after;
+                    can-create: root.issues-can-create;
+                    view-mode <=> root.issues-view-mode;
+                    board: root.issues-board;
+                    board-error: root.issues-board-error;
+                    board-move(key, target) => {
+                        root.issues-board-move(key, target);
+                    }
+                    column-at(x, width, gap, count) => {
+                        return root.issues-column-at(x, width, gap, count);
+                    }
+                    view-changed(view) => {
+                        root.issues-view-changed(view);
+                    }
+                    opened(route) => {
+                        root.issues-opened(route);
+                    }
+                    search(text) => {
+                        root.issues-search(text);
+                    }
+                    submit(text) => {
+                        root.issues-submit(text);
+                    }
+                    chip(index) => {
+                        root.issues-chip(index);
+                    }
+                    sort(field) => {
+                        root.issues-sort(field);
+                    }
+                    load-more => {
+                        root.issues-load-more();
+                    }
+                    retry => {
+                        root.issues-retry();
+                    }
+                    open-issue(key) => {
+                        root.issues-open-issue(key);
+                    }
+                    new-issue => {
+                        root.new-issue-requested();
+                    }
+                    new-sprint => {
+                        root.new-sprint-requested();
+                    }
+                }
 
-                            // Tile groups (T2a; `PROJECT.md section 6.6` "Tile groups"). Rust lays the groups out from the
-                            // page area's size: each group is a page tab strip over its active page, and the bars between
-                            // groups resize them. The page area's size goes back to Rust on init and on every resize.
-                            if !root.overlay-open && root.open-tabs.length > 0 : tile-area := Rectangle {
-                                vertical-stretch: 1;
-                                horizontal-stretch: 1;
-                                clip: true;
-                                init => { root.tile-area-resized(self.width / 1px, self.height / 1px); }
-                                changed width => { root.tile-area-resized(self.width / 1px, self.height / 1px); }
-                                changed height => { root.tile-area-resized(self.width / 1px, self.height / 1px); }
+                // Projects > Issue (S1.3, part 3): /p/:key/issues/:id. It loads when its route is shown (opened).
+                if root.is-issue-route(tile.route) : IssueDetailPage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                    route: tile.route;
+                    state: root.issue-state;
+                    error: root.issue-error;
+                    view: root.issue-view;
+                    saving: root.issue-saving;
+                    action-error: root.issue-action-error;
+                    subtasks: root.issue-subtasks;
+                    links: root.issue-links;
+                    comments: root.issue-comments;
+                    activity: root.issue-activity;
+                    can-edit: root.issue-can-edit;
+                    can-moderate: root.issue-can-moderate;
+                    can-delete: root.issue-can-delete;
+                    confirm-delete: root.issue-confirm-delete;
+                    comment-edit-draft <=> root.issue-comment-edit-draft;
+                    work: root.issue-work;
+                    attachments: root.issue-attachments;
+                    vote(on) => {
+                        root.issue-vote(on);
+                    }
+                    star(on) => {
+                        root.issue-star(on);
+                    }
+                    prev => {
+                        root.issue-prev();
+                    }
+                    next => {
+                        root.issue-next();
+                    }
+                    copy-key(key) => {
+                        root.issue-copy-key(key);
+                    }
+                    work-add(minutes, spent-on, note) => {
+                        root.issue-work-add(minutes, spent-on, note);
+                    }
+                    work-delete(id) => {
+                        root.issue-work-delete(id);
+                    }
+                    attach => {
+                        root.issue-attach();
+                    }
+                    attachment-delete(id) => {
+                        root.issue-attachment-delete(id);
+                    }
+                    attachment-download(index) => {
+                        root.issue-attachment-download(index);
+                    }
+                    opened(route) => {
+                        root.issue-opened(route);
+                    }
+                    retry => {
+                        root.issue-retry();
+                    }
+                    back => {
+                        root.issue-back();
+                    }
+                    open-issue(key) => {
+                        root.issue-open-issue(key);
+                    }
+                    edit-open => {
+                        root.issue-edit-open();
+                    }
+                    subtask-add(summary) => {
+                        root.issue-subtask-add(summary);
+                    }
+                    link-add(target, kind) => {
+                        root.issue-link-add(target, kind);
+                    }
+                    link-remove(id) => {
+                        root.issue-link-remove(id);
+                    }
+                    comment-add(body) => {
+                        root.issue-comment-add(body);
+                    }
+                    comment-edit-start(id) => {
+                        root.issue-comment-edit-start(id);
+                    }
+                    comment-edit-cancel => {
+                        root.issue-comment-edit-cancel();
+                    }
+                    comment-edit-save(id, body) => {
+                        root.issue-comment-edit-save(id, body);
+                    }
+                    comment-delete(id) => {
+                        root.issue-comment-delete(id);
+                    }
+                    delete-ask => {
+                        root.issue-delete-ask();
+                    }
+                    delete-cancel => {
+                        root.issue-delete-cancel();
+                    }
+                    delete-confirm => {
+                        root.issue-delete-confirm();
+                    }
+                }
 
-                                for tile[group-index] in root.tile-groups : ShellTileFrame {
-                                    group: tile;
-                                    phone: root.phone;
-                                    can-back: root.can-back;
-                                    primary-action-label: root.primary-action-label;
-                                    strip-refocus: root.strip-to-refocus == tile.id;
-                                    refocus-tick: root.refocus-tick;
-                                    drop-mark: root.drag-group == tile.id ? root.drag-mark : -1;
-                                    drop-zone: root.drag-group == tile.id ? root.drag-zone : 0;
-                                    drop-refused: root.drag-refused;
-                                    group-focused => { root.tile-group-focused(tile.id); }
-                                    back-requested => {
-                                        root.tile-group-focused(tile.id);
-                                        root.back-requested();
-                                    }
-                                    primary-action-requested => {
-                                        root.tile-group-focused(tile.id);
-                                        root.primary-action-requested();
-                                    }
-                                    crumb-picked(index) => {
-                                        root.tile-group-focused(tile.id);
-                                        root.crumb-activated(index);
-                                    }
-                                    share-requested(x, y) => {
-                                        root.tile-group-focused(tile.id);
-                                        share-menu.open-at(x, y);
-                                    }
-                                    page-menu-requested(x, y) => {
-                                        root.tile-group-focused(tile.id);
-                                        page-menu.open-at(x, y);
-                                    }
-                                    strip-left => { keys.focus(); }
-                                    strip-focus-changed(focused, index) => { root.strip-focus-changed(tile.id, focused, index); }
-                                    strip-tip-changed(shown, text, x, y, w, h) => { root.set-tip(tile.id, shown, text, x, y, w, h); }
-                                    tab-activated(index) => { root.tile-tab-activated(tile.id, index); }
-                                    tab-closed(index) => { root.tile-tab-closed(tile.id, index); }
-                                    // The strip reports in its own px; the group's offset makes them page area px.
-                                    tab-drag-moved(index, x, y) => { root.tile-drag-moved(tile.id, index, tile.x + x, tile.y + y); }
-                                    tab-drag-dropped(index, x, y) => { root.tile-drag-dropped(tile.id, index, tile.x + x, tile.y + y); }
-                                    tab-context-requested(index, x, y) => {
-                                        // Rust focuses this group and fills the menu for the tab first, then the menu opens.
-                                        root.tile-tab-context-requested(tile.id, index, x, y);
-                                        root.strip-to-refocus = tile.id;
-                                        root.tab-menu-target = index;
-                                        tab-menu.open-at(x * 1px, y * 1px);
-                                    }
+                // Profile (SP.3c): /company/employees/{id}. It loads when its route is shown (opened).
+                if root.is-profile-route(tile.route) : ProfilePage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                    route: tile.route;
+                    state: root.profile-state;
+                    error: root.profile-error;
+                    view: root.profile-view;
+                    own: root.profile-own;
+                    editing: root.profile-editing;
+                    saving: root.profile-saving;
+                    save-error: root.profile-save-error;
+                    photo-supported: root.profile-photo-supported;
+                    photo-busy: root.profile-photo-busy;
+                    photo-error: root.profile-photo-error;
+                    opened(route) => {
+                        root.profile-opened(route);
+                    }
+                    retry => {
+                        root.profile-retry();
+                    }
+                    start-edit => {
+                        root.profile-start-edit();
+                    }
+                    cancel-edit => {
+                        root.profile-cancel-edit();
+                    }
+                    save(draft) => {
+                        root.profile-save(draft);
+                    }
+                    open-person(id) => {
+                        root.profile-open-person(id);
+                    }
+                    change-photo => {
+                        root.profile-change-photo();
+                    }
+                }
 
-                                        if !root.is-canvas-route(tile.route) && !root.is-canvas-list-route(tile.route) && tile.route != "/home" && tile.route != "/company/employees" && !root.is-overview-route(tile.route) && !root.is-issues-route(tile.route) && !root.is-issue-route(tile.route) && !root.is-profile-route(tile.route) && tile.route != "/company/teams" && !root.is-team-route(tile.route) && tile.route != "/company/departments" && tile.route != "/company/locations" && tile.route != "/admin/users" && tile.route != "/admin/organisation" && tile.route != "/admin/roles" && tile.route != "/admin/types-tags" && tile.route != "/admin/mail" && tile.route != "/admin/audit" && tile.route != "/admin/content/asset-tags" && tile.route != "/admin/content/asset-roles" && tile.route != "/admin/content/asset-access" && tile.route != "/mail" && tile.route != "/home/tasks" && !root.is-notebook-route(tile.route) && !(tile.route.starts-with("/p/") && (tile.route.ends-with("/settings") || tile.route.ends-with("/members"))) && root.content-kind(tile.route) == "" && !root.is-assets-route(tile.route) : Empty {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                            icon: tile.icon;
-                                            title: root.empty-title;
-                                            // A short group keeps the icon and the title only, so the card never overruns the group.
-                                            // The header takes about 180px above the body, so a group under about 380px gets the short card:
-                                            // the small size, and no description.
-                                            size: (tile.h * 1px - Tokens.size-control-md) < 380px ? Size.sm : Size.md;
-                                            description: (tile.h * 1px - Tokens.size-control-md) < 380px ? "" : root.empty-description;
-                                        }
+                // Company > Teams (SP.3d): the team list and the org chart. It loads when it appears.
+                if tile.route == "/company/teams" : TeamsPage {
+                    view <=> root.teams-view;
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                    state: root.teams-state;
+                    error: root.teams-error;
+                    org-items: root.teams-org-items;
+                    org-expanded: root.teams-org-expanded;
+                    find-note: root.teams-find-note;
+                    opened => {
+                        root.teams-opened();
+                    }
+                    retry => {
+                        root.teams-retry();
+                    }
+                    open-team(id) => {
+                        root.teams-open-team(id);
+                    }
+                    open-person(id) => {
+                        root.teams-open-person(id);
+                    }
+                    expanded(ids) => {
+                        root.teams-expanded(ids);
+                    }
+                    find(text) => {
+                        root.teams-find(text);
+                    }
+                }
 
-                                        // Home > Dashboard (S2): the cards that have a backend today. It loads when it appears.
-                                        if tile.route == "/home" : HomePage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                        }
+                // Company > Teams > one team (SP.3d): /company/teams/{id}. It loads when its route is shown.
+                if root.is-team-route(tile.route) : TeamPage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                    route: tile.route;
+                    state: root.team-state;
+                    error: root.team-error;
+                    view: root.team-view;
+                    member-columns: root.team-member-columns;
+                    member-rows: root.team-member-rows;
+                    opened(route) => {
+                        root.team-opened(route);
+                    }
+                    retry => {
+                        root.team-retry();
+                    }
+                    open-person(id) => {
+                        root.team-open-person(id);
+                    }
+                    open-content => {
+                        root.navigate-requested(tile.route + "/wiki");
+                    }
+                }
 
-                                        // Company > Employees (SP.3b): the people list on the real API. It loads when it appears.
-                                        if tile.route == "/company/employees" : EmployeesPage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                            state: root.employees-state;
-                                            error: root.employees-error;
-                                            has-more: root.employees-has-more;
-                                            loading-more: root.employees-loading-more;
-                                            opened => {
-                                                root.employees-opened();
-                                            }
-                                            search(text) => {
-                                                root.employees-search(text);
-                                            }
-                                            open-person(id) => {
-                                                root.employees-open(id);
-                                            }
-                                            load-more => {
-                                                root.employees-load-more();
-                                            }
-                                            retry => {
-                                                root.employees-retry();
-                                            }
-                                        }
+                // Admin (SP.3e): users, organisation and roles. Each loads when it appears (its `init`).
+                if tile.route == "/admin/users" : AdminUsersPage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                    host-width: root.width;
+                    host-height: root.height;
+                }
+                if tile.route == "/admin/organisation" : AdminOrganisationPage {
+                    height: parent.body-height;
+                    width: parent.body-width;
+                    host-width: root.width;
+                    host-height: root.height;
+                }
+                if tile.route.starts-with("/p/") && tile.route.ends-with("/members") : ProjectMembersPage {
+                    host-width: root.width;
+                    host-height: root.height;
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                }
+                if tile.route.starts-with("/p/") && tile.route.ends-with("/settings") : ProjectSettingsPage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                }
+                if tile.route == "/admin/types-tags" : AdminTypesTagsPage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                }
+                if tile.route == "/admin/roles" : AdminRolesPage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                }
+                // Admin > Content: asset tags, asset roles and asset access (the shared drive admin editors).
+                if tile.route == "/admin/content/asset-tags" : AdminAssetTagsPage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                }
+                if tile.route == "/admin/content/asset-roles" : AdminAssetRolesPage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                }
+                if tile.route == "/admin/content/asset-access" : AdminAssetAccessPage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                }
+                // Admin > Security > Audit log (`/admin/audit`): the shared audit log.
+                if tile.route == "/admin/audit" : AuditAdminPage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                }
+                // Home > Tasks (`/home/tasks`): the shared Tasks page. The app shell loads it when the session starts.
+                if tile.route == "/home/tasks" : TasksRoute {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                }
 
-                                        // Projects > Overview: /p/:key. The summary loads when its route is shown (opened).
-                                        if root.is-overview-route(tile.route) : OverviewPage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                            route: tile.route;
-                                            state: root.overview-state;
-                                            error: root.overview-error;
-                                            project-name: root.overview-project-name;
-                                            project-key: root.overview-project-key;
-                                            description: root.overview-description;
-                                            owner: root.overview-owner;
-                                            members: root.overview-members;
-                                            total: root.overview-total;
-                                            open: root.overview-open;
-                                            closed: root.overview-closed;
-                                            truncated: root.overview-truncated;
-                                            states: root.overview-states;
-                                            priorities: root.overview-priorities;
-                                            recent-columns: root.overview-recent-columns;
-                                            recent-rows: root.overview-recent-rows;
-                                            sprint-present: root.overview-sprint-present;
-                                            sprint-name: root.overview-sprint-name;
-                                            sprint-dates: root.overview-sprint-dates;
-                                            sprint-goal: root.overview-sprint-goal;
-                                            sprint-counts: root.overview-sprint-counts;
-                                            areas: root.overview-areas;
-                                            opened(route) => {
-                                                root.overview-opened(route);
-                                            }
-                                            retry => {
-                                                root.overview-retry();
-                                            }
-                                            open-issue(key) => {
-                                                root.overview-open-issue(key);
-                                            }
-                                        }
+                // Home > Notebook (`/home/notebook`, `/home/notebook/:id`): the shared Notes and Notebooks page. The app shell loads it when the
+                // session starts and opens a deep-linked note.
+                if root.is-notebook-route(tile.route) : NotebookRoute {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                }
 
-                                        // Projects > Issues (S1.3): /p/:key/issues. The list loads when its route is shown (opened).
-                                        if root.is-issues-route(tile.route) : IssuesPage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                            route: tile.route;
-                                            state: root.issues-state;
-                                            error: root.issues-error;
-                                            table-rows: root.issues-rows;
-                                            has-more: root.issues-has-more;
-                                            loading-more: root.issues-loading-more;
-                                            query <=> root.issues-query;
-                                            chip-on: root.issues-chip-on;
-                                            sort-field: root.issues-sort-field;
-                                            sort-desc: root.issues-sort-desc;
-                                            query-message: root.issues-query-message;
-                                            query-before: root.issues-query-before;
-                                            query-span: root.issues-query-span;
-                                            query-after: root.issues-query-after;
-                                            can-create: root.issues-can-create;
-                                            view-mode <=> root.issues-view-mode;
-                                            board: root.issues-board;
-                                            board-error: root.issues-board-error;
-                                            board-move(key, target) => {
-                                                root.issues-board-move(key, target);
-                                            }
-                                            column-at(x, width, gap, count) => {
-                                                return root.issues-column-at(x, width, gap, count);
-                                            }
-                                            view-changed(view) => {
-                                                root.issues-view-changed(view);
-                                            }
-                                            opened(route) => {
-                                                root.issues-opened(route);
-                                            }
-                                            search(text) => {
-                                                root.issues-search(text);
-                                            }
-                                            submit(text) => {
-                                                root.issues-submit(text);
-                                            }
-                                            chip(index) => {
-                                                root.issues-chip(index);
-                                            }
-                                            sort(field) => {
-                                                root.issues-sort(field);
-                                            }
-                                            load-more => {
-                                                root.issues-load-more();
-                                            }
-                                            retry => {
-                                                root.issues-retry();
-                                            }
-                                            open-issue(key) => {
-                                                root.issues-open-issue(key);
-                                            }
-                                            new-issue => {
-                                                root.new-issue-requested();
-                                            }
-                                            new-sprint => {
-                                                root.new-sprint-requested();
-                                            }
-                                        }
+                // Home > Mail (`/mail`). The page fills its tile; its dialogs are at the window root.
+                if tile.route == "/mail" : MailRoute {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                }
+                // Assets: the shared drive page. It reports its route when it opens, and Rust loads that drive.
+                if root.is-assets-route(tile.route) : AssetsPage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                    route: tile.route;
+                }
+                if tile.route == "/admin/mail" : AdminMailPage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                    host-width: root.width;
+                    host-height: root.height;
+                }
 
-                                        // Projects > Issue (S1.3, part 3): /p/:key/issues/:id. It loads when its route is shown (opened).
-                                        if root.is-issue-route(tile.route) : IssueDetailPage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                            route: tile.route;
-                                            state: root.issue-state;
-                                            error: root.issue-error;
-                                            view: root.issue-view;
-                                            saving: root.issue-saving;
-                                            action-error: root.issue-action-error;
-                                            subtasks: root.issue-subtasks;
-                                            links: root.issue-links;
-                                            comments: root.issue-comments;
-                                            activity: root.issue-activity;
-                                            can-edit: root.issue-can-edit;
-                                            can-moderate: root.issue-can-moderate;
-                                            can-delete: root.issue-can-delete;
-                                            confirm-delete: root.issue-confirm-delete;
-                                            comment-edit-draft <=> root.issue-comment-edit-draft;
-                                            work: root.issue-work;
-                                            attachments: root.issue-attachments;
-                                            vote(on) => {
-                                                root.issue-vote(on);
-                                            }
-                                            star(on) => {
-                                                root.issue-star(on);
-                                            }
-                                            prev => {
-                                                root.issue-prev();
-                                            }
-                                            next => {
-                                                root.issue-next();
-                                            }
-                                            copy-key(key) => {
-                                                root.issue-copy-key(key);
-                                            }
-                                            work-add(minutes, spent-on, note) => {
-                                                root.issue-work-add(minutes, spent-on, note);
-                                            }
-                                            work-delete(id) => {
-                                                root.issue-work-delete(id);
-                                            }
-                                            attach => {
-                                                root.issue-attach();
-                                            }
-                                            attachment-delete(id) => {
-                                                root.issue-attachment-delete(id);
-                                            }
-                                            attachment-download(index) => {
-                                                root.issue-attachment-download(index);
-                                            }
-                                            opened(route) => {
-                                                root.issue-opened(route);
-                                            }
-                                            retry => {
-                                                root.issue-retry();
-                                            }
-                                            back => {
-                                                root.issue-back();
-                                            }
-                                            open-issue(key) => {
-                                                root.issue-open-issue(key);
-                                            }
-                                            edit-open => {
-                                                root.issue-edit-open();
-                                            }
-                                            subtask-add(summary) => {
-                                                root.issue-subtask-add(summary);
-                                            }
-                                            link-add(target, kind) => {
-                                                root.issue-link-add(target, kind);
-                                            }
-                                            link-remove(id) => {
-                                                root.issue-link-remove(id);
-                                            }
-                                            comment-add(body) => {
-                                                root.issue-comment-add(body);
-                                            }
-                                            comment-edit-start(id) => {
-                                                root.issue-comment-edit-start(id);
-                                            }
-                                            comment-edit-cancel => {
-                                                root.issue-comment-edit-cancel();
-                                            }
-                                            comment-edit-save(id, body) => {
-                                                root.issue-comment-edit-save(id, body);
-                                            }
-                                            comment-delete(id) => {
-                                                root.issue-comment-delete(id);
-                                            }
-                                            delete-ask => {
-                                                root.issue-delete-ask();
-                                            }
-                                            delete-cancel => {
-                                                root.issue-delete-cancel();
-                                            }
-                                            delete-confirm => {
-                                                root.issue-delete-confirm();
-                                            }
-                                        }
-
-                                        // Profile (SP.3c): /company/employees/{id}. It loads when its route is shown (opened).
-                                        if root.is-profile-route(tile.route) : ProfilePage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                            route: tile.route;
-                                            state: root.profile-state;
-                                            error: root.profile-error;
-                                            view: root.profile-view;
-                                            own: root.profile-own;
-                                            editing: root.profile-editing;
-                                            saving: root.profile-saving;
-                                            save-error: root.profile-save-error;
-                                            photo-supported: root.profile-photo-supported;
-                                            photo-busy: root.profile-photo-busy;
-                                            photo-error: root.profile-photo-error;
-                                            opened(route) => {
-                                                root.profile-opened(route);
-                                            }
-                                            retry => {
-                                                root.profile-retry();
-                                            }
-                                            start-edit => {
-                                                root.profile-start-edit();
-                                            }
-                                            cancel-edit => {
-                                                root.profile-cancel-edit();
-                                            }
-                                            save(draft) => {
-                                                root.profile-save(draft);
-                                            }
-                                            open-person(id) => {
-                                                root.profile-open-person(id);
-                                            }
-                                            change-photo => {
-                                                root.profile-change-photo();
-                                            }
-                                        }
-
-                                        // Company > Teams (SP.3d): the team list and the org chart. It loads when it appears.
-                                        if tile.route == "/company/teams" : TeamsPage {
-                                            view <=> root.teams-view;
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                            state: root.teams-state;
-                                            error: root.teams-error;
-                                            org-items: root.teams-org-items;
-                                            org-expanded: root.teams-org-expanded;
-                                            find-note: root.teams-find-note;
-                                            opened => {
-                                                root.teams-opened();
-                                            }
-                                            retry => {
-                                                root.teams-retry();
-                                            }
-                                            open-team(id) => {
-                                                root.teams-open-team(id);
-                                            }
-                                            open-person(id) => {
-                                                root.teams-open-person(id);
-                                            }
-                                            expanded(ids) => {
-                                                root.teams-expanded(ids);
-                                            }
-                                            find(text) => {
-                                                root.teams-find(text);
-                                            }
-                                        }
-
-                                        // Company > Teams > one team (SP.3d): /company/teams/{id}. It loads when its route is shown.
-                                        if root.is-team-route(tile.route) : TeamPage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                            route: tile.route;
-                                            state: root.team-state;
-                                            error: root.team-error;
-                                            view: root.team-view;
-                                            member-columns: root.team-member-columns;
-                                            member-rows: root.team-member-rows;
-                                            opened(route) => {
-                                                root.team-opened(route);
-                                            }
-                                            retry => {
-                                                root.team-retry();
-                                            }
-                                            open-person(id) => {
-                                                root.team-open-person(id);
-                                            }
-                                            open-content => {
-                                                root.navigate-requested(tile.route + "/wiki");
-                                            }
-                                        }
-
-                                        // Admin (SP.3e): users, organisation and roles. Each loads when it appears (its `init`).
-                                        if tile.route == "/admin/users" : AdminUsersPage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                            host-width: root.width;
-                                            host-height: root.height;
-                                        }
-                                        if tile.route == "/admin/organisation" : AdminOrganisationPage {
-                                            height: parent.body-height;
-                                            width: parent.body-width;
-                                            host-width: root.width;
-                                            host-height: root.height;
-                                        }
-                                        if tile.route.starts-with("/p/") && tile.route.ends-with("/members") : ProjectMembersPage {
-                                            host-width: root.width;
-                                            host-height: root.height;
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                        }
-                                        if tile.route.starts-with("/p/") && tile.route.ends-with("/settings") : ProjectSettingsPage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                        }
-                                        if tile.route == "/admin/types-tags" : AdminTypesTagsPage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                        }
-                                        if tile.route == "/admin/roles" : AdminRolesPage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                        }
-                                        // Admin > Content: asset tags, asset roles and asset access (the shared drive admin editors).
-                                        if tile.route == "/admin/content/asset-tags" : AdminAssetTagsPage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                        }
-                                        if tile.route == "/admin/content/asset-roles" : AdminAssetRolesPage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                        }
-                                        if tile.route == "/admin/content/asset-access" : AdminAssetAccessPage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                        }
-                                        // Admin > Security > Audit log (`/admin/audit`): the shared audit log.
-                                        if tile.route == "/admin/audit" : AuditAdminPage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                        }
-                                        // Home > Tasks (`/home/tasks`): the shared Tasks page. The app shell loads it when the session starts.
-                                        if tile.route == "/home/tasks" : TasksRoute {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                        }
-
-                                        // Home > Notebook (`/home/notebook`, `/home/notebook/:id`): the shared Notes and Notebooks page. The app shell loads it when the
-                                        // session starts and opens a deep-linked note.
-                                        if root.is-notebook-route(tile.route) : NotebookRoute {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                        }
-
-                                        // Home > Mail (`/mail`). The page fills its tile; its dialogs are at the window root.
-                                        if tile.route == "/mail" : MailRoute {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                        }
-                                        // Assets: the shared drive page. It reports its route when it opens, and Rust loads that drive.
-                                        if root.is-assets-route(tile.route) : AssetsPage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                            route: tile.route;
-                                        }
-                                        if tile.route == "/admin/mail" : AdminMailPage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                            host-width: root.width;
-                                            host-height: root.height;
-                                        }
-
-                                        // Canvases (CV.6): the list and one canvas. Each reports its route from its init.
-                                        if root.is-canvas-list-route(tile.route) : CanvasListPage {
-                                            height: parent.body-height;
-                                            width: parent.body-width;
-                                            route: tile.route;
-                                            host-width: root.width;
-                                            host-height: root.height;
-                                            // Space's row menu: the shared entries, and Share and Move to project (the sharing dialogs below answer them).
-                                            row-menu-items: [
-                                                { id: "open", kind: MenuItemKind.action, label: "Open", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
-                                                { id: "sep-1", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
-                                                { id: "rename", kind: MenuItemKind.action, label: "Rename", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !CanvasListState.selected-can-manage, slot: "", parent: "", href: "", target: "" },
-                                                { id: CanvasListState.selected-archived ? "unarchive" : "archive", kind: MenuItemKind.action, label: CanvasListState.selected-archived ? "Unarchive" : "Archive", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !CanvasListState.selected-can-manage, slot: "", parent: "", href: "", target: "" },
-                                                { id: "sep-2", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
-                                                { id: "share", kind: MenuItemKind.action, label: "Share…", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !CanvasListState.selected-can-share, slot: "", parent: "", href: "", target: "" },
-                                                { id: "move", kind: MenuItemKind.action, label: "Move to project…", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !CanvasListState.selected-can-move, slot: "", parent: "", href: "", target: "" },
-                                                { id: "sep-3", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
-                                                { id: "delete", kind: MenuItemKind.action, label: "Delete…", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: !CanvasListState.selected-can-manage, slot: "", parent: "", href: "", target: "" },
-                                            ];
-                                            menu-selected(id) => {
-                                                if id == "share" {
-                                                    CanvasListState.row-share(CanvasListState.selected-id);
-                                                } else if id == "move" {
-                                                    CanvasListState.row-move(CanvasListState.selected-id);
-                                                }
-                                            }
-                                        }
-                                        if root.is-canvas-list-route(tile.route) : CanvasSharingDialogs {
-                                            host-width: root.width;
-                                            host-height: root.height;
-                                        }
-                                        if root.is-canvas-route(tile.route) : CanvasPage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                            route: tile.route;
-                                        }
-
-                                        if root.content-kind(tile.route) == "home" : ContentHomePage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                            route: tile.route;
-                                            host-width: root.width;
-                                            host-height: root.height;
-                                            opened(r) => { root.content-opened(r); }
-                                        }
-                                        if root.content-kind(tile.route) == "page" : ContentPageView {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                            route: tile.route;
-                                            opened(r) => { root.content-opened(r); }
-                                            // The shared block editor (rimelight_editor). Its state is the window's EditorBridge, so it takes no bindings.
-                                            // Sized by the page's editor slot (a layout).
-                                            BlockEditor { }
-                                        }
-                                        if root.content-kind(tile.route) == "page-types" : ContentCollectionsPage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                            route: tile.route;
-                                            host-width: root.width;
-                                            host-height: root.height;
-                                            opened(r) => { root.content-opened(r); }
-                                        }
-                                        if root.content-kind(tile.route) == "game" : GameContentPage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                            route: tile.route;
-                                            host-width: root.width;
-                                            host-height: root.height;
-                                            opened(r) => { root.content-opened(r); }
-                                        }
-                                        if root.content-kind(tile.route) == "game-releases" : GameReleasesPage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                            route: tile.route;
-                                            host-width: root.width;
-                                            host-height: root.height;
-                                            opened(r) => { root.content-opened(r); }
-                                        }
-                                        if root.content-kind(tile.route) == "game-suggestions" : GameSuggestionsPage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                            route: tile.route;
-                                            opened(r) => { root.content-opened(r); }
-                                        }
-                                        if root.content-kind(tile.route) == "reviews" : ContentReviewsPage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                            route: tile.route;
-                                            opened(r) => { root.content-opened(r); }
-                                        }
-
-                                        // Company > Locations: the offices, sites and remote hubs table. It loads when it appears.
-                                        if tile.route == "/company/locations" : LocationsPage {
-                                            height: parent.body-height;
-                                            width: parent.body-width;
-                                            host-width: root.width;
-                                            host-height: root.height;
-                                        }
-
-                                        // Company > Departments (SP.3d): the department tree. It loads when it appears.
-                                        if tile.route == "/company/departments" : DepartmentsPage {
-                                            init => { root.test-dept-body-height = self.height; }
-                                            changed height => { root.test-dept-body-height = self.height; }
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                            state: root.dept-state;
-                                            error: root.dept-error;
-                                            view: root.dept-view;
-                                            open-content(id) => {
-                                                root.navigate-requested("/company/departments/" + id + "/wiki");
-                                            }
-                                            opened => {
-                                                root.dept-opened();
-                                            }
-                                            retry => {
-                                                root.dept-retry();
-                                            }
-                                            toggle(id) => {
-                                                root.dept-toggle(id);
-                                            }
-                                            select(id) => {
-                                                root.dept-select(id);
-                                            }
-                                            open-team(id) => {
-                                                root.dept-open-team(id);
-                                            }
-                                            open-person(id) => {
-                                                root.dept-open-person(id);
-                                            }
-                                        }
-                                }
-
-                                // The bars between groups. A drag reports the pointer in page area coordinates.
-                                for handle[index] in root.tile-handles : Rectangle {
-                                    x: handle.x * 1px;
-                                    y: handle.y * 1px;
-                                    width: handle.w * 1px;
-                                    height: handle.h * 1px;
-                                    background: Tokens.border-subtle;
-
-                                    TouchArea {
-                                        mouse-cursor: handle.vertical-bar ? MouseCursor.ew-resize : MouseCursor.ns-resize;
-                                        moved => {
-                                            if (self.pressed) {
-                                                root.tile-handle-dragged(index,
-                                                    (parent.x + self.mouse-x) / 1px,
-                                                    (parent.y + self.mouse-y) / 1px);
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // The drag ghost (T2b): the dragged tab's label follows the pointer. Red outline when refused.
-                            if root.tile-ghost-visible : Rectangle {
-                                x: root.tile-ghost-x * 1px + Tokens.space-2;
-                                y: root.tile-ghost-y * 1px + Tokens.space-2;
-                                width: Tokens.size-control-md * 4;
-                                height: Tokens.size-control-md;
-                                z: 20;
-                                background: Tokens.surface-raised;
-                                border-radius: Tokens.radius-control;
-                                border-width: 1px;
-                                border-color: root.tile-ghost-refused ? Tokens.status-danger : Tokens.border-subtle;
-                                opacity: 0.9;
-
-                                Text {
-                                    x: Tokens.space-3;
-                                    width: parent.width - Tokens.space-6;
-                                    height: parent.height;
-                                    text: root.tile-ghost-label;
-                                    color: root.tile-ghost-refused ? Tokens.status-danger : Tokens.text-primary;
-                                    font-family: Type.body.family;
-                                    font-size: Type.body.size;
-                                    font-weight: Type.body.weight;
-                                    overflow: elide;
-                                    vertical-alignment: center;
-                                }
-                            }
-                            }
-
-
+                // Canvases (CV.6): the list and one canvas. Each reports its route from its init.
+                if root.is-canvas-list-route(tile.route) : CanvasListPage {
+                    height: parent.body-height;
+                    width: parent.body-width;
+                    route: tile.route;
+                    host-width: root.width;
+                    host-height: root.height;
+                    // Space's row menu: the shared entries, and Share and Move to project (the sharing dialogs below answer them).
+                    row-menu-items: [
+                        { id: "open", kind: MenuItemKind.action, label: "Open", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+                        { id: "sep-1", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+                        { id: "rename", kind: MenuItemKind.action, label: "Rename", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !CanvasListState.selected-can-manage, slot: "", parent: "", href: "", target: "" },
+                        { id: CanvasListState.selected-archived ? "unarchive" : "archive", kind: MenuItemKind.action, label: CanvasListState.selected-archived ? "Unarchive" : "Archive", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !CanvasListState.selected-can-manage, slot: "", parent: "", href: "", target: "" },
+                        { id: "sep-2", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+                        { id: "share", kind: MenuItemKind.action, label: "Share…", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !CanvasListState.selected-can-share, slot: "", parent: "", href: "", target: "" },
+                        { id: "move", kind: MenuItemKind.action, label: "Move to project…", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !CanvasListState.selected-can-move, slot: "", parent: "", href: "", target: "" },
+                        { id: "sep-3", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+                        { id: "delete", kind: MenuItemKind.action, label: "Delete…", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: !CanvasListState.selected-can-manage, slot: "", parent: "", href: "", target: "" },
+                    ];
+                    menu-selected(id) => {
+                        if id == "share" {
+                            CanvasListState.row-share(CanvasListState.selected-id);
+                        } else if id == "move" {
+                            CanvasListState.row-move(CanvasListState.selected-id);
                         }
-            }
-
-        // The status bar, along the bottom of the window (desktop only). Space's own bar, from the shared parts: the timer and
-        // the jobs on the left; then Record, the zoom, Pin, Full screen, Shortcuts, Language, Theme and the clock.
-        bar-status := StatusBar {
-            visible: !root.phone;
-            y: root.height - self.height;
-            width: root.width;
-
-            if root.timer-running : StatusTimer {
-                text: root.timer-text;
-            }
-            bar-jobs := StatusJobs {
-                jobs: root.jobs;
-                jobs-clicked => { root.jobs-clicked(); }
-            }
-
-            Rectangle { horizontal-stretch: 1; }
-
-            bar-record := StatusButton {
-                icon: "lucide:video";
-                aria-label: "Record";
-                tooltip: "Record";
-                click => { root.record-clicked(); }
-            }
-
-            StatusZoom {
-                zoom-percent <=> root.zoom-percent;
-                zoom-changed(value) => { root.zoom-changed(value); }
-            }
-
-            bar-fullscreen := StatusButton {
-                icon: "lucide:maximize";
-                aria-label: "Full screen";
-                tooltip: "Fullscreen (F11)";
-                click => { root.fullscreen-clicked(); }
-            }
-
-            bar-shortcuts := StatusButton {
-                icon: "lucide:keyboard";
-                aria-label: "Shortcuts";
-                tooltip: "Shortcuts";
-                click => {
-                    // Focus the button first, so the shortcuts dialog gives focus back to it when it closes.
-                    bar-shortcuts.focus-me();
-                    root.open-shortcuts();
+                    }
                 }
-            }
+                if root.is-canvas-list-route(tile.route) : CanvasSharingDialogs {
+                    host-width: root.width;
+                    host-height: root.height;
+                }
+                if root.is-canvas-route(tile.route) : CanvasPage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                    route: tile.route;
+                }
 
-            bar-language := StatusLanguage {
-                language-index <=> root.language-index;
-                language-picked(index) => { root.language-picked(index); }
-            }
+                if root.content-kind(tile.route) == "home" : ContentHomePage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                    route: tile.route;
+                    host-width: root.width;
+                    host-height: root.height;
+                    opened(r) => { root.content-opened(r); }
+                }
+                if root.content-kind(tile.route) == "page" : ContentPageView {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                    route: tile.route;
+                    opened(r) => { root.content-opened(r); }
+                    // The shared block editor (rimelight_editor). Its state is the window's EditorBridge, so it takes no bindings.
+                    // Sized by the page's editor slot (a layout).
+                    BlockEditor { }
+                }
+                if root.content-kind(tile.route) == "page-types" : ContentCollectionsPage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                    route: tile.route;
+                    host-width: root.width;
+                    host-height: root.height;
+                    opened(r) => { root.content-opened(r); }
+                }
+                if root.content-kind(tile.route) == "game" : GameContentPage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                    route: tile.route;
+                    host-width: root.width;
+                    host-height: root.height;
+                    opened(r) => { root.content-opened(r); }
+                }
+                if root.content-kind(tile.route) == "game-releases" : GameReleasesPage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                    route: tile.route;
+                    host-width: root.width;
+                    host-height: root.height;
+                    opened(r) => { root.content-opened(r); }
+                }
+                if root.content-kind(tile.route) == "game-suggestions" : GameSuggestionsPage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                    route: tile.route;
+                    opened(r) => { root.content-opened(r); }
+                }
+                if root.content-kind(tile.route) == "reviews" : ContentReviewsPage {
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                    route: tile.route;
+                    opened(r) => { root.content-opened(r); }
+                }
 
-            StatusButton {
-                icon: root.theme-icon;
-                aria-label: root.theme-label;
-                tooltip: root.theme-label;
-                click => { root.theme-clicked(); }
-            }
+                // Company > Locations: the offices, sites and remote hubs table. It loads when it appears.
+                if tile.route == "/company/locations" : LocationsPage {
+                    height: parent.body-height;
+                    width: parent.body-width;
+                    host-width: root.width;
+                    host-height: root.height;
+                }
 
-            if root.pin-supported : bar-pin := StatusPin {
-                pinned <=> root.window-pinned;
-                toggled(on) => { root.pin-toggled(on); }
-            }
-
-            if root.clock-text != "" : StatusClock {
-                text: root.clock-text;
-            }
-        }
-
-        // The pinned-tab tooltip (gaps D4). Drawn here, at window level and last, so the strip's clip does not cut it. The
-        // strips report the tab (window px) through `set-tip`. The zero-sized wrapper sits at the tab's top left, so the
-        // Tooltip (at its origin) is anchored on the tab.
-        Rectangle {
-            x: root.tip-x;
-            y: root.tip-y;
-            width: 0px;
-            height: 0px;
-
-            // Zero-sized: a Tooltip's hover area would take the clicks on the tab under it, so the bubble anchors on the
-            // tab's top left point (the tab's width is not passed to the Tooltip).
-            Tooltip {
-                body: root.tip-text;
-                placement: TooltipPlacement.bottom;
-                open: root.tip-shown;
-                width: 0px;
-                height: 0px;
-                trigger << PopoverTrigger { }
+                // Company > Departments (SP.3d): the department tree. It loads when it appears.
+                if tile.route == "/company/departments" : DepartmentsPage {
+                    init => { root.test-dept-body-height = self.height; }
+                    changed height => { root.test-dept-body-height = self.height; }
+                    height: parent.body-height;
+                    vertical-stretch: 1;
+                    width: parent.body-width;
+                    state: root.dept-state;
+                    error: root.dept-error;
+                    view: root.dept-view;
+                    open-content(id) => {
+                        root.navigate-requested("/company/departments/" + id + "/wiki");
+                    }
+                    opened => {
+                        root.dept-opened();
+                    }
+                    retry => {
+                        root.dept-retry();
+                    }
+                    toggle(id) => {
+                        root.dept-toggle(id);
+                    }
+                    select(id) => {
+                        root.dept-select(id);
+                    }
+                    open-team(id) => {
+                        root.dept-open-team(id);
+                    }
+                    open-person(id) => {
+                        root.dept-open-person(id);
+                    }
+                }
             }
         }
     }
 
-    // Shortcuts dialog (IA section 9). Zero-sized in the layout; its popup covers the window. `shortcuts-open` is for the tests.
-    out property <bool> shortcuts-open: shortcuts.open;
-    // Whether the About and Settings dialogs are on screen (the tests read them; `about-open` is only the request flag).
-    out property <bool> about-shown: about-modal.is-open;
-    out property <bool> settings-shown: settings-modal.open;
-    // The shortcuts list's rows, by group. Rust fills them from the keymap (app_shell.rs `refresh_shortcuts`).
-    in-out property <[ShortcutSection]> shortcut-sections: [];
-    shortcuts := ShortcutsDialog {
-        host-width: root.width;
-        host-height: root.height;
-        sections: root.shortcut-sections;
+    // The status bar, along the bottom of the window (desktop only). The timer and the jobs on the left; Record, the
+    // zoom and the clock on the right.
+    bar-status := StatusBar {
+        visible: !Shell.phone;
+        y: root.height - self.height;
+        width: root.width;
+
+        if Shell.timer-running : StatusTimer {
+            text: Shell.timer-text;
+        }
+        bar-jobs := StatusJobs {
+            jobs: Shell.jobs;
+            jobs-clicked => { root.jobs-clicked(); }
+        }
+
+        Rectangle { horizontal-stretch: 1; }
+
+        bar-record := StatusButton {
+            icon: "lucide:video";
+            aria-label: "Record";
+            tooltip: "Record";
+            click => { root.record-clicked(); }
+        }
+
+        ShellZoom { }
+
+        ShellClock { }
     }
 
     // New issue (S1.5c). Zero-sized in the layout; its popup covers the window. The form is answered by Rust.
@@ -2301,108 +1359,6 @@ export component AppWindow inherits Window {
     }
     new-sprint-show => { new-sprint.open(); }
     new-sprint-close => { new-sprint.close(); }
-
-    // Rename a workspace (B2). Save, or Enter in the field, sends the name (an empty name makes it automatic again).
-    out property <bool> workspace-rename-open: rename-dialog.open;
-    rename-dialog := Modal {
-        host-width: root.width;
-        host-height: root.height;
-
-        ModalHeader {
-            title: "Rename workspace";
-            description: "Leave the name empty to use the title of the active page.";
-        }
-
-        ModalBody {
-            VerticalLayout {
-                spacing: Tokens.space-3;
-
-                Input {
-                    value <=> root.rename-text;
-                    placeholder: "Automatic";
-                    aria-label: "Workspace name";
-                    submit(value) => {
-                        root.workspace-renamed(root.rename-index, value);
-                        rename-dialog.close();
-                    }
-                }
-            }
-        }
-
-        ModalFooter {
-            Button { label: "Cancel"; variant: ButtonVariant.outline; click => {
-                rename-dialog.close();
-            }}
-            Button {
-                label: "Save";
-                color: UiPalette.primary;
-                click => {
-                    root.workspace-renamed(root.rename-index, root.rename-text);
-                    rename-dialog.close();
-                }}
-        }
-    }
-
-    // The workspace switcher sheet (planned feature B3b): the phone's way to the workspaces, and the web's when the strip is
-    // hidden and two or more are open. A bottom sheet over the window. Each row switches (and closes the sheet); a row's X
-    // closes that workspace (not a pinned one). "New workspace" opens one on Home and closes the sheet; it is disabled at the
-    // cap of 10. The rows read the same `workspace-tabs` model as the strip, and every pick calls the same Rust callbacks.
-    workspace-sheet := Slideover {
-        title: "Workspaces";
-        description: "Pick a workspace to switch to it. Pinned workspaces stay until you unpin them.";
-        side: SlideoverSide.bottom;
-        size: SlideoverSize.lg;
-        aria-label: "Close workspaces";
-        host-width: root.width;
-        host-height: root.height;
-        child-open: workspace-menu.menu-open;
-        back-to-child => { workspace-menu.close(); }
-
-        VerticalLayout {
-            spacing: Tokens.space-2;
-
-            ScrollView {
-
-                VerticalLayout {
-                    spacing: Tokens.space-1;
-
-                    for tab[index] in root.workspace-tabs : WorkspaceSwitchRow {
-                        label: "Workspace \{index + 1}: \{tab.label}";
-                        name: tab.label;
-                        pinned: index < root.workspace-pinned-count;
-                        active: index == root.workspace-active;
-                        activated => {
-                            root.workspace-activated(index);
-                            workspace-sheet.close();
-                        }
-                        closed => { root.workspace-closed(index); }
-                        more-requested(x, y) => {
-                            // Rust fills the compact menu for this workspace first, then the shared menu opens below the button.
-                            root.workspace-sheet-menu-requested(index, x, y);
-                            root.workspace-menu-target = index;
-                            workspace-menu.open-at(x * 1px, y * 1px);
-                        }
-                    }
-                }
-            }
-
-            Button {
-                label: "New workspace";
-                color: UiPalette.primary;
-                disabled: !(root.workspace-can-add);
-                click => {
-                    root.new-workspace-requested();
-                    workspace-sheet.close();
-                }}
-
-            // Reopens the last closed workspace (the desktop menu's Reopen row, here as a footer). Enabled with a closed one.
-            Button {
-                label: "Reopen closed";
-                variant: ButtonVariant.ghost;
-                disabled: !(root.workspace-can-reopen);
-                click => { root.reopen-workspace-requested(); }}
-        }
-    }
 
     // Sign-in screen (SA.4): last child, so it covers the shell while there is no session. Its pointer area takes every click
     // while it is shown. Keyboard focus stays on `keys`, so the shell's own shortcuts still answer; the desktop app does not
@@ -2500,7 +1456,7 @@ export component AppWindow inherits Window {
     if TransfersState.uploads.length > 0 : DriveUploadsPanel {
         width: 360px;
         x: root.width - self.width - Tokens.space-4;
-        y: root.height - self.height - (root.phone ? Tokens.size-tab-bar-height : Tokens.component-status-bar-height) - Tokens.space-4 - Tokens.size-control-lg - Tokens.space-2;
+        y: root.height - self.height - root.bottom-height - Tokens.space-4 - Tokens.size-control-lg - Tokens.space-2;
         uploads: TransfersState.uploads;
         upload-count: TransfersState.upload-count;
         download-count: TransfersState.download-count;
@@ -2518,7 +1474,7 @@ export component AppWindow inherits Window {
     // The Focus timer card, drawn over the page at the top right.
     if FocusState.open : Rectangle {
         x: root.width - 320px - Tokens.space-6;
-        y: Tokens.space-12;
+        y: root.page-y;
         width: 320px;
         FocusOverlay {}
     }
@@ -2535,43 +1491,4 @@ export component AppWindow inherits Window {
             root.quick-todo-cancel();
         }
     }
-
-    // Tooltips draw here, above everything in the window (TooltipLayer).
-    TooltipOverlay {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
-    }
-                            // About, Give Feedback and Report Issue are dialogs over the window. Rust sets the flags; a close
-                            // from the dialog clears them.
-                            about-modal := AboutModal {
-                                app-name: "Rimelight Space";
-                                version: root.app-version;
-                                credits: [
-                                    { name: "Rust", role: "Programming language", licence: "MIT or Apache-2.0", link: "rust-lang.org", url: "https://www.rust-lang.org" },
-                                    { name: "Slint", role: "User interface toolkit", licence: "Royalty-free", link: "slint.dev", url: "https://slint.dev" },
-                                    { name: "Lucide", role: "Icons", licence: "ISC", link: "lucide.dev", url: "https://lucide.dev" },
-                                ];
-                                can-check: root.about-can-check;
-                                checking: root.about-checking;
-                                update-state: root.about-status;
-                                check-clicked => { root.about-check-requested(); }
-                                open-link(url) => { root.open-link(url); }
-                                closed => { root.about-open = false; }
-                            }
-                            // Give Feedback and Report Issue: forms that open a GitHub issue in the browser (Rust builds the link).
-                            feedback-dlg := FeedbackDialog {
-                                status-code: root.feedback-status;
-                                status-detail: root.feedback-detail;
-                                submit(kind, message) => { root.feedback-submitted(kind, message); }
-                                closed => { root.feedback-open = false; }
-                            }
-                            report-dlg := ReportDialog {
-                                status-code: root.report-status;
-                                status-detail: root.report-detail;
-                                submit(title, description) => { root.report-submitted(title, description); }
-                                closed => { root.report-open = false; }
-                            }
 }
-

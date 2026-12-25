@@ -5,9 +5,10 @@ import { Brand } from "brand.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Switch } from "@rimelight_ui/components/switch.slint";
+import { FrameWindow, TitleBar } from "@rimelight_shell/window-frame.slint";
 import { Section } from "@rimelight_ui/components/section.slint";
 
-export component SetupWindow inherits Window {
+export component SetupWindow inherits FrameWindow {
     in-out property <bool> startup: true;
     in-out property <bool> take-printscreen: true;
     // Windows' own Print Screen snipping is on (so the option above matters).
@@ -22,11 +23,16 @@ export component SetupWindow inherits Window {
     title: "Rimelight Media setup";
     icon: Brand.logo;
     width: 520px;
-    height: layout.preferred-height;
-    background: Tokens.surface-base;
-    default-font-family: Type.body.family;
+    height: layout.preferred-height + root.bar-height;
+    resizable: false;
+
+    TitleBar {
+        logo: Brand.logo;
+        app-name: "Rimelight Media setup";
+    }
 
     layout := VerticalLayout {
+        y: root.bar-height;
         padding: Tokens.space-6;
         spacing: Tokens.space-4;
 

@@ -1,19 +1,17 @@
 // Status bar parts (S9.3; PLAN 6.1). The shared bar is only the frame: a thin strip along the bottom of a window, with a row
-// for whatever the app puts in it. The parts an app can put in it are exported here: the zoom group, the Language and
-// Jobs menus, the timer and the clock, and the button every control is built from. An app owns its own list of parts
+// for whatever the app puts in it. The parts an app can put in it are exported here: the zoom group, the Jobs
+// menu, the timer and the clock, and the button every control is built from (the title bar's too). An app owns its own list of parts
 // and its own order (Space and Personal do not share the same bar).
 //
 // Alignment. Every item is the control height, and the row is inset by the same vertical padding, so all items are
 // vertically centred in the bar. Drawn from the Tokens global only.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 
 import { Popover } from "@rimelight_ui/components/popover.slint";
-import { Menu } from "@rimelight_ui/components/menu.slint";
-import { MenuItemKind, CheckState } from "@rimelight_design/generated/enums.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
 
@@ -47,24 +45,6 @@ export component StatusButton inherits Button {
     variant: ButtonVariant.ghost;
     size: Size.sm;
     }
-
-// The pin button: keeps the window on top of the others. It is a checkable button: while `pinned` it draws the selected look
-// and its label is "Unpin window (F12)". A click flips `pinned` and reports the new value through `toggled`; the app applies it to
-// the window (the shell does not set window levels). The app omits the part where it cannot pin.
-export component StatusPin inherits StatusButton {
-    in-out property <bool> pinned: false;
-    callback toggled(bool);
-
-    icon: "lucide:pin";
-    aria-label: root.pinned ? "Unpin window (F12)" : "Pin window on top (F12)";
-    tooltip: root.aria-label;
-    active: root.pinned;
-
-    click => {
-        root.pinned = !root.pinned;
-        root.toggled(root.pinned);
-    }
-}
 
 // The zoom group, in this order: minus, reset to 100 percent, the slider, the percent, plus. Its zoom is the shell's
 // (50 to 150 percent, neutral at 100); the app applies `zoom-changed`.
@@ -128,52 +108,6 @@ export component StatusZoom inherits HorizontalLayout {
         aria-label: "Zoom in";
         tooltip: "Zoom in";
         click => { root.set-zoom(round(root.zoom-percent) + 10); }
-    }
-}
-
-// The Language button and its menu: one action row per supported locale, the current one checked. It is the shared Menu,
-// the same component as the app menu (AppMenu): a trigger, a panel with check marks and keyboard navigation. The app says
-// what a pick does (`language-picked`). `language-index` is the checked locale. The menu opens upward from the button.
-export component StatusLanguage inherits Rectangle {
-    in property <[string]> names: ["English", "Português"];
-    in-out property <int> language-index: 0;
-    callback language-picked(int);
-
-    // True while the menu is open.
-    out property <bool> is-open: lang.menu-open;
-
-    width: Tokens.size-control-sm;
-    height: Tokens.size-control-sm;
-
-    public function close() {
-        lang.close();
-    }
-
-    // Test hook: a click on the button, as its press opens the menu.
-    public function test-click() {
-        lang.toggle();
-    }
-
-    lang := Menu {
-        accessible-name: "Language";
-        menu-width: 180px;
-        menu-max-width: 180px;
-        align-end: true;
-        trigger << StatusButton {
-            width: Tokens.size-control-sm;
-            height: Tokens.size-control-sm;
-            icon: "lucide:languages";
-            aria-label: "Language";
-            tooltip: "Language";
-        }
-        items: [
-            { id: "0", kind: MenuItemKind.action, label: root.names[0], icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: root.language-index == 0 ? CheckState.checked : CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
-            { id: "1", kind: MenuItemKind.action, label: root.names[1], icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: root.language-index == 1 ? CheckState.checked : CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
-        ];
-        selected(id) => {
-            lang.close();
-            root.language-picked(id == "1" ? 1 : 0);
-        }
     }
 }
 

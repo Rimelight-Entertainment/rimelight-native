@@ -8,6 +8,7 @@
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, Model as _};
 use space_nav::{Area, pages_in};
+use space_ui::slint_ui::Shell;
 use space_ui::slint_ui::app_shell::{self, App};
 use space_ui::slint_ui::shell::sidebar_entries;
 use space_ui::theme::ThemeMode;
@@ -59,7 +60,7 @@ fn command_key() -> Key {
 }
 
 fn tab_count(app: &App) -> usize {
-    app.ui.get_open_tabs().row_count()
+    app.ui.global::<Shell>().get_open_tabs().row_count()
 }
 
 /// A plain click replaces the active tab's route (no new tab, the history grows). Ctrl+click, or a middle-button click, opens
@@ -70,35 +71,53 @@ fn sidebar_click_replaces_and_ctrl_click_opens_a_tab(app: &App, pages: &[(String
     assert_eq!(tab_count(app), 1, "one tab at the start");
 
     // Plain clicks replace the route of the one tab: the count stays at one and the history grows.
-    ui.invoke_sidebar_activated(home_row(first));
-    ui.invoke_sidebar_activated(home_row(second));
+    ui.global::<Shell>()
+        .invoke_sidebar_activated(home_row(first));
+    ui.global::<Shell>()
+        .invoke_sidebar_activated(home_row(second));
     assert_eq!(tab_count(app), 1, "a plain click does not open a tab");
     assert_eq!(ui.get_page_route().as_str(), second);
     // Three entries (start, first, second): two Back steps reach the start.
-    ui.invoke_back_requested();
-    ui.invoke_back_requested();
+    ui.global::<Shell>().invoke_back_requested();
+    ui.global::<Shell>().invoke_back_requested();
     assert_eq!(
         ui.get_page_route().as_str(),
         START,
         "the history holds the start route"
     );
-    assert!(!ui.get_can_back(), "no step back past the start");
+    assert!(
+        !ui.global::<Shell>().get_can_back(),
+        "no step back past the start"
+    );
     assert_eq!(tab_count(app), 1);
 
     // Ctrl+click (Cmd+click on macOS) opens the row in a new tab, which is active and has its own history.
     let command = command_key();
     hold(ui, command);
-    ui.invoke_sidebar_opened_in_new_tab(home_row(first));
+    ui.global::<Shell>()
+        .invoke_sidebar_opened_in_new_tab(home_row(first));
     release(ui, command);
     assert_eq!(tab_count(app), 2, "Ctrl+click adds one tab");
-    assert_eq!(ui.get_open_active(), 1, "the new tab is active");
+    assert_eq!(
+        ui.global::<Shell>().get_open_active(),
+        1,
+        "the new tab is active"
+    );
     assert_eq!(ui.get_page_route().as_str(), first);
-    assert!(!ui.get_can_back(), "the new tab has no history yet");
+    assert!(
+        !ui.global::<Shell>().get_can_back(),
+        "the new tab has no history yet"
+    );
 
     // A middle-button click opens another new tab.
-    ui.invoke_sidebar_opened_in_new_tab(home_row(second));
+    ui.global::<Shell>()
+        .invoke_sidebar_opened_in_new_tab(home_row(second));
     assert_eq!(tab_count(app), 3, "a middle-button click adds one tab");
-    assert_eq!(ui.get_open_active(), 2, "the middle-click tab is active");
+    assert_eq!(
+        ui.global::<Shell>().get_open_active(),
+        2,
+        "the middle-click tab is active"
+    );
     assert_eq!(ui.get_page_route().as_str(), second);
 }
 

@@ -5,6 +5,7 @@
 
 use slint::{ComponentHandle as _, Model as _};
 use space_nav::{Area, pages_in, parse};
+use space_ui::slint_ui::Shell;
 use space_ui::slint_ui::app_shell::{self, App};
 use space_ui::slint_ui::shell::sidebar_entries;
 use space_ui::slint_ui::{AppWindow, TileGroup};
@@ -42,12 +43,14 @@ fn title_of(route: &str) -> String {
 
 /// Opens a Home route in a new tab of the focused group, as a Ctrl+click does.
 fn open_in_new_tab(app: &App, route: &str) {
-    app.ui.invoke_sidebar_opened_in_new_tab(row_of(route));
+    app.ui
+        .global::<Shell>()
+        .invoke_sidebar_opened_in_new_tab(row_of(route));
 }
 
 /// The tile groups of the active workspace, in model order.
 fn groups(ui: &AppWindow) -> Vec<TileGroup> {
-    ui.get_tile_groups().iter().collect()
+    ui.global::<Shell>().get_tile_groups().iter().collect()
 }
 
 /// The group with id `id`.
@@ -77,19 +80,27 @@ fn window() -> App {
     crate::support::init();
     let app = app_shell::build(START, ThemeMode::Light).expect("window builds");
     app.ui.show().expect("show the window");
-    app.ui.invoke_tile_area_resized(AREA_W, AREA_H);
+    app.ui
+        .global::<Shell>()
+        .invoke_tile_area_resized(AREA_W, AREA_H);
     app
 }
 
 /// A drag of tab `index` of group `source` that is moved to page area point (`x`, `y`) and released there.
 fn drag_to(app: &App, source: i32, index: i32, x: f32, y: f32) {
-    app.ui.invoke_tile_drag_moved(source, index, x, y);
-    app.ui.invoke_tile_drag_dropped(source, index, x, y);
+    app.ui
+        .global::<Shell>()
+        .invoke_tile_drag_moved(source, index, x, y);
+    app.ui
+        .global::<Shell>()
+        .invoke_tile_drag_dropped(source, index, x, y);
 }
 
 /// The tile drag reports the pointer, without a release: the overlay and the ghost show what a drop there would do.
 fn hover(app: &App, source: i32, index: i32, x: f32, y: f32) {
-    app.ui.invoke_tile_drag_moved(source, index, x, y);
+    app.ui
+        .global::<Shell>()
+        .invoke_tile_drag_moved(source, index, x, y);
 }
 
 /// A tab drag inside one strip reorders the strip: the insertion mark shows the slot, and the drop moves the tab there.
@@ -107,14 +118,22 @@ pub fn tab_drag_reorders_within_a_strip() {
 
     // The Start tab is dragged past the last tab (x 400 is past the third 136 px slot's middle): the mark is the end slot.
     hover(&app, 0, 0, 400.0, 10.0);
-    assert_eq!(ui.get_drag_mark(), 3, "the mark is after the last tab");
+    assert_eq!(
+        ui.global::<Shell>().get_drag_mark(),
+        3,
+        "the mark is after the last tab"
+    );
     drag_to(&app, 0, 0, 400.0, 10.0);
     assert_eq!(
         labels(&group(ui, 0)),
         [title_of(routes[0]), title_of(routes[1]), title_of(START)],
         "the Start tab moved to the end"
     );
-    assert_eq!(ui.get_drag_mark(), -1, "no mark after the drop");
+    assert_eq!(
+        ui.global::<Shell>().get_drag_mark(),
+        -1,
+        "no mark after the drop"
+    );
     assert_eq!(focused_id(ui), 0, "the strip keeps its group focused");
 }
 
@@ -128,14 +147,24 @@ pub fn tab_drag_to_an_edge_splits_the_group() {
 
     // The pointer in the right 25% of the body (x 990 of 1000, y 300 below the strip): the preview is the right edge.
     hover(&app, 0, 2, 990.0, 300.0);
-    assert_eq!(ui.get_drag_zone(), 2, "the right edge is previewed");
-    assert!(ui.get_tile_ghost_visible(), "the ghost follows the drag");
     assert_eq!(
-        ui.get_tile_ghost_label().as_str(),
+        ui.global::<Shell>().get_drag_zone(),
+        2,
+        "the right edge is previewed"
+    );
+    assert!(
+        ui.global::<Shell>().get_tile_ghost_visible(),
+        "the ghost follows the drag"
+    );
+    assert_eq!(
+        ui.global::<Shell>().get_tile_ghost_label().as_str(),
         title_of(routes[1]),
         "the ghost is the dragged tab's label"
     );
-    assert!(!ui.get_tile_ghost_refused(), "a split is allowed");
+    assert!(
+        !ui.global::<Shell>().get_tile_ghost_refused(),
+        "a split is allowed"
+    );
 
     drag_to(&app, 0, 2, 990.0, 300.0);
     assert_eq!(groups(ui).len(), 2, "the split made a second group");
@@ -154,9 +183,13 @@ pub fn tab_drag_to_an_edge_splits_the_group() {
         "the new group holds the tab"
     );
     assert_eq!(focused_id(ui), right.id, "the new group takes focus");
-    assert_eq!(ui.get_drag_zone(), 0, "the preview is gone after the drop");
+    assert_eq!(
+        ui.global::<Shell>().get_drag_zone(),
+        0,
+        "the preview is gone after the drop"
+    );
     assert!(
-        !ui.get_tile_ghost_visible(),
+        !ui.global::<Shell>().get_tile_ghost_visible(),
         "the ghost is gone after the drop"
     );
 }
@@ -202,10 +235,13 @@ pub fn tab_drag_refuses_the_only_tab_on_its_own_edge_and_the_cap() {
     // One tab on its own right edge: refused, the ghost says so, and the layout is the same after the release.
     hover(&app, 0, 0, 990.0, 300.0);
     assert!(
-        ui.get_tile_ghost_refused(),
+        ui.global::<Shell>().get_tile_ghost_refused(),
         "the only tab cannot split its group"
     );
-    assert!(ui.get_drag_refused(), "the edge shows the refusal");
+    assert!(
+        ui.global::<Shell>().get_drag_refused(),
+        "the edge shows the refusal"
+    );
     drag_to(&app, 0, 0, 990.0, 300.0);
     assert_eq!(groups(ui).len(), 1, "no split");
     assert_eq!(labels(&group(ui, 0)), [title_of(START)], "the tab stays");
@@ -231,7 +267,10 @@ pub fn tab_drag_refuses_the_only_tab_on_its_own_edge_and_the_cap() {
     // A seventh group is refused, with the not-allowed state while hovering.
     let g = group(ui, 0);
     hover(&app, 0, 1, g.x + g.w - 2.0, g.y + g.h / 2.0);
-    assert!(ui.get_tile_ghost_refused(), "the cap refuses the split");
+    assert!(
+        ui.global::<Shell>().get_tile_ghost_refused(),
+        "the cap refuses the split"
+    );
     drag_to(&app, 0, 1, g.x + g.w - 2.0, g.y + g.h / 2.0);
     assert_eq!(groups(ui).len(), 6, "the cap holds");
     assert_eq!(group(ui, 0).tabs.row_count(), 2, "the tab stays in group 0");
@@ -246,11 +285,22 @@ pub fn tab_drag_escape_and_a_release_outside_cancel() {
     open_in_new_tab(&app, routes[0]);
 
     hover(&app, 0, 1, 990.0, 300.0);
-    assert!(ui.get_tile_ghost_visible(), "the drag is running");
-    ui.invoke_tile_drag_escaped();
-    assert!(!ui.get_tile_ghost_visible(), "Escape removes the ghost");
-    assert_eq!(ui.get_drag_zone(), 0, "Escape removes the preview");
-    ui.invoke_tile_drag_dropped(0, 1, 990.0, 300.0);
+    assert!(
+        ui.global::<Shell>().get_tile_ghost_visible(),
+        "the drag is running"
+    );
+    ui.global::<Shell>().invoke_tile_drag_escaped();
+    assert!(
+        !ui.global::<Shell>().get_tile_ghost_visible(),
+        "Escape removes the ghost"
+    );
+    assert_eq!(
+        ui.global::<Shell>().get_drag_zone(),
+        0,
+        "Escape removes the preview"
+    );
+    ui.global::<Shell>()
+        .invoke_tile_drag_dropped(0, 1, 990.0, 300.0);
     assert_eq!(groups(ui).len(), 1, "the release after Escape does nothing");
     assert_eq!(labels(&group(ui, 0)).len(), 2, "both tabs stay");
 
@@ -258,7 +308,10 @@ pub fn tab_drag_escape_and_a_release_outside_cancel() {
     drag_to(&app, 0, 1, AREA_W + 200.0, 300.0);
     assert_eq!(groups(ui).len(), 1, "a release outside does nothing");
     assert_eq!(labels(&group(ui, 0)).len(), 2, "both tabs stay");
-    assert!(!ui.get_tile_ghost_visible(), "the ghost is gone");
+    assert!(
+        !ui.global::<Shell>().get_tile_ghost_visible(),
+        "the ghost is gone"
+    );
 }
 
 /// A workspace tab dragged in the strip follows the pointer with its insertion mark, and the drop moves it. The active
@@ -266,22 +319,36 @@ pub fn tab_drag_escape_and_a_release_outside_cancel() {
 pub fn workspace_strip_drag_reorders_the_workspaces() {
     let app = window();
     let ui = &app.ui;
-    ui.invoke_new_workspace_requested();
-    ui.invoke_new_workspace_requested();
-    assert_eq!(ui.get_workspace_tabs().row_count(), 3, "three workspaces");
-    assert_eq!(ui.get_workspace_active(), 2, "the newest is active");
+    ui.global::<Shell>().invoke_new_workspace_requested();
+    ui.global::<Shell>().invoke_new_workspace_requested();
+    assert_eq!(
+        ui.global::<Shell>().get_workspace_tabs().row_count(),
+        3,
+        "three workspaces"
+    );
+    assert_eq!(
+        ui.global::<Shell>().get_workspace_active(),
+        2,
+        "the newest is active"
+    );
 
     // The last workspace dragged to the start of the strip: the mark is slot 0, and the drop moves it there.
-    ui.invoke_workspace_drag_moved(2, 10.0, 10.0);
+    ui.global::<Shell>()
+        .invoke_workspace_drag_moved(2, 10.0, 10.0);
     assert_eq!(
-        ui.get_workspace_drop_mark(),
+        ui.global::<Shell>().get_workspace_drop_mark(),
         0,
         "the mark is the first slot"
     );
-    ui.invoke_workspace_drag_dropped(2, 10.0, 10.0);
-    assert_eq!(ui.get_workspace_drop_mark(), -1, "no mark after the drop");
+    ui.global::<Shell>()
+        .invoke_workspace_drag_dropped(2, 10.0, 10.0);
     assert_eq!(
-        ui.get_workspace_active(),
+        ui.global::<Shell>().get_workspace_drop_mark(),
+        -1,
+        "no mark after the drop"
+    );
+    assert_eq!(
+        ui.global::<Shell>().get_workspace_active(),
         0,
         "the moved workspace is still the active one, now first"
     );

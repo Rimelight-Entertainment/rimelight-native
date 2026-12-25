@@ -100,7 +100,7 @@ impl Settings {
         state.on_language_picked({
             let (weak, api) = (weak.clone(), api.clone());
             move |value| {
-                // The same change as the status bar's Language menu: the translation applies now, then the choice is saved.
+                // The same change as the title bar's Language menu: the translation applies now, then the choice is saved.
                 if let Some(ui) = weak.upgrade() {
                     crate::shell::apply_language(&ui, &value);
                 }

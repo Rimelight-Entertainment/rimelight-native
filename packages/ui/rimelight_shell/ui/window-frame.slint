@@ -1,0 +1,329 @@
+// The window every Rimelight app opens (Space, Personal, Companion, Media, and their set-up and update windows): no title bar of
+// the operating system, and the same bar on Windows, macOS and Linux instead. `FrameWindow` is the window, `TitleBar` that
+// bar, and `WindowTools` the shell buttons an app can put in it. The shell window of app-shell.slint builds on it.
+import { Tokens, ThemeChoice } from "@rimelight_design/tokens.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { UiPalette, MenuItemKind, CheckState } from "@rimelight_design/generated/enums.slint";
+import { MenuItem } from "@rimelight_design/generated/structs.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Ui } from "@rimelight_ui/ui.slint";
+import { Menu } from "@rimelight_ui/components/menu.slint";
+import { TooltipBounds, TooltipOverlay } from "@rimelight_ui/components/tooltip.slint";
+import { StatusButton } from "components/status-bar.slint";
+
+// The window's state, and what its bar asks for. Rust answers it (`rimelight_platform::wire_frame!`), because markup can't move,
+// minimise or maximise a window. Where the app doesn't draw its own frame (a browser, a phone) `custom-frame` stays false.
+export global WindowCtl {
+    // True where the app draws its own window frame (Windows, macOS, Linux). Set by Rust before the window shows.
+    in property <bool> custom-frame: false;
+    // True where the system draws no shadow or edge round the window (Linux), so the frame draws a thin line.
+    in property <bool> outline: false;
+    // The height of the bar at the top of the window (0 when it has none). Set by the window.
+    in-out property <length> bar-height: 0px;
+    // False for a window of a fixed size: it has no maximise button and no edges to drag. Set by the window.
+    in-out property <bool> resizable: true;
+    in-out property <bool> maximized: false;
+    in-out property <bool> full-screen: false;
+    // Keeps the window on top of the others.
+    in-out property <bool> pinned: false;
+    // The language: 0 English, 1 Português.
+    in-out property <int> language-index: 0;
+    out property <string> theme-label: Tokens.theme == ThemeChoice.light ? "Theme: light"
+        : (Tokens.theme == ThemeChoice.dark ? "Theme: dark" : "Theme: system");
+    out property <string> theme-icon: Tokens.theme == ThemeChoice.light ? "sun"
+        : (Tokens.theme == ThemeChoice.dark ? "moon" : "monitor");
+
+    callback drag();
+    callback minimize();
+    callback toggle-maximize();
+    // Asks the window to close, as the system's own close button does.
+    callback close();
+    callback toggle-full-screen();
+    callback theme-clicked();
+    callback language-picked(int);
+    // The window has another size: Rust reads whether it is maximised or full screen.
+    callback resized();
+    // Where the maximise button is (window px), for the snap layouts Windows opens over it. A width of 0 when it isn't shown.
+    callback maximize-area(float, float, float, float);
+}
+
+// One of the three window buttons. A click doesn't move the keyboard focus, as the system's own buttons don't.
+component WindowButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> name;
+    in property <color> hover-background: Tokens.surface-hover;
+    in property <color> pressed-background: Tokens.surface-pressed;
+    in property <color> hover-text: Tokens.text-primary;
+    callback clicked();
+
+    width: 46px;
+    background: area.pressed ? root.pressed-background : (area.has-hover ? root.hover-background : transparent);
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-action-default => { root.clicked(); }
+
+    area := TouchArea {
+        clicked => { root.clicked(); }
+    }
+
+    Image {
+        width: Tokens.icon-small;
+        height: Tokens.icon-small;
+        source: root.icon;
+        colorize: area.has-hover ? root.hover-text : Tokens.text-primary;
+    }
+}
+
+// Moves the window by dragging, and maximises or restores it on a double click. It fills its parent. The move starts once the
+// pointer has moved a little, so a double click still arrives here.
+export component WindowDragArea inherits TouchArea {
+    enabled: WindowCtl.custom-frame && !WindowCtl.full-screen;
+    moved => {
+        if (self.pressed && (abs(self.mouse-x - self.pressed-x) > 3px || abs(self.mouse-y - self.pressed-y) > 3px)) {
+            WindowCtl.drag();
+        }
+    }
+    double-clicked => {
+        if (WindowCtl.resizable) {
+            WindowCtl.toggle-maximize();
+        }
+    }
+}
+
+// Minimise, maximise or restore, and close. No width where the app doesn't draw its own frame, and in full screen.
+export component WindowButtons inherits HorizontalLayout {
+    property <bool> shown: WindowCtl.custom-frame && !WindowCtl.full-screen;
+    visible: root.shown;
+    width: root.shown ? self.preferred-width : 0px;
+
+    WindowButton {
+        icon: Icons.minus;
+        name: "Minimize";
+        clicked => { WindowCtl.minimize(); }
+    }
+
+    if WindowCtl.resizable : WindowButton {
+        property <bool> shown: root.shown;
+        function report() {
+            WindowCtl.maximize-area(self.absolute-position.x / 1px, self.absolute-position.y / 1px,
+                self.shown ? self.width / 1px : 0, self.height / 1px);
+        }
+        icon: WindowCtl.maximized ? Icons.copy : Icons.square;
+        name: WindowCtl.maximized ? "Restore" : "Maximize";
+        clicked => { WindowCtl.toggle-maximize(); }
+        init => { self.report(); }
+        changed absolute-position => { self.report(); }
+        changed height => { self.report(); }
+        changed shown => { self.report(); }
+    }
+
+    WindowButton {
+        icon: Icons.x;
+        name: "Close";
+        hover-background: Tokens.button-danger-bg;
+        pressed-background: Tokens.button-danger-bg-active;
+        hover-text: Tokens.button-danger-text;
+        clicked => { WindowCtl.close(); }
+    }
+}
+
+// The Language button and its menu: one row per language, the current one checked.
+component LanguageMenu inherits Rectangle {
+    property <[string]> names: ["English", "Português"];
+    out property <bool> is-open: menu.menu-open;
+
+    width: Tokens.size-control-sm;
+    height: Tokens.size-control-sm;
+
+    pure function choice(index: int) -> MenuItem {
+        return { id: "\{index}", kind: MenuItemKind.action, label: root.names[index], mark: UiPalette.none, color: UiPalette.none, checked: WindowCtl.language-index == index ? CheckState.checked : CheckState.unchecked };
+    }
+
+    public function close() { menu.close(); }
+    public function toggle() { menu.toggle(); }
+
+    menu := Menu {
+        accessible-name: "Language";
+        menu-width: 180px;
+        menu-max-width: 180px;
+        align-end: true;
+        trigger << StatusButton {
+            width: Tokens.size-control-sm;
+            height: Tokens.size-control-sm;
+            icon: "lucide:languages";
+            aria-label: "Language";
+            tooltip: "Language";
+        }
+        items: [root.choice(0), root.choice(1)];
+        selected(id) => {
+            menu.close();
+            WindowCtl.language-index = id == "1" ? 1 : 0;
+            WindowCtl.language-picked(WindowCtl.language-index);
+        }
+    }
+}
+
+// The shell's buttons for the title bar: Shortcuts, Language, Theme, Full screen and Pin. The window opens its shortcut list on
+// `shortcuts-clicked`; the rest goes to `WindowCtl`. Pin is there only where the app draws its own window.
+export component WindowTools inherits HorizontalLayout {
+    callback shortcuts-clicked();
+    out property <bool> language-open: language.is-open;
+
+    padding-top: (Tokens.component-toolbar-height - Tokens.size-control-sm) / 2;
+    padding-bottom: self.padding-top;
+    spacing: Tokens.space-1;
+
+    public function close-language() { language.close(); }
+    public function toggle-language() { language.toggle(); }
+
+    shortcuts := StatusButton {
+        icon: "lucide:keyboard";
+        aria-label: "Shortcuts";
+        tooltip: "Shortcuts";
+        click => {
+            // Focus the button first, so the shortcuts dialog gives focus back to it when it closes.
+            shortcuts.focus-me();
+            root.shortcuts-clicked();
+        }
+    }
+
+    language := LanguageMenu { }
+
+    StatusButton {
+        icon: WindowCtl.theme-icon;
+        aria-label: WindowCtl.theme-label;
+        tooltip: WindowCtl.theme-label;
+        click => { WindowCtl.theme-clicked(); }
+    }
+
+    StatusButton {
+        icon: WindowCtl.full-screen ? "lucide:minimize" : "lucide:maximize";
+        aria-label: WindowCtl.full-screen ? "Leave full screen" : "Full screen";
+        tooltip: WindowCtl.full-screen ? "Leave full screen (F11)" : "Full screen (F11)";
+        click => { WindowCtl.toggle-full-screen(); }
+    }
+
+    if WindowCtl.custom-frame : StatusButton {
+        icon: "lucide:pin";
+        aria-label: WindowCtl.pinned ? "Unpin window (F12)" : "Pin window on top (F12)";
+        tooltip: self.aria-label;
+        active: WindowCtl.pinned;
+        click => { WindowCtl.pinned = !WindowCtl.pinned; }
+    }
+}
+
+// The bar at the top of the window: the app's logo and name, the children at the right, then the window buttons. Dragging it
+// anywhere else moves the window. A window places it after everything it has to cover. What goes in the middle (a search box, a
+// file name) is an element of the window's own, placed at `middle-x`, `middle-width` wide: centred on the window, `middle-room`
+// wide where there is that much.
+export component TitleBar inherits Rectangle {
+    // The app's logo, and its short name beside it ("Space").
+    in property <image> logo;
+    in property <string> app-name;
+    in property <length> middle-room: 0px;
+    property <length> middle-from: start-group.x + start-group.width + Tokens.space-3;
+    property <length> middle-to: end-group.x - Tokens.space-3;
+    out property <length> middle-width: max(0px, min(root.middle-room, root.middle-to - root.middle-from));
+    out property <length> middle-x: max(root.middle-from, min(root.middle-to - root.middle-width, (root.width - root.middle-width) / 2));
+
+    x: 0px;
+    y: 0px;
+    width: 100%;
+    height: WindowCtl.bar-height;
+    visible: self.height > 0px;
+    background: Tokens.surface-raised;
+
+    WindowDragArea { }
+
+    start-group := HorizontalLayout {
+        x: Tokens.space-3;
+        width: self.preferred-width;
+        spacing: Tokens.space-2;
+
+        VerticalLayout {
+            alignment: center;
+            Image {
+                width: Tokens.icon-medium;
+                height: Tokens.icon-medium;
+                source: root.logo;
+            }
+        }
+        Text {
+            text: root.app-name;
+            color: Tokens.text-primary;
+            font-family: Type.body-strong.family;
+            font-size: Type.body-strong.size;
+            font-weight: Type.body-strong.weight;
+            vertical-alignment: center;
+        }
+    }
+
+    end-group := HorizontalLayout {
+        x: parent.width - self.width;
+        width: self.preferred-width;
+        spacing: Tokens.space-2;
+
+        @children
+
+        WindowButtons { }
+    }
+
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Tokens.border-subtle;
+    }
+}
+
+// The window: no frame of the system's where the app draws its own, edges that resize it, and the state its popups and tooltips
+// need. The tooltips draw above the children. It has no bar of its own: a window places a TitleBar.
+export component FrameWindow inherits Window {
+    // The height its TitleBar takes at the top (0 for none).
+    in property <length> bar-height: Tokens.component-toolbar-height;
+    // False for a window of a fixed size: it has no maximise button and no edges to drag.
+    in property <bool> resizable: true;
+    property <length> shown-height: root.bar-height;
+
+    background: Tokens.surface-base;
+    default-font-family: Type.body.family;
+    default-font-size: Type.body.size;
+    no-frame: WindowCtl.custom-frame;
+    resize-border-width: WindowCtl.custom-frame && root.resizable && !WindowCtl.maximized && !WindowCtl.full-screen ? 6px : 0px;
+    always-on-top: WindowCtl.pinned;
+
+    // Popups flip and clamp inside the window on both axes (the Popover, Menu and Tooltip read these).
+    init => {
+        WindowCtl.bar-height = root.bar-height;
+        WindowCtl.resizable = root.resizable;
+        Ui.viewport-width = root.width;
+        Ui.viewport-height = root.height;
+        TooltipBounds.width = root.width;
+        TooltipBounds.height = root.height;
+        WindowCtl.resized();
+    }
+    changed shown-height => { WindowCtl.bar-height = root.shown-height; }
+    changed width => {
+        Ui.viewport-width = root.width;
+        TooltipBounds.width = root.width;
+        WindowCtl.resized();
+    }
+    changed height => {
+        Ui.viewport-height = root.height;
+        TooltipBounds.height = root.height;
+        WindowCtl.resized();
+    }
+
+    @children
+
+    TooltipOverlay {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+
+    if WindowCtl.outline && !WindowCtl.maximized && !WindowCtl.full-screen : Rectangle {
+        border-width: 1px;
+        border-color: Tokens.border-subtle;
+    }
+}

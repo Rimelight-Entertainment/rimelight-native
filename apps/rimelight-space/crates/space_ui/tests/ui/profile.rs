@@ -8,6 +8,7 @@ use std::time::Duration;
 use slint::Model;
 use space_client::error::ClientError;
 use space_proto::people::{OrgNode, PersonProfile, PersonSummary, PersonalInfo, Profile};
+use space_ui::slint_ui::Shell;
 use space_ui::slint_ui::{PageLoadState, ProfileDraft, app_shell};
 use space_ui::theme::ThemeMode;
 
@@ -287,7 +288,7 @@ pub fn profile_org_links_and_the_avatar_menu_open_profiles() {
 
     // The avatar menu's Profile row opens the signed-in person's own profile.
     ui.set_user_id(CEO.into());
-    ui.invoke_profile_clicked();
+    ui.global::<Shell>().invoke_profile_clicked();
     assert_eq!(ui.get_page_route(), format!("/company/employees/{CEO}"));
 }
 

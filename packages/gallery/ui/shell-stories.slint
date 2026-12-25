@@ -13,7 +13,8 @@ import { TabStrip } from "@rimelight_ui/components/tabs.slint";
 import { SplitPane } from "@rimelight_shell/components/split-pane.slint";
 import { CommandPalette } from "@rimelight_ui/components/command-palette.slint";
 import { CommandItem } from "@rimelight_design/generated/structs.slint";
-import { StatusBar, StatusTimer, StatusJobs, StatusButton, StatusZoom, StatusLanguage, StatusClock } from "@rimelight_shell/components/status-bar.slint";
+import { StatusBar, StatusTimer, StatusJobs, StatusButton, StatusZoom, StatusClock } from "@rimelight_shell/components/status-bar.slint";
+import { TitleBar, WindowTools } from "@rimelight_shell/window-frame.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { ShortcutsDialog } from "@rimelight_ui/components/shortcuts-dialog.slint";
@@ -182,8 +183,8 @@ export component CommandPaletteStory inherits VerticalLayout {
     }
 }
 
-// Status bar (S9.3; OQ18): a running timer with background jobs, and the idle bar (no timer, no jobs). The shell controls on
-// the right report clicks only. The gallery shows it as Shell / Status bar.
+// Title bar and status bar (S9.3; OQ18): the bars at the top and the bottom of every app window. The status bar is drawn with a
+// running timer and background jobs, and idle (no timer, no jobs). The gallery shows it as Shell / Title bar and status bar.
 
 export component StatusBarStory inherits VerticalLayout {
     in property <bool> pt: false;
@@ -191,6 +192,20 @@ export component StatusBarStory inherits VerticalLayout {
 
     spacing: Tokens.space-6;
     alignment: start;
+
+    ShellHeading { text: "Title bar"; }
+
+    // The window's own buttons (minimise, maximise, close) are drawn only in an app that draws its frame.
+    Rectangle {
+        height: Tokens.component-toolbar-height;
+
+        TitleBar {
+            height: parent.height;
+            app-name: "Space";
+
+            WindowTools { }
+        }
+    }
 
     ShellHeading { text: "Status bar"; }
 
@@ -206,16 +221,14 @@ export component StatusBarStory inherits VerticalLayout {
         }
         Rectangle { horizontal-stretch: 1; }
         StatusZoom { }
-        StatusButton { icon: "keyboard"; label: "Shortcuts"; tooltip: "Shortcuts"; }
-        StatusLanguage { }
-        StatusButton { icon: "monitor"; label: "Theme: system"; tooltip: "Theme: system"; }
+        StatusButton { icon: "video"; aria-label: "Record"; tooltip: "Record"; }
         StatusClock { text: "14:05"; }
     }
 
     StatusBar {
         width: 100%;
         Rectangle { horizontal-stretch: 1; }
-        StatusButton { icon: "keyboard"; label: "Shortcuts"; tooltip: "Shortcuts"; }
+        StatusClock { text: "14:05"; }
     }
 }
 

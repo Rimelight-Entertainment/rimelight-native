@@ -6,6 +6,7 @@
 
 use slint::{ComponentHandle as _, Model as _};
 use space_nav::{Area, pages_in, parse};
+use space_ui::slint_ui::Shell;
 use space_ui::slint_ui::app_shell::{self, App};
 use space_ui::slint_ui::shell::sidebar_entries;
 use space_ui::slint_ui::{AppWindow, TileGroup};
@@ -39,17 +40,21 @@ fn title_of(route: &str) -> String {
 
 /// Shows a Home route in the focused group, as a sidebar click does.
 fn navigate(app: &App, route: &str) {
-    app.ui.invoke_sidebar_activated(row_of(route));
+    app.ui
+        .global::<Shell>()
+        .invoke_sidebar_activated(row_of(route));
 }
 
 /// Opens a Home route in a new tab of the focused group, as a Ctrl+click does.
 fn open_in_new_tab(app: &App, route: &str) {
-    app.ui.invoke_sidebar_opened_in_new_tab(row_of(route));
+    app.ui
+        .global::<Shell>()
+        .invoke_sidebar_opened_in_new_tab(row_of(route));
 }
 
 /// The tile groups of the active workspace, in model order.
 fn groups(ui: &AppWindow) -> Vec<TileGroup> {
-    ui.get_tile_groups().iter().collect()
+    ui.global::<Shell>().get_tile_groups().iter().collect()
 }
 
 /// The id of the focused group.
@@ -77,13 +82,17 @@ fn group(ui: &AppWindow, id: i32) -> TileGroup {
 /// Right-clicks tab `index` of group `id`, then picks `item` from its menu.
 fn pick_on_tab(app: &App, id: i32, index: i32, item: &str) {
     app.ui
+        .global::<Shell>()
         .invoke_tile_tab_context_requested(id, index, 0.0, 0.0);
-    app.ui.invoke_open_tab_menu_picked(index, item.into());
+    app.ui
+        .global::<Shell>()
+        .invoke_open_tab_menu_picked(index, item.into());
 }
 
 /// Whether the menu row `id` is enabled, or `None` when the menu has no such row.
 fn menu_enabled(ui: &AppWindow, id: &str) -> Option<bool> {
-    ui.get_open_tab_menu()
+    ui.global::<Shell>()
+        .get_open_tab_menu()
         .iter()
         .find(|item| item.id.as_str() == id)
         .map(|item| !item.disabled)
@@ -103,7 +112,7 @@ pub fn tile_groups_render_focus_split_resize_and_switch() {
     let ui = &app.ui;
     ui.show().expect("show the window");
     // The page area's size, as the window reports it. The bar is 6 px thick, so a 1000 px area splits in half at 497 px.
-    ui.invoke_tile_area_resized(1000.0, 600.0);
+    ui.global::<Shell>().invoke_tile_area_resized(1000.0, 600.0);
 
     // One group renders as before: one strip over the page, no bars, and back and forward work.
     let one = groups(ui);
@@ -112,7 +121,7 @@ pub fn tile_groups_render_focus_split_resize_and_switch() {
     assert_eq!(one[0].w, 1000.0, "the group fills the page area");
     assert_eq!(one[0].h, 600.0, "the group fills the page area");
     assert_eq!(
-        ui.get_tile_handles().row_count(),
+        ui.global::<Shell>().get_tile_handles().row_count(),
         0,
         "one group has no bars"
     );
@@ -122,14 +131,17 @@ pub fn tile_groups_render_focus_split_resize_and_switch() {
         "the start page is the only tab"
     );
     navigate(&app, routes[0]);
-    assert!(ui.get_can_back(), "a navigation can go back");
-    ui.invoke_back_requested();
+    assert!(
+        ui.global::<Shell>().get_can_back(),
+        "a navigation can go back"
+    );
+    ui.global::<Shell>().invoke_back_requested();
     assert_eq!(
         ui.get_page_route().as_str(),
         START,
         "back returns to the start page"
     );
-    ui.invoke_forward_requested();
+    ui.global::<Shell>().invoke_forward_requested();
     assert_eq!(
         ui.get_page_route().as_str(),
         routes[0],
@@ -155,12 +167,13 @@ pub fn tile_groups_render_focus_split_resize_and_switch() {
     assert_eq!(focused_id(ui), 1, "the new group is focused");
     assert!(two[1].x > two[0].x, "the new group is to the right");
     assert_eq!(
-        ui.get_tile_handles().row_count(),
+        ui.global::<Shell>().get_tile_handles().row_count(),
         1,
         "one bar between two groups"
     );
     assert!(
-        ui.get_tile_handles()
+        ui.global::<Shell>()
+            .get_tile_handles()
             .row_data(0)
             .expect("one bar")
             .vertical_bar,
@@ -168,7 +181,7 @@ pub fn tile_groups_render_focus_split_resize_and_switch() {
     );
 
     // A click on the first group focuses it, and the sidebar click then acts on that group only.
-    ui.invoke_tile_group_focused(0);
+    ui.global::<Shell>().invoke_tile_group_focused(0);
     assert_eq!(focused_id(ui), 0, "the click focuses the first group");
     let second_before = labels(&group(ui, 1));
     navigate(&app, routes[2]);
@@ -189,9 +202,13 @@ pub fn tile_groups_render_focus_split_resize_and_switch() {
     );
 
     // Closing the only tab of group 1 collapses the split, and group 0 takes the space.
-    ui.invoke_tile_tab_closed(1, 0);
+    ui.global::<Shell>().invoke_tile_tab_closed(1, 0);
     assert_eq!(groups(ui).len(), 1, "the empty group closes");
-    assert_eq!(ui.get_tile_handles().row_count(), 0, "the bar goes with it");
+    assert_eq!(
+        ui.global::<Shell>().get_tile_handles().row_count(),
+        0,
+        "the bar goes with it"
+    );
     assert_eq!(
         group(ui, 0).w,
         1000.0,
@@ -202,13 +219,15 @@ pub fn tile_groups_render_focus_split_resize_and_switch() {
     open_in_new_tab(&app, routes[3]);
     split_right(&app, 0, 1);
     assert_eq!(groups(ui).len(), 2, "two groups again");
-    ui.invoke_tile_handle_dragged(0, 250.0, 300.0);
+    ui.global::<Shell>()
+        .invoke_tile_handle_dragged(0, 250.0, 300.0);
     let dragged = group(ui, 0).w;
     assert!(
         (240.0..=255.0).contains(&dragged),
         "a drag to x = 250 gives the first group about 250 px, got {dragged}"
     );
-    ui.invoke_tile_handle_dragged(0, 0.0, 300.0);
+    ui.global::<Shell>()
+        .invoke_tile_handle_dragged(0, 0.0, 300.0);
     let clamped = group(ui, 0).w;
     assert!(
         (clamped - 99.4).abs() < 1.0,
@@ -218,18 +237,19 @@ pub fn tile_groups_render_focus_split_resize_and_switch() {
     // The six-group cap: split until six groups exist, then Split right and Split down are disabled.
     while groups(ui).len() < 6 {
         open_in_new_tab(&app, routes[4]);
-        let index = ui.get_open_tabs().row_count() as i32 - 1;
+        let index = ui.global::<Shell>().get_open_tabs().row_count() as i32 - 1;
         split_right(&app, focused_id(ui), index);
         assert!(groups(ui).len() <= 6, "the layout never passes the cap");
     }
     assert_eq!(groups(ui).len(), 6, "six groups");
     assert_eq!(
-        ui.get_tile_handles().row_count(),
+        ui.global::<Shell>().get_tile_handles().row_count(),
         5,
         "five bars between six groups"
     );
     open_in_new_tab(&app, routes[5]);
-    ui.invoke_tile_tab_context_requested(focused_id(ui), 1, 0.0, 0.0);
+    ui.global::<Shell>()
+        .invoke_tile_tab_context_requested(focused_id(ui), 1, 0.0, 0.0);
     assert_eq!(
         menu_enabled(ui, "split_right"),
         Some(false),
@@ -240,7 +260,8 @@ pub fn tile_groups_render_focus_split_resize_and_switch() {
         Some(false),
         "Split down is disabled at the cap"
     );
-    ui.invoke_open_tab_menu_picked(1, "split_down".into());
+    ui.global::<Shell>()
+        .invoke_open_tab_menu_picked(1, "split_down".into());
     assert_eq!(
         groups(ui).len(),
         6,
@@ -248,16 +269,16 @@ pub fn tile_groups_render_focus_split_resize_and_switch() {
     );
 
     // Each workspace has its own groups: a new workspace has one, and switching back brings the six back.
-    ui.invoke_new_workspace_requested();
+    ui.global::<Shell>().invoke_new_workspace_requested();
     assert_eq!(groups(ui).len(), 1, "a new workspace has one group");
-    ui.invoke_workspace_activated(0);
+    ui.global::<Shell>().invoke_workspace_activated(0);
     assert_eq!(
         groups(ui).len(),
         6,
         "switching back swaps in the first workspace's groups"
     );
     assert_eq!(
-        ui.get_workspace_tabs().row_count(),
+        ui.global::<Shell>().get_workspace_tabs().row_count(),
         2,
         "two workspaces are open"
     );

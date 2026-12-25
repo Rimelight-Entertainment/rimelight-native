@@ -6,6 +6,7 @@ import { ButtonVariant, ButtonActiveVariant, Size } from "@rimelight_design/gene
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
+import { WindowCtl } from "@rimelight_shell/window-frame.slint";
 import { MediaStatusBar } from "widgets.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
 import { PopoverSide } from "@rimelight_design/generated/enums.slint";
@@ -123,8 +124,8 @@ export component MediaPage inherits Rectangle {
     background: Player.media-title == "" ? Tokens.surface-base : Tokens.extension-media-stage;
 
     // The trim row at the top (hidden in full screen) and the status bar at the bottom; the picture sits between.
-    property <length> top-h: (Player.trim-mode && !Shell.full-screen) ? Tokens.component-action-row-height : 0px;
-    property <length> area-h: Shell.full-screen ? root.height : root.height - bar.height - root.top-h;
+    property <length> top-h: (Player.trim-mode && !WindowCtl.full-screen) ? Tokens.component-action-row-height : 0px;
+    property <length> area-h: WindowCtl.full-screen ? root.height : root.height - bar.height - root.top-h;
     property <float> aspect: Player.video-w * 1.0 / max(1, Player.video-h);
     property <length> vw: min(root.width, root.area-h * root.aspect);
     property <length> vh: root.vw / root.aspect;
@@ -137,24 +138,24 @@ export component MediaPage inherits Rectangle {
     // below the waveform.
     property <length> seek-y: root.wave-h > 0px ? root.wave-h + Tokens.space-2 - 10px : 0px;
 
-    property <bool> bars-visible: !Shell.full-screen || (stage-ta.has-hover && stage-ta.mouse-y > self.height - 160px) || !Player.playing;
+    property <bool> bars-visible: !WindowCtl.full-screen || (stage-ta.has-hover && stage-ta.mouse-y > self.height - 160px) || !Player.playing;
     // The Details panel on the left takes 280px of the picture's width (none in full screen, like the bars).
-    property <length> info-w: (Player.show-info && !Shell.full-screen) ? 280px : 0px;
+    property <length> info-w: (Player.show-info && !WindowCtl.full-screen) ? 280px : 0px;
     // The Playlist panel sits right of the Details panel, also 280px (none in full screen).
-    property <length> playlist-w: (Player.playlist-on && !Shell.full-screen) ? 280px : 0px;
+    property <length> playlist-w: (Player.playlist-on && !WindowCtl.full-screen) ? 280px : 0px;
     // Everything the picture has to clear on the left: both panels.
     property <length> left-w: root.info-w + root.playlist-w;
 
     // The stage. Only double-click does something here (full screen): clicks never play or pause; the play button and
     // Space do that.
     stage-ta := TouchArea {
-        double-clicked => { Shell.toggle-full-screen(); }
+        double-clicked => { WindowCtl.toggle-full-screen(); }
     }
 
     if Player.has-video: Image {
         x: root.left-w;
         width: parent.width - root.left-w;
-        height: parent.height - root.top-h - (Shell.full-screen ? 0px : bar.height);
+        height: parent.height - root.top-h - (WindowCtl.full-screen ? 0px : bar.height);
         y: root.top-h;
         source: Player.frame;
         image-fit: contain;
@@ -201,7 +202,7 @@ export component MediaPage inherits Rectangle {
     }
 
     // Details: on the left of the picture, the same look as the picture's panel. Hidden in full screen.
-    if Player.show-info && !Shell.full-screen: Rectangle {
+    if Player.show-info && !WindowCtl.full-screen: Rectangle {
         x: root.playlist-w;
         y: root.top-h;
         width: 280px;
@@ -222,7 +223,7 @@ export component MediaPage inherits Rectangle {
 
     // Playlist: the other files of the same kind in the folder, in order, right of Details. The row of the file playing
     // is highlighted. Hidden in full screen.
-    if Player.playlist-on && !Shell.full-screen: Rectangle {
+    if Player.playlist-on && !WindowCtl.full-screen: Rectangle {
         x: 0;
         y: root.top-h;
         width: 280px;
@@ -305,7 +306,7 @@ export component MediaPage inherits Rectangle {
 
     // The trim row (an edit in progress): the kept range on the left, Cancel and the save on the right. The tab's
     // ToolbarRow (MediaSlot) holds the Trim and snapshot buttons. Shown only while trimming; hidden in full screen.
-    if Player.trim-mode && !Shell.full-screen: ActionRow {
+    if Player.trim-mode && !WindowCtl.full-screen: ActionRow {
         y: 0;
         show-confirm: true;
         confirm-text: Player.exporting ? "Saving…" : "Save trimmed copy";

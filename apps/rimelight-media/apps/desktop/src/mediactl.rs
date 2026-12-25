@@ -677,7 +677,7 @@ pub fn leaving(app: &Rc<App>) {
     if player_ui(app).get_has_video() {
         pause(app);
     }
-    if app.ui.global::<ui::Shell>().get_full_screen() {
+    if app.ui.global::<ui::WindowCtl>().get_full_screen() {
         crate::app::toggle_full_screen(app);
     }
 }

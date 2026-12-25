@@ -28,17 +28,6 @@ fn hwnd_of(window: &slint::Window) -> Option<isize> {
         .flatten()
 }
 
-/// Sets the window's always-on-top level. The status bar Pin button calls it through the shell's pin hook, and the pop-out
-/// window through `set_always_on_top`.
-pub fn set_on_top(window: &slint::Window, on: bool) {
-    let level = if on {
-        WindowLevel::AlwaysOnTop
-    } else {
-        WindowLevel::Normal
-    };
-    let _ = window.with_winit_window(|w| w.set_window_level(level));
-}
-
 impl PopoutPlatform for DesktopPopout {
     fn set_click_through(&self, window: &slint::Window, on: bool) -> bool {
         window
@@ -63,7 +52,12 @@ impl PopoutPlatform for DesktopPopout {
     }
 
     fn set_always_on_top(&self, window: &slint::Window, on: bool) {
-        set_on_top(window, on);
+        let level = if on {
+            WindowLevel::AlwaysOnTop
+        } else {
+            WindowLevel::Normal
+        };
+        let _ = window.with_winit_window(|w| w.set_window_level(level));
     }
 
     fn set_always_on_bottom(&self, window: &slint::Window, on: bool) -> bool {

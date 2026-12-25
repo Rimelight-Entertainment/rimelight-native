@@ -1,0 +1,289 @@
+// The state of the shell window (app-shell.slint): what the Rust side fills, and what the shell asks for. The parts of the shell
+// read it directly, so an app passes nothing through its own window. Rust reaches it as `window.global::<Shell>()`.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { BreadcrumbItem, TabStripItem, RailItem, RailBadge, CommandItem, QuickCategory, ToastItem, MenuItem } from "@rimelight_design/generated/structs.slint";
+import { SidebarItem, ProjectChoice, SidebarSize } from "@rimelight_ui/components/sidebar.slint";
+import { ShortcutSection } from "@rimelight_ui/components/shortcuts-dialog.slint";
+import { UserPresence } from "components/account-menu.slint";
+import { JobItem } from "components/status-bar.slint";
+
+// One notification row of the bell's panel. `unread` draws the dot; `route` is the page a click opens ("" for none); `time` is the
+// relative time the host wrote. Space passes no rows.
+export struct NotificationRow {
+    id: string,
+    title: string,
+    body: string,
+    time: string,
+    route: string,
+    unread: bool,
+}
+
+// A tile group (planned feature B, tiles; `PROJECT.md section 6.6` "Tile groups"): its rectangle in the page area, its own
+// page tab strip (`tabs`, `active`, `pinned-count`) and the icon of its active page. Rust fills the list with
+// `TileLayout::layout_rects`. `focused` is true for the focused group.
+export struct TileGroup {
+    id: int,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    focused: bool,
+    // The icon name of the active page, looked up by Icons.icon-for.
+    icon: string,
+    tabs: [TabStripItem],
+    active: int,
+    pinned-count: int,
+    // The group's own page header (its active page): the title, the crumbs, and the header's controls.
+    title: string,
+    route: string,
+    crumbs: [BreadcrumbItem],
+    can-share: bool,
+    inspector-available: bool,
+}
+
+// One bar between two tile groups.
+export struct TileHandle {
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    vertical-bar: bool,
+}
+
+export global Shell {
+    // The phone layout: below the breakpoint the rail and the sidebar give way to the tab bar and the drawer. Set by the window.
+    in-out property <bool> phone: false;
+    // True on macOS: Cmd+K opens the palette there, Ctrl+K elsewhere.
+    in property <bool> mac-keys: false;
+    // True while a text field has the keyboard focus.
+    in-out property <bool> input-focused: TextInputInterface.text-input-focused;
+
+    // Rail and sidebar. `shell-area` is the active area (its index in the rail), `sidebar-selected` the highlighted row.
+    in property <[RailItem]> rail-items;
+    in property <[RailBadge]> rail-badges;
+    in-out property <int> shell-area: 0;
+    in property <[SidebarItem]> sidebar-rows;
+    in property <string> sidebar-title;
+    in property <string> sidebar-icon;
+    in-out property <int> sidebar-selected: -1;
+    in-out property <bool> sidebar-collapsed: false;
+    callback rail-activated(int);
+    callback sidebar-activated(int);
+    callback sidebar-toggled(int);
+    callback sidebar-opened-in-new-tab(int);
+    // The project switcher in the sidebar's header: the list (narrowed by the filter), the current project's key, and its
+    // picture, or its initials when it has none.
+    in property <bool> sidebar-switcher: false;
+    in property <[ProjectChoice]> project-choices;
+    in property <string> project-key;
+    in property <image> project-image;
+    in property <bool> project-has-image: false;
+    in property <string> project-initials;
+    callback project-filter-changed(string);
+    callback project-picked(string);
+    callback project-create-requested();
+
+    // The phone's tab bar and drawer: the first areas are tabs, the rest are listed under More, with the app's own tools.
+    in property <[RailItem]> tab-items;
+    in-out property <int> tab-selected: -1;
+    in-out property <bool> drawer-open: false;
+    in-out property <bool> more-view: false;
+    in property <[RailItem]> more-areas;
+    callback tab-activated(int);
+    callback more-area-activated(int);
+
+    // Page tabs and tile groups. `open-tabs` mirrors the focused group's strip; `tile-groups` are the groups of the active
+    // workspace, each with its strip and its active page; `tile-handles` are the bars between them.
+    in property <[TabStripItem]> open-tabs;
+    in-out property <int> open-active: 0;
+    in property <int> open-pinned-count: 0;
+    in property <[TileGroup]> tile-groups;
+    in property <[TileHandle]> tile-handles;
+    in property <bool> can-back: false;
+    in property <bool> can-forward: false;
+    in property <string> primary-action-label;
+    callback back-requested();
+    callback forward-requested();
+    callback primary-action-requested();
+    callback crumb-activated(int);
+    callback reopen-tab-requested();
+    callback tile-group-focused(int);
+    callback tile-tab-activated(int, int);
+    callback tile-tab-closed(int, int);
+    callback tile-tab-context-requested(int, int, float, float);
+    callback tile-handle-dragged(int, float, float);
+    callback tile-area-resized(float, float);
+    // A page tab dragged in a group's strip (the group, the tab, and the pointer in page area px), its release, and Escape.
+    callback tile-drag-moved(int, int, float, float);
+    callback tile-drag-dropped(int, int, float, float);
+    callback tile-drag-escaped();
+    // The drop preview of the group under the pointer, and the dragged tab's label at the pointer.
+    in property <int> drag-group: -1;
+    in property <int> drag-zone: 0;
+    in property <int> drag-mark: -1;
+    in property <bool> drag-refused: false;
+    in property <bool> tile-ghost-visible: false;
+    in property <string> tile-ghost-label;
+    in property <float> tile-ghost-x;
+    in property <float> tile-ghost-y;
+    in property <bool> tile-ghost-refused: false;
+
+    // The menus' rows. Rust fills the tab's and the workspace's for the one that was right-clicked, before the menu opens.
+    in property <[MenuItem]> open-tab-menu;
+    in property <[MenuItem]> share-items;
+    in property <[MenuItem]> page-menu-items;
+    in property <[MenuItem]> open-workspace-menu;
+    callback open-tab-menu-picked(int, string);
+    callback share-menu-picked(string);
+    callback page-menu-picked(string);
+    callback workspace-menu-picked(int, string);
+
+    // Workspaces. The strip shows one tab per open workspace; a sheet lists them on a phone, or where the strip is hidden.
+    in property <[TabStripItem]> workspace-tabs;
+    in property <int> workspace-active: -1;
+    in property <int> workspace-pinned-count: 0;
+    in property <int> workspace-drop-mark: -1;
+    in property <bool> workspace-can-add: true;
+    in property <bool> workspace-can-reopen: false;
+    in property <bool> show-workspace-strip: true;
+    out property <bool> no-workspace: root.workspace-tabs.length == 0;
+    out property <bool> show-switcher: root.phone || (!root.show-workspace-strip && root.workspace-tabs.length > 1);
+    callback workspace-activated(int);
+    callback workspace-closed(int);
+    callback workspace-drag-moved(int, float, float);
+    callback workspace-drag-dropped(int, float, float);
+    callback workspace-context-requested(int, float, float);
+    callback workspace-sheet-menu-requested(int, float, float);
+    callback workspace-renamed(int, string);
+    callback new-workspace-requested();
+    callback close-workspace-requested();
+    callback reopen-workspace-requested();
+    callback switch-workspace-requested(string);
+
+    // Layout: the tab row, the phone's top bar, and the top of the page area under them.
+    out property <length> workspace-height: root.phone ? 0px : SidebarSize.header-height;
+    out property <length> phone-bar-height: root.phone ? Tokens.size-control-md + Tokens.space-2 * 2 : 0px;
+    out property <length> page-top: root.workspace-height + root.phone-bar-height + 1px;
+
+    // The signed-in person, and the profile menu. An app with no account leaves the name empty.
+    in property <string> user-name;
+    in property <string> user-initials;
+    in property <string> user-email;
+    in-out property <UserPresence> presence: UserPresence.online;
+    callback profile-clicked();
+    callback about-clicked();
+    callback submit-feedback-clicked();
+    callback report-issue-clicked();
+    callback settings-clicked();
+    callback sign-out-clicked();
+    callback quit-clicked();
+    // The bell: its rows, and how many are unread.
+    in property <[NotificationRow]> notifications: [];
+    in property <int> notification-count: 0;
+    callback notifications-clicked();
+    callback notification-opened(string, string);
+    callback notification-dismissed(string);
+    callback notifications-read-all();
+
+    // About, Give Feedback, Report Issue and Settings: true while the dialog is open. A form's status is 0 nothing sent, 1 the
+    // issue page opened, 2 the browser could not be opened.
+    in-out property <bool> about-open: false;
+    in property <string> about-version;
+    in property <string> about-status;
+    in property <bool> about-can-check: false;
+    in property <bool> about-checking: false;
+    callback about-check-requested();
+    callback open-link(string);
+    in-out property <bool> feedback-open: false;
+    in-out property <int> feedback-status: 0;
+    in property <string> feedback-detail;
+    callback feedback-submitted(string, string);
+    in-out property <bool> report-open: false;
+    in-out property <int> report-status: 0;
+    in property <string> report-detail;
+    callback report-submitted(string, string);
+    in-out property <bool> settings-open: false;
+
+    // The quick action button. A raised `quick-menu-request` opens its menu.
+    in property <[QuickCategory]> quick-categories;
+    in property <int> quick-item-count: 0;
+    in-out property <int> quick-menu-request: 0;
+    callback quick-item-picked(string);
+
+    // Status bar: the clock, the zoom (50 to 150, neutral 100), the running timer and the background jobs. `zoom-applied` is
+    // the zoom the tokens use: every length scales, so each change lays the window out again.
+    in property <string> clock-text;
+    in-out property <float> zoom-percent: 100;
+    in-out property <float> zoom-applied: 100;
+    callback zoom-changed(float);
+    in property <bool> timer-running: false;
+    in property <string> timer-text;
+    in property <[JobItem]> jobs: [];
+
+    // The command palette. Rust fills and filters the rows.
+    in property <bool> palette-open: false;
+    in property <[CommandItem]> palette-rows: [];
+    in-out property <string> palette-query;
+    callback palette-requested();
+    callback palette-query-changed(string);
+    callback palette-picked(string);
+    callback palette-closed();
+
+    // Toasts, newest first. Rust owns the queue and its countdown (rimelight_ui_kit::toast).
+    in property <[ToastItem]> toasts: [];
+    callback toast-action(string);
+    callback toast-exit(string);
+
+    // The shortcuts list, from the keymap.
+    in property <[ShortcutSection]> shortcut-sections: [];
+
+    // Android's Back, after the overlays: Rust steps the active tab's history, and returns whether it did.
+    callback system-back() -> bool;
+    // A key press (its text, Ctrl, Alt, Shift, Meta), answered by the keymap in Rust: it returns whether a shortcut ran.
+    callback window-key(string, bool, bool, bool, bool) -> bool;
+    // The same after the focused control has had the key.
+    callback window-key-late(string, bool, bool, bool, bool) -> bool;
+
+    // The strip that gets the keyboard focus back when its menu closes (-1 the workspace strip, else a group's id).
+    in-out property <int> strip-to-refocus: -2;
+    in-out property <int> refocus-tick: 0;
+    // The strip with the keyboard focus (-2 when none has it), and its focused tab.
+    out property <int> strip-focus-owner: -2;
+    out property <int> strip-focus-tab: -1;
+    // The tooltip of a pinned tab, at the tab's place in the window.
+    out property <int> tip-owner: -2;
+    out property <bool> tip-shown: false;
+    out property <string> tip-text;
+    out property <length> tip-x;
+    out property <length> tip-y;
+    out property <string> pinned-tip-text: root.tip-shown ? root.tip-text : "";
+    in-out property <int> test-hover-tick: 0;
+
+    // A strip's pinned tooltip changed. A hide only clears the tooltip the same strip showed.
+    public function set-tip(owner: int, shown: bool, text: string, x: float, y: float) {
+        if (shown) {
+            root.tip-owner = owner;
+            root.tip-text = text;
+            root.tip-x = x * 1px;
+            root.tip-y = y * 1px;
+            root.tip-shown = true;
+        } else if (root.tip-owner == owner) {
+            root.tip-shown = false;
+        }
+    }
+
+    // A strip's keyboard focus changed. A page tab strip's focus also focuses its group, so Back, Forward and the sidebar act
+    // on it.
+    public function strip-focus-changed(owner: int, focused: bool, index: int) {
+        if (focused) {
+            root.strip-focus-owner = owner;
+            root.strip-focus-tab = index;
+            if (owner >= 0) {
+                root.tile-group-focused(owner);
+            }
+        } else if (root.strip-focus-owner == owner) {
+            root.strip-focus-owner = -2;
+            root.strip-focus-tab = -1;
+        }
+    }
+}

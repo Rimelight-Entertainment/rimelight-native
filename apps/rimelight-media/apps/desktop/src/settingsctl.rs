@@ -54,7 +54,7 @@ pub fn wire(app: &Rc<App>) {
     let s = settings(app);
     s.on_changed(|| with_app(save_from_ui));
     app.ui
-        .global::<ui::BarState>()
+        .global::<ui::WindowCtl>()
         .on_theme_clicked(|| with_app(cycle_theme));
     s.on_check_updates(|| with_app(|a| crate::app::check_updates(a, true)));
     s.on_open_releases(|| {
@@ -305,7 +305,7 @@ fn save_from_ui(app: &Rc<App>) {
     }
 }
 
-/// The status bar's theme button: system, then light, then dark, then system again. It sets the Settings page's theme and
+/// The title bar's theme button: system, then light, then dark, then system again. It sets the Settings page's theme and
 /// runs its change handler, which saves the preference and applies it.
 fn cycle_theme(app: &Rc<App>) {
     let next = match app.prefs.borrow().theme {
@@ -325,8 +325,6 @@ pub fn apply_theme(app: &Rc<App>) {
         _ => rimelight_ui_kit::theme::Mode::System,
     };
     ui::theme::set_mode(&app.ui, mode);
-    // The status bar's theme button shows the same mode.
-    app.ui.global::<ui::BarState>().set_theme(theme);
     // The tray menu is a Windows menu: it follows the same choice (1 like Windows, 2 dark, 3 light).
     rimelight_platform::set_menu_theme(match app.prefs.borrow().theme {
         0 => 3,

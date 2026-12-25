@@ -74,7 +74,7 @@ fn show_view(ui: &AppWindow, view: &OverviewView) {
 fn wire(ui: &AppWindow, controller: &OverviewController) {
     let state = ui.global::<OverviewState>();
 
-    // Overview's links go through the shell (`shell::Shell::navigate`, wired in `shell::run`).
+    // Overview's links go through the shell (`shell::AppShell::navigate`, wired in `shell::run`).
     let c = controller.clone();
     let weak = ui.as_weak();
     state.on_quick_task_submitted(move || {

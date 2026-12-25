@@ -4,8 +4,7 @@
 // - Choice: the row struct the track and subtitle lists fill (Rust builds it, ui::Choice).
 // - EmptyState: Open and New buttons, a file-kind tile and the Recent list in one fixed layout (the shared EmptyState has
 //   one action and no file tile). It also holds Media's file-kind tile colours and glyphs.
-// - MediaStatusBar: the shared rimelight_shell StatusBar with Media's wiring (BarState, no Record, the Ctrl+? list).
-// - BarState: Media's theme and language state for the status bar.
+// - MediaStatusBar: the bar at the bottom of a page, for the page's own row.
 // - ShortcutsCtl: the open flag of Media's shortcut list.
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { EmptyVariant } from "@rimelight_design/generated/enums.slint";
@@ -18,7 +17,6 @@ import { Button } from "@rimelight_ui/components/button.slint";
 import { FileKindTile } from "@rimelight_ui/components/tile.slint";
 import { ShortcutSection } from "@rimelight_ui/components/shortcuts-dialog.slint";
 import { RecentList, RecentItem, FileKindStyle, FileKindStyles } from "@rimelight_shell/components/recent-list.slint";
-import { StatusButton, StatusLanguage, StatusPin } from "@rimelight_shell/components/status-bar.slint";
 
 export struct Choice {
     label: string,
@@ -33,23 +31,8 @@ export global ShortcutsCtl {
     in-out property <[ShortcutSection]> sections: [];
 }
 
-// Media's bottom bar, from the shared status bar parts (rimelight_shell status-bar.slint): the page's own row (its tools,
-// file facts and picture zoom) fills the middle, then Pin, Full screen, Shortcuts, Language and Theme. It has no record button.
-// The Shortcuts button asks for the Ctrl+? list; Pin, the theme and the full screen button are answered by Rust (BarState).
-
-// The bar's own state. `theme` is 0 light, 1 dark, 2 system (the same as Settings.theme; Rust keeps it in step and handles
-// `theme-clicked`, which cycles it). `language-index` is 0 English, 1 Português; the translation is not wired yet.
-// `pinned` keeps the window on top of the others; every status bar shares it, and Rust applies it to the window on
-// `pin-toggled`.
-export global BarState {
-    in-out property <int> theme: 2;
-    in-out property <int> language-index: 0;
-    in-out property <bool> pinned: false;
-    callback theme-clicked();
-    callback fullscreen-clicked();
-    callback pin-toggled(bool);
-}
-
+// The bar at the bottom of a page: the page's own row (its tools, file facts and picture zoom). The window's tools (shortcuts,
+// language, theme, full screen and pin) are in the title bar.
 export component MediaStatusBar inherits Rectangle {
     height: Tokens.component-status-bar-height;
     background: Tokens.surface-raised;
@@ -58,48 +41,11 @@ export component MediaStatusBar inherits Rectangle {
 
     HorizontalLayout {
         padding-top: (Tokens.component-status-bar-height - Tokens.size-control-sm) / 2;
-        padding-bottom: (Tokens.component-status-bar-height - Tokens.size-control-sm) / 2;
+        padding-bottom: self.padding-top;
         padding-left: Tokens.space-2;
         padding-right: Tokens.space-4;
-        spacing: Tokens.space-2;
-
-        // The page's row: it fills the space before the shell's controls.
-        HorizontalLayout {
-            horizontal-stretch: 1;
-            spacing: Tokens.space-3;
-            @children
-        }
-
-        StatusButton {
-            icon: "lucide:maximize";
-            aria-label: "Fullscreen";
-            tooltip: "Fullscreen (F11)";
-            click => { BarState.fullscreen-clicked(); }
-        }
-
-        StatusButton {
-            icon: "lucide:keyboard";
-            aria-label: "Shortcuts";
-            tooltip: "Shortcuts";
-            click => { ShortcutsCtl.open = true; }
-        }
-
-        StatusLanguage {
-            language-index <=> BarState.language-index;
-        }
-
-        StatusButton {
-            icon: BarState.theme == 0 ? "lucide:sun" : (BarState.theme == 1 ? "lucide:moon" : "lucide:monitor");
-            aria-label: BarState.theme == 0 ? "Theme: light" : (BarState.theme == 1 ? "Theme: dark" : "Theme: system");
-            tooltip: self.aria-label;
-            click => { BarState.theme-clicked(); }
-        }
-
-        // Shared by every status bar (BarState.pinned); a click reaches the window through pin-toggled. Last of the group.
-        StatusPin {
-            pinned <=> BarState.pinned;
-            toggled(on) => { BarState.pin-toggled(on); }
-        }
+        spacing: Tokens.space-3;
+        @children
     }
 }
 

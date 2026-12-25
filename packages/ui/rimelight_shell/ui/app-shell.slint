@@ -1,25 +1,37 @@
-// App shell top bar (SF.4): the search input (opens the command palette), the notifications button and the avatar. The avatar
-// opens the profile menu (presence picker, Profile, About, Report Issue, Settings, Sign out). The host places and sizes it; the
-// presence is held by the host. Every control is centred vertically in the bar.
+// The shell window that Rimelight Space, Personal and Companion share, and its parts. `ShellWindow` is the frame window
+// (window-frame.slint) with the search, the shell buttons, the bell and the avatar in its title bar; under it the rail, the
+// sidebar, the tab row and the page column; and the menus, dialogs, drawers and shortcuts that belong to them. An app gives it
+// its pages (`pages`: a TileArea with a ShellTile for each tile group), and its status bar, Settings and
+// other dialogs as children. The state is in the `Shell` global (shell-state.slint), which Rust fills.
+import { Shell, NotificationRow, TileGroup, TileHandle } from "shell-state.slint";
+import { FrameWindow, TitleBar, WindowTools, WindowCtl } from "window-frame.slint";
+import { AboutModal, FeedbackDialog, ReportDialog } from "about.slint";
+import { StatusClock, StatusZoom } from "components/status-bar.slint";
+import { ShortcutsDialog } from "@rimelight_ui/components/shortcuts-dialog.slint";
+import { ContextMenu } from "@rimelight_ui/components/menu.slint";
+import { Slideover, SlideoverSize } from "@rimelight_ui/components/slideover.slint";
+import { PopoverTrigger } from "@rimelight_ui/components/popover.slint";
+import { ModalFooter } from "@rimelight_ui/components/modal.slint";
+import { ClipboardWriter } from "@rimelight_ui/components/clipboard-writer.slint";
+import { Tooltip, TooltipHub } from "@rimelight_ui/components/tooltip.slint";
+import { TooltipPlacement, SlideoverSide } from "@rimelight_design/generated/enums.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { ButtonVariant, Size, UiPalette, PopoverAlign } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
-import { BreadcrumbItem, TabStripItem, RailItem, RailBadge, CommandItem, QuickCategory, ToastItem } from "@rimelight_design/generated/structs.slint";
+import { BreadcrumbItem, RailItem } from "@rimelight_design/generated/structs.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Card } from "@rimelight_ui/components/card.slint";
 import { Avatar } from "@rimelight_ui/components/avatar.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { TabStrip } from "@rimelight_ui/components/tabs.slint";
-import { SidebarSize } from "@rimelight_ui/components/sidebar.slint";
+import { Sidebar, SidebarSize } from "@rimelight_ui/components/sidebar.slint";
 import { ProfileMenu, PresenceMark, UserPresence } from "@rimelight_shell/components/account-menu.slint";
 import { Rail } from "@rimelight_ui/components/rail.slint";
-import { Sidebar, SidebarItem, ProjectChoice } from "@rimelight_ui/components/sidebar.slint";
 import { CommandPalette } from "@rimelight_ui/components/command-palette.slint";
-import { JobItem } from "@rimelight_shell/components/status-bar.slint";
 import { TabBar } from "@rimelight_ui/components/tab-bar.slint";
 import { MoreDrawer } from "@rimelight_shell/components/more-drawer.slint";
 import { Toaster } from "@rimelight_ui/components/toaster.slint";
@@ -28,16 +40,7 @@ import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Modal, ModalHeader, ModalBody } from "@rimelight_ui/components/modal.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 
-// One notification row of the bell's panel. `unread` draws the dot; `route` is the page a click opens ("" for none); `time` is the
-// relative time the host wrote. Space passes no rows.
-export struct NotificationRow {
-    id: string,
-    title: string,
-    body: string,
-    time: string,
-    route: string,
-    unread: bool,
-}
+export { Shell, NotificationRow, TileGroup, TileHandle }
 
 // One row of the notifications panel: an unread dot, the title, the body, the relative time and a dismiss button. A click on the row
 // opens its route (`opened`); the button dismisses it (`dismissed`).
@@ -114,7 +117,7 @@ component NotificationItem inherits Rectangle {
     }
 }
 
-// The notifications panel, the content of the Popover under the bell (ShellTopBar). The header has "Mark all read"; each row is a
+// The notifications panel, the content of the Popover under the bell in the title bar. The header has "Mark all read"; each row is a
 // NotificationItem. Shared by every app: an app with no notifications passes no rows.
 export component ShellNotifications inherits VerticalLayout {
     in property <[NotificationRow]> rows;
@@ -170,127 +173,29 @@ export component ShellNotifications inherits VerticalLayout {
     }
 }
 
-export component ShellTopBar inherits Rectangle {
-    in property <bool> show-switcher;
-    in property <bool> phone;
-    in property <[TabStripItem]> workspace-tabs;
-    in property <string> user-name;
-    in property <string> user-initials;
-    in property <string> user-email;
-    in-out property <UserPresence> presence;
-    in property <length> profile-width;
-    // The notifications the bell lists, and how many of them are unread (the bell's badge).
-    in property <[NotificationRow]> notifications;
-    in property <int> notification-count;
+// The bell and the avatar, in the title bar (or the phone's top bar). The bell opens the notifications under it, with the unread
+// count over its corner. The avatar opens the profile menu (presence, Profile, About, Report Issue, Settings, Sign out).
+export component ShellAccount inherits HorizontalLayout {
     out property <bool> profile-open: profile.menu-open;
     out property <bool> notifications-open: notif.open;
     out property <string> avatar-initials: top-avatar.text;
-    out property <bool> has-notifications: notif.visible;
-    out property <bool> has-avatar: profile.visible;
 
-    callback open-workspace-sheet();
-    callback palette-requested();
-    callback notifications-clicked();
-    callback notification-opened(string, string);
-    callback notification-dismissed(string);
-    callback notifications-read-all();
-    callback profile-clicked();
-    callback about-clicked();
-    callback submit-feedback-clicked();
-    callback report-issue-clicked();
-    callback settings-clicked();
-    callback sign-out-clicked();
-    callback quit-clicked();
+    spacing: Tokens.space-2;
+    padding-top: Tokens.space-1;
+    padding-bottom: Tokens.space-1;
 
-    public function close-profile() {
-        profile.close();
-    }
+    public function close-profile() { profile.close(); }
+    public function toggle-profile() { profile.toggle(); }
+    public function close-notifications() { notif.hide(); }
 
-    public function close-notifications() {
-        notif.hide();
-    }
+    VerticalLayout {
+        alignment: center;
 
-    public function trigger-profile() {
-        profile.toggle();
-    }
-
-    background: Tokens.surface-raised;
-
-    HorizontalLayout {
-        width: 100%;
-        height: 100%;
-        padding-left: Tokens.space-2;
-        padding-right: Tokens.space-3;
-        padding-top: Tokens.space-2;
-        padding-bottom: Tokens.space-2;
-        spacing: Tokens.space-2;
-
-        Rectangle {
-            horizontal-stretch: 1;
-        }
-
-        // Workspace switcher (phone, and the web when the strip is hidden and two or more are open): a button
-        // that opens the workspace sheet. The count is drawn over the icon's corner.
-        if root.show-switcher : Rectangle {
-            width: Tokens.size-control-md;
-            height: Tokens.size-control-md;
-
-            Button {
-                width: parent.width;
-                height: parent.height;
-                icon: "layers";
-                aria-label: "Workspaces";
-                tooltip: "Workspaces";
-                variant: ButtonVariant.ghost;
-                click => { root.open-workspace-sheet(); }}
-
-            Text {
-                x: parent.width - self.width - Tokens.space-1;
-                y: Tokens.space-1;
-                text: root.workspace-tabs.length;
-                color: Tokens.text-primary;
-                font-family: Type.caption.family;
-                font-size: Type.caption.size;
-                font-weight: Type.caption.weight;
-            }
-        }
-
-        // Phone: a search button that opens the command palette, the same as Ctrl+K.
-        if root.phone : Button {
-            icon: "search";
-            aria-label: "Search";
-            tooltip: "Search";
-            variant: ButtonVariant.ghost;
-            click => { root.palette-requested(); }}
-
-        // Desktop: the search input, with the Ctrl K hint inside it. A click or Enter opens the command palette.
-        if !root.phone : Rectangle {
-            width: 240px;
-            Input {
-                width: 100%;
-                placeholder: UiStrings.search-placeholder;
-                aria-label: UiStrings.search-placeholder;
-                leading-icon: "search";
-                trailing << Text {
-                    text: "Ctrl K";
-                    color: Tokens.text-muted;
-                    font-size: Type.caption.size;
-                }
-                submit(value) => { root.palette-requested(); }
-            }
-            TouchArea {
-                mouse-cursor: pointer;
-                clicked => { root.palette-requested(); }
-            }
-        }
-
-        // The bell opens the notifications panel under it. The badge over its corner is the unread count.
         Rectangle {
             width: Tokens.size-control-md;
             height: Tokens.size-control-md;
 
-            // The notifications panel, under the bell. The popover owns the bell (the trigger); the panel's right edge is the
-            // bell's right edge (the bell sits left of the avatar slot).
+            // The panel's right edge is the bell's right edge (the bell sits left of the avatar).
             notif := Popover {
                 x: 0px;
                 y: 0px;
@@ -307,22 +212,22 @@ export component ShellTopBar inherits Rectangle {
                     aria-label: "Notifications";
                     tooltip: "Notifications";
                     variant: ButtonVariant.ghost;
-                    click => { root.notifications-clicked(); }
+                    click => { Shell.notifications-clicked(); }
                 }
 
                 ShellNotifications {
-                    rows: root.notifications;
-                    unread: root.notification-count;
+                    rows: Shell.notifications;
+                    unread: Shell.notification-count;
                     opened(id, route) => {
                         notif.hide();
-                        root.notification-opened(id, route);
+                        Shell.notification-opened(id, route);
                     }
-                    dismissed(id) => { root.notification-dismissed(id); }
-                    read-all => { root.notifications-read-all(); }
+                    dismissed(id) => { Shell.notification-dismissed(id); }
+                    read-all => { Shell.notifications-read-all(); }
                 }
             }
 
-            if root.notification-count > 0 : Rectangle {
+            if Shell.notification-count > 0 : Rectangle {
                 x: parent.width - self.width;
                 y: 0px;
                 width: Tokens.space-4;
@@ -333,7 +238,7 @@ export component ShellTopBar inherits Rectangle {
                 Text {
                     width: parent.width;
                     height: parent.height;
-                    text: root.notification-count > 99 ? "99+" : "\{root.notification-count}";
+                    text: Shell.notification-count > 99 ? "99+" : "\{Shell.notification-count}";
                     color: Tokens.button-danger-text;
                     font-family: Type.caption.family;
                     font-size: Type.caption.size;
@@ -343,241 +248,262 @@ export component ShellTopBar inherits Rectangle {
                 }
             }
         }
+    }
 
-        avatar-slot := Rectangle {
+    VerticalLayout {
+        alignment: center;
+
+        Rectangle {
             width: Tokens.size-control-md;
             height: Tokens.size-control-md;
 
-            // The profile menu, opened by the avatar. The avatar's button is its trigger; the panel is right-aligned under it
-            // and opens below the bar.
+            // The avatar's button is the menu's trigger; the panel is right-aligned under it.
             profile := ProfileMenu {
-                menu-width: root.profile-width;
-                user-name: root.user-name;
-                user-email: root.user-email;
-                user-initials: root.user-initials;
-                presence <=> root.presence;
-                profile-clicked => { root.profile-clicked(); }
-                about-clicked => { root.about-clicked(); }
-                submit-feedback-clicked => { root.submit-feedback-clicked(); }
-                report-issue-clicked => { root.report-issue-clicked(); }
-                settings-clicked => { root.settings-clicked(); }
-                sign-out-clicked => { root.sign-out-clicked(); }
-                quit-clicked => { root.quit-clicked(); }
+                menu-width: 264px;
+                user-name: Shell.user-name;
+                user-email: Shell.user-email;
+                user-initials: Shell.user-initials;
+                presence <=> Shell.presence;
+                profile-clicked => { Shell.profile-clicked(); }
+                about-clicked => {
+                    Shell.about-open = true;
+                    Shell.about-clicked();
+                }
+                submit-feedback-clicked => {
+                    Shell.feedback-open = true;
+                    Shell.submit-feedback-clicked();
+                }
+                report-issue-clicked => {
+                    Shell.report-open = true;
+                    Shell.report-issue-clicked();
+                }
+                settings-clicked => {
+                    Shell.settings-open = true;
+                    Shell.settings-clicked();
+                }
+                sign-out-clicked => { Shell.sign-out-clicked(); }
+                quit-clicked => { Shell.quit-clicked(); }
 
                 trigger << Button {
                     width: Tokens.size-control-md;
                     height: Tokens.size-control-md;
                     variant: ButtonVariant.ghost;
-                    aria-label: root.user-name == "" ? "Account" : "Account: \{root.user-name}";
+                    aria-label: Shell.user-name == "" ? "Account" : "Account: \{Shell.user-name}";
                 }
             }
 
             top-avatar := Avatar {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
-                alt: root.user-name;
-                text: root.user-initials;
+                alt: Shell.user-name;
+                text: Shell.user-initials;
                 icon: "user-round";
             }
 
-            if root.user-name != "" : PresenceMark {
+            if Shell.user-name != "" : PresenceMark {
                 x: parent.width - self.width - 2px;
                 y: parent.height - self.height - 2px;
-                presence: root.presence;
+                presence: Shell.presence;
             }
         }
     }
-
 }
 
-// The desktop tab row: the sidebar collapse button, Back and Forward, the workspace strip and its "+" button. The host (app.slint)
-// fills the models, answers the callbacks, and forwards the strip's tip and focus to its own tooltip and refocus state. The row
-// reports its strip and "+" geometry through `out` properties, for the test hooks.
-export component ShellTabRow inherits Rectangle {
-    in property <length> workspace-height;
-    in property <bool> phone;
-    in-out property <bool> sidebar-collapsed;
-    in property <bool> can-back;
-    in property <bool> can-forward;
-    in property <bool> mac-keys;
-    in property <bool> show-workspace-strip;
-    in property <bool> workspace-can-add;
-    in property <[TabStripItem]> workspace-tabs;
-    in property <int> workspace-active;
-    in property <int> workspace-pinned-count;
-    in property <int> workspace-drop-mark;
-    in property <bool> strip-refocus;
-    in property <int> refocus-tick;
-    in property <int> test-hover-tick;
+// The search box of the title bar, with the Ctrl K hint inside it. A click or Enter opens the command palette.
+export component ShellSearch inherits VerticalLayout {
+    alignment: center;
 
+    Rectangle {
+        height: Tokens.size-control-sm;
+
+        Input {
+            width: 100%;
+            size: Size.sm;
+            placeholder: UiStrings.search-placeholder;
+            aria-label: UiStrings.search-placeholder;
+            leading-icon: "search";
+            trailing << Text {
+                text: Shell.mac-keys ? "⌘ K" : "Ctrl K";
+                color: Tokens.text-muted;
+                font-size: Type.caption.size;
+            }
+            submit(value) => { Shell.palette-requested(); }
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { Shell.palette-requested(); }
+        }
+    }
+}
+
+// The button that opens the workspace sheet, with the count over the icon's corner.
+component WorkspaceSwitcher inherits VerticalLayout {
+    callback clicked();
+    alignment: center;
+
+    Rectangle {
+        width: Tokens.size-control-md;
+        height: Tokens.size-control-md;
+
+        Button {
+            width: parent.width;
+            height: parent.height;
+            icon: "layers";
+            aria-label: "Workspaces";
+            tooltip: "Workspaces";
+            variant: ButtonVariant.ghost;
+            click => { root.clicked(); }
+        }
+
+        Text {
+            x: parent.width - self.width - Tokens.space-1;
+            y: Tokens.space-1;
+            text: Shell.workspace-tabs.length;
+            color: Tokens.text-primary;
+            font-family: Type.caption.family;
+            font-size: Type.caption.size;
+            font-weight: Type.caption.weight;
+        }
+    }
+}
+
+// The desktop tab row, under the title bar: the sidebar collapse button, Back and Forward, the workspace strip and its "+" button.
+component ShellTabRow inherits Rectangle {
+    in-out property <bool> sidebar-collapsed;
     out property <length> strip-x;
     out property <length> strip-y;
     out property <length> strip-h;
     out property <length> plus-x: ws-plus.absolute-position.x;
     out property <length> plus-w: ws-plus.width;
     out property <bool> collapse-shown: collapse-btn.visible;
+    // The workspace strip's menu is asked for at a point of the window, and its keyboard focus goes back to the page.
+    callback menu-requested(int, length, length);
+    callback left();
 
-    callback back-requested();
-    callback forward-requested();
-    callback new-workspace-requested();
-    callback workspace-activated(int);
-    callback workspace-closed(int);
-    callback workspace-drag-moved(int, float, float);
-    callback workspace-drag-dropped(int, float, float);
-    callback workspace-context-requested(int, float, float);
-    callback workspace-leave-requested();
-    callback workspace-focus-changed(bool, int);
-    callback workspace-tip-changed(bool, string, float, float, float, float);
+    HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: Shell.workspace-height;
+        visible: !Shell.phone;
 
+        // Sidebar collapse, Back and Forward, at the left end of the tab row. The block takes the top bar's
+        // surface, so the ghost buttons sit on a background as they did in the top bar. The button stays in
+        // place when the sidebar opens or closes; only its label and icon state follow the sidebar.
+        Rectangle {
+            width: Shell.workspace-height * 3;
+            height: Shell.workspace-height;
+            background: Tokens.surface-raised;
 
-                    HorizontalLayout {
-                        x: 0px;
-                        y: 0px;
-                        width: parent.width;
-                        height: workspace-height;
-                        visible: !phone;
+            HorizontalLayout {
+                width: 100%;
+                height: 100%;
+                alignment: start;
 
-                        // Sidebar collapse, Back and Forward, at the left end of the tab row. The block takes the top bar's
-                        // surface, so the ghost buttons sit on a background as they did in the top bar. The button stays in
-                        // place when the sidebar opens or closes; only its label and icon state follow the sidebar.
-                        Rectangle {
-                            width: workspace-height * 3;
-                            height: workspace-height;
-                            background: Tokens.surface-raised;
+                collapse-btn := Button {
+                    width: Shell.workspace-height;
+                    height: Shell.workspace-height;
+                    icon: "panel-left";
+                    aria-label: Shell.sidebar-collapsed ? "Show sidebar" : "Collapse sidebar";
+                    tooltip: Shell.sidebar-collapsed ? "Show sidebar" : "Collapse sidebar";
+                    variant: ButtonVariant.ghost;
+                    class: "rounded-none";
+                    click => { Shell.sidebar-collapsed = !Shell.sidebar-collapsed; }}
 
-                            HorizontalLayout {
-                                width: 100%;
-                                height: 100%;
-                                alignment: start;
+                // Back and forward through the active page tab's history.
+                Button {
+                    width: Shell.workspace-height;
+                    height: Shell.workspace-height;
+                    icon: "arrow-left";
+                    aria-label: "Back";
+                    tooltip: "Back";
+                    disabled: !(Shell.can-back);
+                    variant: ButtonVariant.ghost;
+                    class: "rounded-none";
+                    click => { Shell.back-requested(); }}
 
-                                collapse-btn := Button {
-                                    width: workspace-height;
-                                    height: workspace-height;
-                                    icon: "panel-left";
-                                    aria-label: sidebar-collapsed ? "Show sidebar" : "Collapse sidebar";
-                                    tooltip: sidebar-collapsed ? "Show sidebar" : "Collapse sidebar";
-                                    variant: ButtonVariant.ghost;
-                                    class: "rounded-none";
-                                    click => { sidebar-collapsed = !sidebar-collapsed; }}
+                Button {
+                    width: Shell.workspace-height;
+                    height: Shell.workspace-height;
+                    icon: "arrow-right";
+                    aria-label: "Forward";
+                    tooltip: "Forward";
+                    disabled: !(Shell.can-forward);
+                    variant: ButtonVariant.ghost;
+                    class: "rounded-none";
+                    click => { Shell.forward-requested(); }}
+            }
+        }
 
-                                // Back and forward through the active page tab's history.
-                                Button {
-                                    width: workspace-height;
-                                    height: workspace-height;
-                                    icon: "arrow-left";
-                                    aria-label: "Back";
-                                    tooltip: "Back";
-                                    disabled: !(can-back);
-                                    variant: ButtonVariant.ghost;
-                                    class: "rounded-none";
-                                    click => { back-requested(); }}
+        ws-strip := TabStrip {
+            visible: Shell.show-workspace-strip;
+            changed absolute-position => {
+                strip-x = self.absolute-position.x;
+                strip-y = self.absolute-position.y;
+            }
+            changed height => { strip-h = self.height; }
+            test-hover-tick: Shell.test-hover-tick;
+            // As wide as its tabs, so the "+" button sits right after the last tab; it shrinks when they overflow.
+            horizontal-stretch: 0;
+            min-width: 0px;
+            preferred-width: self.content-width;
+            // The selected-tab treatment of the page-tab strip (raised tab, accent foot line), on the base
+            // surface, so the strip reads apart from the page-tab strip below it.
+            strip-background: Tokens.surface-base;
+            accent-underline: true;
+            // The sidebar context-header height, so the workspace row lines up with the sidebar header.
+            strip-height: SidebarSize.header-height;
+            tabs: Shell.workspace-tabs;
+            pinned-count: Shell.workspace-pinned-count;
+            active: Shell.workspace-active;
+            drop-mark: Shell.workspace-drop-mark;
+            accessible-name: "Workspaces";
+            refocus: Shell.strip-to-refocus == -1;
+            refocus-tick: Shell.refocus-tick;
+            leave-requested => { root.left(); }
+            focus-changed(focused, index) => { Shell.strip-focus-changed(-1, focused, index); }
+            tip-changed(shown, text, x, y, w, h) => { Shell.set-tip(-1, shown, text, x, y); }
+            activated(index) => { Shell.workspace-activated(index); }
+            closed(index) => { Shell.workspace-closed(index); }
+            drag-moved(index, x, y) => { Shell.workspace-drag-moved(index, x, y); }
+            drag-dropped(index, x, y) => { Shell.workspace-drag-dropped(index, x, y); }
+            context-requested(index, x, y) => {
+                root.menu-requested(index, x * 1px, y * 1px);
+            }
+        }
 
-                                Button {
-                                    width: workspace-height;
-                                    height: workspace-height;
-                                    icon: "arrow-right";
-                                    aria-label: "Forward";
-                                    tooltip: "Forward";
-                                    disabled: !(can-forward);
-                                    variant: ButtonVariant.ghost;
-                                    class: "rounded-none";
-                                    click => { forward-requested(); }}
-                            }
-                        }
+        ws-plus := Button {
+            visible: Shell.show-workspace-strip;
+            width: Shell.workspace-height;
+            height: Shell.workspace-height;
+            icon: "plus";
+            aria-label: "New workspace";
+            tooltip: "New workspace";
+            disabled: !(Shell.workspace-can-add);
+            variant: ButtonVariant.ghost;
+            class: "rounded-none";
+            click => { Shell.new-workspace-requested(); }}
 
-                        ws-strip := TabStrip {
-                            visible: show-workspace-strip;
-                            changed absolute-position => {
-                                strip-x = self.absolute-position.x;
-                                strip-y = self.absolute-position.y;
-                            }
-                            changed height => { strip-h = self.height; }
-                            test-hover-tick: test-hover-tick;
-                            // As wide as its tabs, so the "+" button sits right after the last tab; it shrinks when they overflow.
-                            horizontal-stretch: 0;
-                            min-width: 0px;
-                            preferred-width: self.content-width;
-                            // The selected-tab treatment of the page-tab strip (raised tab, accent foot line), on the base
-                            // surface, so the strip reads apart from the page-tab strip below it.
-                            strip-background: Tokens.surface-base;
-                            accent-underline: true;
-                            // The sidebar context-header height, so the workspace row lines up with the sidebar header.
-                            strip-height: SidebarSize.header-height;
-                            tabs: workspace-tabs;
-                            pinned-count: workspace-pinned-count;
-                            active: workspace-active;
-                            drop-mark: workspace-drop-mark;
-                            accessible-name: "Workspaces";
-                            refocus: strip-refocus;
-                            refocus-tick: refocus-tick;
-                            leave-requested => { workspace-leave-requested(); }
-                            focus-changed(focused, index) => { workspace-focus-changed(focused, index); }
-                            tip-changed(shown, text, x, y, w, h) => { workspace-tip-changed(shown, text, x, y, w, h); }
-                            activated(index) => { workspace-activated(index); }
-                            closed(index) => { workspace-closed(index); }
-                            drag-moved(index, x, y) => { workspace-drag-moved(index, x, y); }
-                            drag-dropped(index, x, y) => { workspace-drag-dropped(index, x, y); }
-                            context-requested(index, x, y) => {
-                                // Rust fills the menu for this workspace first, then the menu opens at the pointer.
-                                workspace-context-requested(index, x, y);
-                            }
-                        }
-
-                        ws-plus := Button {
-                            visible: show-workspace-strip;
-                            width: workspace-height;
-                            height: workspace-height;
-                            icon: "plus";
-                            aria-label: "New workspace";
-                            tooltip: "New workspace";
-                            disabled: !(workspace-can-add);
-                            variant: ButtonVariant.ghost;
-                            class: "rounded-none";
-                            click => { new-workspace-requested(); }}
-
-                        // Takes the rest of the row, so the strip and the "+" button stay at the left.
-                        Rectangle {
-                            horizontal-stretch: 1;
-                        }
-                    }
-}
-
-// A tile group (planned feature B, tiles; `PROJECT.md section 6.6` "Tile groups"): its rectangle in the page area, its own
-// page tab strip (`tabs`, `active`, `pinned-count`) and the icon of its active page. Rust fills the list with
-// `TileLayout::layout_rects` (src/slint_ui/tiles.rs). `focused` is true for the focused group.
-export struct TileGroup {
-    id: int,
-    x: float,
-    y: float,
-    w: float,
-    h: float,
-    focused: bool,
-    // The icon name of the active page, looked up by Icons.icon-for.
-    icon: string,
-    tabs: [TabStripItem],
-    active: int,
-    pinned-count: int,
-    // The group's own page header (its active page): the title, the crumbs, and the header's controls.
-    title: string,
-    route: string,
-    crumbs: [BreadcrumbItem],
-    can-share: bool,
-    inspector-available: bool,
+        // Takes the rest of the row, so the strip and the "+" button stay at the left.
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
 }
 
 // One tile group's chrome (T2a): the page header (crumbs, Share, More, Back, icon, title, primary action), the group's page tab
 // strip, the focus accent line, the drop preview, and the page slot. The host (app.slint) puts the group's page body in the
 // children, which fill the slot under the header. Every action is a callback; the host answers it for this group.
-export component ShellTileFrame inherits Rectangle {
+export component ShellTile inherits Rectangle {
     in property <TileGroup> group;
-    in property <bool> phone;
-    in property <bool> can-back;
-    in property <string> primary-action-label;
-    in property <bool> strip-refocus;
-    in property <int> refocus-tick;
-    in property <int> drop-mark: -1;
-    in property <int> drop-zone: 0;
-    in property <bool> drop-refused;
+    property <bool> phone: Shell.phone;
+    property <bool> can-back: Shell.can-back;
+    property <string> primary-action-label: Shell.primary-action-label;
+    property <bool> strip-refocus: Shell.strip-to-refocus == root.group.id;
+    property <int> refocus-tick: Shell.refocus-tick;
+    property <int> drop-mark: Shell.drag-group == root.group.id ? Shell.drag-mark : -1;
+    property <int> drop-zone: Shell.drag-group == root.group.id ? Shell.drag-zone : 0;
+    property <bool> drop-refused: Shell.drag-refused;
     // The inset of the page body (the children) inside the page slot. Space's pages pad themselves, so it stays 0.
     in property <length> body-padding: 0px;
     // The size of the page body: the frame less its strip, its header and the inset. A page in the children must size itself
@@ -587,20 +513,14 @@ export component ShellTileFrame inherits Rectangle {
     out property <length> body-width: max(0px, root.width - 2 * root.body-padding);
     out property <length> body-height: max(0px, root.height - Tokens.size-control-md - group-header.height - 2 * root.body-padding);
 
-    callback group-focused();
-    callback back-requested();
-    callback primary-action-requested();
-    callback crumb-picked(int);
+    // The menus belong to the window, and so does the keyboard focus when it leaves the strip.
+    callback tab-menu-requested(int, length, length);
     callback share-requested(length, length);
     callback page-menu-requested(length, length);
     callback strip-left();
-    callback strip-focus-changed(bool, int);
-    callback strip-tip-changed(bool, string, float, float, float, float);
-    callback tab-activated(int);
-    callback tab-closed(int);
-    callback tab-drag-moved(int, float, float);
-    callback tab-drag-dropped(int, float, float);
-    callback tab-context-requested(int, float, float);
+
+    // Every action is on this group, so it takes the focus first.
+    function focus-group() { Shell.tile-group-focused(root.group.id); }
 
     x: group.x * 1px;
     y: group.y * 1px;
@@ -611,7 +531,7 @@ export component ShellTileFrame inherits Rectangle {
                                     // Focus: a click on the group's page focuses it. Declared first, so the strip and the
                                     // page draw over it and their own clicks do not reach it.
                                     TouchArea {
-                                        clicked => { root.group-focused(); }
+                                        clicked => { root.focus-group(); }
                                     }
 
                                     group-strip := TabStrip {
@@ -626,16 +546,16 @@ export component ShellTileFrame inherits Rectangle {
                                         refocus: root.strip-refocus;
                                         refocus-tick: root.refocus-tick;
                                         leave-requested => { root.strip-left(); }
-                                        focus-changed(focused, index) => { root.strip-focus-changed(focused, index); }
-                                        tip-changed(shown, text, x, y, w, h) => { root.strip-tip-changed(shown, text, x, y, w, h); }
-                                        activated(index) => { root.tab-activated(index); }
-                                        closed(index) => { root.tab-closed(index); }
+                                        focus-changed(focused, index) => { Shell.strip-focus-changed(root.group.id, focused, index); }
+                                        tip-changed(shown, text, x, y, w, h) => { Shell.set-tip(root.group.id, shown, text, x, y); }
+                                        activated(index) => { Shell.tile-tab-activated(root.group.id, index); }
+                                        closed(index) => { Shell.tile-tab-closed(root.group.id, index); }
                                         // The strip reports in its own px; the group's offset makes them page area px.
-                                        drag-moved(index, x, y) => { root.tab-drag-moved(index, x, y); }
-                                        drag-dropped(index, x, y) => { root.tab-drag-dropped(index, x, y); }
+                                        drag-moved(index, x, y) => { Shell.tile-drag-moved(root.group.id, index, root.group.x + x, root.group.y + y); }
+                                        drag-dropped(index, x, y) => { Shell.tile-drag-dropped(root.group.id, index, root.group.x + x, root.group.y + y); }
                                         context-requested(index, x, y) => {
                                             // Rust focuses this group and fills the menu for the tab first, then the menu opens.
-                                            root.tab-context-requested(index, x, y);
+                                            root.tab-menu-requested(index, x * 1px, y * 1px);
                                         }
                                     }
 
@@ -677,7 +597,7 @@ export component ShellTileFrame inherits Rectangle {
                                                     horizontal-stretch: 1;
                                                     items: group.crumbs;
                                                     select(index) => {
-                                                        root.crumb-picked(index);
+                                                        root.focus-group(); Shell.crumb-activated(index);
                                                     }
                                                 }
 
@@ -690,7 +610,7 @@ export component ShellTileFrame inherits Rectangle {
                                                     size: Size.sm;
                                                     disabled: !(group.can-share);
                                                     click => {
-                                                        root.share-requested(share-btn.absolute-position.x, share-btn.absolute-position.y + share-btn.height);
+                                                        root.focus-group(); root.share-requested(share-btn.absolute-position.x, share-btn.absolute-position.y + share-btn.height);
                                                     }}
 
                                                 // The Inspector toggle is hidden until a real inspector exists: no panel reads
@@ -703,7 +623,7 @@ export component ShellTileFrame inherits Rectangle {
                                                     variant: ButtonVariant.ghost;
                                                     size: Size.sm;
                                                     click => {
-                                                        root.page-menu-requested(more-btn.absolute-position.x, more-btn.absolute-position.y + more-btn.height);
+                                                        root.focus-group(); root.page-menu-requested(more-btn.absolute-position.x, more-btn.absolute-position.y + more-btn.height);
                                                     }}
                                             }
 
@@ -721,7 +641,7 @@ export component ShellTileFrame inherits Rectangle {
                                                     variant: ButtonVariant.ghost;
                                                     size: Size.sm;
                                                     click => {
-                                                        root.back-requested();
+                                                        root.focus-group(); Shell.back-requested();
                                                     }}
 
                                                 // The page's icon, left of the title.
@@ -755,7 +675,7 @@ export component ShellTileFrame inherits Rectangle {
                                                     size: Size.sm;
                                                     aria-label: root.primary-action-label;
                                                     click => {
-                                                        root.primary-action-requested();
+                                                        root.focus-group(); Shell.primary-action-requested();
                                                     }}
 
                                             }
@@ -832,479 +752,90 @@ export component ShellTileFrame inherits Rectangle {
                                     }
 }
 
-// The shell frame of the desktop and phone windows (S9.4, SF.4): the rail and sidebar, the tab row, the top bar, the page column,
-// the quick action, the status bar, the phone tab bar and drawers, the command palette and the toasts. The host (AppWindow in
-// apps/rimelight-space/crates/space_ui/ui/app.slint) binds the properties below, answers the callbacks, and passes its page
-// content in as the children, which fill the page column. The names are the host names, so the host forwards each one as
-// `name: root.name` and `name(args) => { root.name(args); }`.
-export component AppShell inherits Rectangle {
-    width: 100%;
-    height: 100%;
+// The zoom group and the clock of the status bar, on the shell's state.
+export component ShellZoom inherits StatusZoom {
+    zoom-percent <=> Shell.zoom-percent;
+    zoom-changed(value) => { Shell.zoom-changed(value); }
+}
 
-    // The window phone state and the system bar insets (the phone layouts pad with them).
-    in property <bool> phone;
-    in property <length> inset-top;
-    in property <length> inset-bottom;
-    in property <length> inset-left;
-    in property <length> inset-right;
-    // Layout sizes the host computes: the tab row, the top bar, the page area top and the profile menu width.
-    in property <length> workspace-height;
-    in property <length> topbar-height;
-    in property <length> profile-width;
-    in property <length> page-top;
-    // Rail and sidebar.
-    in property <[RailItem]> rail-items;
-    in property <[RailBadge]> rail-badges;
-    in-out property <int> shell-area;
-    in property <[SidebarItem]> sidebar-rows;
-    in property <string> sidebar-title;
-    in property <string> sidebar-icon;
-    in property <bool> sidebar-switcher;
-    in property <[ProjectChoice]> project-choices;
-    in property <string> project-key;
-    in property <image> project-image;
-    in property <bool> project-has-image;
-    in property <string> project-initials;
-    in-out property <int> sidebar-selected;
-    in-out property <bool> sidebar-collapsed;
-    in property <bool> no-workspace;
-    // Phone tab bar and drawers.
-    in property <[RailItem]> tab-items;
-    in property <int> tab-selected;
-    in-out property <bool> drawer-open;
-    in-out property <bool> more-view;
-    in property <[RailItem]> more-areas;
-    // Tab row.
-    in property <bool> can-back;
-    in property <bool> can-forward;
-    in property <bool> mac-keys;
-    in property <bool> show-workspace-strip;
-    in property <bool> workspace-can-add;
-    in property <[TabStripItem]> workspace-tabs;
-    in property <int> workspace-active;
-    in property <int> workspace-pinned-count;
-    in property <int> workspace-drop-mark;
-    in property <int> strip-to-refocus;
-    in property <int> refocus-tick;
-    in property <int> test-hover-tick;
-    // Top bar.
-    in property <bool> show-switcher;
-    in property <string> user-name;
-    in property <string> user-initials;
-    in property <string> user-email;
-    in-out property <UserPresence> presence;
-    // Quick action.
-    in property <bool> input-focused;
-    in property <[QuickCategory]> quick-categories;
-    in property <int> quick-item-count;
-    in property <int> quick-menu-request;
-    // Status bar.
-    in property <bool> timer-running;
-    in property <string> timer-text;
-    in property <[JobItem]> jobs;
-    in property <string> theme-icon;
-    in property <string> theme-label;
-    in property <int> language-index;
-    // The height the app's status bar takes at the bottom of the window (0 on a phone, and when the app has none).
-    in property <length> bottom-bar-height: 0px;
-    // Command palette and toasts.
-    in property <bool> palette-open;
-    in property <[CommandItem]> palette-rows;
-    // The height of one palette row (a host with two-line rows sets it taller). Defaults to the control height.
-    in property <length> palette-row-height: Tokens.size-control-md;
-    in-out property <string> palette-query;
-    in property <[ToastItem]> toasts;
-    // The bell's notifications and their unread count. An app with no notifications passes none (Space).
-    in property <[NotificationRow]> notifications;
-    in property <int> notification-count;
-    callback notification-opened(string, string);
-    callback notification-dismissed(string);
-    callback notifications-read-all();
+export component ShellClock inherits HorizontalLayout {
+    if Shell.clock-text != "" : StatusClock { text: Shell.clock-text; }
+}
 
-    callback rail-activated(int);
-    callback sidebar-activated(int);
-    callback sidebar-toggled(int);
-    callback sidebar-opened-in-new-tab(int);
-    callback project-filter-changed(string);
-    callback project-picked(string);
-    callback project-create-requested();
-    callback tab-activated(int);
-    callback more-area-activated(int);
-    callback back-requested();
-    callback forward-requested();
-    callback new-workspace-requested();
-    callback workspace-activated(int);
-    callback workspace-closed(int);
-    callback workspace-drag-moved(int, float, float);
-    callback workspace-drag-dropped(int, float, float);
-    callback workspace-context-requested(int, float, float);
-    callback workspace-leave-requested();
-    callback workspace-focus-changed(bool, int);
-    callback workspace-tip-changed(bool, string, float, float, float, float);
-    callback open-workspace-sheet();
-    callback palette-requested();
-    callback notifications-clicked();
-    callback profile-clicked();
-    callback about-clicked();
-    callback submit-feedback-clicked();
-    callback report-issue-clicked();
-    callback settings-clicked();
-    callback sign-out-clicked();
-    callback quit-clicked();
-    // The app's own tools in the phone More drawer.
-    in property <[RailItem]> more-tools;
-    callback more-tool-clicked(index: int);
-    callback language-picked(int);
-    callback theme-clicked();
-    callback quick-item-picked(string);
-    callback palette-query-changed(string);
-    callback palette-picked(string);
-    callback palette-closed();
-    callback toast-action(string);
-    callback toast-exit(string);
+// The page area. The app puts one ShellTile per tile group in it (`for tile in Shell.tile-groups`). The bars between the groups
+// and the label of a dragged tab are drawn over them.
+export component TileArea inherits Rectangle {
+    vertical-stretch: 1;
+    horizontal-stretch: 1;
+    clip: true;
+    init => { Shell.tile-area-resized(self.width / 1px, self.height / 1px); }
+    changed width => { Shell.tile-area-resized(self.width / 1px, self.height / 1px); }
+    changed height => { Shell.tile-area-resized(self.width / 1px, self.height / 1px); }
 
-        VerticalLayout {
-            width: 100%;
-            height: 100%;
-            // Keep the content clear of the system bars (Android status bar and gesture bar). The backend reports the
-            // insets in `Window.safe-area-insets`; they are 0 on desktop.
-            padding-top: root.inset-top;
-            padding-bottom: root.inset-bottom + root.bottom-bar-height;
-            padding-left: root.inset-left;
-            padding-right: root.inset-right;
+    @children
 
-            HorizontalLayout {
-                vertical-stretch: 1;
+    // A drag of a bar reports the pointer in page area coordinates.
+    for handle[index] in Shell.tile-handles : Rectangle {
+        x: handle.x * 1px;
+        y: handle.y * 1px;
+        width: handle.w * 1px;
+        height: handle.h * 1px;
+        background: Tokens.border-subtle;
 
-                if !root.phone : Rail {
-                    items: root.rail-items;
-                    badges: root.rail-badges;
-                    selected <=> root.shell-area;
-                    activated(index) => { root.rail-activated(index); }
-                }
-
-                // The desktop sidebar's slot: zero width when the sidebar is hidden (phone, collapsed, no workspace). The Sidebar is
-                // always present, so the shell can close its project switcher (Back, gaps D7); Slint cannot address an element
-                // declared under an `if`.
-                Rectangle {
-                    width: (!root.phone && !root.sidebar-collapsed && !root.no-workspace) ? Tokens.size-sidebar-width : 0px;
-                desk-sidebar := Sidebar {
-                    visible: !root.phone && !root.sidebar-collapsed && !root.no-workspace;
-                    // The collapse button is in the tab row now, not in the sidebar header.
-                    show-collapse: false;
-                    width: 100%;
-                    height: 100%;
-                    switcher: root.sidebar-switcher;
-                    projects: root.project-choices;
-                    project-key: root.project-key;
-                    project-image: root.project-image;
-                    project-has-image: root.project-has-image;
-                    project-initials: root.project-initials;
-                    project-filter-changed(text) => { root.project-filter-changed(text); }
-                    project-picked(key) => { root.project-picked(key); }
-                    project-create-requested => { root.project-create-requested(); }
-                    title: root.sidebar-title;
-                    icon: root.sidebar-icon;
-                    items: root.sidebar-rows;
-                    selected <=> root.sidebar-selected;
-                    activated(index) => { root.sidebar-activated(index); }
-                    opened-in-new-tab(index) => { root.sidebar-opened-in-new-tab(index); }
-                    toggled(index) => { root.sidebar-toggled(index); }
-                }
-                }
-
-                // The column: the page area, a divider, then the top bar. The top bar is last, so it draws over the page area
-                // and its tooltips and popovers are not covered by the tab strip or the page.
-                Rectangle {
-                    horizontal-stretch: 1;
-
-                    // Workspace strip row (planned feature B2, desktop only): its own row above the top bar (owner answer P3). The
-                    // row holds the sidebar collapse, Back and Forward, the workspace strip and the "+" button (ShellTabRow). It
-                    // forwards the strip's focus, tooltip and context-menu events here, where the root state lives.
-                    tab-row := ShellTabRow {
-                        x: 0px;
-                        y: 0px;
-                        width: parent.width;
-                        height: root.workspace-height;
-                        workspace-height: root.workspace-height;
-                        phone: root.phone;
-                        sidebar-collapsed <=> root.sidebar-collapsed;
-                        can-back: root.can-back;
-                        can-forward: root.can-forward;
-                        mac-keys: root.mac-keys;
-                        show-workspace-strip: root.show-workspace-strip;
-                        workspace-can-add: root.workspace-can-add;
-                        workspace-tabs: root.workspace-tabs;
-                        workspace-active: root.workspace-active;
-                        workspace-pinned-count: root.workspace-pinned-count;
-                        workspace-drop-mark: root.workspace-drop-mark;
-                        strip-refocus: root.strip-to-refocus == -1;
-                        refocus-tick: root.refocus-tick;
-                        test-hover-tick: root.test-hover-tick;
-                        back-requested => { root.back-requested(); }
-                        forward-requested => { root.forward-requested(); }
-                        new-workspace-requested => { root.new-workspace-requested(); }
-                        workspace-activated(index) => { root.workspace-activated(index); }
-                        workspace-closed(index) => { root.workspace-closed(index); }
-                        workspace-drag-moved(index, x, y) => { root.workspace-drag-moved(index, x, y); }
-                        workspace-drag-dropped(index, x, y) => { root.workspace-drag-dropped(index, x, y); }
-                        workspace-context-requested(index, x, y) => {
-                            // Rust fills the menu for this workspace first; the host then opens the menu at the pointer.
-                            root.workspace-context-requested(index, x, y);
-                        }
-                        workspace-leave-requested => { root.workspace-leave-requested(); }
-                        workspace-focus-changed(focused, index) => { root.workspace-focus-changed(focused, index); }
-                        workspace-tip-changed(shown, text, x, y, w, h) => { root.workspace-tip-changed(shown, text, x, y, w, h); }
-                    }
-
-                    // Page area. The toast stack sits over its bottom right corner.
-                    content := Rectangle {
-                        x: 0px;
-                        y: root.page-top;
-                        width: parent.width;
-                        height: parent.height - root.page-top;
-                        background: Tokens.surface-base;
-                        @children
-                    }
-
-                    Rectangle {
-                        x: 0px;
-                        y: root.workspace-height + root.topbar-height;
-                        width: parent.width;
-                        height: 1px;
-                        background: Tokens.border-subtle;
-                    }
-
-                    // Top bar: the search input, notifications, and the avatar. Each control
-                    // is the same height as the bar's content (the control height), so all of them centre vertically.
-                    topbar := ShellTopBar {
-                        x: 0px;
-                        y: root.workspace-height;
-                        width: parent.width;
-                        height: root.topbar-height;
-                        show-switcher: root.show-switcher;
-                        phone: root.phone;
-                        workspace-tabs: root.workspace-tabs;
-                        user-name: root.user-name;
-                        user-initials: root.user-initials;
-                        user-email: root.user-email;
-                        presence <=> root.presence;
-                        profile-width: root.profile-width;
-                        open-workspace-sheet => { root.open-workspace-sheet(); }
-                        palette-requested => { root.palette-requested(); }
-                        notifications-clicked => { root.notifications-clicked(); }
-                        notifications: root.notifications;
-                        notification-count: root.notification-count;
-                        notification-opened(id, route) => { root.notification-opened(id, route); }
-                        notification-dismissed(id) => { root.notification-dismissed(id); }
-                        notifications-read-all => { root.notifications-read-all(); }
-                        profile-clicked => { root.profile-clicked(); }
-                        about-clicked => { root.about-clicked(); }
-                        submit-feedback-clicked => { root.submit-feedback-clicked(); }
-                        report-issue-clicked => { root.report-issue-clicked(); }
-                        settings-clicked => { root.settings-clicked(); }
-                        sign-out-clicked => { root.sign-out-clicked(); }
-                        quit-clicked => { root.quit-clicked(); }
-                    }
-
-                    // Quick action (SF.4 mock): bottom right of the content column, above the status bar. On a phone the
-                    // column ends above the tab bar, so the button sits above the tabs too. The drawer scrim covers it.
-                    // OQ25: on a phone the button is removed while a field has focus (it is shown on every other page). On the desktop
-                    // empty state (no workspace open) there is nothing to act on, so it is hidden there too. An app without quick
-                    // actions has no button.
-                    quick-button := QuickAction {
-                        visible: root.quick-item-count > 0 && !(root.phone && root.input-focused) && !(!root.phone && root.no-workspace);
-                        x: parent.width - self.width - Tokens.space-4;
-                        y: parent.height - self.height - Tokens.space-4;
-                        categories: root.quick-categories;
-                        item-count: root.quick-item-count;
-                        open-request: root.quick-menu-request;
-                        item-picked(id) => { root.quick-item-picked(id); }
-                    }
+        TouchArea {
+            mouse-cursor: handle.vertical-bar ? MouseCursor.ew-resize : MouseCursor.ns-resize;
+            moved => {
+                if (self.pressed) {
+                    Shell.tile-handle-dragged(index, (parent.x + self.mouse-x) / 1px, (parent.y + self.mouse-y) / 1px);
                 }
             }
-
-
-            if root.phone : TabBar {
-                width: 100%;
-                items: root.tab-items;
-                selected: root.tab-selected;
-                activated(index) => { root.tab-activated(index); }
-            }
         }
-
-        // Phone drawer (PLAN 6.2): a scrim over the window, and the active area's sidebar rows sliding in from the left.
-        // The panel is parked off the left edge while closed. A scrim click or a row pick closes it.
-        if root.phone : Rectangle {
-            background: Tokens.scrim;
-            visible: root.drawer-open;
-
-            drawer-scrim := TouchArea {
-                clicked => { root.drawer-open = false; }
-            }
-        }
-
-        phone-sidebar := Sidebar {
-            visible: root.phone;
-            switcher: root.sidebar-switcher;
-            projects: root.project-choices;
-            project-key: root.project-key;
-            project-image: root.project-image;
-            project-has-image: root.project-has-image;
-            project-initials: root.project-initials;
-            project-filter-changed(text) => { root.project-filter-changed(text); }
-            project-picked(key) => { root.project-picked(key); }
-            project-create-requested => { root.project-create-requested(); }
-            x: (root.drawer-open && !root.more-view) ? 0px : -self.width;
-            y: root.inset-top;
-            height: parent.height - root.inset-top - root.inset-bottom;
-            animate x { duration: Tokens.motion-base; easing: ease-out; }
-            title: root.sidebar-title;
-            icon: root.sidebar-icon;
-            items: root.sidebar-rows;
-            selected <=> root.sidebar-selected;
-            activated(index) => {
-                root.sidebar-activated(index);
-                root.drawer-open = false;
-            }
-            // The phone has no page tabs, so a new-tab request is a plain pick (it replaces the page).
-            opened-in-new-tab(index) => {
-                root.sidebar-activated(index);
-                root.drawer-open = false;
-            }
-            toggled(index) => { root.sidebar-toggled(index); }
-            // On a phone the collapse button closes the drawer instead of hiding the sidebar.
-            collapse-clicked => { root.drawer-open = false; }
-            // The way back from an area's tree to the More list (tail C2). The drawer stays open on the More panel.
-            back-row: true;
-            back-clicked => { root.more-view = true; }
-        }
-
-        // Phone More panel (OQ24, OQ29): the timer, the phone status tools, the areas without a tab, and the footer. It
-        // slides in where the sidebar does. A footer pick closes it, so the shell screen shows over the page.
-        if root.phone : MoreDrawer {
-            x: (root.drawer-open && root.more-view) ? 0px : -self.width;
-            y: root.inset-top;
-            height: parent.height - root.inset-top - root.inset-bottom;
-            animate x { duration: Tokens.motion-base; easing: ease-out; }
-            timer-running: root.timer-running;
-            timer-text: root.timer-text;
-            jobs: root.jobs;
-            theme-icon: root.theme-icon;
-            theme-label: root.theme-label;
-            language-index: root.language-index;
-            areas: root.more-areas;
-            tools: root.more-tools;
-            tool-clicked(index) => { root.more-tool-clicked(index); }
-            theme-clicked => { root.theme-clicked(); }
-            language-picked(index) => { root.language-picked(index); }
-            area-activated(index) => { root.more-area-activated(index); }
-            about-clicked => {
-                root.drawer-open = false;
-                root.about-clicked();
-            }
-            report-issue-clicked => {
-                root.drawer-open = false;
-                root.report-issue-clicked();
-            }
-            settings-clicked => {
-                root.drawer-open = false;
-                root.settings-clicked();
-            }
-        }
-
-        palette := CommandPalette {
-            row-height: root.palette-row-height;
-            width: 100%;
-            height: 100%;
-            open: root.palette-open;
-            items: root.palette-rows;
-            query: root.palette-query;
-            update-query(value) => { root.palette-query-changed(value); }
-            update-open(open) => {
-                if (!open) { root.palette-closed(); }
-            }
-            select(value) => { root.palette-picked(value); }
-        }
-    // Toasts sit bottom-right of the whole window, over every area, and above the status bar (the app's bottom bar, if it has
-    // one: `bottom-bar-height`).
-    Toaster {
-        x: root.width - self.width - Tokens.space-4;
-        y: root.height - root.bottom-bar-height - self.height - Tokens.space-4;
-        toasts: root.toasts;
-        action(id) => { root.toast-action(id); }
-        dismiss(id) => { root.toast-exit(id); }
     }
 
-    // Test geometry and state for the host test hooks: the host forwards each one under its own test name.
-    out property <bool> collapse-shown: tab-row.collapse-shown;
-    out property <length> strip-x: tab-row.strip-x;
-    out property <length> strip-y: tab-row.strip-y;
-    out property <length> strip-h: tab-row.strip-h;
-    out property <length> plus-x: tab-row.plus-x;
-    out property <length> plus-w: tab-row.plus-w;
-    out property <bool> has-notifications: topbar.has-notifications;
-    out property <bool> has-avatar: topbar.has-avatar;
-    out property <bool> profile-open: topbar.profile-open;
-    out property <string> avatar-initials: topbar.avatar-initials;
-    out property <length> topbar-abs-x: topbar.absolute-position.x;
-    out property <length> topbar-abs-y: topbar.absolute-position.y;
-    out property <length> topbar-w: topbar.width;
-    out property <length> topbar-h: topbar.height;
-    out property <bool> quick-visible: quick-button.visible;
-    out property <bool> quick-menu-open: quick-button.menu-open;
-    out property <bool> quick-tooltip-shown: quick-button.tooltip-shown;
-    out property <length> quick-x: quick-button.test-x;
-    out property <length> quick-y: quick-button.test-y;
-    out property <length> quick-w: quick-button.test-w;
-    out property <length> quick-h: quick-button.test-h;
-    out property <bool> desk-switcher-open: desk-sidebar.switcher-open;
-    // The page column origin in window px (the tile groups are placed from it).
-    out property <length> content-x: content.absolute-position.x;
-    out property <length> content-y: content.absolute-position.y;
+    // The dragged tab's label follows the pointer. Red when the drop is refused.
+    if Shell.tile-ghost-visible : Rectangle {
+        x: Shell.tile-ghost-x * 1px + Tokens.space-2;
+        y: Shell.tile-ghost-y * 1px + Tokens.space-2;
+        width: Tokens.size-control-md * 4;
+        height: Tokens.size-control-md;
+        z: 20;
+        background: Tokens.surface-raised;
+        border-radius: Tokens.radius-control;
+        border-width: 1px;
+        border-color: Shell.tile-ghost-refused ? Tokens.status-danger : Tokens.border-subtle;
+        opacity: 0.9;
 
-    // Closes the topmost open overlay this shell owns (profile menu, quick action menu, project switchers, status bar
-    // popovers), through its own close path. Returns false when none is open.
-    public function close-topmost-shell-overlay() -> bool {
-        if (topbar.profile-open) {
-            topbar.close-profile();
-            return true;
+        Text {
+            x: Tokens.space-3;
+            width: parent.width - Tokens.space-6;
+            height: parent.height;
+            text: Shell.tile-ghost-label;
+            color: Shell.tile-ghost-refused ? Tokens.status-danger : Tokens.text-primary;
+            font-family: Type.body.family;
+            font-size: Type.body.size;
+            font-weight: Type.body.weight;
+            overflow: elide;
+            vertical-alignment: center;
         }
-        if (topbar.notifications-open) {
-            topbar.close-notifications();
-            return true;
-        }
-        if (quick-button.close-menu()) {
-            return true;
-        }
-        if (desk-sidebar.close-switcher()) {
-            return true;
-        }
-        if (phone-sidebar.close-switcher()) {
-            return true;
-        }
-        return false;
     }
+}
 
-    public function trigger-profile() {
-        topbar.trigger-profile();
-    }
-
-    public function focus-palette() {
-        palette.focus-me();
-    }
-
-    public function test-open-switcher() {
-        desk-sidebar.test-open-switcher();
-    }
-
-    public function test-pick-quick-item(id: string) {
-        quick-button.test-pick-item(id);
-    }
-
-    public function test-tap-quick-action() {
-        quick-button.test-tap();
-    }
+// The rows of the active area, with the project switcher when it has one. The desktop's sidebar and the phone's drawer.
+component ShellSidebar inherits Sidebar {
+    switcher: Shell.sidebar-switcher;
+    projects: Shell.project-choices;
+    project-key: Shell.project-key;
+    project-image: Shell.project-image;
+    project-has-image: Shell.project-has-image;
+    project-initials: Shell.project-initials;
+    title: Shell.sidebar-title;
+    icon: Shell.sidebar-icon;
+    items: Shell.sidebar-rows;
+    selected <=> Shell.sidebar-selected;
+    project-filter-changed(text) => { Shell.project-filter-changed(text); }
+    project-picked(key) => { Shell.project-picked(key); }
+    project-create-requested => { Shell.project-create-requested(); }
+    toggled(index) => { Shell.sidebar-toggled(index); }
 }
 
 // One row of the workspace sheet (planned feature B3b): the name (a tap switches), a pin mark for a pinned workspace, a check
@@ -1453,6 +984,790 @@ export component SettingsModal inherits Rectangle {
 
 // The three Pomodoro presets. The app's controller maps them to its own Mode.
 export enum PomodoroMode { work, short, long }
+
+// What is open and where things are, for the tests of an app (see `ShellWindow.probe`).
+export struct ShellProbe {
+    tab-menu-open: bool,
+    share-menu-open: bool,
+    page-menu-open: bool,
+    workspace-menu-open: bool,
+    workspace-sheet-open: bool,
+    workspace-rename-open: bool,
+    shortcuts-open: bool,
+    about-open: bool,
+    settings-open: bool,
+    language-open: bool,
+    profile-open: bool,
+    project-switcher-open: bool,
+    avatar-initials: string,
+    account-shown: bool,
+    tools-shown: bool,
+    collapse-shown: bool,
+    quick-shown: bool,
+    quick-menu-open: bool,
+    quick-tooltip-shown: bool,
+    quick-x: length,
+    quick-y: length,
+    quick-w: length,
+    quick-h: length,
+    strip-x: length,
+    strip-y: length,
+    strip-h: length,
+    plus-x: length,
+    plus-w: length,
+    page-x: length,
+    page-y: length,
+}
+
+export component ShellWindow inherits FrameWindow {
+    // The app's pages (a TileArea). Its status bar, its Settings and its other dialogs are its children.
+    slot pages;
+    // The short name in the title bar ("Space").
+    in property <string> app-name;
+    // The height of one row of the command palette.
+    in property <length> palette-row-height: Tokens.size-control-md;
+    // The app's own tools in the phone's More drawer.
+    in property <[RailItem]> more-tools;
+    callback more-tool-clicked(int);
+    // True while a page over the whole window hides the shell (sign-in): no shortcut runs, and the title bar has only the shell's
+    // tools.
+    in property <bool> shell-hidden: false;
+    // True while an overlay blocks the app (connection lost): it takes every key, and `blocked-key` hears each one.
+    in property <bool> shell-blocked: false;
+    callback blocked-key(string);
+
+    // The room the title bar and the system bars take at the top, and the top of the page area.
+    out property <length> top: root.bar-height + root.safe-area-insets.top;
+    out property <length> page-y: root.top + Shell.page-top;
+    // The height of the bar along the bottom: the status bar, or the phone's tab bar.
+    out property <length> bottom-height: Shell.phone ? Tokens.size-tab-bar-height : Tokens.component-status-bar-height;
+
+    // The menu targets, and the workspace being renamed.
+    property <int> tab-menu-target: -1;
+    property <int> workspace-menu-target: -1;
+    property <int> rename-index: -1;
+    property <string> rename-text;
+    // The modifier keys held down, from their own key events: Slint clears Ctrl and Alt for a character made with AltGr on
+    // Windows, so the held keys are the reliable source for the shortcuts that use them.
+    property <bool> ctrl-held: false;
+    property <bool> alt-held: false;
+    property <bool> meta-held: false;
+
+    // A phone has its own bar, but a narrow window of a desktop still needs one to move and close it.
+    bar-height: Shell.phone && !WindowCtl.custom-frame ? 0px : Tokens.component-toolbar-height;
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    min-width: 320px;
+    min-height: 480px;
+    // Ctrl+K is read by `keys` when no control has focus. Focus moves to the palette while it is open.
+    forward-focus: keys;
+
+    // The phone state is set from width changes, not bound to the width, so the layouts that read it don't form a loop with it.
+    init => {
+        Shell.phone = root.width < Tokens.size-phone-breakpoint;
+        Tokens.zoom-percent = round(Shell.zoom-applied);
+    }
+    changed width => { Shell.phone = root.width < Tokens.size-phone-breakpoint; }
+    property <float> zoom-applied: Shell.zoom-applied;
+    changed zoom-applied => { Tokens.zoom-percent = round(root.zoom-applied); }
+
+    // --- What an app or its Rust side asks of the window.
+
+    public function focus-shell() { keys.focus(); }
+
+    // Puts `value` on the clipboard, through the hidden writer.
+    public function copy(value: string) { clipboard.copy-text(value); }
+
+    // The shortcuts list. Not on a phone, while the palette is open, or while the shell is covered.
+    public function show-shortcuts() {
+        if (!Shell.phone && !Shell.palette-open && !root.shell-hidden && !root.shell-blocked) {
+            shortcuts.show();
+        }
+    }
+
+    public function close-shortcuts() { shortcuts.close(); }
+
+    // The rename dialog for workspace `index`, with its own name (empty when the name is automatic).
+    public function rename-workspace(index: int, name: string) {
+        workspace-sheet.close();
+        root.rename-index = index;
+        root.rename-text = name;
+        rename-dialog.show();
+    }
+
+    public function open-workspace-sheet() { workspace-sheet.show(); }
+    public function close-workspace-sheet() { workspace-sheet.close(); }
+
+    // A menu at a point of the window. Rust fills a tab's or a workspace's rows first; the focus goes back to its strip.
+    public function show-tab-menu(group: int, index: int, x: length, y: length) {
+        Shell.tile-tab-context-requested(group, index, x / 1px, y / 1px);
+        Shell.strip-to-refocus = group;
+        root.tab-menu-target = index;
+        tab-menu.open-at(x, y);
+    }
+
+    public function show-workspace-menu(index: int, x: length, y: length) {
+        Shell.workspace-context-requested(index, x / 1px, y / 1px);
+        Shell.strip-to-refocus = -1;
+        root.workspace-menu-target = index;
+        workspace-menu.open-at(x, y);
+    }
+
+    // The workspace sheet's own, shorter menu.
+    public function show-sheet-row-menu(index: int, x: length, y: length) {
+        Shell.workspace-sheet-menu-requested(index, x / 1px, y / 1px);
+        root.workspace-menu-target = index;
+        workspace-menu.open-at(x, y);
+    }
+
+    public function show-share-menu(x: length, y: length) { share-menu.open-at(x, y); }
+    public function show-page-menu(x: length, y: length) { page-menu.open-at(x, y); }
+    public function toggle-profile() {
+        if (Shell.phone) {
+            phone-account.toggle-profile();
+        } else {
+            account.toggle-profile();
+        }
+    }
+    public function toggle-language() { tools.toggle-language(); }
+    public function open-project-switcher() { desk-sidebar.test-open-switcher(); }
+    public function pick-quick-item(id: string) { quick-button.test-pick-item(id); }
+    public function tap-quick-action() { quick-button.test-tap(); }
+
+    // Closes the topmost overlay of the shell through its own close path (Android's Back). Returns false when none is open; Rust
+    // then steps the active tab's history (`Shell.system-back`).
+    public function close-shell-overlay() -> bool {
+        if (tab-menu.menu-open) { tab-menu.close(); return true; }
+        if (share-menu.menu-open) { share-menu.close(); return true; }
+        if (page-menu.menu-open) { page-menu.close(); return true; }
+        if (workspace-menu.menu-open) { workspace-menu.close(); return true; }
+        if (account.profile-open) { account.close-profile(); return true; }
+        if (phone-account.profile-open) { phone-account.close-profile(); return true; }
+        if (account.notifications-open) { account.close-notifications(); return true; }
+        if (phone-account.notifications-open) { phone-account.close-notifications(); return true; }
+        if (tools.language-open) { tools.close-language(); return true; }
+        if (quick-button.close-menu()) { return true; }
+        if (desk-sidebar.close-switcher()) { return true; }
+        if (phone-sidebar.close-switcher()) { return true; }
+        if (rename-dialog.open) { rename-dialog.close(); return true; }
+        if (shortcuts.open) { shortcuts.close(); return true; }
+        if (Shell.palette-open) { Shell.palette-closed(); return true; }
+        if (workspace-sheet.open) { workspace-sheet.close(); return true; }
+        if (Shell.about-open) { Shell.about-open = false; return true; }
+        if (Shell.feedback-open) { Shell.feedback-open = false; return true; }
+        if (Shell.report-open) { Shell.report-open = false; return true; }
+        if (Shell.settings-open) { Shell.settings-open = false; return true; }
+        if (Shell.phone && Shell.drawer-open) {
+            if (Shell.more-view) {
+                Shell.drawer-open = false;
+            } else {
+                Shell.more-view = true;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    clipboard := ClipboardWriter { }
+
+    // A key, before the focused control has it: the held modifiers, then the keymap in Rust (`Shell.window-key`), which returns
+    // true when it ran a shortcut. Returns whether the key is taken.
+    function key-down(text: string, shift: bool) -> bool {
+        if (root.shell-hidden) {
+            return false;
+        }
+        if (root.shell-blocked) {
+            root.blocked-key(text);
+            return true;
+        }
+        // Every key press dismisses the tooltips. The key that moves focus is seen first.
+        TooltipHub.key-down();
+        if (text == Key.Control || text == Key.ControlR) {
+            root.ctrl-held = true;
+            return false;
+        }
+        if (text == Key.Alt || text == Key.AltGr) {
+            root.alt-held = true;
+            return false;
+        }
+        if (text == Key.Meta || text == Key.MetaR) {
+            root.meta-held = true;
+            return false;
+        }
+        return Shell.window-key(text, root.ctrl-held, root.alt-held, shift, root.meta-held);
+    }
+
+    function key-up(text: string) {
+        if (text == Key.Control || text == Key.ControlR) {
+            root.ctrl-held = false;
+        } else if (text == Key.Alt || text == Key.AltGr) {
+            root.alt-held = false;
+        } else if (text == Key.Meta || text == Key.MetaR) {
+            root.meta-held = false;
+        }
+    }
+
+    // A key the focused control left.
+    function key-late(text: string, shift: bool) -> bool {
+        return !root.shell-hidden && !Shell.palette-open
+            && Shell.window-key-late(text, root.ctrl-held, root.alt-held, shift, root.meta-held);
+    }
+
+    keys := FocusScope {
+        capture-key-pressed(event) => { return root.key-down(event.text, event.modifiers.shift) ? accept : reject; }
+        capture-key-released(event) => {
+            root.key-up(event.text);
+            return reject;
+        }
+        key-pressed(event) => { return root.key-late(event.text, event.modifiers.shift) ? accept : reject; }
+
+        // The menus. Zero-sized, at the window's top left: each opens at the pointer, or under the button that asked for it.
+        tab-menu := ContextMenu {
+            x: 0px;
+            y: 0px;
+            width: 0px;
+            height: 0px;
+            aria-label: "Page tab";
+            trigger << PopoverTrigger { }
+            menu-width: 240px;
+            items: Shell.open-tab-menu;
+            select(id) => { Shell.open-tab-menu-picked(root.tab-menu-target, id); }
+            update-open(open) => { if (!open) { Shell.refocus-tick += 1; } }
+        }
+
+        share-menu := ContextMenu {
+            x: 0px;
+            y: 0px;
+            width: 0px;
+            height: 0px;
+            aria-label: "Share";
+            trigger << PopoverTrigger { }
+            menu-width: 260px;
+            items: Shell.share-items;
+            select(id) => { Shell.share-menu-picked(id); }
+        }
+
+        page-menu := ContextMenu {
+            x: 0px;
+            y: 0px;
+            width: 0px;
+            height: 0px;
+            aria-label: "More page actions";
+            trigger << PopoverTrigger { }
+            menu-width: 240px;
+            items: Shell.page-menu-items;
+            select(id) => { Shell.page-menu-picked(id); }
+        }
+
+        workspace-menu := ContextMenu {
+            x: 0px;
+            y: 0px;
+            width: 0px;
+            height: 0px;
+            aria-label: "Workspace";
+            trigger << PopoverTrigger { }
+            menu-width: 240px;
+            items: Shell.open-workspace-menu;
+            select(id) => { Shell.workspace-menu-picked(root.workspace-menu-target, id); }
+            update-open(open) => { if (!open) { Shell.refocus-tick += 1; } }
+        }
+
+        // Under the shell, so a control that takes a press or a scroll keeps it: a press and a scroll dismiss the tooltips, and
+        // mouse buttons 4 and 5 are Back and Forward.
+        TouchArea {
+            scroll-event(event) => {
+                TooltipHub.dismiss();
+                return reject;
+            }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) {
+                    TooltipHub.pointer-down();
+                }
+                if (event.kind == PointerEventKind.up && event.button == PointerEventButton.back) {
+                    Shell.back-requested();
+                } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.forward) {
+                    Shell.forward-requested();
+                }
+            }
+        }
+
+        VerticalLayout {
+            width: 100%;
+            height: 100%;
+            // Clear of the title bar, the status bar, and a phone's system bars.
+            padding-top: root.top;
+            padding-bottom: root.safe-area-insets.bottom + (Shell.phone ? 0px : root.bottom-height);
+            padding-left: root.safe-area-insets.left;
+            padding-right: root.safe-area-insets.right;
+
+            HorizontalLayout {
+                vertical-stretch: 1;
+
+                if !Shell.phone : Rail {
+                    items: Shell.rail-items;
+                    badges: Shell.rail-badges;
+                    selected <=> Shell.shell-area;
+                    activated(index) => { Shell.rail-activated(index); }
+                }
+
+                // No width while the sidebar is hidden. The sidebar itself always exists, so the shell can close its switcher.
+                Rectangle {
+                    width: desk-sidebar.visible ? Tokens.size-sidebar-width : 0px;
+
+                    desk-sidebar := ShellSidebar {
+                        visible: !Shell.phone && !Shell.sidebar-collapsed && !Shell.no-workspace;
+                        // The collapse button is in the tab row.
+                        show-collapse: false;
+                        width: 100%;
+                        height: 100%;
+                        activated(index) => { Shell.sidebar-activated(index); }
+                        opened-in-new-tab(index) => { Shell.sidebar-opened-in-new-tab(index); }
+                    }
+                }
+
+                // The page column. The rows over the pages come last, so their menus and tooltips draw over the pages.
+                Rectangle {
+                    horizontal-stretch: 1;
+
+                    content := Rectangle {
+                        x: 0px;
+                        y: Shell.page-top;
+                        width: parent.width;
+                        height: parent.height - Shell.page-top;
+                        background: Tokens.surface-base;
+
+                        VerticalLayout {
+                            pages { }
+                        }
+                    }
+
+                    tab-row := ShellTabRow {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: Shell.workspace-height;
+                        menu-requested(index, x, y) => { root.show-workspace-menu(index, x, y); }
+                        left => { keys.focus(); }
+                    }
+
+                    // The phone's top bar: the workspaces, the search, the bell and the avatar.
+                    Rectangle {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: Shell.phone-bar-height;
+                        visible: Shell.phone;
+                        background: Tokens.surface-raised;
+
+                        HorizontalLayout {
+                            padding-left: Tokens.space-2;
+                            padding-right: Tokens.space-3;
+                            spacing: Tokens.space-2;
+
+                            Rectangle { horizontal-stretch: 1; }
+
+                            WorkspaceSwitcher {
+                                clicked => { workspace-sheet.show(); }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+                                Button {
+                                    icon: "search";
+                                    aria-label: "Search";
+                                    tooltip: "Search";
+                                    variant: ButtonVariant.ghost;
+                                    click => { Shell.palette-requested(); }
+                                }
+                            }
+
+                            phone-account := ShellAccount { }
+                        }
+                    }
+
+                    Rectangle {
+                        x: 0px;
+                        y: Shell.page-top - 1px;
+                        width: parent.width;
+                        height: 1px;
+                        background: Tokens.border-subtle;
+                    }
+
+                    // The quick action, at the bottom right of the pages. Hidden while a field has the focus on a phone, while
+                    // no workspace is open on a desktop, and in an app without quick actions.
+                    quick-button := QuickAction {
+                        visible: Shell.quick-item-count > 0 && !(Shell.phone && Shell.input-focused) && !(!Shell.phone && Shell.no-workspace);
+                        x: parent.width - self.width - Tokens.space-4;
+                        y: parent.height - self.height - Tokens.space-4;
+                        categories: Shell.quick-categories;
+                        item-count: Shell.quick-item-count;
+                        open-request: Shell.quick-menu-request;
+                        item-picked(id) => { Shell.quick-item-picked(id); }
+                    }
+                }
+            }
+
+            if Shell.phone : TabBar {
+                width: 100%;
+                items: Shell.tab-items;
+                selected: Shell.tab-selected;
+                activated(index) => { Shell.tab-activated(index); }
+            }
+        }
+
+        // The phone's drawer: a scrim, and the active area's sidebar rows sliding in from the left. The panels are parked off
+        // the left edge while closed.
+        if Shell.phone : Rectangle {
+            background: Tokens.scrim;
+            visible: Shell.drawer-open;
+
+            TouchArea {
+                clicked => { Shell.drawer-open = false; }
+            }
+        }
+
+        phone-sidebar := ShellSidebar {
+            visible: Shell.phone;
+            x: (Shell.drawer-open && !Shell.more-view) ? 0px : -self.width;
+            y: root.top;
+            height: parent.height - root.top - root.safe-area-insets.bottom;
+            animate x { duration: Tokens.motion-base; easing: ease-out; }
+            activated(index) => {
+                Shell.sidebar-activated(index);
+                Shell.drawer-open = false;
+            }
+            // The phone has no page tabs, so a new-tab request is a plain pick (it replaces the page).
+            opened-in-new-tab(index) => {
+                Shell.sidebar-activated(index);
+                Shell.drawer-open = false;
+            }
+            collapse-clicked => { Shell.drawer-open = false; }
+            // The way back from an area's rows to the More list. The drawer stays open.
+            back-row: true;
+            back-clicked => { Shell.more-view = true; }
+        }
+
+        // The phone's More panel: the timer, the tools, the areas without a tab, and the footer. A footer pick closes it.
+        if Shell.phone : MoreDrawer {
+            x: (Shell.drawer-open && Shell.more-view) ? 0px : -self.width;
+            y: root.top;
+            height: parent.height - root.top - root.safe-area-insets.bottom;
+            animate x { duration: Tokens.motion-base; easing: ease-out; }
+            timer-running: Shell.timer-running;
+            timer-text: Shell.timer-text;
+            jobs: Shell.jobs;
+            theme-icon: WindowCtl.theme-icon;
+            theme-label: WindowCtl.theme-label;
+            language-index: WindowCtl.language-index;
+            areas: Shell.more-areas;
+            tools: root.more-tools;
+            tool-clicked(index) => { root.more-tool-clicked(index); }
+            theme-clicked => { WindowCtl.theme-clicked(); }
+            language-picked(index) => {
+                WindowCtl.language-index = index;
+                WindowCtl.language-picked(index);
+            }
+            area-activated(index) => { Shell.more-area-activated(index); }
+            about-clicked => { root.pick-more-footer(0); }
+            report-issue-clicked => { root.pick-more-footer(1); }
+            settings-clicked => { root.pick-more-footer(2); }
+        }
+
+        palette := CommandPalette {
+            row-height: root.palette-row-height;
+            width: 100%;
+            height: 100%;
+            open: Shell.palette-open;
+            items: Shell.palette-rows;
+            query: Shell.palette-query;
+            update-query(value) => { Shell.palette-query-changed(value); }
+            update-open(open) => {
+                if (!open) { Shell.palette-closed(); }
+            }
+            select(value) => { Shell.palette-picked(value); }
+        }
+    }
+
+    // The palette takes the keyboard when it opens, and the window's keys take it back when it closes.
+    property <bool> palette-open: Shell.palette-open;
+    changed palette-open => {
+        if (root.palette-open) {
+            palette.focus-me();
+        } else {
+            keys.focus();
+        }
+    }
+
+    // A pick in the More panel's footer: 0 About, 1 Report Issue, 2 Settings.
+    public function pick-more-footer(index: int) {
+        Shell.drawer-open = false;
+        if (index == 0) {
+            Shell.about-open = true;
+            Shell.about-clicked();
+        } else if (index == 1) {
+            Shell.report-open = true;
+            Shell.report-issue-clicked();
+        } else {
+            Shell.settings-open = true;
+            Shell.settings-clicked();
+        }
+    }
+
+    shortcuts := ShortcutsDialog {
+        host-width: root.width;
+        host-height: root.height;
+        sections: Shell.shortcut-sections;
+    }
+
+    // Save answers `workspace-renamed`; an empty name is automatic.
+    rename-dialog := Modal {
+        ModalHeader {
+            title: "Rename workspace";
+            description: "Leave the name empty to use the title of the active page.";
+        }
+
+        ModalBody {
+            VerticalLayout {
+                spacing: Tokens.space-3;
+
+                Input {
+                    value <=> root.rename-text;
+                    placeholder: "Automatic";
+                    aria-label: "Workspace name";
+                    submit(value) => {
+                        Shell.workspace-renamed(root.rename-index, value);
+                        rename-dialog.close();
+                    }
+                }
+            }
+        }
+
+        ModalFooter {
+            Button {
+                label: "Cancel";
+                variant: ButtonVariant.outline;
+                click => { rename-dialog.close(); }
+            }
+            Button {
+                label: "Save";
+                color: UiPalette.primary;
+                click => {
+                    Shell.workspace-renamed(root.rename-index, root.rename-text);
+                    rename-dialog.close();
+                }
+            }
+        }
+    }
+
+    // The workspaces, on a phone and where the strip is hidden. A row switches and closes the sheet.
+    workspace-sheet := Slideover {
+        title: "Workspaces";
+        description: "Pick a workspace to switch to it. Pinned workspaces stay until you unpin them.";
+        side: SlideoverSide.bottom;
+        size: SlideoverSize.lg;
+        aria-label: "Close workspaces";
+        host-width: root.width;
+        host-height: root.height;
+        child-open: workspace-menu.menu-open;
+        back-to-child => { workspace-menu.close(); }
+
+        VerticalLayout {
+            spacing: Tokens.space-2;
+
+            ScrollView {
+                VerticalLayout {
+                    spacing: Tokens.space-1;
+
+                    for tab[index] in Shell.workspace-tabs : WorkspaceSwitchRow {
+                        label: "Workspace \{index + 1}: \{tab.label}";
+                        name: tab.label;
+                        pinned: index < Shell.workspace-pinned-count;
+                        active: index == Shell.workspace-active;
+                        activated => {
+                            Shell.workspace-activated(index);
+                            workspace-sheet.close();
+                        }
+                        closed => { Shell.workspace-closed(index); }
+                        more-requested(x, y) => { root.show-sheet-row-menu(index, x * 1px, y * 1px); }
+                    }
+                }
+            }
+
+            Button {
+                label: "New workspace";
+                color: UiPalette.primary;
+                disabled: !Shell.workspace-can-add;
+                click => {
+                    Shell.new-workspace-requested();
+                    workspace-sheet.close();
+                }
+            }
+
+            Button {
+                label: "Reopen closed";
+                variant: ButtonVariant.ghost;
+                disabled: !Shell.workspace-can-reopen;
+                click => { Shell.reopen-workspace-requested(); }
+            }
+        }
+    }
+
+    @children
+
+    // Toasts, at the bottom right over everything, above the bottom bar.
+    Toaster {
+        x: root.width - self.width - Tokens.space-4;
+        y: root.height - (Shell.phone ? 0px : root.bottom-height) - self.height - Tokens.space-4;
+        toasts: Shell.toasts;
+        action(id) => { Shell.toast-action(id); }
+        dismiss(id) => { Shell.toast-exit(id); }
+    }
+
+    // About, Give Feedback and Report Issue follow their `-open` state in the Shell global. Rust opens the GitHub
+    // issue for a submitted form and sets its status.
+    property <bool> about-open: Shell.about-open;
+    changed about-open => { if (root.about-open) { about-modal.open(); } else { about-modal.close(); } }
+    property <bool> feedback-open: Shell.feedback-open;
+    changed feedback-open => { if (root.feedback-open) { feedback-dialog.open(); } else { feedback-dialog.close(); } }
+    property <bool> report-open: Shell.report-open;
+    changed report-open => { if (root.report-open) { report-dialog.open(); } else { report-dialog.close(); } }
+
+    about-modal := AboutModal {
+        app-name: root.title;
+        version: Shell.about-version;
+        update-state: Shell.about-status;
+        can-check: Shell.about-can-check;
+        checking: Shell.about-checking;
+        credits: [
+            { name: "Rust", role: "Programming language", licence: "MIT or Apache-2.0", link: "rust-lang.org", url: "https://www.rust-lang.org" },
+            { name: "Slint", role: "User interface toolkit", licence: "Royalty-free", link: "slint.dev", url: "https://slint.dev" },
+            { name: "Lucide", role: "Icons", licence: "ISC", link: "lucide.dev", url: "https://lucide.dev" },
+        ];
+        check-clicked => { Shell.about-check-requested(); }
+        open-link(url) => { Shell.open-link(url); }
+        closed => { Shell.about-open = false; }
+    }
+
+    feedback-dialog := FeedbackDialog {
+        status-code: Shell.feedback-status;
+        status-detail: Shell.feedback-detail;
+        submit(kind, message) => { Shell.feedback-submitted(kind, message); }
+        closed => { Shell.feedback-open = false; }
+    }
+
+    report-dialog := ReportDialog {
+        status-code: Shell.report-status;
+        status-detail: Shell.report-detail;
+        submit(title, description) => { Shell.report-submitted(title, description); }
+        closed => { Shell.report-open = false; }
+    }
+
+    // The tooltip of a pinned tab, at window level so the strip's clip doesn't cut it. The wrapper sits at the tab's top left and
+    // has no size: a Tooltip's hover area would take the clicks on the tab under it.
+    Rectangle {
+        x: Shell.tip-x;
+        y: Shell.tip-y;
+        width: 0px;
+        height: 0px;
+
+        Tooltip {
+            body: Shell.tip-text;
+            placement: TooltipPlacement.bottom;
+            open: Shell.tip-shown;
+            width: 0px;
+            height: 0px;
+            trigger << PopoverTrigger { }
+        }
+    }
+
+    // The title bar, over everything but the popups. The search, the bell and the avatar need the shell; the tools don't.
+    if root.bar-height > 0px && root.safe-area-insets.top > 0px : Rectangle {
+        y: 0px;
+        height: root.safe-area-insets.top;
+        background: Tokens.surface-raised;
+    }
+
+    property <bool> bar-full: !Shell.phone && !root.shell-hidden && !root.shell-blocked;
+
+    // The title bar has the window's keys too, so a shortcut works while one of its buttons has the focus.
+    FocusScope {
+        y: root.safe-area-insets.top;
+        height: root.bar-height;
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        capture-key-pressed(event) => { return root.key-down(event.text, event.modifiers.shift) ? accept : reject; }
+        capture-key-released(event) => {
+            root.key-up(event.text);
+            return reject;
+        }
+        key-pressed(event) => { return root.key-late(event.text, event.modifiers.shift) ? accept : reject; }
+
+        title-bar := TitleBar {
+            logo: root.icon;
+            app-name: root.app-name;
+            middle-room: root.bar-full ? 360px : 0px;
+
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+
+                if Shell.show-switcher && root.bar-full : WorkspaceSwitcher {
+                    clicked => { workspace-sheet.show(); }
+                }
+
+                tools := WindowTools {
+                    visible: !Shell.phone;
+                    width: self.visible ? self.preferred-width : 0px;
+                    shortcuts-clicked => { root.show-shortcuts(); }
+                }
+
+                account := ShellAccount {
+                    visible: root.bar-full;
+                    width: self.visible ? self.preferred-width : 0px;
+                }
+            }
+        }
+
+        ShellSearch {
+            visible: title-bar.middle-width > 0px;
+            x: title-bar.middle-x;
+            width: title-bar.middle-width;
+            height: title-bar.height;
+        }
+    }
+
+    out property <ShellProbe> probe: {
+        tab-menu-open: tab-menu.menu-open,
+        share-menu-open: share-menu.menu-open,
+        page-menu-open: page-menu.menu-open,
+        workspace-menu-open: workspace-menu.menu-open,
+        workspace-sheet-open: workspace-sheet.open,
+        workspace-rename-open: rename-dialog.open,
+        shortcuts-open: shortcuts.open,
+        about-open: about-modal.is-open,
+        settings-open: Shell.settings-open,
+        language-open: tools.language-open,
+        profile-open: account.profile-open || phone-account.profile-open,
+        project-switcher-open: desk-sidebar.switcher-open,
+        avatar-initials: account.avatar-initials,
+        account-shown: root.bar-full || Shell.phone,
+        tools-shown: tools.visible,
+        collapse-shown: tab-row.collapse-shown,
+        quick-shown: quick-button.visible,
+        quick-menu-open: quick-button.menu-open,
+        quick-tooltip-shown: quick-button.tooltip-shown,
+        quick-x: quick-button.test-x,
+        quick-y: quick-button.test-y,
+        quick-w: quick-button.test-w,
+        quick-h: quick-button.test-h,
+        strip-x: tab-row.strip-x,
+        strip-y: tab-row.strip-y,
+        strip-h: tab-row.strip-h,
+        plus-x: tab-row.plus-x,
+        plus-w: tab-row.plus-w,
+        page-x: content.absolute-position.x,
+        page-y: content.absolute-position.y,
+    };
+}
 
 // The Pomodoro timer card: the three presets, the countdown, the completed sessions, and Start or Pause and Reset. It draws
 // only: the app fills the properties from its controller and handles the callbacks.

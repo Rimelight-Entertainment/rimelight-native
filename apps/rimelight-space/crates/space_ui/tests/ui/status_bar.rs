@@ -7,6 +7,7 @@
 //! and a click runs the callbacks the bar's own button runs (`click-jobs`).
 
 use slint::{Model as _, ModelRc, VecModel};
+use space_ui::slint_ui::Shell;
 use space_ui::slint_ui::{JobItem as AppJob, app_shell};
 use space_ui::theme::ThemeMode;
 
@@ -133,20 +134,31 @@ pub fn status_bar_jobs_popover_lists_each_job_headless() {
     // of the bar are not reachable from here (no hook on the shell), so this checks the state the shell feeds the bar.
     let app = app_shell::build("/home", ThemeMode::Light).expect("window builds");
     let ui = &app.ui;
-    assert!(!ui.get_timer_running(), "the timer is idle by default");
-    assert_eq!(ui.get_jobs().row_count(), 0, "no jobs by default");
-
-    ui.set_timer_text("1:02:03".into());
-    ui.set_timer_running(true);
-    assert!(ui.get_timer_running(), "the window's timer is running");
-    assert_eq!(ui.get_timer_text().as_str(), "1:02:03");
-
-    ui.set_jobs(ModelRc::new(VecModel::from(vec![AppJob {
-        title: "Upload report.pdf".into(),
-        state: "40%".into(),
-    }])));
+    assert!(
+        !ui.global::<Shell>().get_timer_running(),
+        "the timer is idle by default"
+    );
     assert_eq!(
-        ui.get_jobs().row_count(),
+        ui.global::<Shell>().get_jobs().row_count(),
+        0,
+        "no jobs by default"
+    );
+
+    ui.global::<Shell>().set_timer_text("1:02:03".into());
+    ui.global::<Shell>().set_timer_running(true);
+    assert!(
+        ui.global::<Shell>().get_timer_running(),
+        "the window's timer is running"
+    );
+    assert_eq!(ui.global::<Shell>().get_timer_text().as_str(), "1:02:03");
+
+    ui.global::<Shell>()
+        .set_jobs(ModelRc::new(VecModel::from(vec![AppJob {
+            title: "Upload report.pdf".into(),
+            state: "40%".into(),
+        }])));
+    assert_eq!(
+        ui.global::<Shell>().get_jobs().row_count(),
         1,
         "the window is fed one job, so it shows the jobs indicator"
     );

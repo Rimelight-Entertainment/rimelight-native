@@ -1,4 +1,4 @@
-// The player's account on the website, and sharing a deck there. Reading needs no account.
+// The player's account on the website, and sharing a deck or a guide there. Reading needs no account.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { ButtonVariant, UiPalette, CheckState } from "@rimelight_design/generated/enums.slint";
 import { SelectItem } from "@rimelight_design/generated/structs.slint";
@@ -49,7 +49,7 @@ export global Online {
     // Undoes a follow or a block.
     callback forget(name: string, blocked: bool);
 
-    // Sends the deck at `route`, for the first time or again.
+    // Sends the deck or guide at `route`, for the first time or again.
     callback share(route: string, visibility: string, tags: string);
     callback stop-sharing(route: string);
     callback copy-link(address: string);
@@ -202,15 +202,15 @@ export component AccountPage inherits Rectangle {
         Select {
             value <=> root.shared;
             items: [
-                { value: "delete", label: @tr("Delete the decks I shared too") },
-                { value: "keep", label: @tr("Leave my shared decks, without my name") },
+                { value: "delete", label: @tr("Delete what I shared too") },
+                { value: "keep", label: @tr("Leave what I shared, without my name") },
             ];
-            aria-label: @tr("What happens to the decks you shared");
+            aria-label: @tr("What happens to what you shared");
         }
     }
 }
 
-// The part of a deck's page where the player shares it.
+// The part of the page of a deck or guide where the player shares it.
 export component SharePanel inherits VerticalLayout {
     in property <string> route;
     in property <string> address;
@@ -219,6 +219,10 @@ export component SharePanel inherits VerticalLayout {
     in property <string> tags;
     in property <bool> edited;
     in property <bool> fits;
+    // What it still needs when it doesn't fit.
+    in property <string> needs;
+    // What it can be good for. A guide has none of these.
+    in property <[SelectItem]> choices;
     property <AccountView> account: Online.account(Companion.revision);
     property <bool> signed-in: root.account.state == "in";
     // What the player picked, which isn't sent yet. Tags are ids with a space between them.
@@ -242,7 +246,7 @@ export component SharePanel inherits VerticalLayout {
 
             if !root.signed-in : SignIn {
                 account: root.account;
-                reason: @tr("Sign in to share this deck with a link. Copying its code works without an account.");
+                reason: @tr("Sign in to share it with a link.");
             }
             if root.signed-in && root.account.blocked : Body { text: @tr("Staff stopped you from sharing."); }
             if root.signed-in && !root.account.blocked && root.account.name == "" : VerticalLayout {
@@ -264,7 +268,7 @@ export component SharePanel inherits VerticalLayout {
                 }
                 if root.who != "me" : VerticalLayout {
                     spacing: Tokens.space-2;
-                    for tag in Online.tags(Companion.revision) : Checkbox {
+                    for tag in root.choices : Checkbox {
                         // One line. On its own it keeps room for a description, and the box stands under its label.
                         height: Tokens.space-5;
                         label: tag.label;
@@ -274,9 +278,8 @@ export component SharePanel inherits VerticalLayout {
                         }
                     }
                 }
-                if !root.fits : Caption { text: @tr("Give it a name and some cards first."); }
-                HorizontalLayout {
-                    alignment: start;
+                if !root.fits : Caption { text: root.needs; }
+                FlexboxLayout {
                     spacing: Tokens.space-2;
                     Button {
                         label: root.address == "" ? @tr("Share") : @tr("Send the changes");
@@ -295,8 +298,7 @@ export component SharePanel inherits VerticalLayout {
                     }
                 }
             }
-            if root.address != "" : HorizontalLayout {
-                alignment: start;
+            if root.address != "" : FlexboxLayout {
                 spacing: Tokens.space-2;
                 if root.visibility != "me" : Button {
                     label: @tr("Copy link");
@@ -314,8 +316,8 @@ export component SharePanel inherits VerticalLayout {
     }
 
     stop := Confirm {
-        title: @tr("Stop sharing this deck?");
-        description: @tr("Its link stops working, and its votes and followers are lost. The deck stays on this computer.");
+        title: @tr("Stop sharing it?");
+        description: @tr("Its link stops working, and its votes and followers are lost. It stays on this computer.");
         action-label: @tr("Stop sharing");
         cancel-label: @tr("Keep it");
         color: UiPalette.error;

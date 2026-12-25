@@ -21,11 +21,11 @@ use crate::online;
 use crate::pages::{ask, language, model, version_name};
 
 thread_local! {
-    static SHELF: RefCell<Option<Shelf>> = const { RefCell::new(None) };
+    static SHELF: RefCell<Option<Shelf<Deck>>> = const { RefCell::new(None) };
 }
 
 /// Runs `f` on the decks. `None` before they are read.
-fn on_shelf<T>(f: impl FnOnce(&mut Shelf) -> T) -> Option<T> {
+fn on_shelf<T>(f: impl FnOnce(&mut Shelf<Deck>) -> T) -> Option<T> {
     SHELF.with(|shelf| shelf.borrow_mut().as_mut().map(f))
 }
 
@@ -44,7 +44,12 @@ pub fn name_of(route: &Route) -> Option<String> {
     Some(name).filter(|name| !name.trim().is_empty())
 }
 
-fn save(shelf: &Shelf) {
+/// Every deck on this computer.
+pub fn all_decks() -> Vec<Deck> {
+    on_shelf(|shelf| shelf.all.clone()).unwrap_or_default()
+}
+
+fn save(shelf: &Shelf<Deck>) {
     if let Err(reason) = shelf.save() {
         rimelight_platform::log_line(&format!("the decks: {reason}"));
         let text = "Your decks could not be saved";
@@ -74,7 +79,7 @@ pub fn change(ui: &AppWindow, id: &str, f: impl FnOnce(&mut Deck)) {
 /// Forgets that decks are on the website: the account they were shared with is gone.
 pub fn unshare_all(ui: &AppWindow) {
     on_shelf(|shelf| {
-        for deck in &mut shelf.decks {
+        for deck in &mut shelf.all {
             deck.shared = None;
         }
         save(shelf);
@@ -102,7 +107,7 @@ fn open(ui: &AppWindow, route: &Route) {
 /// The id of the deck that is shared at this address.
 pub fn shared_as(address: &str) -> Option<String> {
     let here = |deck: &&Deck| deck.shared.as_ref().is_some_and(|s| s.address == address);
-    on_shelf(|shelf| Some(shelf.decks.iter().find(here)?.id.clone()))?
+    on_shelf(|shelf| Some(shelf.all.iter().find(here)?.id.clone()))?
 }
 
 /// Reads the decks in `folder` and answers the pages. `renamed` runs when the name of a deck changes.
@@ -252,7 +257,6 @@ fn version() -> String {
 }
 
 fn all(content: &Content, language: Language) -> Vec<TableDataRow> {
-    let decks = on_shelf(|shelf| shelf.decks.clone()).unwrap_or_default();
     let row = |deck: &Deck| {
         let hero = deck.hero(&content.library);
         let hero = hero.and_then(|card| content.library.name(language, &card.id));
@@ -260,22 +264,14 @@ fn all(content: &Content, language: Language) -> Vec<TableDataRow> {
             "" => language.pick("Deck", "Baralho"),
             name => name,
         };
-        let shared = deck
-            .shared
-            .as_ref()
-            .map(|shared| shared.visibility.as_str());
-        let shared = match shared {
-            None => "",
-            Some("everyone") => language.pick("Everyone", "Todos"),
-            Some("link") => language.pick("Who has the link", "Quem tem o link"),
-            Some(_) => language.pick("Only you", "Só você"),
-        };
+        let shared = deck.shared.as_ref();
+        let shared = shared.map(|shared| shared_with(&shared.visibility, language));
         let cells: [SharedString; 5] = [
             name.into(),
             hero.unwrap_or_default().into(),
             deck.total().to_string().into(),
             state(content, language, deck).into(),
-            shared.into(),
+            shared.unwrap_or_default().into(),
         ];
         TableDataRow {
             id: deck.id.as_str().into(),
@@ -284,7 +280,16 @@ fn all(content: &Content, language: Language) -> Vec<TableDataRow> {
             ..Default::default()
         }
     };
-    decks.iter().map(row).collect()
+    all_decks().iter().map(row).collect()
+}
+
+/// Who sees something the player shares.
+pub fn shared_with(visibility: &str, language: Language) -> &'static str {
+    match visibility {
+        "everyone" => language.pick("Everyone", "Todos"),
+        "link" => language.pick("Who has the link", "Quem tem o link"),
+        _ => language.pick("Only you", "Só você"),
+    }
 }
 
 /// What the player should do about a deck, in a few words.
@@ -313,7 +318,7 @@ fn kind_icon(kind: CardKind) -> &'static str {
 }
 
 fn card_row(library: &Library, language: Language, card: &Card, count: u32) -> Option<DeckCard> {
-    let page = library.card_page(language, &card.id)?;
+    let page = library.page_of(language, &card.id)?.page;
     Some(DeckCard {
         id: card.id.as_str().into(),
         name: page.name.as_str().into(),
@@ -332,7 +337,8 @@ fn card_row(library: &Library, language: Language, card: &Card, count: u32) -> O
 pub fn view(content: &Content, language: Language, deck: &Deck) -> DeckView {
     let library = &content.library;
     let hero = deck.hero(library);
-    let page = hero.and_then(|card| library.card_page(language, &card.id));
+    let page = hero.and_then(|card| library.page_of(language, &card.id));
+    let page = page.map(|hit| hit.page);
     let lines = deck.lines(library, language).into_iter();
     let rules = deck.rules(library).into_iter().map(|rule| {
         let (kind, count) = match rule {

@@ -1,4 +1,4 @@
-// The decks that players share: the list of them, one of them, and an author with theirs. They ask `Builds` for what they show, as
+// The decks and guides that players share: the lists of them, one of them, and an author with theirs. They ask `Builds` for what they show, as
 // the other pages do. Everything comes from the website, so each page can be waiting for it or say what went wrong.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { ButtonVariant, BadgeVariant, ActionButtonVariant, EmptyVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
@@ -10,9 +10,10 @@ import { Confirm } from "@rimelight_ui/components/modal.slint";
 import { Select } from "@rimelight_ui/components/select.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
-import { Companion, ContentState, PageColumn, NoContent, Section, LinkWord, Body, Caption, Line } from "pages.slint";
+import { Companion, ContentState, PageColumn, NoContent, Section, LinkWord, Body, Caption, Line, TextRow, Writing } from "pages.slint";
 import { Decks, DeckView, Curve } from "decks.slint";
 import { Online } from "online.slint";
+import { Guides } from "guides.slint";
 
 export struct BuildsView {
     // loading, ready, or what went wrong: offline, unauthorized or failed.
@@ -24,6 +25,12 @@ export struct BuildsView {
 export struct BuildView {
     // As above, and not_found.
     state: string,
+    // A guide has a name, a summary and rows. A deck has the rest of a deck.
+    guide: bool,
+    summary: string,
+    rows: [TextRow],
+    // How long it takes to read.
+    minutes: int,
     deck: DeckView,
     address: string,
     // Empty for a player who left.
@@ -56,8 +63,9 @@ export struct AuthorView {
 }
 
 export global Builds {
-    // `from` is everyone, following or mine. `pages` is how many pages of the list are shown.
-    pure callback list(from: string, words: string, hero: string, tag: string, sort: string, pages: int, revision: int) -> BuildsView;
+    // `route` is the list's own: the decks, or the guides of a Tale. `from` is everyone, following or mine. `pages` is how many
+    // pages of the list are shown. The id of a row is the page it opens.
+    pure callback list(route: string, from: string, words: string, hero: string, tag: string, sort: string, pages: int, revision: int) -> BuildsView;
     pure callback view(route: string, revision: int) -> BuildView;
     pure callback author(route: string, revision: int) -> AuthorView;
     pure callback by-author(route: string, pages: int, revision: int) -> BuildsView;
@@ -66,7 +74,7 @@ export global Builds {
     callback follow(address: string, on: bool);
     callback follow-author(name: string, on: bool);
     callback block-author(name: string, on: bool);
-    // Makes a deck of the player's own from it. For the player's own shared deck it opens the one it came from.
+    // Makes a deck of the player's own from it. For what the player shares it opens the one it came from.
     callback copy(address: string);
     callback report(address: string, kind: string, text: string);
 }
@@ -102,12 +110,13 @@ component Waiting inherits Empty {
 
 component BuildTable inherits VerticalLayout {
     in property <BuildsView> view;
+    in property <bool> guides;
     callback more();
     property <[TableColumn]> columns: [
         { id: "name", header: @tr("Name") },
         { id: "author", header: @tr("Author") },
-        { id: "hero", header: @tr("Hero") },
-        { id: "tags", header: @tr("Good for") },
+        { id: "about", header: root.guides ? @tr("About") : @tr("Hero"), width: root.guides ? 260px : 0px },
+        { id: "tags", header: root.guides ? @tr("Topic") : @tr("Good for") },
         { id: "votes", header: @tr("Votes") },
         { id: "followers", header: @tr("Followers") },
         { id: "state", header: @tr("State") },
@@ -118,8 +127,8 @@ component BuildTable inherits VerticalLayout {
         vertical-stretch: 1;
         columns: root.columns;
         data: root.view.rows;
-        select(id, shift, ctrl) => { Companion.open("/tale-c/decks/" + id); }
-        row-activate(id) => { Companion.open("/tale-c/decks/" + id); }
+        select(id, shift, ctrl) => { Companion.open(id); }
+        row-activate(id) => { Companion.open(id); }
     }
     if root.view.more : HorizontalLayout {
         alignment: center;
@@ -132,15 +141,21 @@ component BuildTable inherits VerticalLayout {
 }
 
 export component BuildsPage inherits Rectangle {
+    in property <string> route;
+    in property <bool> guides;
     property <string> words;
-    property <string> hero <=> heroes.value;
-    property <string> tag <=> tags.value;
+    property <string> hero;
+    property <string> tag;
     property <string> from: "everyone";
     property <string> sort: "new";
     property <int> pages: 1;
-    property <BuildsView> view: Builds.list(root.from, root.words, root.hero, root.tag, root.sort, root.pages, Companion.revision);
-    property <string> asked: root.from + "/" + root.hero + "/" + root.tag + "/" + root.sort + "/" + root.words;
+    property <BuildsView> view: Builds.list(root.route, root.from, root.words, root.hero, root.tag, root.sort, root.pages, Companion.revision + Guides.revision);
+    property <string> asked: root.route + root.from + "/" + root.hero + "/" + root.tag + "/" + root.sort + "/" + root.words;
     changed asked => { root.pages = 1; }
+    changed route => {
+        root.hero = "";
+        root.tag = "";
+    }
 
     // The website is asked once the player pauses, not at every letter.
     Timer {
@@ -158,23 +173,27 @@ export component BuildsPage inherits Rectangle {
             find := Input {
                 horizontal-stretch: 2;
                 leading-icon: "search";
-                placeholder: @tr("Find a deck or an author");
-                aria-label: @tr("Find a deck or an author");
+                placeholder: root.guides ? @tr("Find a guide or an author") : @tr("Find a deck or an author");
+                aria-label: self.placeholder;
                 clearable: true;
                 submit(value) => { root.words = value; }
             }
-            heroes := Select {
+            if !root.guides : Select {
                 max-width: 170px;
+                value: root.hero;
+                update-value(value) => { root.hero = value; }
                 items: Decks.heroes(Companion.revision);
                 placeholder: @tr("Any hero");
                 aria-label: @tr("Hero");
                 clearable: true;
             }
-            tags := Select {
+            Select {
                 max-width: 170px;
-                items: Online.tags(Companion.revision);
-                placeholder: @tr("Good for");
-                aria-label: @tr("Good for");
+                value: root.tag;
+                update-value(value) => { root.tag = value; }
+                items: root.guides ? Guides.topics(Companion.revision) : Online.tags(Companion.revision);
+                placeholder: root.guides ? @tr("Any topic") : @tr("Good for");
+                aria-label: root.guides ? @tr("Topic") : @tr("Good for");
                 clearable: true;
             }
         }
@@ -187,9 +206,9 @@ export component BuildsPage inherits Rectangle {
                 items: [
                     { value: "everyone", label: @tr("From everyone") },
                     { value: "following", label: @tr("What I follow") },
-                    { value: "mine", label: @tr("What I share") },
+                    { value: "mine", label: root.guides ? @tr("My guides") : @tr("What I share") },
                 ];
-                aria-label: @tr("Whose decks");
+                aria-label: @tr("From whom");
                 update-value(value) => { root.from = value; }
             }
             Select {
@@ -203,11 +222,19 @@ export component BuildsPage inherits Rectangle {
                 aria-label: @tr("Order");
                 update-value(value) => { root.sort = value; }
             }
+            if root.guides : Button {
+                label: @tr("Write a guide");
+                icon: "pencil";
+                color: UiPalette.primary;
+                disabled: Companion.state != ContentState.ready;
+                click => { Guides.create(root.route); }
+            }
         }
 
         if root.view.rows.length > 0 : BuildTable {
             vertical-stretch: 1;
             view: root.view;
+            guides: root.guides;
             more => { root.pages += 1; }
         }
         if root.view.rows.length == 0 : Rectangle {
@@ -221,10 +248,10 @@ export component BuildsPage inherits Rectangle {
                 width: parent.width;
                 height: parent.height;
                 variant: EmptyVariant.ghost;
-                icon: "users";
-                title: @tr("No decks here");
-                description: root.from == "mine" ? @tr("You share a deck from its own page, under My decks.")
-                    : (root.from == "following" ? @tr("Follow a deck or an author, and they appear here.")
+                icon: root.guides ? "book-open" : "users";
+                title: root.guides ? @tr("No guides here") : @tr("No decks here");
+                description: root.from == "mine" ? (root.guides ? @tr("A guide you write stays on this computer until you share it.") : @tr("You share a deck from its own page, under My decks."))
+                    : (root.from == "following" ? @tr("Follow something here or its author, and it appears in this list.")
                     : @tr("Nobody has shared one that fits. Yours could be the first."));
             }
         }
@@ -256,7 +283,7 @@ export component BuildPage inherits Rectangle {
                 spacing: Tokens.space-3;
 
                 if root.view.removed : Body {
-                    text: @tr("Staff removed this deck, so only you see it. Their reason: {}", root.view.reason);
+                    text: @tr("Staff removed this, so only you see it. Their reason: {}", root.view.reason);
                     color: Tokens.status-danger;
                 }
                 // Goes on in the next line when the window is narrow.
@@ -291,7 +318,7 @@ export component BuildPage inherits Rectangle {
                 }
                 FlexboxLayout {
                     spacing: Tokens.space-2;
-                    Button {
+                    if root.view.mine || !root.view.guide : Button {
                         label: root.view.mine ? @tr("Change it") : @tr("Make my own copy");
                         icon: root.view.mine ? "pencil" : "copy";
                         color: UiPalette.primary;
@@ -324,11 +351,20 @@ export component BuildPage inherits Rectangle {
                         click => { report.show(); }
                     }
                 }
-                Caption { text: @tr("Made for version {}. {}", root.view.deck.version, root.view.fresh); }
+                Caption {
+                    text: @tr("Made for version {}. {}", root.view.deck.version, root.view.fresh)
+                        + (root.view.guide ? " · " + @tr("{n} minute to read" | "{n} minutes to read" % root.view.minutes) : "");
+                }
                 Caption {
                     text: @tr("{n} vote" | "{n} votes" % root.view.votes) + " · " + @tr("{n} follower" | "{n} followers" % root.view.followers);
                 }
             }
+        }
+
+        if root.view.guide : Section {
+            name: root.view.deck.name;
+            detail: root.view.summary;
+            Writing { rows: root.view.rows; }
         }
 
         if root.view.deck.notes != "" : Section {
@@ -336,7 +372,7 @@ export component BuildPage inherits Rectangle {
             Body { text: root.view.deck.notes; }
         }
 
-        Section {
+        if !root.view.guide : Section {
             name: @tr("{n} card" | "{n} cards" % root.view.deck.total);
             VerticalLayout {
                 if root.view.deck.hero-route != "" : HorizontalLayout {
@@ -395,7 +431,7 @@ export component BuildPage inherits Rectangle {
     }
 
     report := Confirm {
-        title: @tr("Report this deck");
+        title: @tr("Report this");
         description: @tr("Staff read every report. The author doesn't learn who sent it.");
         action-label: @tr("Send the report");
         cancel-label: @tr("Cancel");
@@ -450,7 +486,7 @@ export component AuthorPage inherits Rectangle {
             VerticalLayout {
                 spacing: Tokens.space-3;
                 if root.view.about != "" : Body { text: root.view.about; }
-                if root.view.blocked : Caption { text: @tr("You blocked this author, so you don't see their decks."); }
+                if root.view.blocked : Caption { text: @tr("You blocked this author, so you don't see what they share."); }
                 HorizontalLayout {
                     alignment: start;
                     spacing: Tokens.space-2;
@@ -480,6 +516,7 @@ export component AuthorPage inherits Rectangle {
         if root.builds.rows.length > 0 : BuildTable {
             vertical-stretch: 1;
             view: root.builds;
+            guides: true;
             more => { root.pages += 1; }
         }
         if root.builds.rows.length == 0 : Rectangle { vertical-stretch: 1; }

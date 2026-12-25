@@ -59,11 +59,12 @@ pub fn with_library<T>(f: impl FnOnce(Option<&Library>, Language) -> T) -> T {
     f(content().as_deref().map(|c| &c.library), language())
 }
 
-/// The title of a page. A deck's is its name.
+/// The title of a page. That of a deck or guide is its name.
 pub fn title(route: &Route) -> String {
     let title = || with_library(|library, language| route.title(library, language));
-    let deck = crate::decks::name_of(route).or_else(|| crate::online::name_of(route));
-    deck.unwrap_or_else(title)
+    let named = crate::decks::name_of(route).or_else(|| crate::guides::name_of(route));
+    let named = named.or_else(|| crate::online::name_of(route));
+    named.unwrap_or_else(title)
 }
 
 /// Asks every page to read its content again.
@@ -208,12 +209,7 @@ fn picture(weak: &slint::Weak<AppWindow>, hash: &str) -> Image {
             Err(reason) => rimelight_platform::log_line(&format!("picture {hash}: {reason}")),
             Ok(picture) => {
                 let _ = weak.upgrade_in_event_loop(move |ui| {
-                    let pixels = slint::SharedPixelBuffer::clone_from_slice(
-                        &picture.rgba,
-                        picture.w,
-                        picture.h,
-                    );
-                    let image = Image::from_rgba8(pixels);
+                    let image = image_of(&picture);
                     SHOWN.with(|s| s.borrow_mut().pictures.insert(hash, Some(image)));
                     show_again(&ui);
                 });
@@ -221,6 +217,11 @@ fn picture(weak: &slint::Weak<AppWindow>, hash: &str) -> Image {
         }
     });
     Image::default()
+}
+
+pub fn image_of(picture: &rimelight_picture::Picture) -> Image {
+    let pixels = slint::SharedPixelBuffer::clone_from_slice(&picture.rgba, picture.w, picture.h);
+    Image::from_rgba8(pixels)
 }
 
 fn wire(ui: &AppWindow) {
@@ -272,8 +273,10 @@ fn kind_of(route: &str) -> &'static str {
         Some(Route::Notes(_)) => "notes",
         Some(Route::Version(..)) => "version",
         Some(Route::Builds) => "builds",
-        Some(Route::Build(_)) => "build",
-        Some(Route::Author(_)) => "author",
+        Some(Route::Build(_) | Route::Guide(..)) => "build",
+        Some(Route::Guides(_)) => "guides",
+        Some(Route::MyGuide(..)) => "guide",
+        Some(Route::Author(..)) => "author",
         Some(Route::Account) => "account",
         Some(Route::MyDecks) => "decks",
         Some(Route::Deck(_)) => "deck",
@@ -419,7 +422,7 @@ fn list(
 }
 
 /// Markdown as Slint draws it. Text that isn't valid Markdown shows as it is.
-fn styled(markdown: &str) -> StyledText {
+pub fn styled(markdown: &str) -> StyledText {
     StyledText::from_markdown(markdown).unwrap_or_else(|_| StyledText::from_plain_text(markdown))
 }
 

@@ -1,4 +1,4 @@
-//! The website behind the pages of the account and of the decks that players share (ui/online.slint, ui/builds.slint). An answer is
+//! The website behind the pages of the account and of the decks and guides that players share (ui/online.slint, ui/builds.slint). An answer is
 //! kept a while. A page asks for it each time it is drawn: the first time a worker thread fetches it, and the page is drawn again
 //! when it is here. After a change every answer is old, and still shown until the new one comes.
 
@@ -12,7 +12,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use companion_core::Language;
 use companion_core::decks::{Deck, Difference, Shared, Snapshot};
-use companion_core::nav::Route;
+use companion_core::guides::{self as core_guides, Guide};
+use companion_core::nav::{Area, Route};
 use companion_core::news::{Item, News, What};
 use companion_core::online::{self, Author, Build, Me, Mine, Online as Website, Problem, Search};
 use companion_core::pack::fold;
@@ -23,12 +24,12 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use slint::{ComponentHandle as _, SharedString, Timer, TimerMode};
 
-use crate::decks;
 use crate::generated::{
     AccountView, AppWindow, AuthorView, BuildView, Builds, BuildsView, Companion, KnownRow,
     NotificationRow, Online, OriginalView, SelectItem, ShareView, Shell, TableDataRow,
 };
 use crate::pages::{ask, language, model, show_again};
+use crate::{decks, guides};
 
 /// How long an answer is good for.
 const GOOD_FOR: Duration = Duration::from_secs(120);
@@ -76,6 +77,27 @@ thread_local! {
 
 fn with<T>(f: impl FnOnce(&mut State) -> T) -> Option<T> {
     STATE.with(|state| state.borrow_mut().as_mut().map(f))
+}
+
+/// The website, for a worker thread.
+pub fn site() -> Option<Arc<Website>> {
+    with(|state| state.site.clone())
+}
+
+/// A shared deck or guide, once it is known.
+pub fn shared(address: &str) -> Option<Build> {
+    match look::<Build>(&online::build(address)) {
+        Look::Got(build) => Some(build),
+        _ => None,
+    }
+}
+
+/// The page of a shared deck, or of a guide of `tale`.
+fn page_of(address: &str, tale: Option<&str>) -> Route {
+    match tale {
+        Some(tale) => Route::Guide(guides::tale(tale), address.to_owned()),
+        None => Route::Build(address.to_owned()),
+    }
 }
 
 /// What there is of an answer.
@@ -201,7 +223,20 @@ fn seconds() -> u64 {
 fn telling(item: &Item, language: Language) -> (String, String) {
     let author = item.author.as_deref();
     let author = author.unwrap_or(language.pick("Former player", "Ex-jogador"));
+    let guide = item.guide.is_some();
     let (title, body) = match item.what {
+        What::Changed if guide => (
+            language.pick("A guide you follow changed", "Um guia que você segue mudou"),
+            language.pick("{} by {author}", "{}, de {author}"),
+        ),
+        What::New if guide => (
+            language.pick("New guide by {author}", "Novo guia de {author}"),
+            "{}",
+        ),
+        What::Removed if guide => (
+            language.pick("Staff removed your guide", "A equipe removeu seu guia"),
+            language.pick("{}. Open it to read why", "{}. Abra para ler o motivo"),
+        ),
         What::Changed => (
             language.pick(
                 "A deck you follow changed",
@@ -243,7 +278,7 @@ fn show_news(ui: &AppWindow) {
             title: title.into(),
             body: body.into(),
             time: ago(now.saturating_sub(item.at), language).into(),
-            route: Route::Build(item.address.clone()).path().into(),
+            route: page_of(&item.address, item.guide.as_deref()).path().into(),
             unread: item.unread,
         }
     };
@@ -255,17 +290,23 @@ fn show_news(ui: &AppWindow) {
     shell.set_notifications(model(rows));
 }
 
-/// Opens the deck a notice is about.
+/// Opens the deck or guide a notice is about.
 fn open_news(ui: &AppWindow, address: &str) {
-    with(|state| {
+    let tale = with(|state| {
         state.news.read(address);
         // What is kept may be from before the change.
         if let Some(kept) = state.kept.get_mut(&online::build(address)) {
             kept.asked = None;
         }
+        let items = state.news.items().iter();
+        items
+            .clone()
+            .find(|item| item.address == address)?
+            .guide
+            .clone()
     });
     show_news(ui);
-    open(ui, &Route::Build(address.to_owned()));
+    open(ui, &page_of(address, tale.flatten().as_deref()));
 }
 
 fn wire_news(ui: &AppWindow) {
@@ -324,9 +365,9 @@ fn forget(ui: &AppWindow) {
     show_again(ui);
 }
 
-/// The name of the shared deck a route is about, once it is known.
+/// The name of the shared deck or guide a route is about, once it is known.
 pub fn name_of(route: &Route) -> Option<String> {
-    let Route::Build(address) = route else {
+    let (Route::Build(address) | Route::Guide(_, address)) = route else {
         return None;
     };
     let answer = with(|state| state.kept.get(&online::build(address))?.answer.clone())?;
@@ -354,14 +395,22 @@ fn say(problem: &Problem, language: Language) -> &'static str {
             "A equipe impediu você de compartilhar",
         ),
         "removed" => (
-            "Staff removed this deck, so it can't be changed",
-            "A equipe removeu este baralho, então ele não pode ser alterado",
+            "Staff removed this, so it can't be changed",
+            "A equipe removeu isto, então não pode ser alterado",
         ),
         "too_many" => (
             "That's enough for today. Try again tomorrow",
             "Já chega por hoje. Tente de novo amanhã",
         ),
         "not_found" => ("It isn't on the website any more", "Não está mais no site"),
+        "missing_picture" => (
+            "A picture in it is missing. Take it out and put it in again",
+            "Falta uma imagem. Retire-a e coloque de novo",
+        ),
+        "missing_deck" => (
+            "A deck in it isn't shared any more",
+            "Um baralho dele não está mais compartilhado",
+        ),
         "invalid_field" => (
             "The website doesn't accept this. A deck's name can have 60 letters and its notes 8000",
             "O site não aceita isso. O nome de um baralho pode ter 60 letras e as anotações, 8000",
@@ -512,6 +561,7 @@ fn wire_account(ui: &AppWindow) {
         };
         act(&ui, work, |ui, ()| {
             decks::unshare_all(ui);
+            guides::unshare_all(ui);
             forget(ui);
             let text = language().pick("Your account is deleted", "Sua conta foi excluída");
             announce(Tone::Success, text);
@@ -603,7 +653,9 @@ fn authors() -> Vec<KnownRow> {
     let authors = mine.authors.into_iter();
     authors
         .map(|author| KnownRow {
-            route: Route::Author(author.name.clone()).path().into(),
+            route: Route::Author(Area::TaleC, author.name.clone())
+                .path()
+                .into(),
             blocked: author.mark == "block",
             name: author.name.into(),
         })
@@ -636,8 +688,81 @@ fn sign_in(ui: &AppWindow) {
     });
 }
 
-/// Sends a deck of the player's to the website, for the first time or again.
+/// Sends something to the website, for the first time or again to the address it has. None when it was taken off the website from
+/// somewhere else.
+fn send(site: &Website, known: Option<&str>, body: &Value) -> Result<Option<String>, Problem> {
+    let sent = match known {
+        Some(address) => site.send(Method::PUT, &online::build(address), Some(body)),
+        None => site.send(Method::POST, &online::builds(), Some(body)),
+    };
+    match sent {
+        Err(problem) if known.is_some() && problem.is("not_found") => Ok(None),
+        Err(problem) => Err(problem),
+        Ok(answer) => {
+            let address = answer.get("address").and_then(Value::as_str);
+            let address = address.ok_or_else(|| Problem("failed".to_owned()))?;
+            Ok(Some(address.to_owned()))
+        }
+    }
+}
+
+fn tell_sent(shared: bool) {
+    let language = language();
+    match shared {
+        true => announce(Tone::Success, language.pick("Shared", "Compartilhado")),
+        false => announce(
+            Tone::Warning,
+            say(&Problem("not_found".to_owned()), language),
+        ),
+    }
+}
+
+/// Sends a guide of the player's to the website, with the pictures it doesn't have yet.
+fn share_guide(ui: &AppWindow, guide: Guide, visibility: &str) {
+    let blocks = core_guides::blocks(&guide.text);
+    let body = json!({
+        "kind": "guide",
+        "tale": guide.tale,
+        "name": guide.name,
+        "summary": guide.summary,
+        "tags": [guide.topic],
+        "version": guide.version,
+        "visibility": visibility,
+        "blocks": blocks,
+    });
+    let (id, sent, visibility) = (guide.id.clone(), guide.snapshot(), visibility.to_owned());
+    let shared = guide.shared;
+    let has = |hash: &str| shared.as_ref().is_some_and(|s| s.sent.text.contains(hash));
+    let pictures = blocks.iter().filter_map(|block| match block {
+        core_guides::Block::Picture { picture, .. } if !has(picture) => Some(picture.clone()),
+        _ => None,
+    });
+    let (pictures, folder) = (pictures.collect::<Vec<_>>(), guides::folder());
+    let known = shared.map(|shared| shared.address);
+    let work = move |site: &Website| {
+        for hash in pictures {
+            if let Some(bytes) = guides::kept_picture(&folder, &hash) {
+                site.send_picture(&hash, bytes)?;
+            }
+        }
+        send(site, known.as_deref(), &body)
+    };
+    act(ui, work, move |ui, address| {
+        tell_sent(address.is_some());
+        let shared = address.map(|address| core_guides::Shared {
+            address,
+            visibility,
+            sent,
+        });
+        guides::change(ui, &id, |guide| guide.shared = shared);
+    });
+}
+
+/// Sends a deck or guide of the player's to the website, for the first time or again.
 fn share(ui: &AppWindow, route: &str, visibility: &str, tags: &str) {
+    if let Some(guide) = guides::guide_at(route) {
+        return share_guide(ui, guide, visibility);
+    }
     let Some(deck) = decks::deck_at(route) else {
         return;
     };
@@ -655,55 +780,41 @@ fn share(ui: &AppWindow, route: &str, visibility: &str, tags: &str) {
     });
     let (id, sent, visibility) = (deck.id.clone(), deck.snapshot(), visibility.to_owned());
     let known = deck.shared.map(|shared| shared.address);
-    let work = move |site: &Website| {
-        let sent = match &known {
-            Some(address) => site.send(Method::PUT, &online::build(address), Some(&body)),
-            None => site.send(Method::POST, &online::builds(), Some(&body)),
-        };
-        match sent {
-            // It was taken off the website from somewhere else, so this deck isn't shared any more.
-            Err(problem) if known.is_some() && problem.is("not_found") => Ok(None),
-            Err(problem) => Err(problem),
-            Ok(answer) => {
-                let address = answer.get("address").and_then(Value::as_str);
-                let address = address.ok_or_else(|| Problem("failed".to_owned()))?;
-                Ok(Some(address.to_owned()))
-            }
-        }
-    };
+    let work = move |site: &Website| send(site, known.as_deref(), &body);
     act(ui, work, move |ui, address| {
-        let language = language();
+        tell_sent(address.is_some());
         let shared = address.map(|address| Shared {
             address,
             visibility,
             tags,
             sent,
         });
-        match shared {
-            Some(_) => announce(Tone::Success, language.pick("Shared", "Compartilhado")),
-            None => announce(
-                Tone::Warning,
-                say(&Problem("not_found".to_owned()), language),
-            ),
-        }
         decks::change(ui, &id, |deck| deck.shared = shared);
     });
 }
 
 fn stop_sharing(ui: &AppWindow, route: &str) {
-    let Some(deck) = decks::deck_at(route) else {
-        return;
+    let (deck, guide) = (decks::deck_at(route), guides::guide_at(route));
+    let address = match (&deck, &guide) {
+        (Some(deck), _) => deck.shared.as_ref().map(|shared| shared.address.clone()),
+        (_, Some(guide)) => guide.shared.as_ref().map(|shared| shared.address.clone()),
+        _ => None,
     };
-    let Some(shared) = deck.shared else { return };
+    let Some(address) = address else { return };
     let work = move |site: &Website| {
-        let path = online::build(&shared.address);
+        let path = online::build(&address);
         match site.send(Method::DELETE, &path, None) {
             Err(problem) if !problem.is("not_found") => Err(problem),
             _ => Ok(()),
         }
     };
     act(ui, work, move |ui, ()| {
-        decks::change(ui, &deck.id, |deck| deck.shared = None);
+        if let Some(deck) = deck {
+            decks::change(ui, &deck.id, |deck| deck.shared = None);
+        }
+        if let Some(guide) = guide {
+            guides::change(ui, &guide.id, |guide| guide.shared = None);
+        }
         let text = language().pick("Not shared any more", "Não está mais compartilhado");
         announce(Tone::Success, text);
     });
@@ -831,8 +942,14 @@ pub fn follow_original(ui: &AppWindow, route: &str, take: bool) {
 
 fn wire_builds(ui: &AppWindow) {
     let global = ui.global::<Builds>();
-    global.on_list(|from, words, hero, tag, sort, pages, _| {
+    global.on_list(|route, from, words, hero, tag, sort, pages, _| {
+        let tale = match Route::parse(&route) {
+            Some(Route::Guides(area)) => Some(area),
+            _ => None,
+        };
         let search = Search {
+            kind: if tale.is_some() { "guide" } else { "deck" }.to_owned(),
+            tale: tale.map(|area| area.id().to_owned()).unwrap_or_default(),
             words: words.into(),
             hero: hero.into(),
             tag: tag.into(),
@@ -841,13 +958,14 @@ fn wire_builds(ui: &AppWindow) {
         };
         match from.as_str() {
             "everyone" => list(search, pages),
+            "mine" if tale.is_some() => my_guides(&search),
             from => own_list(from, &search),
         }
     });
     global.on_view(|route, _| view(&route));
     global.on_author(|route, _| author(&route));
     global.on_by_author(|route, pages, _| match Route::parse(&route) {
-        Some(Route::Author(author)) => {
+        Some(Route::Author(_, author)) => {
             let search = Search {
                 author,
                 ..Search::default()
@@ -897,6 +1015,17 @@ fn wire_builds(ui: &AppWindow) {
 
 /// Makes a deck of the player's own from a shared one. The player's own shared deck opens the one it came from.
 fn copy(ui: &AppWindow, build: &Build) {
+    if build.is_guide() {
+        // Only the player's own.
+        match guides::shared_as(&build.address) {
+            Some(id) => {
+                let tale = guides::tale(build.tale.as_deref().unwrap_or_default());
+                open(ui, &Route::MyGuide(tale, id));
+            }
+            None => guides::put(ui, Guide::from_build(build)),
+        }
+        return;
+    }
     if !build.mine {
         decks::put(ui, Deck::copy_of(build));
         return;
@@ -979,16 +1108,80 @@ fn own_list(from: &str, search: &Search) -> BuildsView {
     }
 }
 
+/// The player's guides of a Tale: those on this computer, and those that were shared from another one.
+fn my_guides(search: &Search) -> BuildsView {
+    let language = language();
+    let tale = guides::tale(&search.tale);
+    let mine = match with(|state| state.site.signed_in()) {
+        Some(true) => match look::<Mine>(&online::mine()) {
+            Look::Got(mine) => mine.builds,
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
+    let mut found = Vec::new();
+    for guide in guides::of_tale(tale) {
+        let shared = guide.shared.as_ref();
+        let there = shared.and_then(|s| mine.iter().find(|b| b.address == s.address));
+        let name = match guide.name.trim() {
+            "" => language.pick("Guide", "Guia"),
+            name => name,
+        };
+        let build = Build {
+            kind: "guide".to_owned(),
+            tale: Some(guide.tale.clone()),
+            name: name.to_owned(),
+            summary: Some(guide.summary.clone()),
+            tags: vec![guide.topic.clone()],
+            ..there.cloned().unwrap_or_default()
+        };
+        let state = match shared {
+            _ if build.removed => language.pick("Removed by staff", "Removido pela equipe"),
+            None => language.pick("Not shared", "Não compartilhado"),
+            Some(shared) => decks::shared_with(&shared.visibility, language),
+        };
+        found.push((build, Route::MyGuide(tale, guide.id), state));
+    }
+    for build in mine {
+        if guides::shared_as(&build.address).is_none() {
+            let route = page_of(&build.address, build.tale.as_deref());
+            let state = decks::shared_with(&build.visibility, language);
+            found.push((build, route, state));
+        }
+    }
+    found.retain(|(build, ..)| fits(build, search));
+    match search.sort.as_str() {
+        "votes" => found.sort_by_key(|(build, ..)| std::cmp::Reverse(build.votes)),
+        "followers" => found.sort_by_key(|(build, ..)| std::cmp::Reverse(build.followers)),
+        _ => {}
+    }
+    let rows = found
+        .iter()
+        .map(|(build, route, state)| row_of(build, route, state));
+    BuildsView {
+        state: "ready".into(),
+        rows: model(rows.collect()),
+        more: false,
+    }
+}
+
+fn fits(build: &Build, search: &Search) -> bool {
+    let author = build.author.as_deref().unwrap_or_default();
+    let summary = build.summary.as_deref().unwrap_or_default();
+    let text = fold(&format!("{} {author} {summary}", build.name));
+    let is = |wanted: &str, has: Option<&str>| wanted.is_empty() || has == Some(wanted);
+    fold(&search.words)
+        .split_whitespace()
+        .all(|word| text.contains(word))
+        && is(&search.kind, Some(&build.kind))
+        && is(&search.tale, build.tale.as_deref())
+        && is(&search.hero, build.hero.as_deref())
+        && (search.tag.is_empty() || build.tags.contains(&search.tag))
+}
+
 /// The builds that fit a search, in its order.
 fn pick(mut builds: Vec<Build>, search: &Search) -> Vec<Build> {
-    let words = fold(&search.words);
-    builds.retain(|build| {
-        let author = build.author.as_deref().unwrap_or_default();
-        let text = fold(&format!("{} {author}", build.name));
-        words.split_whitespace().all(|word| text.contains(word))
-            && (search.hero.is_empty() || build.hero.as_ref() == Some(&search.hero))
-            && (search.tag.is_empty() || build.tags.contains(&search.tag))
-    });
+    builds.retain(|build| fits(build, search));
     // The website gives the newest first.
     match search.sort.as_str() {
         "votes" => builds.sort_by_key(|build| std::cmp::Reverse(build.votes)),
@@ -1003,34 +1196,60 @@ fn author_name(build: &Build, language: Language) -> &str {
     build.author.as_deref().unwrap_or(gone)
 }
 
+/// A tag of a deck, or the topic of a guide.
+fn label_of<'a>(build: &Build, tag: &'a str, language: Language) -> &'a str {
+    match build.is_guide() {
+        true => core_guides::topic_label(tag, language),
+        false => tag_label(tag, language),
+    }
+}
+
 fn row(build: &Build) -> TableDataRow {
     let language = language();
-    let tags: Vec<&str> = build.tags.iter().map(|t| tag_label(t, language)).collect();
-    let hero = build.hero.as_deref();
-    let hero = ask(|c, l| c.library.name(l, hero?).map(str::to_owned));
     let state = match build.removed {
         true => language.pick("Removed by staff", "Removido pela equipe"),
+        // The list doesn't bring what is in a guide.
+        false if build.is_guide() => match ask(|c, _| c.library.version == build.version) {
+            true => language.pick("Up to date", "Atualizado"),
+            false => language.pick("For an older version", "Para uma versão anterior"),
+        },
         false => ask(|c, l| decks::state(c, l, &Deck::from_build(build))),
     };
+    let route = page_of(&build.address, build.tale.as_deref());
+    row_of(build, &route, state)
+}
+
+fn row_of(build: &Build, route: &Route, state: &str) -> TableDataRow {
+    let language = language();
+    let label = |tag: &String| label_of(build, tag, language).to_owned();
+    let tags: Vec<String> = build.tags.iter().map(label).collect();
+    let hero = build.hero.as_deref();
+    let hero = ask(|c, l| c.library.name(l, hero?).map(str::to_owned));
+    let about = build.summary.clone().or(hero);
     let cells: [SharedString; 7] = [
         build.name.as_str().into(),
         author_name(build, language).into(),
-        hero.unwrap_or_default().into(),
+        about.unwrap_or_default().into(),
         tags.join(", ").into(),
         build.votes.to_string().into(),
         build.followers.to_string().into(),
         state.into(),
     ];
     TableDataRow {
-        id: build.address.as_str().into(),
+        id: route.path().into(),
         cells: model(cells.to_vec()),
-        icon: if build.featured { "star" } else { "layers" }.into(),
+        icon: match (build.featured, build.is_guide()) {
+            (true, _) => "star",
+            (_, true) => "book-open",
+            _ => "layers",
+        }
+        .into(),
         ..Default::default()
     }
 }
 
 fn view(route: &str) -> BuildView {
-    let Some(Route::Build(address)) = Route::parse(route) else {
+    let Some(Route::Build(address) | Route::Guide(_, address)) = Route::parse(route) else {
         return BuildView::default();
     };
     let build = look::<Build>(&online::build(&address));
@@ -1049,18 +1268,29 @@ fn view(route: &str) -> BuildView {
     deck.hero =
         ask(|c, l| c.library.name(l, &deck.hero).map(SharedString::from)).unwrap_or_default();
     let tags = build.tags.iter();
+    let tags = tags.map(|tag| label_of(&build, tag, language).into());
+    let blocks = build.blocks.as_deref().unwrap_or_default();
+    let area = build.tale.as_deref().map_or(Area::TaleC, guides::tale);
+    let fresh = |content: &Content, l| match build.is_guide() {
+        true => guides::state(content, l, blocks, &build.version),
+        false => decks::state(content, l, &copy),
+    };
     BuildView {
         state,
+        guide: build.is_guide(),
+        summary: build.summary.as_deref().unwrap_or_default().into(),
+        rows: model(ask(|content, l| guides::rows(&content.library, l, blocks))),
+        minutes: guides::minutes(blocks),
         deck,
         address: build.address.as_str().into(),
         author: build.author.as_deref().unwrap_or_default().into(),
         author_route: build
             .author
             .clone()
-            .map(|author| Route::Author(author).path().into())
+            .map(|author| Route::Author(area, author).path().into())
             .unwrap_or_default(),
-        tags: model(tags.map(|tag| tag_label(tag, language).into()).collect()),
-        fresh: ask(|content, l| decks::state(content, l, &copy)).into(),
+        tags: model(tags.collect()),
+        fresh: ask(fresh).into(),
         votes: build.votes.cast_signed(),
         followers: build.followers.cast_signed(),
         voted: marked("vote"),
@@ -1077,7 +1307,7 @@ fn view(route: &str) -> BuildView {
 }
 
 fn author(route: &str) -> AuthorView {
-    let Some(Route::Author(name)) = Route::parse(route) else {
+    let Some(Route::Author(_, name)) = Route::parse(route) else {
         return AuthorView::default();
     };
     let author = look::<Author>(&online::author(&name));
@@ -1128,6 +1358,19 @@ mod tests {
             found.map(|build| build.name).collect()
         };
         assert_eq!(find("", "", "new"), ["Énorme pack", "Bears"]);
+        let mut guide = build("How to start", "Ana", 0, &["beginner"]);
+        guide.kind = "guide".to_owned();
+        guide.tale = Some("tale-c".to_owned());
+        guide.summary = Some("Your first bears".to_owned());
+        let search = |kind: &str, tale: &str, words: &str| Search {
+            kind: kind.to_owned(),
+            tale: tale.to_owned(),
+            words: words.to_owned(),
+            ..Search::default()
+        };
+        assert!(fits(&guide, &search("guide", "tale-c", "bears")));
+        assert!(!fits(&guide, &search("guide", "grand-crusade", "")));
+        assert!(!fits(&guide, &search("deck", "", "")));
         assert_eq!(find("", "", "votes"), ["Bears", "Énorme pack"]);
         assert_eq!(find("enorme ana", "", ""), ["Énorme pack"]);
         assert_eq!(find("joao", "", ""), ["Bears"]);
@@ -1139,6 +1382,7 @@ mod tests {
         let item = Item {
             what: What::Changed,
             address: "bcdf2345".to_owned(),
+            guide: None,
             name: "Wolves".to_owned(),
             author: Some("Ana".to_owned()),
             at: 0,

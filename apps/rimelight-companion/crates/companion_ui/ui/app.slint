@@ -75,6 +75,8 @@ import { MyDecksPage, DeckPage } from "decks.slint";
 export { Decks, DeckCard, DeckRule, CurveBar, DeckView, OriginalView, ShareView } from "decks.slint";
 import { AccountPage } from "online.slint";
 export { Online, AccountView, KnownRow } from "online.slint";
+import { GuidePage } from "guides.slint";
+export { Guides, GuideView, GuideNeed, GuideHit, Placed } from "guides.slint";
 import { BuildsPage, BuildPage, AuthorPage } from "builds.slint";
 export { Builds, BuildsView, BuildView, AuthorView } from "builds.slint";
 export { Companion, ContentState, LinkRow, FactRow, FactGroup, TextRow, ChangeRow, ChangeGroup, VersionView, RecordView, ListData } from "pages.slint";
@@ -114,7 +116,8 @@ export component AppWindow inherits ShellWindow {
             if Companion.kind-of(tile.route) == "version" : VersionPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
             if Companion.kind-of(tile.route) == "decks" : MyDecksPage { width: parent.body-width; height: parent.body-height; }
             if Companion.kind-of(tile.route) == "deck" : DeckPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
-            if Companion.kind-of(tile.route) == "builds" : BuildsPage { width: parent.body-width; height: parent.body-height; }
+            if Companion.kind-of(tile.route) == "builds" || Companion.kind-of(tile.route) == "guides" : BuildsPage { width: parent.body-width; height: parent.body-height; route: tile.route; guides: Companion.kind-of(tile.route) == "guides"; }
+            if Companion.kind-of(tile.route) == "guide" : GuidePage { width: parent.body-width; height: parent.body-height; route: tile.route; }
             if Companion.kind-of(tile.route) == "build" : BuildPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
             if Companion.kind-of(tile.route) == "author" : AuthorPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
             if Companion.kind-of(tile.route) == "account" : AccountPage { width: parent.body-width; height: parent.body-height; }

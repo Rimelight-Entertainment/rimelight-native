@@ -1,13 +1,14 @@
-//! What players share from Rimelight Companion (`/p/:key/content/shared`), for the moderators: the reported decks first, and the
+//! What players share from Rimelight Companion (`/p/:key/content/shared`), for the moderators: the reported decks and guides first, and the
 //! featured, removed and other ones. A dialog keeps, removes, restores or features one.
 
 use serde_json::json;
+use slint::{Rgba8Pixel, SharedPixelBuffer};
 use space_client::api::ApiClient;
 use space_client::error::ClientError;
 use space_client::game_content::{SharedDeck, SharedDecks};
 use space_page_kit::load::LoadState;
 use space_page_kit::lock::lock;
-use space_page_kit::page_data::{DataCell, DataSource, error_text};
+use space_page_kit::page_data::{DataCell, DataSource, decode_picture, error_text};
 use std::sync::{Arc, Mutex};
 
 use crate::game_releases::day_text;
@@ -25,6 +26,7 @@ const VIEWS: [(&str, &str); 4] = [
 pub struct SharedLine {
     pub id: String,
     pub name: String,
+    pub kind: String,
     pub author: String,
     pub reports: String,
     pub changed: String,
@@ -34,7 +36,7 @@ pub struct SharedLine {
 #[derive(Debug, Clone, PartialEq)]
 pub struct SharedView {
     pub title: String,
-    /// The author's notes.
+    /// The author's notes, or the guide.
     pub text: String,
     /// Who made it, for which version and who sees it, a line each.
     pub facts: String,
@@ -76,6 +78,10 @@ fn line(deck: &SharedDeck) -> SharedLine {
     SharedLine {
         id: deck.address.clone(),
         name: deck.name.clone(),
+        kind: match deck.kind.as_str() {
+            "guide" => "Guide".into(),
+            _ => "Deck".into(),
+        },
         author: author(deck),
         reports: match deck.reports.len() {
             0 => String::new(),
@@ -148,6 +154,8 @@ pub trait SharedWindow: slint::ComponentHandle + 'static {
     fn show_decks(&self, views: Vec<(String, String)>, rows: Vec<SharedLine>);
     /// Opens the dialog. None closes it.
     fn show_deck(&self, deck: Option<SharedView>);
+    /// The pictures of the guide in the dialog, as they arrive.
+    fn show_pictures(&self, pictures: Vec<SharedPixelBuffer<Rgba8Pixel>>);
     fn show_busy(&self, busy: bool);
     fn show_dialog_error(&self, text: &str);
     fn on_reload(&self, f: impl Fn() + 'static);
@@ -277,17 +285,45 @@ impl<W: SharedWindow> Shared<W> {
 
     fn open(&self, address: &str) {
         let Some(ui) = self.ui.upgrade() else { return };
-        let shown = {
+        let (shown, hashes) = {
             let mut s = lock(&self.state);
             let Some(found) = s.list.builds.iter().find(|x| x.address == address) else {
                 return;
             };
-            let shown = view(found);
+            let shown = (view(found), found.pictures.clone());
             s.open = Some(address.into());
             shown
         };
         ui.show_dialog_error("");
+        ui.show_pictures(Vec::new());
         ui.show_deck(Some(shown));
+        if !hashes.is_empty() {
+            self.load_pictures(address.into(), hashes);
+        }
+    }
+
+    /// Gets the pictures of the guide at `address`. The moderator decides about them too.
+    fn load_pictures(&self, address: String, hashes: Vec<String>) {
+        let source: Option<Arc<DataSource>> = self.data.borrow().clone();
+        let Some(source) = source else { return };
+        let state = self.state.clone();
+        let work = move |api: Arc<ApiClient>, token: String| async move {
+            let mut pictures = Vec::new();
+            for hash in &hashes {
+                pictures.push(decode_picture(&api.player_picture(&token, hash).await?)?);
+            }
+            Ok(pictures)
+        };
+        let done = move |ui: &W, result: Result<Vec<_>, ClientError>| {
+            if lock(&state).open.as_ref() != Some(&address) {
+                return;
+            }
+            match result {
+                Ok(pictures) => ui.show_pictures(pictures),
+                Err(e) => ui.show_dialog_error(&error_text(&e)),
+            }
+        };
+        source.fetch(&self.ui, work, done);
     }
 
     fn decide(&self, decision: Decision) {
@@ -312,13 +348,14 @@ mod tests {
     #[test]
     fn a_deck_says_what_was_reported_and_what_can_be_done() {
         let mut deck: SharedDeck = serde_json::from_value(json!({
-            "address": "bcdf2345", "name": "Wolves", "notes": "Be quick.", "version": "0.1.0", "visibility": "everyone",
+            "address": "bcdf2345", "kind": "guide", "pictures": ["ab"], "name": "Wolves", "notes": "Be quick.", "version": "0.1.0", "visibility": "everyone",
             "updated_at": "2026-12-25T10:00:00.000Z", "featured": false, "removed_reason": null, "author": "Ana",
             "about": "", "blocked": false,
             "reports": [{ "kind": "spam", "text": "It sells gold" }, { "kind": "illegal", "text": "" }],
         }))
         .unwrap();
         assert_eq!(line(&deck).reports, "2");
+        assert_eq!(line(&deck).kind, "Guide");
         let v = view(&deck);
         assert_eq!(
             v.reports,

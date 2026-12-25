@@ -134,8 +134,14 @@ pub enum Route {
     Builds,
     /// One of them, by its address.
     Build(String),
+    /// The guides of a Tale.
+    Guides(Area),
+    /// A shared one, by its address.
+    Guide(Area, String),
+    /// One of the player's own, by its id.
+    MyGuide(Area, String),
     /// A player who shares, by the public name.
-    Author(String),
+    Author(Area, String),
     /// The player's account.
     Account,
     /// The player's own decks.
@@ -169,11 +175,20 @@ impl Route {
             (["account"], _) => Self::Account,
             (["tale-c", "decks"], _) => Self::Builds,
             (["tale-c", "decks", address], _) => Self::Build((*address).to_owned()),
-            (["tale-c", "authors", name], _) => Self::Author((*name).to_owned()),
             (["tale-c", "my-decks"], _) => Self::MyDecks,
             (["tale-c", "my-decks", id], _) => Self::Deck((*id).to_owned()),
             ([_], Some(area)) if !area.is_open() => Self::Later(area),
             ([_, "database"], Some(area)) if area.is_open() => Self::Database(area),
+            ([_, "guides"], Some(area)) if area.is_open() => Self::Guides(area),
+            ([_, "guides", address], Some(area)) if area.is_open() => {
+                Self::Guide(area, (*address).to_owned())
+            }
+            ([_, "my-guides", id], Some(area)) if area.is_open() => {
+                Self::MyGuide(area, (*id).to_owned())
+            }
+            ([_, "authors", name], Some(area)) if area.is_open() => {
+                Self::Author(area, (*name).to_owned())
+            }
             ([_, "notes"], Some(area)) if area.is_open() => Self::Notes(area),
             ([_, "notes", version], Some(area)) if area.is_open() => {
                 Self::Version(area, (*version).to_owned())
@@ -197,7 +212,10 @@ impl Route {
             Self::Account => "/account".to_owned(),
             Self::Builds => format!("{}/decks", tale(&Area::TaleC)),
             Self::Build(address) => format!("{}/decks/{address}", tale(&Area::TaleC)),
-            Self::Author(name) => format!("{}/authors/{name}", tale(&Area::TaleC)),
+            Self::Guides(area) => format!("{}/guides", tale(area)),
+            Self::Guide(area, address) => format!("{}/guides/{address}", tale(area)),
+            Self::MyGuide(area, id) => format!("{}/my-guides/{id}", tale(area)),
+            Self::Author(area, name) => format!("{}/authors/{name}", tale(area)),
             Self::MyDecks => format!("{}/my-decks", tale(&Area::TaleC)),
             Self::Deck(id) => format!("{}/my-decks/{id}", tale(&Area::TaleC)),
             Self::Later(area) => tale(area),
@@ -211,10 +229,12 @@ impl Route {
             Self::Database(area)
             | Self::Notes(area)
             | Self::Version(area, _)
+            | Self::Guides(area)
+            | Self::Guide(area, _)
+            | Self::MyGuide(area, _)
+            | Self::Author(area, _)
             | Self::Later(area) => Some(*area),
-            Self::Builds | Self::Build(_) | Self::Author(_) | Self::MyDecks | Self::Deck(_) => {
-                Some(Area::TaleC)
-            }
+            Self::Builds | Self::Build(_) | Self::MyDecks | Self::Deck(_) => Some(Area::TaleC),
             Self::List(address) | Self::Page(address) => {
                 let list = address.split('/').next()?;
                 let list = library?.list(Language::English, list)?;
@@ -223,7 +243,7 @@ impl Route {
         }
     }
 
-    /// Its title. The names of decks aren't known here.
+    /// Its title. The names of decks and guides aren't known here.
     pub fn title(&self, library: Option<&Library>, language: Language) -> String {
         match self {
             Self::Home => Area::Home.title(language).to_owned(),
@@ -234,7 +254,9 @@ impl Route {
             }
             Self::Account => account_label(language).to_owned(),
             Self::Builds => builds_label(language).to_owned(),
-            Self::Author(name) => name.clone(),
+            Self::Guides(_) => guides_label(language).to_owned(),
+            Self::Guide(..) | Self::MyGuide(..) => language.pick("Guide", "Guia").to_owned(),
+            Self::Author(_, name) => name.clone(),
             Self::MyDecks => my_decks_label(language).to_owned(),
             Self::Deck(_) | Self::Build(_) => language.pick("Deck", "Baralho").to_owned(),
             Self::Later(area) => area.title(language).to_owned(),
@@ -252,7 +274,8 @@ impl Route {
             Self::Home => Area::Home.icon(),
             Self::Database(area) => database_icon(*area),
             Self::Notes(_) | Self::Version(..) => "scroll-text",
-            Self::Account | Self::Author(_) => "user-round",
+            Self::Account | Self::Author(..) => "user-round",
+            Self::Guides(_) | Self::Guide(..) | Self::MyGuide(..) => "book-open",
             Self::Builds | Self::Build(_) => "users",
             Self::MyDecks | Self::Deck(_) => "book-marked",
             Self::Later(area) => area.icon(),
@@ -277,7 +300,10 @@ impl Route {
         match self {
             Self::Home | Self::Later(_) => return out,
             Self::Version(area, _) => above(Self::Notes(*area)),
-            Self::Build(_) | Self::Author(_) => above(Self::Builds),
+            Self::Build(_) | Self::Author(Area::TaleC, _) => above(Self::Builds),
+            Self::Guide(area, _) | Self::MyGuide(area, _) | Self::Author(area, _) => {
+                above(Self::Guides(*area));
+            }
             Self::Deck(_) => above(Self::MyDecks),
             Self::List(_) | Self::Page(_) => {
                 // The cards are the only list of their Tale, so there is no page of lists above them.
@@ -290,7 +316,12 @@ impl Route {
                     above(Self::List(list.to_owned()));
                 }
             }
-            Self::Database(_) | Self::Notes(_) | Self::Builds | Self::Account | Self::MyDecks => {}
+            Self::Database(_)
+            | Self::Notes(_)
+            | Self::Guides(_)
+            | Self::Builds
+            | Self::Account
+            | Self::MyDecks => {}
         }
         out.push((self.title(library, language), self.clone()));
         out
@@ -313,6 +344,10 @@ fn database_icon(area: Area) -> &'static str {
 
 fn builds_label(language: Language) -> &'static str {
     language.pick("Players' decks", "Baralhos dos jogadores")
+}
+
+fn guides_label(language: Language) -> &'static str {
+    language.pick("Guides", "Guias")
 }
 
 fn account_label(language: Language) -> &'static str {
@@ -340,6 +375,8 @@ pub fn side_bar(area: Area, language: Language) -> Vec<Row> {
         Route::Database(area),
     );
     let notes = row(notes_label(language), "scroll-text", Route::Notes(area));
+    let guides = Route::Guides(area);
+    let guides = row(guides_label(language), guides.icon(None), guides);
     match area {
         Area::Home => vec![
             row(area.title(language), area.icon(), Route::Home),
@@ -351,11 +388,12 @@ pub fn side_bar(area: Area, language: Language) -> Vec<Row> {
                 Route::Account,
             ),
         ],
-        Area::GrandCrusade => vec![database, notes],
+        Area::GrandCrusade => vec![database, guides, notes],
         Area::TaleC => {
             let cards = language.pick("Cards", "Cartas");
             vec![
                 row(cards, area.icon(), Route::List("cards".to_owned())),
+                guides,
                 notes,
                 row(
                     builds_label(language),
@@ -382,7 +420,10 @@ pub fn selected_row(rows: &[Row], route: &Route, library: Option<&Library>) -> O
     match route {
         Route::Version(area, _) => find(&Route::Notes(*area)),
         Route::Deck(_) => find(&Route::MyDecks),
-        Route::Build(_) | Route::Author(_) => find(&Route::Builds),
+        Route::Build(_) | Route::Author(Area::TaleC, _) => find(&Route::Builds),
+        Route::Guide(area, _) | Route::MyGuide(area, _) | Route::Author(area, _) => {
+            find(&Route::Guides(*area))
+        }
         Route::List(address) | Route::Page(address) => {
             let list = address.split('/').next().unwrap_or_default();
             find(&Route::List(list.to_owned())).or_else(|| {
@@ -415,6 +456,10 @@ mod tests {
             "/tale-c/decks",
             "/tale-c/decks/bcdf2345",
             "/tale-c/authors/João B",
+            "/tale-c/guides",
+            "/grand-crusade/guides/bcdf2345",
+            "/grand-crusade/my-guides/18f",
+            "/grand-crusade/authors/Ana",
             "/tale-c/my-decks",
             "/tale-c/my-decks/18f",
             "/heartbringer",
@@ -481,6 +526,14 @@ mod tests {
         assert_eq!(
             under("/tale-c/authors/Ana").2,
             "Tale C / Players' decks / Ana"
+        );
+        assert_eq!(
+            under("/grand-crusade/my-guides/18f"),
+            (
+                Area::GrandCrusade,
+                "Guides".to_owned(),
+                "Grand Crusade / Guides / Guide".to_owned()
+            )
         );
         assert_eq!(
             under("/tale-c/my-decks/18f"),

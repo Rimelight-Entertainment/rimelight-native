@@ -165,7 +165,7 @@ impl Server {
             }
             _ if path.starts_with("/builds?") => {
                 let removed = self.shared.lock().unwrap().is_some();
-                let one = json!({ "address": "bcdf2345", "name": "Wolves", "notes": "Be quick.", "version": "0.1.0",
+                let one = json!({ "address": "bcdf2345", "kind": "deck", "pictures": [], "name": "Wolves", "notes": "Be quick.", "version": "0.1.0",
                     "visibility": "everyone", "updated_at": "2026-12-23T10:00:00.000Z", "featured": false,
                     "removed_reason": removed.then_some("Spam"), "author": "Bo", "about": "", "blocked": removed,
                     "reports": if removed { json!([]) } else { json!([{ "kind": "spam", "text": "Gold" }]) } });

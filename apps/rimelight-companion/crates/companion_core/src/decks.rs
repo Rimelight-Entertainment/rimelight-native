@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::Language;
@@ -235,8 +236,8 @@ impl Deck {
     pub fn from_build(build: &Build) -> Self {
         Self {
             hero: build.hero.clone(),
-            cards: build.cards.clone(),
-            notes: build.notes.clone(),
+            cards: build.cards.clone().unwrap_or_default(),
+            notes: build.notes.clone().unwrap_or_default(),
             ..Self::new(&build.name, &build.version)
         }
     }
@@ -510,52 +511,71 @@ fn from_letters(letters: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// The decks on this computer.
-pub struct Shelf {
-    path: PathBuf,
-    pub decks: Vec<Deck>,
+/// Something the player makes and keeps on this computer.
+pub trait OnShelf: Serialize + DeserializeOwned {
+    /// The name of their file.
+    const FILE: &'static str;
+    fn id(&self) -> &str;
 }
 
-impl Shelf {
-    /// Reads the decks in `folder`. A file that can't be read is put aside, so the player's work is never written over.
+impl OnShelf for Deck {
+    const FILE: &'static str = "decks";
+
+    fn id(&self) -> &str {
+        &self.id
+    }
+}
+
+/// The player's decks or guides on this computer.
+pub struct Shelf<T> {
+    path: PathBuf,
+    pub all: Vec<T>,
+}
+
+impl<T: OnShelf> Shelf<T> {
+    /// Reads the ones in `folder`. A file that can't be read is put aside, so the player's work is never written over.
     pub fn load(folder: &Path) -> Self {
-        let path = folder.join("decks.json");
-        let decks = match fs::read(&path) {
+        let path = folder.join(format!("{}.json", T::FILE));
+        let all = match fs::read(&path) {
             Err(_) => Vec::new(),
             Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|_| {
                 let since = SystemTime::now().duration_since(UNIX_EPOCH);
-                let aside = format!("decks-broken-{}.json", since.unwrap_or_default().as_secs());
+                let aside = format!(
+                    "{}-broken-{}.json",
+                    T::FILE,
+                    since.unwrap_or_default().as_secs()
+                );
                 let _ = fs::rename(&path, folder.join(aside));
                 Vec::new()
             }),
         };
-        Self { path, decks }
+        Self { path, all }
     }
 
     pub fn save(&self) -> Result<(), String> {
         if let Some(folder) = self.path.parent() {
             fs::create_dir_all(folder).map_err(|e| e.to_string())?;
         }
-        crate::store::write_json(&self.path, &self.decks)
+        crate::store::write_json(&self.path, &self.all)
     }
 
-    pub fn get(&self, id: &str) -> Option<&Deck> {
-        self.decks.iter().find(|deck| deck.id == id)
+    pub fn get(&self, id: &str) -> Option<&T> {
+        self.all.iter().find(|one| one.id() == id)
     }
 
-    pub fn get_mut(&mut self, id: &str) -> Option<&mut Deck> {
-        self.decks.iter_mut().find(|deck| deck.id == id)
+    pub fn get_mut(&mut self, id: &str) -> Option<&mut T> {
+        self.all.iter_mut().find(|one| one.id() == id)
     }
 
-    /// Puts a deck first and returns its id.
-    pub fn put(&mut self, deck: Deck) -> String {
-        let id = deck.id.clone();
-        self.decks.insert(0, deck);
+    /// Puts one first and returns its id.
+    pub fn put(&mut self, one: T) -> String {
+        let id = one.id().to_owned();
+        self.all.insert(0, one);
         id
     }
 
     pub fn remove(&mut self, id: &str) {
-        self.decks.retain(|deck| deck.id != id);
+        self.all.retain(|one| one.id() != id);
     }
 }
 
@@ -574,7 +594,7 @@ mod tests {
             address: "bcdf2345".to_owned(),
             name: "Pack".to_owned(),
             hero: Some("queen".to_owned()),
-            cards: cards(&[("wolf", 3), ("bear", 1)]),
+            cards: Some(cards(&[("wolf", 3), ("bear", 1)])),
             revision: 1,
             ..Build::default()
         };
@@ -584,8 +604,8 @@ mod tests {
         let second = Build {
             name: "Pack 2".to_owned(),
             hero: Some("king".to_owned()),
-            cards: cards(&[("wolf", 2), ("bolt", 2)]),
-            notes: "Play it slowly.".to_owned(),
+            cards: Some(cards(&[("wolf", 2), ("bolt", 2)])),
+            notes: Some("Play it slowly.".to_owned()),
             revision: 2,
             ..first
         };
@@ -742,14 +762,14 @@ mod tests {
     fn decks_are_kept_and_a_broken_file_is_put_aside() {
         let folder = std::env::temp_dir().join(format!("companion-decks-{}", std::process::id()));
         let _ = fs::remove_dir_all(&folder);
-        let mut shelf = Shelf::load(&folder);
-        assert!(shelf.decks.is_empty());
+        let mut shelf = Shelf::<Deck>::load(&folder);
+        assert!(shelf.all.is_empty());
         let id = shelf.put(deck());
         shelf.save().expect("saved");
         assert_eq!(Shelf::load(&folder).get(&id), shelf.get(&id));
 
         fs::write(folder.join("decks.json"), "[{").expect("written");
-        assert!(Shelf::load(&folder).decks.is_empty());
+        assert!(Shelf::<Deck>::load(&folder).all.is_empty());
         let files = fs::read_dir(&folder).expect("the folder").flatten();
         let mut names = files.map(|file| file.file_name().to_string_lossy().into_owned());
         assert!(names.any(|name| name.starts_with("decks-broken-")));

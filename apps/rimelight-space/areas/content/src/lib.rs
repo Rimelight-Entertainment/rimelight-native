@@ -1235,7 +1235,9 @@ macro_rules! wire_game_releases {
                     g.set_views(content_glue::select_options(views));
                     let rows = rows.into_iter().map(|r| $TableDataRow {
                         id: r.id.into(),
-                        cells: content_glue::strings(vec![r.name, r.author, r.reports, r.changed]),
+                        cells: content_glue::strings(vec![
+                            r.name, r.kind, r.author, r.reports, r.changed,
+                        ]),
                         ..Default::default()
                     });
                     g.set_table_rows(content_glue::model(rows.collect()));
@@ -1257,6 +1259,14 @@ macro_rules! wire_game_releases {
                     g.set_can_feature(d.can_feature);
                     g.set_can_block(d.can_block);
                     g.set_dialog_open(true);
+                }
+                fn show_pictures(
+                    &self,
+                    pictures: Vec<slint::SharedPixelBuffer<slint::Rgba8Pixel>>,
+                ) {
+                    let pictures = pictures.into_iter().map(slint::Image::from_rgba8);
+                    ComponentHandle::global::<$SharedState>(self)
+                        .set_pictures(content_glue::model(pictures.collect()));
                 }
                 fn show_busy(&self, busy: bool) {
                     ComponentHandle::global::<$SharedState>(self).set_busy(busy);

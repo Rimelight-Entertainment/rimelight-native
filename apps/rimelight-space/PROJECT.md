@@ -849,7 +849,8 @@ These must be added together to `MAPPING.md`, both registries, both mappings, fi
 
 #### 13.4 Guides, authors and moderation
 
-- A general guide is a separate, simpler page than a build. It uses a limited set of blocks: text, headings, lists, images, mentions, maps, videos and embedded builds. The server enforces the list. The web editor starts from the deleted one in Git history, without co-editing. The Windows app reuses `rimelight_editor`.
+- A general guide is a separate, simpler page than a build. It uses a limited set of blocks: text, headings, lists, images, mentions, maps, videos and embedded builds. The server enforces the list. The web editor starts from the deleted one in Git history, without co-editing. In the Windows app a guide is written as plain text: buttons put in headings, lists, bold, italic, mentions, pictures, videos and decks, and the player can look at it as others see it. `rimelight_editor` isn't used there: with it the window can't be compiled within the memory limit of the development PC. Both editors save the same blocks, so a guide can be opened in either. Maps come once there are map pictures (13.7).
+- A picture in a guide is made smaller and written again before it is sent, so it doesn't say where a photo was taken. It is served only while a guide that isn't removed has it.
 - Anyone can publish. Staff feature builds, guides and authors.
 - A profile shows the published work. Heroes are shown only if the player turns that on.
 - Paid support for authors comes later. It is a thank-you: it unlocks a badge and nothing else.
@@ -1123,8 +1124,8 @@ Still to do, with the cutover of P1 and P4: apply `20261224172906_game_emergency
 | Step | What | State |
 |---|---|---|
 | 1 | Frame, Home, settings, database, search and patch notes, on Windows | Done. The installer and updates come with the launch |
-| 2 | Accounts, Tale C decks, publishing, following, copies, sharing, profiles, reports and the moderation queue | Built: accounts, decks kept offline and shared by code or link, voting, following, copies that show what their original changed, authors, blocking, reports, deleting an account, and notifications about what a player follows (the bell and Windows). Moderators work in Space under Content, Players' decks (`/p/:key/content/shared`). Left: applying `20261225175952_player_builds` to the live database |
-| 3 | Guides, with their editor | |
+| 2 | Accounts, Tale C decks, publishing, following, copies, sharing, profiles, reports and the moderation queue | Built: accounts, decks kept offline and shared by code or link, voting, following, copies that show what their original changed, authors, blocking, reports, deleting an account, and notifications about what a player follows (the bell and Windows). Moderators work in Space under Content, Players' decks and guides (`/p/:key/content/shared`). Left: applying `20261225175952_player_builds` to the live database |
+| 3 | Guides, with their editor | Built: guides of Grand Crusade and Tale C, written and kept on the computer, shared with everyone or by link, with topics, pictures, videos, decks and mentions that show the current name; voting, following, reports and the bell, as for decks; a note when a version changes something a guide mentions. Moderators see guides and their pictures in the same page as decks. Left: maps, and applying `20261225195024_player_pictures` after `20261225175952_player_builds` to the live database |
 | 4 | Overlays, starting with quick lookup | |
 | 5 | The same features on the website | |
 | 6 | Crusade builds, after P7 | |

@@ -17,6 +17,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
+use crate::guides::Block;
+
 /// How long the player has to sign in in the browser.
 const PATIENCE: Duration = Duration::from_secs(600);
 const LOOK_AGAIN: Duration = Duration::from_millis(50);
@@ -40,16 +42,26 @@ impl Problem {
     }
 }
 
-/// A shared build, as the website tells it.
+/// A shared deck or guide, as the website tells it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct Build {
     pub address: String,
+    /// `deck` or `guide`.
+    pub kind: String,
     pub name: String,
     pub hero: Option<String>,
-    pub cards: BTreeMap<String, u32>,
-    /// Only when one build is asked for.
+    /// None for a guide.
+    pub cards: Option<BTreeMap<String, u32>>,
+    /// Only when one deck is asked for.
     #[serde(default)]
-    pub notes: String,
+    pub notes: Option<String>,
+    /// The Tale of a guide.
+    pub tale: Option<String>,
+    pub summary: Option<String>,
+    /// Only when one guide is asked for.
+    #[serde(default)]
+    pub blocks: Option<Vec<Block>>,
+    /// A guide has one, its topic.
     pub tags: Vec<String>,
     pub version: String,
     pub visibility: String,
@@ -109,9 +121,19 @@ pub struct Me {
     pub blocked: bool,
 }
 
+impl Build {
+    pub fn is_guide(&self) -> bool {
+        self.kind == "guide"
+    }
+}
+
 /// Which shared builds to list. Empty is any.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Search {
+    /// `deck` or `guide`.
+    pub kind: String,
+    /// The Tale of the guides.
+    pub tale: String,
     pub words: String,
     pub hero: String,
     pub tag: String,
@@ -139,6 +161,11 @@ pub fn build(address: &str) -> String {
     format!("{GAME}/builds/{address}")
 }
 
+/// The path of a picture in guides, by the hash of its bytes.
+pub fn picture(hash: &str) -> String {
+    format!("{GAME}/pictures/{hash}")
+}
+
 pub fn author(name: &str) -> String {
     format!("{GAME}/authors/{}", encode(name))
 }
@@ -150,6 +177,8 @@ impl Search {
             skip => skip.to_string(),
         };
         let parts = [
+            ("kind", self.kind.as_str()),
+            ("tale", &self.tale),
             ("q", self.words.trim()),
             ("hero", &self.hero),
             ("tag", &self.tag),
@@ -158,10 +187,8 @@ impl Search {
             ("skip", &skip),
         ];
         let parts = parts.into_iter().filter(|(_, value)| !value.is_empty());
-        let query = parts.fold(String::from("kind=deck"), |query, (name, value)| {
-            format!("{query}&{name}={}", encode(value))
-        });
-        format!("{}?{query}", builds())
+        let parts = parts.map(|(name, value)| format!("{name}={}", encode(value)));
+        format!("{}?{}", builds(), parts.collect::<Vec<_>>().join("&"))
     }
 }
 
@@ -179,6 +206,12 @@ fn encode(text: &str) -> String {
     out
 }
 
+/// The name of a picture: the hash of its bytes.
+pub fn hash_of(bytes: &[u8]) -> String {
+    let hash = Sha256::digest(bytes);
+    hash.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 /// The address of a shared build in what a player pasted: a link such as `https://rimelight.com/en/b/bcdf2345`, or the address alone.
 pub fn address_in(text: &str) -> Option<&str> {
     let text = text.trim();
@@ -190,6 +223,13 @@ pub fn address_in(text: &str) -> Option<&str> {
     };
     let fits = address.len() == 8 && address.chars().all(|c| LETTERS.contains(c));
     fits.then_some(address)
+}
+
+/// What goes with a question.
+enum Body {
+    None,
+    Json(String),
+    Picture(Vec<u8>),
 }
 
 type Ask = Box<dyn Fn(&ehttp::Request) -> Result<(u16, Vec<u8>), String> + Send + Sync>;
@@ -250,7 +290,13 @@ impl Online {
 
     /// Asks for something and gives the answer as it came.
     pub fn get(&self, path: &str) -> Result<Vec<u8>, Problem> {
-        self.request(ehttp::Method::GET, path, None)
+        self.request(ehttp::Method::GET, path, Body::None)
+    }
+
+    /// Sends a picture for a guide.
+    pub fn send_picture(&self, hash: &str, bytes: Vec<u8>) -> Result<(), Problem> {
+        self.request(ehttp::Method::PUT, &picture(hash), Body::Picture(bytes))?;
+        Ok(())
     }
 
     /// Changes something.
@@ -260,20 +306,21 @@ impl Online {
         path: &str,
         body: Option<&Value>,
     ) -> Result<Value, Problem> {
+        let body = body.map_or(Body::None, |body| Body::Json(body.to_string()));
         read(&self.request(method, path, body)?)
     }
 
-    fn request(
-        &self,
-        method: ehttp::Method,
-        path: &str,
-        body: Option<&Value>,
-    ) -> Result<Vec<u8>, Problem> {
+    fn request(&self, method: ehttp::Method, path: &str, body: Body) -> Result<Vec<u8>, Problem> {
         let url = format!("{}/v1/{path}", self.server);
         let mut request = ehttp::Request::new(method, url, &[("Accept", "application/json")]);
-        if let Some(body) = body {
-            request.headers.insert("Content-Type", "application/json");
-            request.body = body.to_string().into_bytes();
+        let (kind, body) = match body {
+            Body::None => (None, Vec::new()),
+            Body::Json(body) => (Some("application/json"), body.into_bytes()),
+            Body::Picture(bytes) => (Some("application/octet-stream"), bytes),
+        };
+        if let Some(kind) = kind {
+            request.headers.insert("Content-Type", kind);
+            request.body = body;
         }
         let token = self.token().clone();
         if let Some(token) = &token {
@@ -547,6 +594,7 @@ mod tests {
     #[test]
     fn a_search_becomes_a_path() {
         let search = Search {
+            kind: "deck".to_owned(),
             words: " fast & furry ".to_owned(),
             sort: "votes".to_owned(),
             skip: 30,

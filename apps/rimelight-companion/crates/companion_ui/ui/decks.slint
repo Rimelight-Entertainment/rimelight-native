@@ -115,6 +115,17 @@ export global Decks {
     callback follow-original(route: string, take: bool);
 }
 
+// Asks before something of the player's goes from this computer.
+export component Removal inherits Confirm {
+    in property <bool> shared;
+    title: @tr("Delete it?");
+    description: root.shared ? @tr("It goes from this computer. What you shared stays on the website until you stop sharing it.")
+        : @tr("It is only on this computer, so it can't be brought back.");
+    action-label: @tr("Delete");
+    cancel-label: @tr("Keep it");
+    color: UiPalette.error;
+}
+
 // ---- The list ----
 
 export component MyDecksPage inherits Rectangle {
@@ -536,6 +547,8 @@ component DeckPanel inherits VerticalLayout {
         tags: root.view.share.tags;
         edited: root.view.share.edited;
         fits: root.view.share.fits;
+        needs: @tr("Give it a name and some cards first.");
+        choices: Online.tags(Companion.revision);
     }
 
     Section {
@@ -696,13 +709,8 @@ export component DeckPage inherits Rectangle {
         }
     }
 
-    sure := Confirm {
-        title: @tr("Delete this deck?");
-        description: root.view.share.address == "" ? @tr("It is only on this computer, so it can't be brought back.")
-            : @tr("It goes from this computer. What you shared stays on the website until you stop sharing it.");
-        action-label: @tr("Delete");
-        cancel-label: @tr("Keep it");
-        color: UiPalette.error;
+    sure := Removal {
+        shared: root.view.share.address != "";
         confirm => { Decks.remove(root.route); }
     }
 }

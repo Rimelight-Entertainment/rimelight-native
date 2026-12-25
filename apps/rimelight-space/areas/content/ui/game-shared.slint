@@ -1,4 +1,4 @@
-// What players share from Rimelight Companion (/p/:key/content/shared), for the moderators: the decks of a list on the shared
+// What players share from Rimelight Companion (/p/:key/content/shared), for the moderators: the decks and guides of a list on the shared
 // Table, and a dialog that decides about one. Rust fills it.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Size, PageLoadState, UiPalette, ButtonVariant, CheckState, TableAggregation } from "@rimelight_design/generated/enums.slint";
@@ -28,6 +28,7 @@ export global GameSharedState {
     in-out property <bool> dialog-open;
     in-out property <string> title;
     in-out property <string> text;
+    in-out property <[image]> pictures;
     in-out property <string> facts;
     in-out property <string> reports;
     in-out property <string> reason;
@@ -53,12 +54,13 @@ export component GameSharedPage inherits Rectangle {
     init => { root.opened(root.route); }
     changed route => { root.opened(root.route); }
 
-    // The Deck column takes the width the others leave.
+    // The Name column takes the width the others leave.
     property <[TableColumn]> columns: [
-        { id: "0", header: "Deck", field: "", width: max(200px, root.width - 2 * Tokens.space-4 - 480px), sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
-        { id: "1", header: "Author", field: "", width: 200px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
-        { id: "2", header: "Reports", field: "", width: 100px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
-        { id: "3", header: "Changed on", field: "", width: 180px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "0", header: "Name", field: "", width: max(200px, root.width - 2 * Tokens.space-4 - 580px), sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "1", header: "Kind", field: "", width: 100px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "2", header: "Author", field: "", width: 200px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "3", header: "Reports", field: "", width: 100px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "4", header: "Changed on", field: "", width: 180px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
     ];
 
     VerticalLayout {
@@ -82,7 +84,7 @@ export component GameSharedPage inherits Rectangle {
                 value <=> GameSharedState.words;
                 leading-icon: "search";
                 placeholder: "Name, author or link code";
-                aria-label: "Find a deck";
+                aria-label: "Find a deck or guide";
                 submit(value) => { GameSharedState.look(GameSharedState.view, value); }
             }
             Button {
@@ -112,13 +114,13 @@ export component GameSharedPage inherits Rectangle {
                 y: 0px;
                 width: parent.width;
                 height: parent.height;
-                caption: "Shared decks";
+                caption: "Shared decks and guides";
                 columns: root.columns;
                 data: GameSharedState.table-rows;
                 row-activate(id) => { GameSharedState.open(id); }
             }
             if GameSharedState.table-rows.length == 0 && GameSharedState.error == "" : Text {
-                text: GameSharedState.state == PageLoadState.loading ? "Loading…" : (GameSharedState.view == "reported" ? "Nothing is reported." : "No decks here.");
+                text: GameSharedState.state == PageLoadState.loading ? "Loading…" : (GameSharedState.view == "reported" ? "Nothing is reported." : "Nothing here.");
                 horizontal-alignment: center;
                 vertical-alignment: center;
                 color: Tokens.text-muted;
@@ -151,8 +153,15 @@ export component GameSharedPage inherits Rectangle {
                         Text { text: GameSharedState.reports; color: Tokens.text-primary; wrap: word-wrap; }
                     }
                     if GameSharedState.text != "" : FormField {
-                        label: "The author's notes";
+                        label: "What the author wrote";
                         Text { text: GameSharedState.text; color: Tokens.text-primary; wrap: word-wrap; }
+                    }
+                    for picture in GameSharedState.pictures : HorizontalLayout {
+                        alignment: start;
+                        Image {
+                            source: picture;
+                            max-width: self.source.width * 1px;
+                        }
                     }
                     Text { text: GameSharedState.facts; color: Tokens.text-muted; wrap: word-wrap; }
                     if !GameSharedState.removed : FormField {
@@ -210,7 +219,7 @@ export component GameSharedPage inherits Rectangle {
         }
     }
 
-    // The dialog follows the deck that Rust shows.
+    // The dialog follows what Rust shows.
     property <bool> dialog-open: GameSharedState.dialog-open;
     changed dialog-open => {
         if root.dialog-open {

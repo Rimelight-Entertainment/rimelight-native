@@ -24,7 +24,7 @@ use crate::generated::{
     AppWindow, CommandItem, Companion, Icons, RailItem, SettingsState, Shell, SidebarItem,
     SidebarItemKind, WindowCtl,
 };
-use crate::{decks, online, pages, theme};
+use crate::{decks, guides, online, pages, theme};
 
 /// The app's folder under the app data folder: the workspaces, the settings, the keyboard shortcuts and the game's content.
 pub(crate) const APP_FOLDER: &str = "rimelight-companion";
@@ -156,7 +156,9 @@ impl TabHost for AppShell {
     fn copy_link(&self, route: &str) {
         match Route::parse(route) {
             Some(Route::Deck(_)) => return decks::copy_code(&self.ui, route),
-            Some(Route::Build(address)) => return online::copy_link(&self.ui, &address),
+            Some(Route::Build(address) | Route::Guide(_, address)) => {
+                return online::copy_link(&self.ui, &address);
+            }
             _ => {}
         }
         self.ui.invoke_copy_text(link_for(route).into());
@@ -476,6 +478,7 @@ pub fn run(start: Start) -> Result<(), slint::PlatformError> {
         }
     };
     decks::start(&ui, &folder, retitle());
+    guides::start(&ui, &folder, retitle());
     online::start(&ui, &server, &folder, retitle());
     online::set_notices(settings.notices);
     pages::start(&ui, ContentStore::new(&folder, &server), retitle());
@@ -641,7 +644,14 @@ fn wire_navigation(ui: &AppWindow, shell: &Rc<AppShell>) {
     let weak = Rc::downgrade(shell);
     global.on_open_link(move |address| {
         if let Some(shell) = weak.upgrade() {
-            shell.navigate(&Route::Page(address.to_string()).path());
+            // A page of the database, or in a guide also a page of the app or a video.
+            if address.starts_with("https://") {
+                rimelight_platform::open_uri(&address);
+            } else if address.starts_with('/') {
+                shell.navigate(&address);
+            } else {
+                shell.navigate(&Route::Page(address.to_string()).path());
+            }
         }
     });
     // Android's Back, after the overlays: the focused tab steps back. False when it can't, so the system goes on.

@@ -185,13 +185,18 @@ pub struct GameSuggestions {
     next: Option<usize>,
 }
 
-/// A deck that a player shared from Rimelight Companion, as the moderators see it.
+/// A deck or guide that a player shared from Rimelight Companion, as the moderators see it.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct SharedDeck {
     /// The code in its link.
     pub address: String,
+    /// `deck` or `guide`.
+    pub kind: String,
     pub name: String,
+    /// The notes of a deck, or the whole guide as plain text.
     pub notes: String,
+    /// The pictures in a guide, by the hash of their bytes.
+    pub pictures: Vec<String>,
     pub version: String,
     /// `everyone`, `link` or `me`.
     pub visibility: String,
@@ -577,6 +582,15 @@ impl ApiClient {
         let words = encode_query_value(words);
         let path = format!("/builds?view={view}&q={words}");
         self.game_page(token, &path, None).await
+    }
+
+    /// The bytes of a picture in a player's guide.
+    pub async fn player_picture(&self, token: &str, hash: &str) -> Result<Vec<u8>, ClientError> {
+        let path = format!("{BASE}/player-pictures/{}", encode_query_value(hash));
+        Ok(self
+            .send(Method::Get, &path, Some(token), None)
+            .await?
+            .bytes)
     }
 
     /// Keeps, removes, restores or features a shared deck: `{ action, reason, block }`.

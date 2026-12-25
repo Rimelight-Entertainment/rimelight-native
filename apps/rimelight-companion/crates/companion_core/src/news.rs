@@ -1,5 +1,5 @@
-//! What happened on the website since the app last looked: a followed deck changed, a followed author shared a new one, or staff
-//! removed a deck of the player's. The bell lists it. It is kept on this computer.
+//! What happened on the website since the app last looked: a followed deck or guide changed, a followed author shared a new
+//! one, or staff removed one of the player's. The bell lists it. It is kept on this computer.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -27,8 +27,10 @@ pub enum What {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Item {
     pub what: What,
-    /// The address of the deck. There is one item for a deck, the last thing that happened to it.
+    /// The address of the deck or guide. There is one item for each, the last thing that happened to it.
     pub address: String,
+    /// The Tale, when it is a guide.
+    pub guide: Option<String>,
     pub name: String,
     pub author: Option<String>,
     /// In seconds since 1970.
@@ -39,10 +41,10 @@ pub struct Item {
 /// What the app knew when it last looked.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct Seen {
-    /// The revision of each followed deck.
+    /// The revision of each followed deck and guide.
     decks: BTreeMap<String, u32>,
     authors: BTreeSet<String>,
-    /// The player's own decks that staff removed.
+    /// The player's own decks and guides that staff removed.
     removed: BTreeSet<String>,
 }
 
@@ -88,6 +90,7 @@ impl News {
             fresh.push(Item {
                 what,
                 address: build.address.clone(),
+                guide: build.tale.clone(),
                 name: build.name.clone(),
                 author: build.author.clone(),
                 at: now,

@@ -103,7 +103,7 @@ struct Entry {
 struct Tongue {
     lists: Vec<List>,
     by_address: HashMap<String, (usize, usize)>,
-    /// The cards, by id.
+    /// Every page, by the id of what it is about.
     by_id: HashMap<String, (usize, usize)>,
     entries: Vec<Entry>,
 }
@@ -169,16 +169,25 @@ impl Library {
         self.cards().find(|card| card.code == Some(code))
     }
 
-    /// The page of the card with this id.
-    pub fn card_page(&self, language: Language, id: &str) -> Option<&Page> {
+    /// The page of the thing with this id.
+    pub fn page_of(&self, language: Language, id: &str) -> Option<Hit<'_>> {
         let tongue = self.tongue(language);
         let (list, page) = *tongue.by_id.get(id)?;
-        Some(&tongue.lists[list].pages[page])
+        Some(tongue.hit(list, page))
     }
 
-    /// The name of the card with this id.
+    /// The name of the thing with this id.
     pub fn name(&self, language: Language, id: &str) -> Option<&str> {
-        Some(&self.card_page(language, id)?.name)
+        Some(&self.page_of(language, id)?.page.name)
+    }
+
+    /// What has this name. Accents and capitals don't matter.
+    pub fn named(&self, language: Language, name: &str) -> Vec<Hit<'_>> {
+        let (tongue, name) = (self.tongue(language), fold(name));
+        let found = tongue.entries.iter().filter(|entry| entry.name == name);
+        found
+            .map(|entry| tongue.hit(entry.list, entry.page))
+            .collect()
     }
 
     /// The pages where every word of `query` is found, the best ones first: the name starts with it, a word of the name does, it is
@@ -212,9 +221,7 @@ impl Tongue {
         for (l, list) in lists.iter().enumerate() {
             for (p, page) in list.pages.iter().enumerate() {
                 by_address.insert(page.address.clone(), (l, p));
-                if list.kind == "Card" {
-                    by_id.insert(page.id.clone(), (l, p));
-                }
+                by_id.insert(page.id.clone(), (l, p));
                 let mut words = vec![list.label.clone()];
                 words.extend(page.intro.iter().cloned());
                 for (label, value) in page.facts() {
@@ -354,7 +361,7 @@ pub fn markdown(words: &[Word]) -> String {
     words.iter().map(text).collect()
 }
 
-fn link(text: &str, to: &str) -> String {
+pub fn link(text: &str, to: &str) -> String {
     format!("[{}](<{}>)", escape(text), to.replace(['<', '>'], ""))
 }
 

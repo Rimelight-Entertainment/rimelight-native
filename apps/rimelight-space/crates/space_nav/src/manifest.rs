@@ -387,7 +387,7 @@ const PROJECT_DOCUMENTS: &[Row] = &[
     ),
     (
         "/p/:key/content/shared",
-        "Players' decks",
+        "Players' decks and guides",
         &[T::List],
         6,
         "users",

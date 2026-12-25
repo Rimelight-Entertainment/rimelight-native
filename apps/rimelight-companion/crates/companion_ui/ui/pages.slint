@@ -38,8 +38,12 @@ export struct FactGroup {
 export struct TextRow {
     kind: string,
     words: styled-text,
+    // The lines of a code, the number of an item, or what a link is called.
     code: string,
     depth: int,
+    picture: image,
+    // Where a link goes.
+    route: string,
 }
 
 // One thing that changed. `mark` is buff, nerf, new, changed, retired or returned. `long`: the two texts don't fit beside the name.
@@ -100,7 +104,7 @@ export global Companion {
     in property <string> status;
     in property <string> status-icon;
 
-    // The kind of page a route is: home, lists, list, record, notes, version, decks, deck, builds, build, author,
+    // The kind of page a route is: home, lists, list, record, notes, version, decks, deck, builds, build, guides, guide, author,
     // account or later.
     pure callback kind-of(route: string) -> string;
     // The newest version, with its first few changes.
@@ -115,7 +119,7 @@ export global Companion {
     pure callback version(route: string, revision: int) -> VersionView;
 
     callback open(route: string);
-    // A link in a text: the address of a page of the database, such as items/apple.
+    // A link in a text: the address of a page of the database, such as items/apple, a page of the app or a video.
     callback open-link(address: string);
     callback search();
     callback retry();
@@ -326,7 +330,7 @@ component Facts inherits VerticalLayout {
     }
 }
 
-component Writing inherits VerticalLayout {
+export component Writing inherits VerticalLayout {
     in property <[TextRow]> rows;
     spacing: Tokens.space-3;
     alignment: start;
@@ -343,7 +347,7 @@ component Writing inherits VerticalLayout {
             padding-left: Tokens.space-4 * (row.depth + 1);
             spacing: Tokens.space-2;
             Body {
-                text: "•";
+                text: row.code == "" ? "•" : row.code;
                 horizontal-stretch: 0;
             }
             Words {
@@ -361,6 +365,25 @@ component Writing inherits VerticalLayout {
                 text: row.words;
                 default-color: Tokens.text-muted;
                 horizontal-stretch: 1;
+            }
+        }
+        // As wide as it is, or as there is room for.
+        if row.kind == "picture" : Rectangle {
+            height: shown.height;
+            shown := Image {
+                x: 0px;
+                source: row.picture;
+                width: min(parent.width, self.source.width * 1px);
+                height: self.width * self.source.height / max(1, self.source.width);
+            }
+        }
+        if row.kind == "link" : HorizontalLayout {
+            alignment: start;
+            spacing: Tokens.space-2;
+            IconTile { icon: row.code == "deck" ? "layers" : "play"; }
+            VerticalLayout {
+                alignment: center;
+                Words { text: row.words; }
             }
         }
         if row.kind == "code" : Rectangle {

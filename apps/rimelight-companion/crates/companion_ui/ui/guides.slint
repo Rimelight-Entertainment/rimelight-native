@@ -1,0 +1,304 @@
+// A guide the player writes. It is plain text with a few marks, which the buttons put in, and it can be looked at as others see it.
+// The list of guides and the page of a shared one are in builds.slint, with those of the decks.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, UiPalette, EmptyVariant } from "@rimelight_design/generated/enums.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Empty } from "@rimelight_ui/components/empty.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { Textarea } from "@rimelight_ui/components/textarea.slint";
+import { Companion, ContentState, PageColumn, NoContent, Section, LinkWord, Body, Caption, TextRow, Writing } from "pages.slint";
+import { ShareView, Removal } from "decks.slint";
+import { SharePanel } from "online.slint";
+
+// What a guide needs before it can be shared, and whether it has it.
+export struct GuideNeed {
+    label: string,
+    met: bool,
+}
+
+export struct GuideView {
+    known: bool,
+    version: string,
+    // A newer version of the game changed something the guide mentions.
+    old: bool,
+    needs: [GuideNeed],
+    // The guide as others see it. Only when it is asked for.
+    rows: [TextRow],
+    share: ShareView,
+}
+
+// Something to put in the text.
+export struct GuideHit {
+    label: string,
+    detail: string,
+    words: string,
+}
+
+// The text after a button, and what is selected in it then.
+export struct Placed {
+    text: string,
+    from: int,
+    to: int,
+}
+
+export global Guides {
+    in property <int> revision: 0;
+
+    pure callback view(route: string, preview: bool, revision: int) -> GuideView;
+    pure callback topics(revision: int) -> [SelectItem];
+    // What there is to put in: `tool` is mention, video or deck.
+    pure callback hits(tool: string, words: string, revision: int) -> [GuideHit];
+    // One of the texts of a guide: name, summary, topic or text.
+    pure callback part(route: string, part: string) -> string;
+    callback write(route: string, part: string, value: string);
+    // `tool` is one of the above, or heading, bold, italic, list or picture.
+    pure callback place(text: string, anchor: int, cursor: int, tool: string, words: string) -> Placed;
+    // Asks for a picture and keeps it. It answers with what goes in the text, or with nothing.
+    callback pick-picture() -> string;
+
+    // Starts one in the list at `route`.
+    callback create(route: string);
+    callback remove(route: string);
+    // The player has seen that something in it changed.
+    callback checked(route: string);
+}
+
+// Finds something to put in the text.
+component Finder inherits VerticalLayout {
+    in property <string> tool;
+    callback pick(words: string);
+    changed tool => { find.value = ""; }
+    spacing: Tokens.space-2;
+
+    find := Input {
+        placeholder: root.tool == "video" ? @tr("Paste the link of a YouTube video")
+            : (root.tool == "deck" ? @tr("Paste the link of a shared deck") : @tr("Find what you want to mention"));
+        aria-label: self.placeholder;
+    }
+    for hit in Guides.hits(root.tool, find.value, Companion.revision) : HorizontalLayout {
+        alignment: start;
+        spacing: Tokens.space-2;
+        LinkWord {
+            label: hit.label;
+            click => { root.pick(hit.words); }
+        }
+        Caption {
+            text: hit.detail;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component Writer inherits VerticalLayout {
+    in property <string> route;
+    in property <GuideView> view;
+    in-out property <bool> preview;
+    // What the player looks for to put in the text: mention, video or deck.
+    property <string> tool;
+    // The player has been in the text. Until then a button puts things at its end.
+    property <bool> placed;
+    property <int> cursor: text.cursor-offset;
+    changed cursor => { root.placed = true; }
+    spacing: Tokens.space-3;
+
+    // The field keeps what the player types, so it is filled when the page shows another guide, not on every change.
+    function fill() {
+        text.value = Guides.part(root.route, "text");
+        root.tool = "";
+    }
+    init => { root.fill(); }
+    changed route => { root.fill(); }
+
+    function put(tool: string, words: string) {
+        root.place(Guides.place(text.value, root.placed ? text.anchor-offset : 1000000, root.placed ? text.cursor-offset : 1000000, tool, words));
+    }
+    function place(placed: Placed) {
+        text.value = placed.text;
+        Guides.write(root.route, "text", placed.text);
+        text.focus-field();
+        text.select-range(placed.from, placed.to);
+    }
+    function use(tool: string) {
+        if (tool == "preview") {
+            root.preview = !root.preview;
+        } else if (tool == "picture") {
+            root.put-picture(Guides.pick-picture());
+        } else if (tool == "mention" || tool == "video" || tool == "deck") {
+            root.tool = root.tool == tool ? "" : tool;
+        } else {
+            root.put(tool, "");
+        }
+    }
+    function put-picture(words: string) {
+        if (words != "") {
+            root.put("picture", words);
+        }
+    }
+
+    FlexboxLayout {
+        spacing: Tokens.space-1;
+        for tool in [
+            { id: "preview", label: root.preview ? @tr("Go on writing") : @tr("See it as others do") },
+            { id: "heading", label: @tr("Heading") },
+            { id: "bold", label: @tr("Bold") },
+            { id: "italic", label: @tr("Italic") },
+            { id: "list", label: @tr("List") },
+            { id: "mention", label: @tr("Mention") },
+            { id: "picture", label: @tr("Picture") },
+            { id: "video", label: @tr("Video") },
+            { id: "deck", label: @tr("Deck") },
+        ] : Button {
+            label: tool.label;
+            variant: tool.id == root.tool ? ButtonVariant.soft : (tool.id == "preview" ? ButtonVariant.outline : ButtonVariant.ghost);
+            disabled: root.preview && tool.id != "preview";
+            click => { root.use(tool.id); }
+        }
+    }
+    if root.tool != "" && !root.preview : Finder {
+        tool: root.tool;
+        pick(words) => {
+            root.put(root.tool, words);
+            root.tool = "";
+        }
+    }
+    if root.preview : Writing { rows: root.view.rows; }
+    // It stays while the guide is looked at, so it keeps where the player was.
+    Rectangle {
+        height: root.preview ? 0px : field.preferred-height;
+        visible: !root.preview;
+        field := VerticalLayout {
+            width: parent.width;
+            spacing: Tokens.space-2;
+            text := Textarea {
+                rows: 14;
+                max-rows: 40;
+                auto-grow: true;
+                placeholder: @tr("Write it here");
+                aria-label: @tr("The guide's text");
+                update-value(value) => { Guides.write(root.route, "text", value); }
+            }
+            Caption { text: @tr("An empty line starts a new paragraph. A line that starts with # is a heading, and one that starts with - is part of a list."); }
+        }
+    }
+}
+
+export component GuidePage inherits Rectangle {
+    in property <string> route;
+    property <bool> preview;
+    property <GuideView> view: Guides.view(root.route, root.preview, Guides.revision + Companion.revision);
+    property <bool> ready: Companion.state == ContentState.ready;
+    changed route => { root.preview = false; }
+
+    if !root.ready : NoContent { width: root.width; height: root.height; }
+
+    if root.ready && !root.view.known : Empty {
+        width: root.width;
+        height: root.height;
+        variant: EmptyVariant.ghost;
+        icon: "book-open";
+        title: @tr("This guide isn't here any more");
+    }
+
+    if root.ready && root.view.known : PageColumn {
+        width: root.width;
+        height: root.height;
+        route: root.route;
+
+        if root.view.old : Section {
+            name: @tr("Something in it changed");
+            detail: @tr("You wrote this guide for version {}. Read it again, and change what isn't right any more.", root.view.version);
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    label: @tr("I've checked it");
+                    variant: ButtonVariant.outline;
+                    click => { Guides.checked(root.route); }
+                }
+            }
+        }
+        about := Section {
+            name: @tr("About this guide");
+            function fill() {
+                name.value = Guides.part(root.route, "name");
+                summary.value = Guides.part(root.route, "summary");
+                topic.value = Guides.part(root.route, "topic");
+            }
+            init => { self.fill(); }
+            property <string> shown: root.route;
+            changed shown => { self.fill(); }
+            VerticalLayout {
+                spacing: Tokens.space-3;
+                name := Input {
+                    placeholder: @tr("Title");
+                    aria-label: @tr("Title");
+                    update-value(value) => { Guides.write(root.route, "name", value); }
+                }
+                summary := Input {
+                    placeholder: @tr("What it is about, in a sentence");
+                    aria-label: self.placeholder;
+                    update-value(value) => { Guides.write(root.route, "summary", value); }
+                }
+                topic := Select {
+                    items: Guides.topics(Companion.revision);
+                    placeholder: @tr("Topic");
+                    aria-label: @tr("Topic");
+                    update-value(value) => { Guides.write(root.route, "topic", value); }
+                }
+            }
+        }
+        Section {
+            name: @tr("Text");
+            Writer {
+                route: root.route;
+                view: root.view;
+                preview <=> root.preview;
+            }
+        }
+        Section {
+            name: @tr("Before you share it");
+            VerticalLayout {
+                spacing: Tokens.space-2;
+                for need in root.view.needs : HorizontalLayout {
+                    alignment: start;
+                    spacing: Tokens.space-2;
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            width: Tokens.icon-small;
+                            height: Tokens.icon-small;
+                            source: Icons.icon-for(need.met ? "circle-check" : "circle-x");
+                            colorize: need.met ? Tokens.status-success : Tokens.status-danger;
+                        }
+                    }
+                    Body { text: need.label; }
+                }
+            }
+        }
+        SharePanel {
+            route: root.route;
+            address: root.view.share.address;
+            page: root.view.share.route;
+            visibility: root.view.share.visibility;
+            edited: root.view.share.edited;
+            fits: root.view.share.fits;
+            needs: @tr("It still needs something from the list above.");
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                label: @tr("Delete");
+                variant: ButtonVariant.ghost;
+                color: UiPalette.error;
+                click => { sure.show(); }
+            }
+        }
+    }
+
+    sure := Removal {
+        shared: root.view.share.address != "";
+        confirm => { Guides.remove(root.route); }
+    }
+}

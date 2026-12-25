@@ -108,6 +108,7 @@ macro_rules! shell_glue {
                     slot: Default::default(),
                     parent: Default::default(),
                     href: Default::default(),
+                    target: Default::default(),
                 });
                 ModelRc::new(items.collect::<VecModel<_>>())
             }

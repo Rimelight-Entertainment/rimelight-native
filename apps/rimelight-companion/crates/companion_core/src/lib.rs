@@ -1,6 +1,7 @@
-//! What Rimelight Companion knows, without its window: the game's content (`pack`), the patch notes (`notes`), the addresses of
-//! the app's pages (`nav`), and the copy kept on this computer with the player's settings (`store`).
+//! What Rimelight Companion knows, without its window: the game's content (`pack`), the patch notes (`notes`), the player's
+//! decks (`decks`), the addresses of the app's pages (`nav`), and the copy kept on this computer with the player's settings (`store`).
 
+pub mod decks;
 pub mod nav;
 pub mod notes;
 pub mod pack;

@@ -1,0 +1,631 @@
+// The player's Tale C decks: the list of them, and the page where one is made. As the other pages, they ask `Decks` for what
+// they show by their own route. `revision` goes up when a deck changes.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, BadgeVariant, ActionButtonVariant, EmptyVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Badge } from "@rimelight_ui/components/badge.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Empty } from "@rimelight_ui/components/empty.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { Link } from "@rimelight_ui/components/link.slint";
+import { Confirm } from "@rimelight_ui/components/modal.slint";
+import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
+import { Textarea } from "@rimelight_ui/components/textarea.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { Companion, ContentState, LinkRow, PageColumn, NoContent, Section, Body, Caption, Line, IconTile } from "pages.slint";
+
+export struct DeckCard {
+    id: string,
+    name: string,
+    detail: string,
+    icon: string,
+    route: string,
+    // Empty for a card without a cost.
+    cost: string,
+    count: int,
+}
+
+// A part of the rules check. `kind` is hero, cards or gone; `count` is how many cards are gone.
+export struct DeckRule {
+    kind: string,
+    fits: bool,
+    count: int,
+}
+
+export struct CurveBar {
+    cost: string,
+    count: int,
+    // Of the highest bar.
+    share: float,
+}
+
+export struct DeckView {
+    known: bool,
+    name: string,
+    notes: string,
+    hero: string,
+    hero-route: string,
+    total: int,
+    version: string,
+    cards: [DeckCard],
+    rules: [DeckRule],
+    curve: [CurveBar],
+    kinds: [LinkRow],
+    // The versions that changed something in it since the player last looked.
+    changed: [LinkRow],
+}
+
+export global Decks {
+    in property <int> revision: 0;
+
+    pure callback all(revision: int) -> [TableDataRow];
+    pure callback view(route: string, revision: int) -> DeckView;
+    // The cards that can go in a deck. An empty kind or cost is any.
+    pure callback cards(route: string, query: string, kind: string, cost: string, revision: int) -> [DeckCard];
+    pure callback heroes(revision: int) -> [SelectItem];
+    pure callback kinds(revision: int) -> [SelectItem];
+    pure callback costs(revision: int) -> [SelectItem];
+
+    callback create();
+    // Makes a deck from a code. It answers with nothing, or with what is wrong: not-a-code, broken or unknown.
+    callback bring-in(code: string) -> string;
+    callback add(route: string, card: string, by: int);
+    callback set-hero(route: string, card: string);
+    callback rename(route: string, name: string);
+    callback write(route: string, notes: string);
+    callback copy-code(route: string);
+    callback duplicate(route: string);
+    callback remove(route: string);
+    // The player has seen what changed.
+    callback checked(route: string);
+    callback drop-gone(route: string);
+}
+
+// ---- The list ----
+
+export component MyDecksPage inherits Rectangle {
+    property <[TableDataRow]> rows: Decks.all(Decks.revision + Companion.revision);
+    property <[TableColumn]> columns: [
+        { id: "name", header: @tr("Name") },
+        { id: "hero", header: @tr("Hero") },
+        { id: "cards", header: @tr("Cards") },
+        { id: "state", header: @tr("State") },
+    ];
+    property <string> problem;
+    property <bool> ready: Companion.state == ContentState.ready;
+
+    function bring-in() {
+        root.problem = Decks.bring-in(code.value);
+        if (root.problem == "") {
+            code.value = "";
+        }
+    }
+
+    VerticalLayout {
+        padding: Tokens.space-6;
+        spacing: Tokens.space-4;
+
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                label: @tr("Make a deck");
+                icon: "plus";
+                color: UiPalette.primary;
+                click => { Decks.create(); }
+            }
+        }
+
+        if root.rows.length > 0 : Table {
+            vertical-stretch: 1;
+            columns: root.columns;
+            data: root.rows;
+            select(id, shift, ctrl) => { Companion.open("/tale-c/my-decks/" + id); }
+            row-activate(id) => { Companion.open("/tale-c/my-decks/" + id); }
+        }
+        if root.rows.length == 0 : Rectangle {
+            vertical-stretch: 1;
+            Empty {
+                width: parent.width;
+                height: parent.height;
+                variant: EmptyVariant.ghost;
+                icon: "book-marked";
+                title: @tr("No decks yet");
+                description: @tr("Make one, or bring in a code that a friend gave you. Your decks stay on this computer.");
+            }
+        }
+
+        Section {
+            vertical-stretch: 0;
+            name: @tr("Bring in a deck from a code");
+            detail: root.ready ? @tr("Codes work without a connection.") : @tr("This works once the game's content is on this computer.");
+
+            VerticalLayout {
+                spacing: Tokens.space-2;
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    code := Input {
+                        placeholder: "TC1-…";
+                        aria-label: @tr("Deck code");
+                        disabled: !root.ready;
+                        invalid: root.problem != "";
+                        update-value(value) => { root.problem = ""; }
+                        submit(value) => { root.bring-in(); }
+                    }
+                    Button {
+                        label: @tr("Bring in");
+                        variant: ButtonVariant.outline;
+                        disabled: !root.ready || code.value == "";
+                        click => { root.bring-in(); }
+                    }
+                }
+                if root.problem != "" : Caption {
+                    color: Tokens.status-danger;
+                    text: root.problem == "not-a-code" ? @tr("This isn't a deck code. A deck code starts with TC1-.")
+                        : (root.problem == "unknown" ? @tr("This deck has a card that isn't in your version of the game.")
+                        : @tr("A part of this code is missing or wrong. Copy it again."));
+                }
+            }
+        }
+    }
+}
+
+// ---- One deck ----
+
+component Count inherits HorizontalLayout {
+    in property <string> name;
+    in property <int> count;
+    callback add(int);
+    spacing: Tokens.space-1;
+    alignment: end;
+
+    Button {
+        icon: "minus";
+        size: Size.sm;
+        variant: ButtonVariant.ghost;
+        disabled: root.count == 0;
+        aria-label: @tr("One {} less", root.name);
+        click => { root.add(-1); }
+    }
+    Body {
+        width: Tokens.space-6;
+        text: root.count;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        color: root.count == 0 ? Tokens.text-muted : Tokens.text-primary;
+    }
+    Button {
+        icon: "plus";
+        size: Size.sm;
+        variant: ButtonVariant.ghost;
+        aria-label: @tr("One {} more", root.name);
+        click => { root.add(1); }
+    }
+}
+
+// The cards to choose from, as many beside each other as fit. A click on one adds it.
+component CardTiles inherits Rectangle {
+    in property <string> route;
+    in property <[DeckCard]> cards;
+    property <length> gap: Tokens.space-3;
+    property <int> columns: max(1, floor((root.width + root.gap) / (220px + root.gap)));
+    property <length> tile-width: (root.width - (root.columns - 1) * root.gap) / root.columns;
+    property <length> tile-height: Tokens.size-control-md * 2 + Tokens.space-3 * 3;
+    height: max(0px, ceil(root.cards.length / root.columns) * (root.tile-height + root.gap) - root.gap);
+
+    for card[index] in root.cards : Rectangle {
+        x: mod(index, root.columns) * (root.tile-width + root.gap);
+        y: floor(index / root.columns) * (root.tile-height + root.gap);
+        width: root.tile-width;
+        height: root.tile-height;
+        background: area.has-hover ? Tokens.surface-hover : Tokens.surface-raised;
+        border-width: 1px;
+        border-color: card.count > 0 ? Tokens.palette-primary-solid : Tokens.border-subtle;
+        border-radius: Tokens.radius-surface;
+
+        area := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { Decks.add(root.route, card.id, 1); }
+        }
+        VerticalLayout {
+            padding: Tokens.space-3;
+            spacing: Tokens.space-3;
+            HorizontalLayout {
+                spacing: Tokens.space-3;
+                IconTile { icon: card.icon; }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    Body {
+                        text: card.name;
+                        wrap: no-wrap;
+                        overflow: elide;
+                    }
+                    Caption {
+                        text: card.detail;
+                        wrap: no-wrap;
+                        overflow: elide;
+                    }
+                }
+                if card.cost != "" : VerticalLayout {
+                    alignment: start;
+                    Badge {
+                        label: card.cost;
+                        variant: BadgeVariant.soft;
+                        size: Size.sm;
+                    }
+                }
+            }
+            HorizontalLayout {
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    HorizontalLayout {
+                        alignment: start;
+                        Link {
+                            label: @tr("Read");
+                            click => { Companion.open(card.route); }
+                        }
+                    }
+                }
+                Count {
+                    name: card.name;
+                    count: card.count;
+                    add(by) => { Decks.add(root.route, card.id, by); }
+                }
+            }
+        }
+    }
+}
+
+component Filters inherits HorizontalLayout {
+    in-out property <string> query <=> find.value;
+    in-out property <string> kind <=> kinds.value;
+    in-out property <string> cost <=> costs.value;
+    spacing: Tokens.space-2;
+
+    find := Input {
+        horizontal-stretch: 2;
+        leading-icon: "search";
+        placeholder: @tr("Find a card");
+        aria-label: @tr("Find a card");
+        clearable: true;
+    }
+    kinds := Select {
+        max-width: 170px;
+        items: Decks.kinds(Companion.revision);
+        placeholder: @tr("Any type");
+        aria-label: @tr("Card type");
+        clearable: true;
+    }
+    costs := Select {
+        max-width: 170px;
+        items: Decks.costs(Companion.revision);
+        placeholder: @tr("Any cost");
+        aria-label: @tr("Mana cost");
+        clearable: true;
+    }
+}
+
+component Rules inherits VerticalLayout {
+    in property <string> route;
+    in property <[DeckRule]> rules;
+    spacing: Tokens.space-2;
+
+    for rule in root.rules : HorizontalLayout {
+        spacing: Tokens.space-2;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                width: Tokens.icon-small;
+                height: Tokens.icon-small;
+                source: Icons.icon-for(rule.fits ? "circle-check" : "circle-alert");
+                colorize: rule.fits ? Tokens.palette-success-text : Tokens.palette-warning-text;
+            }
+        }
+        Body {
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            text: rule.kind == "hero" ? (rule.fits ? @tr("It has a hero") : @tr("Choose a hero"))
+                : (rule.kind == "cards" ? (rule.fits ? @tr("It has cards") : @tr("Add some cards"))
+                : @tr("{n} card isn't in the game any more" | "{n} cards aren't in the game any more" % rule.count));
+        }
+        if rule.kind == "gone" : Button {
+            label: @tr("Take out");
+            size: Size.sm;
+            variant: ButtonVariant.outline;
+            click => { Decks.drop-gone(root.route); }
+        }
+    }
+}
+
+component Curve inherits HorizontalLayout {
+    in property <[CurveBar]> bars;
+    spacing: Tokens.space-1;
+
+    for bar in root.bars : VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: Tokens.space-1;
+        accessible-role: text;
+        accessible-label: @tr("Cost {}: {}", bar.cost, bar.count);
+        Rectangle {
+            height: 72px;
+            Rectangle {
+                y: parent.height - self.height;
+                height: max(2px, parent.height * bar.share);
+                background: bar.count > 0 ? Tokens.palette-primary-solid : Tokens.border-subtle;
+                border-radius: Tokens.radius-control / 2;
+            }
+        }
+        Body {
+            text: bar.count;
+            horizontal-alignment: center;
+        }
+        Caption {
+            text: bar.cost;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+// Everything about the deck but the cards to choose from.
+component DeckPanel inherits VerticalLayout {
+    in property <string> route;
+    in property <DeckView> view;
+    callback remove();
+    spacing: Tokens.space-4;
+    alignment: start;
+
+    // The fields keep what the player types, so they are filled when the page shows another deck, not on every change.
+    function fill() {
+        name.value = root.view.name;
+        notes.value = root.view.notes;
+        hero.value = root.view.hero;
+    }
+    init => { root.fill(); }
+    changed route => { root.fill(); }
+
+    Section {
+        name: @tr("Deck");
+        VerticalLayout {
+            spacing: Tokens.space-3;
+            name := Input {
+                placeholder: @tr("Name");
+                aria-label: @tr("The deck's name");
+                update-value(value) => { Decks.rename(root.route, value); }
+            }
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                hero := Select {
+                    items: Decks.heroes(Companion.revision);
+                    placeholder: @tr("Choose a hero");
+                    aria-label: @tr("Hero");
+                    update-value(value) => { Decks.set-hero(root.route, value); }
+                }
+                if root.view.hero-route != "" : Button {
+                    label: @tr("Read");
+                    variant: ButtonVariant.ghost;
+                    click => { Companion.open(root.view.hero-route); }
+                }
+            }
+            Rules {
+                route: root.route;
+                rules: root.view.rules;
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: Tokens.space-2;
+                Button {
+                    label: @tr("Copy code");
+                    icon: "copy";
+                    color: UiPalette.primary;
+                    disabled: root.view.total == 0;
+                    click => { Decks.copy-code(root.route); }
+                }
+                Button {
+                    label: @tr("Duplicate");
+                    variant: ButtonVariant.outline;
+                    click => { Decks.duplicate(root.route); }
+                }
+                Button {
+                    label: @tr("Delete");
+                    variant: ButtonVariant.ghost;
+                    color: UiPalette.error;
+                    click => { root.remove(); }
+                }
+            }
+        }
+    }
+
+    if root.view.changed.length > 0 : Section {
+        name: @tr("Changed since you made it");
+        detail: @tr("You made this deck for version {}. These versions changed its cards:", root.view.version);
+        VerticalLayout {
+            spacing: Tokens.space-2;
+            for row in root.view.changed : HorizontalLayout {
+                alignment: start;
+                Link {
+                    label: row.label;
+                    click => { Companion.open(row.route); }
+                }
+            }
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    label: @tr("I've checked it");
+                    variant: ButtonVariant.outline;
+                    click => { Decks.checked(root.route); }
+                }
+            }
+        }
+    }
+
+    Section {
+        name: @tr("{n} card" | "{n} cards" % root.view.total);
+        VerticalLayout {
+            if root.view.cards.length == 0 : Caption { text: @tr("Click a card to add it."); }
+            for card in root.view.cards : VerticalLayout {
+                Line { }
+                HorizontalLayout {
+                    padding-top: Tokens.space-1;
+                    padding-bottom: Tokens.space-1;
+                    spacing: Tokens.space-2;
+                    Body {
+                        width: Tokens.space-6;
+                        text: card.cost;
+                        color: Tokens.text-muted;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        HorizontalLayout {
+                            alignment: start;
+                            Link {
+                                label: card.name;
+                                click => { Companion.open(card.route); }
+                            }
+                        }
+                        Caption { text: card.detail; }
+                    }
+                    Count {
+                        name: card.name;
+                        count: card.count;
+                        add(by) => { Decks.add(root.route, card.id, by); }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.view.curve.length > 0 : Section {
+        name: @tr("Mana curve");
+        detail: @tr("How many cards there are of each cost.");
+        Curve { bars: root.view.curve; }
+    }
+
+    if root.view.kinds.length > 0 : Section {
+        name: @tr("What is in it");
+        VerticalLayout {
+            spacing: Tokens.space-2;
+            for kind in root.view.kinds : HorizontalLayout {
+                Body {
+                    horizontal-stretch: 1;
+                    text: kind.label;
+                }
+                Body { text: kind.detail; }
+            }
+        }
+    }
+
+    Section {
+        name: @tr("Notes");
+        detail: @tr("How to play it. A code doesn't carry the notes.");
+        notes := Textarea {
+            rows: 6;
+            max-rows: 16;
+            auto-grow: true;
+            aria-label: @tr("Notes");
+            update-value(value) => { Decks.write(root.route, value); }
+        }
+    }
+}
+
+export component DeckPage inherits Rectangle {
+    in property <string> route;
+    property <int> revision: Decks.revision + Companion.revision;
+    property <DeckView> view: Decks.view(root.route, root.revision);
+    property <string> query;
+    property <string> kind;
+    property <string> cost;
+    property <[DeckCard]> cards: Decks.cards(root.route, root.query, root.kind, root.cost, root.revision);
+    property <bool> wide: root.width >= 860px;
+
+    if Companion.state != ContentState.ready : NoContent { width: root.width; height: root.height; }
+
+    if Companion.state == ContentState.ready && !root.view.known : Empty {
+        width: root.width;
+        height: root.height;
+        variant: EmptyVariant.ghost;
+        icon: "book-marked";
+        title: @tr("This deck isn't here any more");
+        actions: [{ label: @tr("My decks"), icon: "", color: UiPalette.primary, variant: ActionButtonVariant.solid, href: "", value: "all" }];
+        action(value) => { Companion.open("/tale-c/my-decks"); }
+    }
+
+    if Companion.state == ContentState.ready && root.view.known && root.wide : HorizontalLayout {
+        VerticalLayout {
+            horizontal-stretch: 1;
+            padding-top: Tokens.space-6;
+            padding-left: Tokens.space-6;
+            spacing: Tokens.space-4;
+            Filters {
+                query <=> root.query;
+                kind <=> root.kind;
+                cost <=> root.cost;
+            }
+            choice := Rectangle {
+                vertical-stretch: 1;
+                ScrollView {
+                    width: parent.width;
+                    height: parent.height;
+                    VerticalLayout {
+                        padding-bottom: Tokens.space-6;
+                        alignment: start;
+                        if root.cards.length == 0 : Caption { text: @tr("No card fits."); }
+                        CardTiles {
+                            route: root.route;
+                            cards: root.cards;
+                        }
+                    }
+                }
+            }
+        }
+        Rectangle {
+            width: 400px;
+            PageColumn {
+                width: parent.width;
+                height: parent.height;
+                route: root.route;
+                DeckPanel {
+                    route: root.route;
+                    view: root.view;
+                    remove => { sure.show(); }
+                }
+            }
+        }
+    }
+
+    if Companion.state == ContentState.ready && root.view.known && !root.wide : PageColumn {
+        width: root.width;
+        height: root.height;
+        route: root.route;
+        DeckPanel {
+            route: root.route;
+            view: root.view;
+            remove => { sure.show(); }
+        }
+        Filters {
+            query <=> root.query;
+            kind <=> root.kind;
+            cost <=> root.cost;
+        }
+        if root.cards.length == 0 : Caption { text: @tr("No card fits."); }
+        CardTiles {
+            route: root.route;
+            cards: root.cards;
+        }
+    }
+
+    sure := Confirm {
+        title: @tr("Delete this deck?");
+        description: @tr("It is only on this computer, so it can't be brought back.");
+        action-label: @tr("Delete");
+        cancel-label: @tr("Keep it");
+        color: UiPalette.error;
+        confirm => { Decks.remove(root.route); }
+    }
+}

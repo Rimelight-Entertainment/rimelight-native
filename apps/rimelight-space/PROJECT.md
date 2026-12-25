@@ -1122,7 +1122,7 @@ Still to do, with the cutover of P1 and P4: apply `20261224172906_game_emergency
 | Step | What | State |
 |---|---|---|
 | 1 | Frame, Home, settings, database, search and patch notes, on Windows | Done. The installer and updates come with the launch |
-| 2 | Accounts, Tale C decks, publishing, following, copies, sharing, profiles, reports and the moderation queue | |
+| 2 | Accounts, Tale C decks, publishing, following, copies, sharing, profiles, reports and the moderation queue | In progress. Decks are made, checked and kept on the player's own computer, without an account, and shared by codes that work offline. The rest needs the website |
 | 3 | Guides, with their editor | |
 | 4 | Overlays, starting with quick lookup | |
 | 5 | The same features on the website | |

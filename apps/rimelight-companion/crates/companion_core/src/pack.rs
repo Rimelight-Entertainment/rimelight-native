@@ -8,11 +8,15 @@ use serde_json::Value;
 use unicode_normalization::UnicodeNormalization as _;
 
 use crate::Language;
+use crate::decks::{Card, CardKind};
 
 /// The public pack as the server sends it. This app reads format 1, the `PACK_FORMAT` of `game_content`.
 #[derive(Deserialize)]
 struct File {
     wiki: BTreeMap<String, Vec<List>>,
+    /// The values of every record, by its type and id.
+    #[serde(default)]
+    types: BTreeMap<String, BTreeMap<String, Value>>,
 }
 
 /// One type of thing in the game, such as the items, with its pages in order.
@@ -99,6 +103,8 @@ struct Entry {
 struct Tongue {
     lists: Vec<List>,
     by_address: HashMap<String, (usize, usize)>,
+    /// The cards, by id.
+    by_id: HashMap<String, (usize, usize)>,
     entries: Vec<Entry>,
 }
 
@@ -106,6 +112,7 @@ struct Tongue {
 pub struct Library {
     pub version: String,
     tongues: BTreeMap<String, Tongue>,
+    cards: BTreeMap<String, Card>,
 }
 
 impl Library {
@@ -115,10 +122,14 @@ impl Library {
         if !file.wiki.contains_key("en") {
             return Err("the pack has no English pages".to_owned());
         }
+        let cards = file.types.get("Card").into_iter().flatten();
+        let cards = cards.filter_map(|(id, card)| Some((id.clone(), read_card(id, card)?)));
+        let cards = cards.collect();
         let tongues = file.wiki.into_iter();
         Ok(Self {
             version: version.to_owned(),
             tongues: tongues.map(|(l, lists)| (l, Tongue::new(lists))).collect(),
+            cards,
         })
     }
 
@@ -143,6 +154,31 @@ impl Library {
         let tongue = self.tongue(language);
         let (list, page) = *tongue.by_address.get(address)?;
         Some(tongue.hit(list, page))
+    }
+
+    /// The cards of Tale C, with the retired ones.
+    pub fn cards(&self) -> impl Iterator<Item = &Card> {
+        self.cards.values()
+    }
+
+    pub fn card(&self, id: &str) -> Option<&Card> {
+        self.cards.get(id)
+    }
+
+    pub fn card_by_code(&self, code: u64) -> Option<&Card> {
+        self.cards().find(|card| card.code == Some(code))
+    }
+
+    /// The page of the card with this id.
+    pub fn card_page(&self, language: Language, id: &str) -> Option<&Page> {
+        let tongue = self.tongue(language);
+        let (list, page) = *tongue.by_id.get(id)?;
+        Some(&tongue.lists[list].pages[page])
+    }
+
+    /// The name of the card with this id.
+    pub fn name(&self, language: Language, id: &str) -> Option<&str> {
+        Some(&self.card_page(language, id)?.name)
     }
 
     /// The pages where every word of `query` is found, the best ones first: the name starts with it, a word of the name does, it is
@@ -171,10 +207,14 @@ impl Library {
 impl Tongue {
     fn new(lists: Vec<List>) -> Self {
         let mut by_address = HashMap::new();
+        let mut by_id = HashMap::new();
         let mut entries = Vec::new();
         for (l, list) in lists.iter().enumerate() {
             for (p, page) in list.pages.iter().enumerate() {
                 by_address.insert(page.address.clone(), (l, p));
+                if list.kind == "Card" {
+                    by_id.insert(page.id.clone(), (l, p));
+                }
                 let mut words = vec![list.label.clone()];
                 words.extend(page.intro.iter().cloned());
                 for (label, value) in page.facts() {
@@ -195,6 +235,7 @@ impl Tongue {
         Self {
             lists,
             by_address,
+            by_id,
             entries,
         }
     }
@@ -278,6 +319,20 @@ impl Block {
             Self::Divider => None,
         }
     }
+}
+
+/// The rules of a card. None when it is of a kind this app doesn't know.
+fn read_card(id: &str, card: &Value) -> Option<Card> {
+    let rules = &card["rules"];
+    Some(Card {
+        id: id.to_owned(),
+        code: card["code"].as_u64(),
+        kind: CardKind::from_id(rules["case"].as_str()?)?,
+        cost: rules["mana_cost"]
+            .as_u64()
+            .and_then(|cost| cost.try_into().ok()),
+        retired: card["retired"] == true,
+    })
 }
 
 /// The words of a fact as text.

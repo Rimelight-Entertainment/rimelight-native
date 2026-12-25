@@ -30,6 +30,8 @@ fn build() {
                 .collect(),
         )
         .with_bundled_translations("translations")
+        // The translations name each text once, not once for every component that has it.
+        .with_default_translation_context(slint_build::DefaultTranslationContext::None)
         .with_debug_info(true);
     slint_build::compile_with_config("slint-project.json", config)
         .expect("slint: ui/app.slint failed to compile");

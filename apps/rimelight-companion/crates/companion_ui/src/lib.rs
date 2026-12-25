@@ -1,6 +1,7 @@
 //! The window of Rimelight Companion: the frame that the Rimelight apps share (`shell`), its pages over the game's content
-//! (`pages`), and the keyboard shortcuts (`keymap`). What the pages show is read by `companion_core`.
+//! (`pages`), the player's decks (`decks`), and the keyboard shortcuts (`keymap`). What the pages show is read by `companion_core`.
 
+mod decks;
 mod keymap;
 mod pages;
 pub mod shell;

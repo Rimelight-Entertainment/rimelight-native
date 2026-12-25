@@ -59,6 +59,12 @@ pub fn with_library<T>(f: impl FnOnce(Option<&Library>, Language) -> T) -> T {
     f(content().as_deref().map(|c| &c.library), language())
 }
 
+/// The title of a page. A deck's is its name.
+pub fn title(route: &Route) -> String {
+    let title = || with_library(|library, language| route.title(library, language));
+    crate::decks::name_of(route).unwrap_or_else(title)
+}
+
 /// Asks every page to read its content again.
 fn show_again(ui: &AppWindow) {
     let global = ui.global::<Companion>();
@@ -248,11 +254,11 @@ fn wire(ui: &AppWindow) {
 }
 
 /// Answers from the content, or with nothing when there is none.
-fn ask<T: Default>(answer: impl FnOnce(&Content, Language) -> T) -> T {
+pub fn ask<T: Default>(answer: impl FnOnce(&Content, Language) -> T) -> T {
     content().map_or_else(T::default, |content| answer(&content, language()))
 }
 
-fn model<T: Clone + 'static>(rows: Vec<T>) -> ModelRc<T> {
+pub fn model<T: Clone + 'static>(rows: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(rows))
 }
 
@@ -264,6 +270,8 @@ fn kind_of(route: &str) -> &'static str {
         Some(Route::Page(_)) => "record",
         Some(Route::Notes(_)) => "notes",
         Some(Route::Version(..)) => "version",
+        Some(Route::MyDecks) => "decks",
+        Some(Route::Deck(_)) => "deck",
         Some(Route::Later(_)) => "later",
         None => "",
     }
@@ -487,7 +495,7 @@ fn record(
     }
 }
 
-fn version_name(release: &Release, language: Language) -> SharedString {
+pub fn version_name(release: &Release, language: Language) -> SharedString {
     format!("{} {}", language.pick("Version", "Versão"), release.version).into()
 }
 

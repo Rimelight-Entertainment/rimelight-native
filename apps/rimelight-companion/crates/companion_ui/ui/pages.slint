@@ -100,7 +100,7 @@ export global Companion {
     in property <string> status;
     in property <string> status-icon;
 
-    // The kind of page a route is: home, lists, list, record, notes, version or later.
+    // The kind of page a route is: home, lists, list, record, notes, version, decks, deck or later.
     pure callback kind-of(route: string) -> string;
     // The newest version, with its first few changes.
     pure callback newest(revision: int) -> VersionView;
@@ -130,7 +130,7 @@ component Words inherits StyledText {
     link-clicked(address) => { Companion.open-link(address); }
 }
 
-component Body inherits Text {
+export component Body inherits Text {
     color: Tokens.text-primary;
     font-family: Type.body.family;
     font-size: Type.body.size;
@@ -138,7 +138,7 @@ component Body inherits Text {
     wrap: word-wrap;
 }
 
-component Caption inherits Text {
+export component Caption inherits Text {
     color: Tokens.text-muted;
     font-family: Type.caption.family;
     font-size: Type.caption.size;
@@ -146,12 +146,12 @@ component Caption inherits Text {
     wrap: word-wrap;
 }
 
-component Line inherits Rectangle {
+export component Line inherits Rectangle {
     height: 1px;
     background: Tokens.border-subtle;
 }
 
-component IconTile inherits Rectangle {
+export component IconTile inherits Rectangle {
     in property <string> icon;
     width: Tokens.size-control-md;
     height: Tokens.size-control-md;
@@ -181,7 +181,7 @@ component Mark inherits Badge {
 }
 
 // A scrolled page. The children are one column.
-component PageColumn inherits Rectangle {
+export component PageColumn inherits Rectangle {
     in property <string> route;
     changed route => { view.content-y = 0px; }
 
@@ -199,7 +199,7 @@ component PageColumn inherits Rectangle {
 }
 
 // Shown in place of a page that needs the game's content while there is none.
-component NoContent inherits Rectangle {
+export component NoContent inherits Rectangle {
     property <bool> offline: Companion.state == ContentState.missing;
 
     Empty {
@@ -223,7 +223,7 @@ component NoContent inherits Rectangle {
 }
 
 // A card with its name close above what it holds.
-component Section inherits Card {
+export component Section inherits Card {
     in property <string> name;
     in property <string> detail;
 

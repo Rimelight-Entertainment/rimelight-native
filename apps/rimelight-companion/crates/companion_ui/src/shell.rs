@@ -35,7 +35,7 @@ use crate::generated::{
     RailItem, SettingsState, SidebarItem, SidebarItemKind, TabStripItem, TileGroup, TileHandle,
     ToastItem, UiPalette,
 };
-use crate::{pages, theme};
+use crate::{decks, pages, theme};
 
 /// The countdown step of the toast timer, in milliseconds. One timer drives every toast.
 const TICK_MS: u64 = 100;
@@ -72,9 +72,7 @@ pub fn route_from_link(link: &str) -> Option<String> {
 /// The title of `route`. `None` for a route with no page.
 fn title_of(route: &str) -> Option<String> {
     let route = Route::parse(route)?;
-    Some(pages::with_library(|library, language| {
-        route.title(library, language)
-    }))
+    Some(pages::title(&route))
 }
 
 fn icon_of(route: &str) -> &'static str {
@@ -88,7 +86,11 @@ fn icon_of(route: &str) -> &'static str {
 fn crumbs_of(route: &str) -> Vec<(String, Route)> {
     let route = Route::parse(route);
     route.map_or_else(Vec::new, |route| {
-        pages::with_library(|library, language| route.crumbs(library, language))
+        let mut crumbs = pages::with_library(|library, language| route.crumbs(library, language));
+        if let Some((label, last)) = crumbs.last_mut() {
+            *label = pages::title(last);
+        }
+        crumbs
     })
 }
 
@@ -804,11 +806,20 @@ struct LinkCopier {
 }
 
 impl LinkCopier {
-    /// Copies the link of `route` to the clipboard (through the window's writer) and shows the toast.
+    /// Copies the link of `route` to the clipboard (through the window's writer) and shows the toast. The player's own decks
+    /// are only on this computer, so one is copied as its code.
     fn copy(&self, ui: &AppWindow, route: &str) {
+        if matches!(Route::parse(route), Some(Route::Deck(_))) {
+            decks::copy_code(ui, route);
+            return;
+        }
         ui.invoke_copy_text(link_for(route).into());
         let mut queue = self.queue.borrow_mut();
-        queue.show(Toast::new(Tone::Success, "Link copied", "Close"));
+        queue.show(Toast::new(
+            Tone::Success,
+            pages::language().pick("Link copied", "Link copiado"),
+            "Close",
+        ));
         sync_toasts(&queue, &self.toasts);
     }
 }
@@ -1097,7 +1108,7 @@ fn show_route(ui: &AppWindow, route: &str) {
     let shown = usize::try_from(ui.get_shell_area()).unwrap_or(0);
     let (area, selected) = pages::with_library(|library, language| {
         ui.set_route(route.path().into());
-        ui.set_page_title(route.title(library, language).into());
+        ui.set_page_title(pages::title(&route).into());
         let area = route.area(library);
         let area = area.unwrap_or(*Area::ALL.get(shown).unwrap_or(&Area::Home));
         let rows = side_bar(area, language);
@@ -1455,6 +1466,22 @@ pub fn run(start: Start) -> Result<(), slint::PlatformError> {
     // The content: the kept one shows at once. New content can bring other titles.
     let folder = folder.unwrap_or_else(|| std::env::temp_dir().join(APP_FOLDER));
     let weak_shell = Rc::downgrade(&shell);
+    let (open, renamed) = (weak_shell.clone(), weak_shell.clone());
+    decks::start(
+        &ui,
+        &folder,
+        move |route| {
+            if let Some(shell) = open.upgrade() {
+                shell.navigate(route);
+            }
+        },
+        move || {
+            if let Some(shell) = renamed.upgrade() {
+                shell.tabs.retitle();
+                shell.show_active();
+            }
+        },
+    );
     pages::start(&ui, ContentStore::new(&folder, &server), move || {
         if let Some(shell) = weak_shell.upgrade() {
             shell.tabs.retitle();

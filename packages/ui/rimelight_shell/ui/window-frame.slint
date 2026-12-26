@@ -3,13 +3,15 @@
 // bar, and `WindowTools` the shell buttons an app can put in it. The shell window of app-shell.slint builds on it.
 import { Tokens, ThemeChoice } from "@rimelight_design/tokens.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { UiPalette, MenuItemKind, CheckState } from "@rimelight_design/generated/enums.slint";
+import { UiPalette, MenuItemKind, CheckState, ButtonVariant, PopoverAlign, PopoverMode } from "@rimelight_design/generated/enums.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Ui } from "@rimelight_ui/ui.slint";
 import { Menu } from "@rimelight_ui/components/menu.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Popover } from "@rimelight_ui/components/popover.slint";
 import { TooltipBounds, TooltipOverlay } from "@rimelight_ui/components/tooltip.slint";
-import { StatusButton } from "components/status-bar.slint";
+import { BarTip, StatusButton } from "components/status-bar.slint";
 
 // The window's state, and what its bar asks for. Rust answers it (`rimelight_platform::wire_frame!`), because markup can't move,
 // minimise or maximise a window. Where the app doesn't draw its own frame (a browser, a phone) `custom-frame` stays false.
@@ -47,6 +49,32 @@ export global WindowCtl {
     callback maximize-area(float, float, float, float);
 }
 
+// Casting the open file, or the app's window, to a TV or speaker on the network. Rust answers it
+// (`rimelight_platform::wire_cast!`).
+export global CastCtl {
+    // True where the app can cast. Set by Rust.
+    in property <bool> available: false;
+    // The devices found.
+    in property <[string]> devices;
+    in property <bool> searching;
+    // True once a search has ended, so "nothing found" can be told from "still searching".
+    in property <bool> searched;
+    // The file that is open in the app. Empty when there is none: the window is cast then.
+    in property <string> file;
+    // The device that is cast to; empty when not casting.
+    in property <string> casting-to;
+    in property <bool> playing;
+    // The window is cast: a live picture has no pause.
+    in property <bool> live;
+    // The system has a panel of its own that shows the whole screen on a TV (Windows).
+    in property <bool> has-system-cast;
+    callback refresh();
+    callback pick(int);
+    callback pause();
+    callback stop();
+    callback system-cast();
+}
+
 // One of the three window buttons. A click doesn't move the keyboard focus, as the system's own buttons don't.
 component WindowButton inherits Rectangle {
     in property <image> icon;
@@ -61,6 +89,13 @@ component WindowButton inherits Rectangle {
     accessible-role: button;
     accessible-label: root.name;
     accessible-action-default => { root.clicked(); }
+
+    BarTip {
+        width: parent.width;
+        height: parent.height;
+        text: root.name;
+        hovered: area.has-hover;
+    }
 
     area := TouchArea {
         clicked => { root.clicked(); }
@@ -134,6 +169,12 @@ component LanguageMenu inherits Rectangle {
 
     width: Tokens.size-control-sm;
     height: Tokens.size-control-sm;
+    property <bool> hovered;
+
+    BarTip {
+        text: "Language";
+        hovered: root.hovered && !menu.menu-open;
+    }
 
     pure function choice(index: int) -> MenuItem {
         return { id: "\{index}", kind: MenuItemKind.action, label: root.names[index], mark: UiPalette.none, color: UiPalette.none, checked: WindowCtl.language-index == index ? CheckState.checked : CheckState.unchecked };
@@ -153,6 +194,7 @@ component LanguageMenu inherits Rectangle {
             icon: "lucide:languages";
             aria-label: "Language";
             tooltip: "Language";
+            changed hovered => { root.hovered = self.hovered; }
         }
         items: [root.choice(0), root.choice(1)];
         selected(id) => {
@@ -163,8 +205,102 @@ component LanguageMenu inherits Rectangle {
     }
 }
 
-// The shell's buttons for the title bar: Shortcuts, Language, Theme, Full screen and Pin. The window opens its shortcut list on
-// `shortcuts-clicked`; the rest goes to `WindowCtl`. Pin is there only where the app draws its own window.
+// The cast panel: the devices on the network, or the cast in progress.
+component CastPanel inherits VerticalLayout {
+    spacing: Tokens.space-2;
+
+    Text {
+        text: CastCtl.casting-to != "" ? "Casting to " + CastCtl.casting-to : "Cast to a TV or speaker";
+        color: Tokens.text-primary;
+        font-size: Type.body.size;
+        font-weight: 600;
+        wrap: word-wrap;
+    }
+
+    if CastCtl.casting-to != "" : HorizontalLayout {
+        spacing: Tokens.space-2;
+        alignment: start;
+        if !CastCtl.live : Button { label: CastCtl.playing ? "Pause" : "Play"; click => { CastCtl.pause(); } }
+        Button { variant: ButtonVariant.outline; label: "Stop"; click => { CastCtl.stop(); } }
+    }
+
+    if CastCtl.casting-to == "" : VerticalLayout {
+        spacing: Tokens.space-1;
+
+        Text {
+            text: CastCtl.file != "" ? CastCtl.file : "The device shows this window.";
+            color: Tokens.text-muted;
+            font-size: Type.body.size;
+            wrap: word-wrap;
+        }
+        if CastCtl.searching : Text {
+            text: "Searching…";
+            color: Tokens.text-muted;
+            font-size: Type.body.size;
+        }
+        if !CastCtl.searching && CastCtl.searched && CastCtl.devices.length == 0 : Text {
+            text: "No TVs or speakers found on this network";
+            color: Tokens.text-muted;
+            font-size: Type.body.size;
+            wrap: word-wrap;
+        }
+
+        for name[i] in CastCtl.devices : Button {
+            label: name;
+            variant: ButtonVariant.ghost;
+            block: true;
+            click => { CastCtl.pick(i); }
+        }
+
+        if CastCtl.has-system-cast : Button {
+            variant: ButtonVariant.outline;
+            label: "Cast the whole screen (Win+K)";
+            click => { CastCtl.system-cast(); }
+        }
+        Button {
+            variant: ButtonVariant.outline;
+            label: "Refresh";
+            disabled: CastCtl.searching;
+            click => { CastCtl.refresh(); }
+        }
+    }
+}
+
+// The Cast button and its panel. Opening it searches for devices.
+component CastButton inherits Rectangle {
+    width: Tokens.size-control-sm;
+    height: Tokens.size-control-sm;
+    property <bool> hovered;
+
+    BarTip {
+        text: "Cast to a TV or speaker";
+        hovered: root.hovered;
+    }
+
+    Popover {
+        width: Tokens.size-control-sm;
+        height: Tokens.size-control-sm;
+        mode: PopoverMode.click;
+        align: PopoverAlign.end;
+        panel-width: 300px;
+        aria-label: "Cast to a TV or speaker";
+        opened => { CastCtl.refresh(); }
+        trigger << StatusButton {
+            width: Tokens.size-control-sm;
+            height: Tokens.size-control-sm;
+            icon: "lucide:cast";
+            aria-label: "Cast to a TV or speaker";
+            tooltip: "Cast to a TV or speaker";
+            active: CastCtl.casting-to != "";
+            changed hovered => { root.hovered = self.hovered; }
+        }
+        CastPanel { width: 100%; }
+    }
+}
+
+// The shell's buttons for the title bar: Cast, Shortcuts, Language, Theme, Full screen and Pin. The window opens its shortcut
+// list on `shortcuts-clicked`; the rest goes to `CastCtl` and `WindowCtl`. Cast is there only where the app can cast, and Pin where
+// it draws its own window.
 export component WindowTools inherits HorizontalLayout {
     callback shortcuts-clicked();
     out property <bool> language-open: language.is-open;
@@ -176,39 +312,57 @@ export component WindowTools inherits HorizontalLayout {
     public function close-language() { language.close(); }
     public function toggle-language() { language.toggle(); }
 
-    shortcuts := StatusButton {
-        icon: "lucide:keyboard";
-        aria-label: "Shortcuts";
-        tooltip: "Shortcuts";
-        click => {
-            // Focus the button first, so the shortcuts dialog gives focus back to it when it closes.
-            shortcuts.focus-me();
-            root.shortcuts-clicked();
+    if CastCtl.available : CastButton { }
+
+    BarTip {
+        text: "Shortcuts";
+        hovered: shortcuts.hovered;
+        shortcuts := StatusButton {
+            icon: "lucide:keyboard";
+            aria-label: "Shortcuts";
+            tooltip: "Shortcuts";
+            click => {
+                // Focus the button first, so the shortcuts dialog gives focus back to it when it closes.
+                shortcuts.focus-me();
+                root.shortcuts-clicked();
+            }
         }
     }
 
     language := LanguageMenu { }
 
-    StatusButton {
-        icon: WindowCtl.theme-icon;
-        aria-label: WindowCtl.theme-label;
-        tooltip: WindowCtl.theme-label;
-        click => { WindowCtl.theme-clicked(); }
+    BarTip {
+        text: WindowCtl.theme-label;
+        hovered: theme.hovered;
+        theme := StatusButton {
+            icon: WindowCtl.theme-icon;
+            aria-label: WindowCtl.theme-label;
+            tooltip: WindowCtl.theme-label;
+            click => { WindowCtl.theme-clicked(); }
+        }
     }
 
-    StatusButton {
-        icon: WindowCtl.full-screen ? "lucide:minimize" : "lucide:maximize";
-        aria-label: WindowCtl.full-screen ? "Leave full screen" : "Full screen";
-        tooltip: WindowCtl.full-screen ? "Leave full screen (F11)" : "Full screen (F11)";
-        click => { WindowCtl.toggle-full-screen(); }
+    BarTip {
+        text: WindowCtl.full-screen ? "Leave full screen (F11)" : "Full screen (F11)";
+        hovered: full-screen.hovered;
+        full-screen := StatusButton {
+            icon: WindowCtl.full-screen ? "lucide:minimize" : "lucide:maximize";
+            aria-label: WindowCtl.full-screen ? "Leave full screen" : "Full screen";
+            tooltip: self.aria-label;
+            click => { WindowCtl.toggle-full-screen(); }
+        }
     }
 
-    if WindowCtl.custom-frame : StatusButton {
-        icon: "lucide:pin";
-        aria-label: WindowCtl.pinned ? "Unpin window (F12)" : "Pin window on top (F12)";
-        tooltip: self.aria-label;
-        active: WindowCtl.pinned;
-        click => { WindowCtl.pinned = !WindowCtl.pinned; }
+    if WindowCtl.custom-frame : BarTip {
+        text: WindowCtl.pinned ? "Unpin window (F12)" : "Pin window on top (F12)";
+        hovered: pin.hovered;
+        pin := StatusButton {
+            icon: "lucide:pin";
+            aria-label: WindowCtl.pinned ? "Unpin window (F12)" : "Pin window on top (F12)";
+            tooltip: self.aria-label;
+            active: WindowCtl.pinned;
+            click => { WindowCtl.pinned = !WindowCtl.pinned; }
+        }
     }
 }
 

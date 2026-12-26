@@ -25,7 +25,7 @@ const TOAST: &str = "Link copied";
 fn other_home_route() -> &'static str {
     pages_in(Area::Home)
         .filter(|page| !page.has_params())
-        .map(|page| page.route)
+        .map(|page| page.path)
         .find(|route| *route != START)
         .expect("Home has a second page")
 }

@@ -19,7 +19,9 @@ use drive_ui::SearchHit;
 use slint::{
     CloseRequestResponse, ComponentHandle as _, Model as _, ModelRc, Timer, TimerMode, VecModel,
 };
-use space_nav::{Area, Page, Template, format_view_route, pages_in, parse, quick};
+use space_nav::{
+    Area, Page, Route, SpacePage as _, Template, format_view_route, pages_in, parse, quick,
+};
 
 use crate::slint_ui::chat_sidebar::{self, Action};
 use crate::slint_ui::clipboard;
@@ -36,7 +38,7 @@ use crate::slint_ui::webviews::WebHost;
 use crate::slint_ui::workspace::{MemoryStore, Saver, Store, Workspaces, startup};
 use crate::slint_ui::{
     AppWindow, BreadcrumbItem, CommandItem, HomeState, Icons, MenuItem, ProjectChoice,
-    QuickCategory, QuickItem, RailItem, Shell, TrayAction, WindowCtl,
+    QuickCategory, QuickItem, RailItem, Shell, SidebarItem, TrayAction, WindowCtl,
 };
 use crate::theme::ThemeMode;
 use canvas_ui::list::{self as canvas_list, CanvasList};
@@ -46,6 +48,7 @@ use rimelight_shell::tabs::{TabMenuRow, action, rule};
 use rimelight_shell::window_close::{CloseAction, CloseInputs, close_action};
 use rimelight_ui_kit::toast::{Toast, Tone};
 use shell_glue::{TabHost, Toasts, menu_items, start_clock, wire_tabs, wire_window_keys};
+use shell_nav::{NavHost, ShownArea, fill_rail, show_area, wire_nav};
 use space_area_admin::{organisation, roles, types_tags, users};
 use space_area_company::departments::{self, Departments};
 use space_area_company::employees::{self, Employees};
@@ -179,6 +182,7 @@ enum UrlStep {
 }
 
 rimelight_shell::shell_glue!(crate::slint_ui, SpaceRoutes);
+rimelight_shell::shell_nav!(crate::slint_ui);
 
 /// The window's page tabs (`shell_glue::Tabs`) with the browser address bar, which follows the focused one.
 struct Tabs {
@@ -358,6 +362,74 @@ impl TabHost for Host {
     }
 }
 
+impl NavHost for Host {
+    const PHONE_TABS: &'static [usize] = &[
+        Area::Home as usize,
+        Area::Chat as usize,
+        Area::Projects as usize,
+        Area::Company as usize,
+    ];
+
+    fn open_page(&self, route: &str) {
+        if let Some(ui) = self.ui.upgrade() {
+            navigate_to(&ui, &self.tabs, route);
+        }
+    }
+
+    fn area_route(&self, area: usize) -> Option<String> {
+        first_route(*Area::ALL.get(area)?)
+    }
+
+    /// A Chat row takes its route from the Chat tree.
+    fn row_route(&self, row: usize) -> Option<String> {
+        let area = shell_area_of(&self.ui.upgrade()?);
+        if area == Area::Chat {
+            match chat_sidebar::action(row) {
+                Some(Action::Open(route)) => Some(route),
+                _ => None,
+            }
+        } else {
+            sidebar_entries(area)
+                .into_iter()
+                .nth(row)
+                .and_then(|entry| entry.route)
+        }
+    }
+
+    /// The area (the first crumb) opens its first page, the section (the second) its first page, and a project crumb the
+    /// project's overview. The page itself is the last crumb and does not report clicks.
+    fn crumb_route(&self, crumb: usize) -> Option<String> {
+        let current = self.ui.upgrade()?.get_page_route();
+        let page = parse(current.as_str())?.page;
+        if crumb == 0 {
+            first_route(page.rail_area())
+        } else if let Some(key) =
+            project_name_crumb(current.as_str()).and_then(|_| project_key(current.as_str()))
+        {
+            Some(Route::Project(key).path())
+        } else {
+            section_route(page.rail_area(), page.section)
+        }
+    }
+
+    /// No Chat route parses yet, so the Chat tree shows without a page.
+    fn area_without_page(&self, area: usize) {
+        if Area::ALL.get(area) == Some(&Area::Chat)
+            && let Some(ui) = self.ui.upgrade()
+        {
+            show_chat_area(&ui);
+        }
+    }
+
+    /// The area's tree shows in the drawer, and the drawer stays open on it.
+    fn pick_more(&self, area: usize) {
+        if let (Some(ui), Some(&area)) = (self.ui.upgrade(), Area::ALL.get(area)) {
+            show_area_tree(&ui, area);
+            ui.global::<Shell>().set_more_view(false);
+        }
+    }
+}
+
 /// The rail area on screen (the index in `shell-area`).
 fn shell_area_of(ui: &AppWindow) -> Area {
     Area::ALL
@@ -384,7 +456,7 @@ fn restore_shell(ui: &AppWindow, tabs: &Tabs) {
     };
     match tabs.active_route() {
         Some(route) if show_route(ui, &route) => {
-            let page_area = parse(&route).map(|matched| matched.page.area);
+            let page_area = parse(&route).map(|matched| matched.page.rail_area());
             if page_area == Some(area) {
                 ui.global::<Shell>().set_sidebar_selected(selected);
             }
@@ -628,32 +700,11 @@ pub fn build_with_store(
             icon: icon(&ui.global::<Icons>(), area.icon()),
         })
         .collect();
-    ui.global::<Shell>()
-        .set_rail_items(ModelRc::new(VecModel::from(rail)));
-
-    let mut tabs: Vec<RailItem> = PHONE_TABS
-        .iter()
-        .map(|area| RailItem {
-            label: area.title().into(),
-            icon: icon(&ui.global::<Icons>(), area.icon()),
-        })
-        .collect();
-    tabs.push(RailItem {
+    let more = RailItem {
         label: MORE_LABEL.into(),
         icon: icon(&ui.global::<Icons>(), MORE_ICON),
-    });
-    ui.global::<Shell>()
-        .set_tab_items(ModelRc::new(VecModel::from(tabs)));
-
-    let more: Vec<RailItem> = more_areas()
-        .iter()
-        .map(|area| RailItem {
-            label: area.title().into(),
-            icon: icon(&ui.global::<Icons>(), area.icon()),
-        })
-        .collect();
-    ui.global::<Shell>()
-        .set_more_areas(ModelRc::new(VecModel::from(more)));
+    };
+    fill_rail::<Host>(&ui, &rail, more);
 
     ui.global::<Shell>().set_mac_keys(cfg!(target_os = "macos"));
     ui.global::<Shell>()
@@ -696,6 +747,7 @@ pub fn build_with_store(
         toasts,
     });
     wire_tabs(&ui, &host);
+    wire_nav(&ui, &host);
     wire_navigation(&ui, &host);
     wire_palette(&ui, open.clone());
     super::keymap::load();
@@ -786,9 +838,9 @@ pub fn build_with_store(
 /// The breadcrumbs of `page` at `route`: its area, then its section (a project page's middle crumb is the project's name,
 /// `Projects > Grand Tale > Issues`), then the page itself.
 fn page_crumbs(page: &Page, route: &str) -> Vec<String> {
-    let project = project_name_crumb(page.route, route);
-    let middle = project.or_else(|| page.section_info().map(|section| section.title.to_string()));
-    let mut crumbs = vec![page.area.title().to_owned()];
+    let project = project_name_crumb(route);
+    let middle = project.or_else(|| page.section.map(str::to_owned));
+    let mut crumbs = vec![page.rail_area().title().to_owned()];
     crumbs.extend(middle);
     crumbs.push(page.title.to_owned());
     crumbs
@@ -806,12 +858,29 @@ fn has_inspector(page: &Page) -> bool {
 /// `route` is not a known page.
 fn page_header(route: &str) -> PageHeader {
     parse(route).map_or_else(PageHeader::default, |matched| PageHeader {
-        icon: matched.page.icon().to_owned(),
+        icon: matched.page.icon.to_owned(),
         title: matched.page.title.to_owned(),
         crumbs: page_crumbs(matched.page, route),
         can_share: true,
         inspector: has_inspector(matched.page),
     })
+}
+
+/// Puts `area` and its side bar `rows` on screen, with row `selected` highlighted (-1 for none). On Projects the header
+/// is the project switcher.
+fn show_shell_area(ui: &AppWindow, area: Area, rows: Vec<SidebarItem>, selected: i32) {
+    let index = Area::ALL.iter().position(|a| *a == area).unwrap_or(0);
+    show_area::<Host>(
+        ui,
+        ShownArea {
+            index,
+            title: area.title(),
+            icon: area.icon(),
+            rows,
+            selected: usize::try_from(selected).ok(),
+        },
+    );
+    set_sidebar_header(ui, area);
 }
 
 /// Shows the page at `route`: the rail area, the sidebar of that area with its row selected, the breadcrumbs, and the
@@ -821,8 +890,7 @@ pub fn show_route(ui: &AppWindow, route: &str) -> bool {
         return false;
     };
     let page = matched.page;
-    let area_index = Area::ALL.iter().position(|a| *a == page.area).unwrap_or(0);
-    let area = Area::ALL[area_index];
+    let area = page.rail_area();
     // The Chat area has the Teams-style tree (SF.4 scaffold); the other areas keep the flat manifest rows.
     let (rows, selected) = if area == Area::Chat {
         let tree = chat_sidebar::rows(route);
@@ -839,40 +907,31 @@ pub fn show_route(ui: &AppWindow, route: &str) -> bool {
             ..Default::default()
         });
 
-    ui.global::<Shell>().set_shell_area(area_index as i32);
-    ui.global::<Shell>().set_tab_selected(
-        PHONE_TABS
-            .iter()
-            .position(|a| *a == area)
-            .map_or(-1, |index| index as i32),
-    );
-    set_sidebar_header(ui, area);
-    ui.global::<Shell>().set_sidebar_icon(area.icon().into());
-    ui.global::<Shell>()
-        .set_sidebar_rows(ModelRc::new(VecModel::from(rows)));
-    ui.global::<Shell>().set_sidebar_selected(selected);
+    show_shell_area(ui, area, rows, selected);
     ui.set_page_crumbs(ModelRc::new(crumbs.collect::<VecModel<_>>()));
     ui.set_page_title(page.title.into());
     ui.set_page_route(route.into());
-    ui.set_page_icon(icon(&ui.global::<Icons>(), page.icon()));
+    ui.set_page_icon(icon(&ui.global::<Icons>(), page.icon));
     ui.global::<Shell>()
-        .set_share_items(menu_items(&share_rows(page.route)));
+        .set_share_items(menu_items(&share_rows(&matched.route)));
     ui.global::<Shell>()
         .set_primary_action_label(primary_action_label(page).unwrap_or_default().into());
     ui.set_inspector_available(has_inspector(page));
     set_overlay(ui, None);
     // Home > Notebook (`/home/notebook`, `/home/notebook/:id`): both pages reload each time the page opens, and a deep link
     // opens its note on the Notes tab.
-    if page.route.starts_with("/home/notebook") {
-        let note = matched
-            .params
-            .iter()
-            .find(|(name, _)| name.as_str() == "id")
-            .map(|(_, id)| id.clone());
+    if matches!(
+        matched.route,
+        Route::HomeNotebook | Route::HomeNotebookById(_)
+    ) {
+        let note = match &matched.route {
+            Route::HomeNotebookById(id) => Some(id.clone()),
+            _ => None,
+        };
         notebook_route_opened(note);
     }
     // Home > Tasks: the page reloads each time it is opened, as Personal's /tasks does.
-    if page.route == "/home/tasks" {
+    if matched.route == Route::HomeTasks {
         ui.global::<space_ui_slint::TodosState>()
             .invoke_refresh_requested();
     }
@@ -880,28 +939,21 @@ pub fn show_route(ui: &AppWindow, route: &str) -> bool {
 }
 
 /// The key of a project route (`/p/<key>/...`), or `None` for any other route.
-fn project_key(route: &str) -> Option<&str> {
-    route
-        .strip_prefix("/p/")?
-        .split('/')
-        .next()
-        .filter(|key| !key.is_empty())
+fn project_key(route: &str) -> Option<String> {
+    parse(route)?.route.project_key().map(str::to_owned)
 }
 
 /// The middle breadcrumb of a project page: the name of the project the route is for. `None` for a page that is not a
 /// project page, or whose project is not in the list (the section's title is shown then).
-fn project_name_crumb(page_route: &str, route: &str) -> Option<String> {
-    if !page_route.starts_with("/p/") {
-        return None;
-    }
-    let name = projects::name_of(project_key(route)?);
+fn project_name_crumb(route: &str) -> Option<String> {
+    let name = projects::name_of(&project_key(route)?);
     (!name.is_empty()).then_some(name)
 }
 
 /// The label of a page's primary action (OQ21): the quick action item whose id is the page's `primary_action`, so the
 /// button opens the same dialog as the quick action. `None` when the page has no primary action (every page today).
 pub fn primary_action_label(page: &Page) -> Option<String> {
-    let id = page.primary_action?;
+    let id = page.extra.primary_action?;
     let label = quick::categories()
         .iter()
         .flat_map(|category| category.items.iter())
@@ -912,24 +964,27 @@ pub fn primary_action_label(page: &Page) -> Option<String> {
 
 /// The public link pages (OQ20): the project's documents (each collection's home and pages), assets and roadmaps (canvases
 /// are not public, A7). Their Share menu has the public link row.
-const PUBLIC_LINK_PAGES: [&str; 10] = [
-    "/p/:key/wiki",
-    "/p/:key/wiki/:page",
-    "/p/:key/blog",
-    "/p/:key/blog/:page",
-    "/p/:key/docs",
-    "/p/:key/docs/:page",
-    "/p/:key/legal",
-    "/p/:key/legal/:page",
-    "/p/:key/assets",
-    "/p/:key/roadmap",
-];
+fn has_public_link(route: &Route) -> bool {
+    matches!(
+        route,
+        Route::ProjectWiki(_)
+            | Route::ProjectWikiByPage(..)
+            | Route::ProjectBlog(_)
+            | Route::ProjectBlogByPage(..)
+            | Route::ProjectDocs(_)
+            | Route::ProjectDocsByPage(..)
+            | Route::ProjectLegal(_)
+            | Route::ProjectLegalByPage(..)
+            | Route::ProjectAssets(_)
+            | Route::ProjectRoadmap(_)
+    )
+}
 
-/// The rows of the Share menu for the page whose manifest route is `pattern` (OQ20). "Copy link" is on every page and
-/// enabled (gaps D2). The public link row is on the public link pages, still disabled (not in scope).
-fn share_rows(pattern: &str) -> Vec<TabMenuRow> {
+/// The rows of the Share menu for the page at `route` (OQ20). "Copy link" is on every page and enabled (gaps D2). The
+/// public link row is on the public link pages, still disabled (not in scope).
+fn share_rows(route: &Route) -> Vec<TabMenuRow> {
     let mut rows = vec![action("copy_link", "Copy link", true)];
-    if PUBLIC_LINK_PAGES.contains(&pattern) {
+    if has_public_link(route) {
         rows.push(rule("share-rule"));
         rows.push(reason(
             "public_link",
@@ -1023,35 +1078,6 @@ fn open_tab(ui: &AppWindow, tabs: &Tabs, route: &str) -> bool {
     true
 }
 
-/// A sidebar row pick at `index` in the active area. A plain pick replaces the active tab's route; `new_tab` opens the row in
-/// a new tab. A Chat row takes its route from the Chat tree.
-fn sidebar_pick(ui: &AppWindow, tabs: &Tabs, index: i32, new_tab: bool) {
-    let area = Area::ALL
-        .get(ui.global::<Shell>().get_shell_area().max(0) as usize)
-        .copied()
-        .unwrap_or(Area::Home);
-    let row = usize::try_from(index).unwrap_or(0);
-    let route = if area == Area::Chat {
-        match chat_sidebar::action(row) {
-            Some(Action::Open(route)) => Some(route),
-            _ => None,
-        }
-    } else {
-        sidebar_entries(area)
-            .into_iter()
-            .nth(row)
-            .and_then(|entry| entry.route)
-    };
-    let Some(route) = route else {
-        return;
-    };
-    if new_tab {
-        open_in_new_tab(ui, tabs, &route);
-    } else {
-        navigate_to(ui, tabs, &route);
-    }
-}
-
 /// Shows the focused tab after a close or another change of focus: its page, or the empty state when no tab is open.
 fn show_active(ui: &AppWindow, tabs: &Tabs) {
     match tabs.active_route() {
@@ -1080,29 +1106,14 @@ fn clear_page(ui: &AppWindow) {
 /// Shows the Chat area with its tree and no page (used while no Chat route parses). The rail and the sidebar change; the
 /// page area clears.
 fn show_chat_area(ui: &AppWindow) {
-    let area_index = Area::ALL.iter().position(|a| *a == Area::Chat).unwrap_or(0);
-    let tree = chat_sidebar::rows("");
-    ui.global::<Shell>().set_shell_area(area_index as i32);
-    set_sidebar_header(ui, Area::Chat);
-    ui.global::<Shell>()
-        .set_sidebar_icon(Area::Chat.icon().into());
-    ui.global::<Shell>()
-        .set_sidebar_rows(ModelRc::new(VecModel::from(tree.items)));
+    show_shell_area(ui, Area::Chat, chat_sidebar::rows("").items, -1);
     clear_page(ui);
-    ui.global::<Shell>().set_sidebar_selected(-1);
 }
 
 /// Shows `area`'s tree in the sidebar (the phone drawer, or the desktop sidebar) with no row selected and no page change.
 /// The area becomes the active one, so a row pick opens its page.
 fn show_area_tree(ui: &AppWindow, area: Area) {
-    let area_index = Area::ALL.iter().position(|a| *a == area).unwrap_or(0);
-    ui.global::<Shell>().set_shell_area(area_index as i32);
-    ui.global::<Shell>().set_tab_selected(-1);
-    set_sidebar_header(ui, area);
-    ui.global::<Shell>().set_sidebar_icon(area.icon().into());
-    ui.global::<Shell>()
-        .set_sidebar_rows(ModelRc::new(VecModel::from(sidebar_rows(area))));
-    ui.global::<Shell>().set_sidebar_selected(-1);
+    show_shell_area(ui, area, sidebar_rows(area), -1);
 }
 
 /// The sidebar's header for `area` (tail C3; IA section 3): the area's title, or on Projects the current project's name with
@@ -1343,7 +1354,7 @@ fn switch_project(ui: &AppWindow, tabs: &Tabs, key: &str) {
     }
     let route = tabs.active_route();
     let moved = route.as_deref().and_then(parse).and_then(|matched| {
-        if !matched.page.route.starts_with("/p/") {
+        if matched.route.project_key().is_none() {
             return None;
         }
         let params: Vec<(String, String)> = matched
@@ -1358,7 +1369,7 @@ fn switch_project(ui: &AppWindow, tabs: &Tabs, key: &str) {
             })
             .collect();
         Some(format_view_route(
-            matched.page.route,
+            matched.page.path,
             &params,
             matched.view.as_deref(),
         ))
@@ -1392,7 +1403,7 @@ fn first_route(area: Area) -> Option<String> {
 }
 
 /// The first listed page of section `section` in `area`, for a breadcrumb click on the section.
-fn section_route(area: Area, section: &str) -> Option<String> {
+fn section_route(area: Area, section: Option<&str>) -> Option<String> {
     pages_in(area)
         .find(|page| page.section == section && (!page.has_params() || page.only_key_param()))
         .map(listed_route)
@@ -1400,22 +1411,6 @@ fn section_route(area: Area, section: &str) -> Option<String> {
 
 fn wire_navigation(ui: &AppWindow, host: &Rc<Host>) {
     let tabs = &host.tabs;
-    let weak = ui.as_weak();
-    let open = tabs.clone();
-    ui.global::<Shell>().on_rail_activated(move |index| {
-        let Some(ui) = weak.upgrade() else { return };
-        let area = Area::ALL
-            .get(index.max(0) as usize)
-            .copied()
-            .unwrap_or(Area::Home);
-        if let Some(route) = first_route(area) {
-            navigate_to(&ui, &open, &route);
-        } else if area == Area::Chat {
-            // No Chat route parses yet, so show the Chat tree without a page.
-            show_chat_area(&ui);
-        }
-    });
-
     // Canvas routes (CV.6): the window asks which routes are canvases, and a canvas (a list row, or a new one) opens in the
     // same page tab.
     ui.on_is_canvas_route(|route| canvas_page::canvas_id_of(route.as_str()).is_some());
@@ -1552,24 +1547,6 @@ fn wire_navigation(ui: &AppWindow, host: &Rc<Host>) {
         }
     });
 
-    let weak = ui.as_weak();
-    let open = tabs.clone();
-    ui.global::<Shell>().on_sidebar_activated(move |index| {
-        if let Some(ui) = weak.upgrade() {
-            sidebar_pick(&ui, &open, index, false);
-        }
-    });
-
-    // Ctrl+click, Cmd+click or a middle-button click on a row: the row opens in a new tab (P1).
-    let weak = ui.as_weak();
-    let open = tabs.clone();
-    ui.global::<Shell>()
-        .on_sidebar_opened_in_new_tab(move |index| {
-            if let Some(ui) = weak.upgrade() {
-                sidebar_pick(&ui, &open, index, true);
-            }
-        });
-
     // The Android system Back key (A3, gaps D7). The Slint key handler first closes the topmost Slint overlay
     // (`close-topmost-overlay`). Then this closes a shell screen (About, Report Issue, Settings), and otherwise steps the
     // active tab's history back. With none of those left it returns false, so the key goes to the system and the activity
@@ -1623,39 +1600,6 @@ fn wire_navigation(ui: &AppWindow, host: &Rc<Host>) {
         }
     });
 
-    // Phone tabs: an area tab shows that area's first page; the More tab opens the drawer.
-    let weak = ui.as_weak();
-    let open = tabs.clone();
-    ui.global::<Shell>().on_tab_activated(move |index| {
-        let Some(ui) = weak.upgrade() else { return };
-        match usize::try_from(index).ok().and_then(|i| PHONE_TABS.get(i)) {
-            Some(area) => {
-                if let Some(route) = first_route(*area) {
-                    navigate_to(&ui, &open, &route);
-                }
-            }
-            None => {
-                ui.global::<Shell>().set_more_view(true);
-                ui.global::<Shell>().set_drawer_open(true);
-            }
-        }
-    });
-
-    // A More drawer pick: that area's tree shows in the drawer, and the drawer stays open on it.
-    let weak = ui.as_weak();
-    ui.global::<Shell>().on_more_area_activated(move |index| {
-        let Some(ui) = weak.upgrade() else { return };
-        if let Some(area) = usize::try_from(index)
-            .ok()
-            .and_then(|i| more_areas().get(i).copied())
-        {
-            show_area_tree(&ui, area);
-            ui.global::<Shell>().set_more_view(false);
-        }
-    });
-
-    // Breadcrumb: the area (index 0) opens its first page, the section (index 1) its first page. The page itself is the
-    // last crumb and does not report clicks.
     // The project switcher (tail C3): the filter narrows its list, and a pick makes that project the current one.
     let weak = ui.as_weak();
     ui.global::<Shell>()
@@ -1671,30 +1615,6 @@ fn wire_navigation(ui: &AppWindow, host: &Rc<Host>) {
     ui.global::<Shell>().on_project_picked(move |key| {
         if let Some(ui) = weak.upgrade() {
             switch_project(&ui, &open, &key);
-        }
-    });
-
-    let weak = ui.as_weak();
-    let open = tabs.clone();
-    ui.global::<Shell>().on_crumb_activated(move |index| {
-        let Some(ui) = weak.upgrade() else { return };
-        let Some(matched) = parse(ui.get_page_route().as_str()) else {
-            return;
-        };
-        let page = matched.page;
-        let current = ui.get_page_route();
-        let target = if index == 0 {
-            first_route(page.area)
-        } else if let Some(key) = project_name_crumb(page.route, current.as_str())
-            .and_then(|_| project_key(current.as_str()))
-        {
-            // The project crumb opens the project's overview page.
-            Some(format!("/p/{key}"))
-        } else {
-            section_route(page.area, page.section)
-        };
-        if let Some(route) = target {
-            navigate_to(&ui, &open, &route);
         }
     });
 
@@ -1749,6 +1669,10 @@ fn wire_navigation(ui: &AppWindow, host: &Rc<Host>) {
             ui.global::<WindowCtl>().set_full_screen(on);
         }
     });
+
+    // The title bar's cast button shows the window on a TV.
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+    rimelight_platform::wire_cast!(ui, crate::slint_ui::CastCtl);
 }
 
 /// Rebuilds the shortcuts dialog from the running keymap (`rimelight_keymap::current`). Call it at startup and after the
@@ -2036,21 +1960,21 @@ fn wire_quick_action(ui: &AppWindow, canvas: CanvasList<AppWindow>) -> Rc<RefCel
         if id == "new_mail"
             && let Some(ui) = weak.upgrade()
         {
-            ui.invoke_navigate_requested("/mail".into());
+            ui.invoke_navigate_requested(Route::Mail.path().into());
             space_area_home::mail::compose_new_requested();
         }
         // "New Note" shows the Notebook page on its Notes tab with the quick-create form open, as Personal's "note" does.
         if id == "new_note"
             && let Some(ui) = weak.upgrade()
         {
-            ui.invoke_navigate_requested("/home/notebook".into());
+            ui.invoke_navigate_requested(Route::HomeNotebook.path().into());
             notebook_quick_note();
         }
         // "New Asset" queues the picked files into the personal drive, then shows Assets (Home > Personal).
         if id == "new_asset" {
             drive_page::new_asset_picked();
             if let Some(ui) = weak.upgrade() {
-                ui.invoke_navigate_requested("/home/assets".into());
+                ui.invoke_navigate_requested(Route::HomeAssets.path().into());
             }
         }
         // "New Task" opens the quick to-do modal (the Tasks page's quick create, app_shell tail).
@@ -2068,7 +1992,9 @@ fn wire_quick_action(ui: &AppWindow, canvas: CanvasList<AppWindow>) -> Rc<RefCel
     let weak = ui.as_weak();
     ui.global::<Shell>().on_primary_action_requested(move || {
         let Some(ui) = weak.upgrade() else { return };
-        if let Some(id) = parse(ui.get_page_route().as_str()).and_then(|m| m.page.primary_action) {
+        if let Some(id) =
+            parse(ui.get_page_route().as_str()).and_then(|m| m.page.extra.primary_action)
+        {
             ui.global::<Shell>().invoke_quick_item_picked(id.into());
         }
     });
@@ -2161,7 +2087,7 @@ fn quick_todo_for(
             ui.set_quick_todo_open(view.open);
             ui.set_quick_todo_busy(view.busy);
             ui.set_quick_todo_error(view.error.clone().unwrap_or_default().into());
-            if saved && ui.get_page_route().as_str() == "/home/tasks" {
+            if saved && parse(&ui.get_page_route()).is_some_and(|m| m.route == Route::HomeTasks) {
                 ui.global::<space_ui_slint::TodosState>()
                     .invoke_refresh_requested();
             }
@@ -2256,15 +2182,10 @@ pub fn notebook_session_started() {
         return;
     };
     let route = ui.get_page_route().to_string();
-    let note = parse(&route)
-        .filter(|matched| matched.page.route.starts_with("/home/notebook"))
-        .and_then(|matched| {
-            matched
-                .params
-                .into_iter()
-                .find(|(name, _)| name.as_str() == "id")
-        })
-        .map(|(_, id)| id);
+    let note = parse(&route).and_then(|matched| match matched.route {
+        Route::HomeNotebookById(id) => Some(id),
+        _ => None,
+    });
     notebook_route_opened(note);
 }
 
@@ -2329,5 +2250,10 @@ pub fn notebook_quick_note() {
 
 /// Whether `route` is a Notebook page route (`/home/notebook` or `/home/notebook/:id`).
 fn is_notebook_route(route: &str) -> bool {
-    parse(route).is_some_and(|matched| matched.page.route.starts_with("/home/notebook"))
+    parse(route).is_some_and(|matched| {
+        matches!(
+            matched.route,
+            Route::HomeNotebook | Route::HomeNotebookById(_)
+        )
+    })
 }

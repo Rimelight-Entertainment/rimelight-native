@@ -263,8 +263,8 @@ mod tests {
 
     use super::*;
     use crate::Language;
+    use crate::fixtures::pack;
     use crate::notes::tests::NOTES;
-    use crate::pack::tests::pack;
 
     /// A folder that is gone when the test ends.
     struct Folder(PathBuf);

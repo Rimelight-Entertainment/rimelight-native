@@ -1,10 +1,12 @@
 //! What Rimelight Companion knows, without its window: the game's content (`pack`), the patch notes (`notes`), the player's
-//! decks and guides (`decks`, `guides`), what players share on the website (`online`), what is new there (`news`), the addresses of the app's pages (`nav`), and the copy kept on this
+//! decks, guides and hero builds (`decks`, `guides`, `hero_builds`), what players share on the website (`online`), what is new there (`news`), the addresses of the app's pages (`nav`), and the copy kept on this
 //! computer with the player's settings (`store`).
 
 pub mod decks;
+#[cfg(any(test, feature = "fixtures"))]
+pub mod fixtures;
 pub mod guides;
-pub mod nav;
+pub mod hero_builds;
 pub mod news;
 pub mod notes;
 pub mod online;

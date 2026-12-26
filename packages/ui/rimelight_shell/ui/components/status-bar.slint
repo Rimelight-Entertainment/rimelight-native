@@ -12,7 +12,8 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 
 import { Popover } from "@rimelight_ui/components/popover.slint";
-import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+import { Tooltip, TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
 
 // One background job for the jobs popover: its title and its state text (for example "Uploading 40%" or "Queued").
@@ -46,6 +47,39 @@ export component StatusButton inherits Button {
     size: Size.sm;
     }
 
+// What a Tooltip reads of its trigger, for a button that can't be the trigger itself (it opens a menu or a popover).
+component TipAnchor inherits Rectangle {
+    in property <bool> over;
+    out property <bool> hovered: root.over;
+    out property <bool> focused: false;
+    out property <bool> pressed: false;
+    // Part of what a Tooltip asks of a trigger. There is no focus to give back.
+    callback restore-focus();
+}
+
+// The hover text of a bar button: it goes round the button and is told when the pointer is over it. The window draws it
+// below the button, or above where there is no room below.
+export component BarTip inherits Rectangle {
+    in property <string> text;
+    in property <bool> hovered;
+
+    width: Tokens.size-control-sm;
+    height: Tokens.size-control-sm;
+
+    // Behind the button, so it takes none of its clicks.
+    Tooltip {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        body: root.text;
+        placement: TooltipPlacement.bottom;
+        trigger << TipAnchor { over: root.hovered; }
+    }
+
+    @children
+}
+
 // The zoom group, in this order: minus, reset to 100 percent, the slider, the percent, plus. Its zoom is the shell's
 // (50 to 150 percent, neutral at 100); the app applies `zoom-changed`.
 export component StatusZoom inherits HorizontalLayout {
@@ -61,31 +95,45 @@ export component StatusZoom inherits HorizontalLayout {
         root.zoom-changed(root.zoom-percent);
     }
 
-    StatusButton {
-        icon: "lucide:zoom-out";
-        aria-label: "Zoom out";
-        tooltip: "Zoom out";
-        click => { root.set-zoom(round(root.zoom-percent) - 10); }
+    BarTip {
+        text: "Zoom out";
+        hovered: zoom-out.hovered;
+        zoom-out := StatusButton {
+            icon: "lucide:zoom-out";
+            aria-label: "Zoom out";
+            tooltip: "Zoom out";
+            click => { root.set-zoom(round(root.zoom-percent) - 10); }
+        }
     }
 
-    StatusButton {
-        icon: "lucide:undo-2";
-        aria-label: "Reset zoom to 100%";
-        tooltip: "Reset zoom to 100%";
-        click => { root.set-zoom(100); }
+    BarTip {
+        text: "Reset zoom to 100%";
+        hovered: zoom-reset.hovered;
+        zoom-reset := StatusButton {
+            icon: "lucide:undo-2";
+            aria-label: "Reset zoom to 100%";
+            tooltip: "Reset zoom to 100%";
+            click => { root.set-zoom(100); }
+        }
     }
 
     // 10 percent steps, the same as Ctrl+plus and Ctrl+minus: only 11 zoom levels exist, so each is laid out once.
-    zoom-slider := Slider {
-        width: 160px * Tokens.zoom-factor;
+    // The slider is shorter than the row, and a row puts its children at the top.
+    VerticalLayout {
+        alignment: center;
         horizontal-stretch: 0;
-        min: 50;
-        max: 150;
-        step: 10;
-        aria-label: "Zoom";
-        // Two-way, so the buttons and the slider always show the same zoom.
-        value <=> root.zoom-percent;
-        update-value(v) => { root.zoom-changed(v); }
+
+        zoom-slider := Slider {
+            width: 160px * Tokens.zoom-factor;
+            horizontal-stretch: 0;
+            min: 50;
+            max: 150;
+            step: 10;
+            aria-label: "Zoom";
+            // Two-way, so the buttons and the slider always show the same zoom.
+            value <=> root.zoom-percent;
+            update-value(v) => { root.zoom-changed(v); }
+        }
     }
 
     Text {
@@ -103,11 +151,15 @@ export component StatusZoom inherits HorizontalLayout {
         accessible-label: "Zoom \{round(root.zoom-percent)}%";
     }
 
-    StatusButton {
-        icon: "lucide:zoom-in";
-        aria-label: "Zoom in";
-        tooltip: "Zoom in";
-        click => { root.set-zoom(round(root.zoom-percent) + 10); }
+    BarTip {
+        text: "Zoom in";
+        hovered: zoom-in.hovered;
+        zoom-in := StatusButton {
+            icon: "lucide:zoom-in";
+            aria-label: "Zoom in";
+            tooltip: "Zoom in";
+            click => { root.set-zoom(round(root.zoom-percent) + 10); }
+        }
     }
 }
 

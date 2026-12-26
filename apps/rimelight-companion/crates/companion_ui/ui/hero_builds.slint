@@ -1,0 +1,263 @@
+// The player's own Grand Crusade hero builds: the list, and one build with everything there is to pick. They are only on this computer.
+
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, ActionButtonVariant, EmptyVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Empty } from "@rimelight_ui/components/empty.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
+import { Companion, ContentState, PageColumn, NoContent, Section, Body, Caption, Line } from "pages.slint";
+import { Removal } from "decks.slint";
+
+export struct ModifierView {
+    label: string,
+    value: string,
+    options: [SelectItem],
+    description: string,
+}
+
+export struct PickView {
+    title: string,
+    value: string,
+    options: [SelectItem],
+    // The archetype and the tier.
+    detail: string,
+    description: string,
+    // The ability needs a higher level than the build has.
+    locked: bool,
+    modifiers: [ModifierView],
+}
+
+export struct StatView {
+    name: string,
+    value: string,
+}
+
+export struct HeroBuildSheet {
+    known: bool,
+    name: string,
+    hero: string,
+    level: string,
+    heroes: [SelectItem],
+    levels: [SelectItem],
+    picks: [PickView],
+    stats: [StatView],
+}
+
+export global HeroBuilds {
+    in property <int> revision: 0;
+
+    pure callback all(revision: int) -> [TableDataRow];
+    pure callback view(route: string, revision: int) -> HeroBuildSheet;
+
+    callback create();
+    callback rename(route: string, name: string);
+    callback set-hero(route: string, hero: string);
+    callback set-level(route: string, level: string);
+    // `slot` counts the picks as the sheet shows them: the four basic abilities, the ultimate, the Taler ability.
+    callback pick(route: string, slot: int, ability: string);
+    callback modify(route: string, slot: int, category: int, modifier: string);
+    callback duplicate(route: string);
+    callback remove(route: string);
+}
+
+export component MyHeroBuildsPage inherits Rectangle {
+    property <[TableDataRow]> rows: HeroBuilds.all(HeroBuilds.revision + Companion.revision);
+    property <[TableColumn]> columns: [
+        { id: "name", header: @tr("Name") },
+        { id: "hero", header: @tr("Hero") },
+        { id: "level", header: @tr("Level") },
+        { id: "state", header: @tr("State") },
+    ];
+
+    if Companion.state != ContentState.ready : NoContent { width: root.width; height: root.height; }
+
+    if Companion.state == ContentState.ready : VerticalLayout {
+        padding: Tokens.space-6;
+        spacing: Tokens.space-4;
+
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                label: @tr("Make a build");
+                icon: "plus";
+                color: UiPalette.primary;
+                click => { HeroBuilds.create(); }
+            }
+        }
+
+        if root.rows.length > 0 : Table {
+            vertical-stretch: 1;
+            columns: root.columns;
+            data: root.rows;
+            select(id, shift, ctrl) => { Companion.open("/grand-crusade/my-builds/" + id); }
+            row-activate(id) => { Companion.open("/grand-crusade/my-builds/" + id); }
+        }
+        if root.rows.length == 0 : Rectangle {
+            vertical-stretch: 1;
+            Empty {
+                width: parent.width;
+                height: parent.height;
+                variant: EmptyVariant.ghost;
+                icon: "book-marked";
+                title: @tr("No builds yet");
+                description: @tr("Make one to plan a hero. Your builds stay on this computer.");
+            }
+        }
+    }
+}
+
+component ModifierRow inherits VerticalLayout {
+    in property <string> route;
+    in property <int> slot;
+    in property <int> category;
+    in property <ModifierView> modifier;
+    spacing: Tokens.space-1;
+
+    Caption { text: root.modifier.label; }
+    Select {
+        value: root.modifier.value;
+        items: root.modifier.options;
+        placeholder: @tr("Choose");
+        aria-label: root.modifier.label;
+        update-value(value) => { HeroBuilds.modify(root.route, root.slot, root.category, value); }
+    }
+    if root.modifier.description != "" : Caption { text: root.modifier.description; }
+}
+
+component PickCard inherits Section {
+    in property <string> route;
+    in property <int> slot;
+    in property <PickView> pick;
+    name: root.pick.title;
+    detail: root.pick.detail;
+
+    VerticalLayout {
+        spacing: Tokens.space-3;
+        Select {
+            value: root.pick.value;
+            items: root.pick.options;
+            placeholder: @tr("Choose an ability");
+            aria-label: root.pick.title;
+            update-value(value) => { HeroBuilds.pick(root.route, root.slot, value); }
+        }
+        if root.pick.locked : Caption {
+            color: Tokens.status-danger;
+            text: @tr("The build's level is too low for this ability.");
+        }
+        if root.pick.description != "" : Body { text: root.pick.description; }
+        for modifier[category] in root.pick.modifiers : ModifierRow {
+            route: root.route;
+            slot: root.slot;
+            category: category;
+            modifier: modifier;
+        }
+    }
+}
+
+export component HeroBuildPage inherits Rectangle {
+    in property <string> route;
+    property <HeroBuildSheet> view: HeroBuilds.view(root.route, HeroBuilds.revision + Companion.revision);
+
+    if Companion.state != ContentState.ready : NoContent { width: root.width; height: root.height; }
+
+    if Companion.state == ContentState.ready && !root.view.known : Empty {
+        width: root.width;
+        height: root.height;
+        variant: EmptyVariant.ghost;
+        icon: "book-marked";
+        title: @tr("This build isn't here any more");
+        actions: [{ label: @tr("My builds"), icon: "", color: UiPalette.primary, variant: ActionButtonVariant.solid, href: "", value: "all" }];
+        action(value) => { Companion.open("/grand-crusade/my-builds"); }
+    }
+
+    if Companion.state == ContentState.ready && root.view.known : PageColumn {
+        width: root.width;
+        height: root.height;
+        route: root.route;
+
+        Section {
+            name: @tr("Build");
+
+            VerticalLayout {
+                spacing: Tokens.space-3;
+                name := Input {
+                    placeholder: @tr("Name");
+                    aria-label: @tr("The build's name");
+                    update-value(value) => { HeroBuilds.rename(root.route, value); }
+
+                    // It keeps what the player types, so it is filled when it appears, not on every change.
+                    property <string> route: root.route;
+                    init => { self.value = root.view.name; }
+                    changed route => { self.value = root.view.name; }
+                }
+                Select {
+                    // A choice replaces the binding, so another build's is set by hand.
+                    property <string> shown: root.view.hero;
+                    value: root.view.hero;
+                    changed shown => { self.value = self.shown; }
+                    items: root.view.heroes;
+                    placeholder: @tr("Choose a hero");
+                    aria-label: @tr("Hero");
+                    update-value(value) => { HeroBuilds.set-hero(root.route, value); }
+                }
+                if root.view.levels.length > 0 : Select {
+                    // A choice replaces the binding, so another build's is set by hand.
+                    property <string> shown: root.view.level;
+                    value: root.view.level;
+                    changed shown => { self.value = self.shown; }
+                    items: root.view.levels;
+                    aria-label: @tr("Level");
+                    update-value(value) => { HeroBuilds.set-level(root.route, value); }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: Tokens.space-2;
+                    Button {
+                        label: @tr("Duplicate");
+                        variant: ButtonVariant.outline;
+                        click => { HeroBuilds.duplicate(root.route); }
+                    }
+                    Button {
+                        label: @tr("Delete");
+                        variant: ButtonVariant.ghost;
+                        click => { sure.show(); }
+                    }
+                }
+            }
+        }
+
+        for pick[slot] in root.view.picks : PickCard {
+            route: root.route;
+            slot: slot;
+            pick: pick;
+        }
+
+        if root.view.stats.length > 0 : Section {
+            name: @tr("Base stats");
+
+            VerticalLayout {
+                for stat in root.view.stats : VerticalLayout {
+                    Line { }
+                    HorizontalLayout {
+                        padding-top: Tokens.space-2;
+                        padding-bottom: Tokens.space-2;
+                        spacing: Tokens.space-4;
+                        Body {
+                            horizontal-stretch: 1;
+                            text: stat.name;
+                            color: Tokens.text-muted;
+                        }
+                        Body { text: stat.value; }
+                    }
+                }
+            }
+        }
+    }
+
+    sure := Removal {
+        confirm => { HeroBuilds.remove(root.route); }
+    }
+}

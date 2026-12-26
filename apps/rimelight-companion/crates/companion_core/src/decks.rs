@@ -716,6 +716,8 @@ mod tests {
     fn a_code_brings_the_same_deck_back() {
         let (library, deck) = (library(), deck());
         let code = deck.code(&library).expect("a code");
+        // The website has a test with these same invented cards and this same code.
+        assert_eq!(code, "TC1-wakHBMKpBwMCAgEBpwICRm9yw6p0qQ0");
         let spread = format!(" {}\n{} ", &code[..9], &code[9..]);
         let back = Deck::from_code(&spread, &library).expect("the deck");
         assert_eq!((&back.name, &back.hero), (&deck.name, &deck.hero));

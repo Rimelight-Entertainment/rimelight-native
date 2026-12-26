@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use rimelight_platform::UserFolder;
 
-pub const MAX_RECENTS: usize = 12;
+pub const MAX_RECENTS: usize = 50;
 
 #[derive(Debug, Clone)]
 pub struct Prefs {
@@ -30,7 +30,7 @@ pub struct Prefs {
     pub printscreen_changed: bool,
     /// The voice recorder's microphone gain in dB (-12 to +24).
     pub voice_gain_db: f32,
-    /// The font of plain (non-code) text in the Text tab: 0 Mono (Consolas), 1 Sans (Segoe UI), 2 Serif (Georgia).
+    /// The font of plain (non-code) text in the text editor: 0 Mono (Consolas), 1 Sans (Segoe UI), 2 Serif (Georgia).
     pub text_font: i32,
 }
 

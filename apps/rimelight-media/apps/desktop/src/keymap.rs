@@ -58,7 +58,7 @@ fn window_actions() -> Vec<ActionDef> {
             "media.new-canvas",
             WINDOW_SCOPE,
             "Everywhere",
-            "New 1920 x 1080 white canvas (on the Text tab: a new text file)",
+            "New 1920 x 1080 white canvas (on a text file: a new text file)",
             &["Ctrl+N"],
         ),
         same(
@@ -95,6 +95,20 @@ fn window_actions() -> Vec<ActionDef> {
             "Everywhere",
             "Next or previous tab",
             &["Tab", "Shift+Tab"],
+        ),
+        same(
+            "media.close-tab",
+            WINDOW_SCOPE,
+            "Everywhere",
+            "Close the tab",
+            &["Ctrl+W"],
+        ),
+        same(
+            "media.reopen-tab",
+            WINDOW_SCOPE,
+            "Everywhere",
+            "Reopen the last closed tab",
+            &["Ctrl+Shift+T"],
         ),
         same(
             "media.show-shortcuts",
@@ -195,13 +209,6 @@ fn image_actions() -> Vec<ActionDef> {
             "Image",
             "Start or stop the slideshow",
             &["S"],
-        ),
-        same(
-            "media.image.delete",
-            IMAGE_SCOPE,
-            "Image",
-            "Delete the picture",
-            &["Delete"],
         ),
         same(
             "media.image.apply",
@@ -401,13 +408,6 @@ fn files_actions() -> Vec<ActionDef> {
             &["F2"],
         ),
         same(
-            "media.files.delete",
-            FILES_SCOPE,
-            GROUP,
-            "Delete to the Recycle Bin",
-            &["Delete"],
-        ),
-        same(
             "media.files.up",
             FILES_SCOPE,
             GROUP,
@@ -566,11 +566,11 @@ fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(items))
 }
 
-/// Rebuilds the shortcut list for the current tab from the running keymap. Call it when the tab changes, at startup, and
+/// Rebuilds the shortcut list for the focused page from the running keymap. Call it when that page changes, at startup, and
 /// after the bindings change (the settings rebind screen calls it). Does nothing before the window exists.
 pub fn refresh_shortcuts() {
     crate::app::with_app(|app| {
-        let page = app.ui.global::<crate::ui::Shell>().get_page();
+        let page = app.ui.global::<crate::ui::MediaShell>().get_page();
         app.ui
             .global::<crate::ui::ShortcutsCtl>()
             .set_sections(shortcut_sections(page.as_str()));

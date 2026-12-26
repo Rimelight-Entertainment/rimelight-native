@@ -100,7 +100,7 @@ fn pack(args: &[&str]) -> Result<(), String> {
         return Err("media packaging is Windows only for now".into());
     }
     let options = parse(args)?;
-    let cargo_version = cargo_version()?;
+    let cargo_version = cargo_version(&media_dir())?;
     let version = options
         .version
         .clone()
@@ -125,7 +125,7 @@ fn pack(args: &[&str]) -> Result<(), String> {
     run_step("cargo build --release", &mut build)?;
 
     let stage = target.join("media-publish");
-    stage_files(&target.join("release"), &ffmpeg_dir, &stage)?;
+    stage_files(MAIN_EXE, &target.join("release"), &ffmpeg_dir, &stage)?;
 
     let icon = target.join("rimelight-media.ico");
     run_step(
@@ -206,14 +206,19 @@ fn pack(args: &[&str]) -> Result<(), String> {
 }
 
 /// The folder `vpk` packs: the exe, the FFmpeg DLLs it loads, and the licences.
-fn stage_files(release_dir: &Path, ffmpeg_dir: &Path, stage: &Path) -> Result<(), String> {
+pub(super) fn stage_files(
+    main_exe: &str,
+    release_dir: &Path,
+    ffmpeg_dir: &Path,
+    stage: &Path,
+) -> Result<(), String> {
     if stage.exists() {
         fs::remove_dir_all(stage).map_err(|e| format!("clear {}: {e}", stage.display()))?;
     }
     let licenses = stage.join("licenses");
     fs::create_dir_all(&licenses).map_err(|e| format!("create {}: {e}", licenses.display()))?;
 
-    copy(&release_dir.join(MAIN_EXE), &stage.join(MAIN_EXE))?;
+    copy(&release_dir.join(main_exe), &stage.join(main_exe))?;
     let bin = ffmpeg_dir.join("bin");
     let mut dlls = 0;
     for entry in fs::read_dir(&bin).map_err(|e| format!("read {}: {e}", bin.display()))? {
@@ -256,7 +261,7 @@ fn copy(from: &Path, to: &Path) -> Result<(), String> {
         .map_err(|e| format!("copy {} to {}: {e}", from.display(), to.display()))
 }
 
-fn run_step(label: &str, command: &mut Command) -> Result<(), String> {
+pub(super) fn run_step(label: &str, command: &mut Command) -> Result<(), String> {
     println!("==> {label}");
     match command.status() {
         Ok(status) if status.success() => Ok(()),
@@ -266,7 +271,7 @@ fn run_step(label: &str, command: &mut Command) -> Result<(), String> {
 }
 
 /// Total size in MB of a file, or of every file under a folder.
-fn megabytes(path: &Path) -> Result<String, String> {
+pub(super) fn megabytes(path: &Path) -> Result<String, String> {
     fn total(path: &Path) -> std::io::Result<u64> {
         if path.is_dir() {
             let mut sum = 0;
@@ -282,9 +287,9 @@ fn megabytes(path: &Path) -> Result<String, String> {
     Ok(format!("{:.1}", bytes as f64 / 1_048_576.0))
 }
 
-/// `version` under `[package]` in apps/rimelight-media/apps/desktop/Cargo.toml.
-fn cargo_version() -> Result<String, String> {
-    let manifest = media_dir().join("Cargo.toml");
+/// `version` under `[package]` in the Cargo.toml of a desktop crate's folder.
+pub(super) fn cargo_version(desktop: &Path) -> Result<String, String> {
+    let manifest = desktop.join("Cargo.toml");
     let text =
         fs::read_to_string(&manifest).map_err(|e| format!("read {}: {e}", manifest.display()))?;
     let mut in_package = false;
@@ -316,7 +321,7 @@ fn media_dir() -> PathBuf {
 }
 
 /// `CARGO_TARGET_DIR` when set (the shared target folder, see AGENTS.md), else `target/` in the workspace.
-fn target_dir() -> PathBuf {
+pub(super) fn target_dir() -> PathBuf {
     std::env::var_os("CARGO_TARGET_DIR").map_or_else(
         || crate::ffmpeg::workspace_root().join("target"),
         PathBuf::from,
@@ -340,7 +345,7 @@ mod tests {
 
     #[test]
     fn the_media_manifest_has_a_version() {
-        let version = cargo_version().expect("reads the version");
+        let version = cargo_version(&media_dir()).expect("reads the version");
         assert!(version.split('.').count() >= 3, "got {version}");
     }
 }

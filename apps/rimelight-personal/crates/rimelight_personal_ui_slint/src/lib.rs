@@ -1,5 +1,5 @@
 //! The Rimelight Personal app shell: the one Slint window (`ui/app.slint`) that the desktop and web apps open, the nav routes
-//! from `rimelight_personal_nav`, and the glue that connects each page's controller to its markup.
+//! from `personal_nav`, and the glue that connects each page's controller to its markup.
 //!
 //! Each page owns three files (crates/features/README.md, "Wiring into rimelight_personal_ui_slint"): its markup under
 //! `ui/pages/<page>.slint`, its glue under `src/pages/<page>.rs`, and its controller in the feature crate. The shell

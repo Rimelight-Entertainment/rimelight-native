@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use companion_core::Language;
 use companion_core::decks::{Deck, Difference, Shared, Snapshot};
 use companion_core::guides::{self as core_guides, Guide};
-use companion_core::nav::{Area, Route};
+use companion_nav::{Area, Route};
 use companion_core::news::{Item, News, What};
 use companion_core::online::{self, Author, Build, Me, Mine, Online as Website, Problem, Search};
 use companion_core::pack::fold;

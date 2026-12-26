@@ -6,11 +6,12 @@ use std::time::Duration;
 
 use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
 
-use crate::app::{App, go, open_path, post, remember, show_main, toast, with_app};
+use crate::app::{App, go, on_page, open_path, post, remember, show_main, toast, with_app};
 use crate::capture::{grab, recorder};
 use crate::files;
 use crate::picture;
 use crate::ui;
+use media_nav::Route;
 use rimelight_picture::Picture;
 use rimelight_platform::{ScreenRect, TopWindow};
 use rimelight_ui_kit::table::{Selection, SelectionMode};
@@ -52,36 +53,38 @@ pub struct CaptureState {
 pub const VOICE_FORMATS: [&str; 4] = ["m4a", "mp3", "wav", "flac"];
 
 pub fn wire(app: &Rc<App>) {
-    let shell = app.ui.global::<ui::Shell>();
+    let shell = app.ui.global::<ui::MediaShell>();
     shell.on_snip(|mode| with_app(move |a| begin(a, &mode, Purpose::Snip)));
     shell.on_record_screen(|mode| with_app(move |a| begin(a, &mode, Purpose::Record)));
     shell.on_stop_recording(|| with_app(stop_screen));
     let voice = app.ui.global::<ui::Voice>();
     voice.set_folder(app.prefs.borrow().voice_dir.display().to_string().into());
-    voice.on_toggle(|| with_app(toggle_voice));
+    voice.on_toggle(|| on_page(Route::Voice, toggle_voice));
     voice.on_open_take(|i| {
-        with_app(move |a| {
+        on_page(Route::Voice, move |a| {
             if let Some(p) = takes(a).get(i as usize) {
                 open_path(a, p);
             }
         })
     });
     voice.on_open_folder(|| {
-        with_app(|a| {
+        on_page(Route::Voice, |a| {
             let dir = a.prefs.borrow().voice_dir.clone();
             let _ = std::fs::create_dir_all(&dir);
             files::reveal(&dir);
         })
     });
-    voice.on_take_picked(|row, _shift, ctrl| with_app(move |a| pick_take(a, row, ctrl)));
-    voice.on_pause_toggle(|| with_app(toggle_pause));
-    voice.on_add_marker(|| with_app(add_marker));
+    voice.on_take_picked(|row, _shift, ctrl| {
+        on_page(Route::Voice, move |a| pick_take(a, row, ctrl))
+    });
+    voice.on_pause_toggle(|| on_page(Route::Voice, toggle_pause));
+    voice.on_add_marker(|| on_page(Route::Voice, add_marker));
     voice.on_pick_mic(|i| with_app(move |a| pick_mic(a, i)));
     voice.on_pick_format(|i| with_app(move |a| pick_format(a, i)));
-    voice.on_rename(|i, name| with_app(move |a| rename_take(a, i, name.to_string())));
-    voice.on_delete(|i| with_app(move |a| delete_take(a, i)));
+    voice.on_rename(|i, name| on_page(Route::Voice, move |a| rename_take(a, i, name.to_string())));
+    voice.on_delete(|i| on_page(Route::Voice, move |a| delete_take(a, i)));
     voice.on_reveal(|i| {
-        with_app(move |a| {
+        on_page(Route::Voice, move |a| {
             if let Some(p) = takes(a).get(i as usize) {
                 files::reveal(p);
             }
@@ -531,7 +534,7 @@ fn show_bar(app: &Rc<App>, rect: ScreenRect) {
 }
 
 fn set_recording_flag(app: &Rc<App>, on: bool) {
-    app.ui.global::<ui::Shell>().set_recording(on);
+    app.ui.global::<ui::MediaShell>().set_recording(on);
     if let Some(t) = app.tray.borrow().as_ref() {
         set_tray_recording(t, on);
     }
@@ -945,7 +948,7 @@ fn slow_tick(app: &Rc<App>) {
         if let Some(b) = c.bar.as_ref() {
             b.set_time_text(t.clone());
         }
-        app.ui.global::<ui::Shell>().set_recording_time(t);
+        app.ui.global::<ui::MediaShell>().set_recording_time(t);
     }
     if let Some(r) = c.voice.as_ref() {
         let v = app.ui.global::<ui::Voice>();
@@ -964,7 +967,7 @@ pub fn ensure_tray(app: &Rc<App>, on: bool) {
         return;
     }
     let Ok(tray) = ui::Tray::new() else { return };
-    set_tray_recording(&tray, app.ui.global::<ui::Shell>().get_recording());
+    set_tray_recording(&tray, app.ui.global::<ui::MediaShell>().get_recording());
     tray.on_open_requested(|| {
         with_app(|a| {
             show_main(a);

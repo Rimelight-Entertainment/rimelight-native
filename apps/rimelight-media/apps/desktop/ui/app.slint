@@ -36,40 +36,37 @@ import { Brand } from "brand.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { ButtonVariant, ButtonActiveVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
-import { Choice, MediaStatusBar, EmptyState, ShortcutsCtl } from "widgets.slint";
+import { MediaStatusBar, ShortcutsCtl } from "widgets.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
-import { Tooltip, TooltipOverlay, TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
-import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
-import { ToolDivider, ToolbarRow } from "@rimelight_ui/components/toolbar.slint";
-import { FileKindTile } from "@rimelight_ui/components/tile.slint";
-import { Shell, Viewer, Player, Voice, Camera, Settings, TextDoc, RecentItem, Mark, MdBlock, MdCell, JsonRow, Cast } from "state.slint";
-import { CastPanel } from "cast_popup.slint";
+import { ToolbarRow } from "@rimelight_ui/components/toolbar.slint";
+import { MediaShell, MediaPane, Viewer, Player, Voice, Camera, Settings, TextDoc, RecentItem, Mark, MdBlock, MdCell, JsonRow } from "state.slint";
 import { MediaShortcuts } from "shortcuts.slint";
 import { Toaster } from "@rimelight_ui/components/toaster.slint";
 import { ToastItem } from "@rimelight_design/generated/structs.slint";
 import { HomePage } from "home.slint";
-import { FilesPage, Files } from "files_page.slint";
+import { FilesPage, FilesTools, FilesStatus, Files } from "files_page.slint";
 import { TableDataRow, TableColumn } from "@rimelight_ui/components/table.slint";
-import { ImagePage } from "image_page.slint";
-import { MediaPage } from "media_page.slint";
-import { VoicePage } from "voice_page.slint";
-import { CameraPage } from "camera_page.slint";
+import { ImageBody, ImageTools, ImageStatus } from "image_page.slint";
+import { PlayerBody, PlayerTools, PlayerStatus } from "media_page.slint";
+import { VoicePage, VoiceTools, VoiceStatus } from "voice_page.slint";
+import { CameraPage, CameraTools, CameraStatus } from "camera_page.slint";
 import { SettingsContent } from "settings_page.slint";
-import { SettingsModal } from "@rimelight_shell/app-shell.slint";
-import { FrameWindow, TitleBar, WindowTools, WindowCtl } from "@rimelight_shell/window-frame.slint";
-import { TextPage } from "text_page.slint";
+import { SettingsModal, TileArea } from "@rimelight_shell/app-shell.slint";
+import { Shell } from "@rimelight_shell/shell-state.slint";
+import { FrameWindow, TitleBar, WindowTools, CastCtl, WindowCtl } from "@rimelight_shell/window-frame.slint";
+import { TextBody, TextTools, TextStatus } from "text_page.slint";
 import { AboutModal, CreditEntry, FeedbackDialog, ReportDialog } from "@rimelight_shell/about.slint";
 import { AppMenu } from "@rimelight_shell/components/account-menu.slint";
-import { Tabs } from "@rimelight_ui/components/content-tabs.slint";
+import { TabStrip } from "@rimelight_ui/components/tabs.slint";
 
 import { Button } from "@rimelight_ui/components/button.slint";
-import { Popover } from "@rimelight_ui/components/popover.slint";
-import { PopoverAlign } from "@rimelight_design/generated/enums.slint";
+import { PopoverTrigger } from "@rimelight_ui/components/popover.slint";
 
-export { Shell, Viewer, Player, Voice, Camera, Settings, TextDoc, Tokens, ThemeChoice, RecentItem, Mark, MdBlock, MdCell, JsonRow, Choice, Cast, ShortcutsCtl }
-export { Files, TableDataRow, TableColumn, WindowCtl }
+export { MediaShell, Shell, Viewer, Player, Voice, Camera, Settings, TextDoc, Tokens, ThemeChoice, RecentItem, Mark, MdBlock, MdCell, JsonRow, ShortcutsCtl }
+export { Files, TableDataRow, TableColumn, CastCtl, WindowCtl }
 export { BreadcrumbItem, SelectItem } from "@rimelight_design/generated/structs.slint";
 export { SelectNav } from "@rimelight_ui/components/select.slint";
+import { ContextMenu } from "@rimelight_ui/components/menu.slint";
 export { MenuRow, MenuNav } from "@rimelight_ui/components/menu.slint";
 export { MenuItem } from "@rimelight_design/generated/structs.slint";
 export { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
@@ -80,210 +77,92 @@ export { TrayAction } from "@rimelight_shell/components/tray.slint";
 export { SetupWindow } from "setup.slint";
 
 
-// The Audio and Video tabs, the same shell as the others: a toolbar, the player or the empty state, and a StatusBar.
-// The player shows when what's loaded is this tab's kind. Video's empty state offers a screen recording; Audio's
-// offers the voice recorder.
-component MediaSlot inherits Rectangle {
-    in property <bool> want-video;
-    property <bool> loaded: Player.media-title != "" && Player.has-video == root.want-video;
-    // The empty tab uses the shared page colour; media plays on the dark stage.
-    background: root.loaded ? Tokens.extension-media-stage : Tokens.surface-base;
+// One pane of the page area: its tab strip when the window is split, then the page it shows. A page with a file is made for its
+// slot, so another file in the pane starts with a page of its own.
+component Pane inherits Rectangle {
+    in property <MediaPane> pane;
+    property <bool> strip-shown: MediaShell.split && !WindowCtl.full-screen;
+    property <length> strip-room: root.strip-shown ? Tokens.size-control-md : 0px;
+    property <int> drop-zone: Shell.drag-group == root.pane.id ? Shell.drag-zone : 0;
+    // The tab, then the pointer in window px.
+    callback tab-menu-requested(int, length, length);
+    callback strip-left();
 
-    VerticalLayout {
-        // Left: file actions (Open, Save, Save as, Share), then the trim edits (Undo, Redo, Discard). Right: Trim, and
-        // the frame snapshot on video only. Buttons that need a file are disabled when nothing is open.
-        if !WindowCtl.full-screen: ToolbarRow {
-            Tooltip {
-                body: root.want-video ? "Open a video (Ctrl+O)" : "Open a song (Ctrl+O)";
-                placement: TooltipPlacement.bottom;
-                width: Tokens.size-control-md;
-                height: Tokens.size-control-md;
-                trigger << Button {
-                    icon: "folder-open";
-                    tooltip: root.want-video ? "Open a video (Ctrl+O)" : "Open a song (Ctrl+O)";
-                    aria-label: root.want-video ? "Open a video (Ctrl+O)" : "Open a song (Ctrl+O)";
-                    variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;                     click => { Shell.open-file(); }
-                }
+    x: root.pane.x * 1px;
+    y: root.pane.y * 1px;
+    width: root.pane.w * 1px;
+    height: root.pane.h * 1px;
+    clip: true;
+
+    // A click on the page's empty parts gives the pane the focus. Declared first, so the strip and the page are over it.
+    TouchArea {
+        clicked => { MediaShell.pane-focused(root.pane.id); }
+    }
+
+    if root.strip-shown: TabStrip {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        tabs: root.pane.tabs;
+        pinned-count: root.pane.pinned-count;
+        active: root.pane.active;
+        drop-mark: Shell.drag-group == root.pane.id ? Shell.drag-mark : -1;
+        strip-background: Tokens.surface-raised;
+        accessible-name: "Open files";
+        leave-requested => { root.strip-left(); }
+        activated(index) => { MediaShell.tab-activated(root.pane.id, index); }
+        closed(index) => { MediaShell.tab-closed(root.pane.id, index); }
+        drag-moved(index, x, y) => { MediaShell.tab-drag-moved(root.pane.id, index, x, y, root.pane.x + x, root.pane.y + y); }
+        drag-dropped(index, x, y) => { MediaShell.tab-drag-dropped(x, y, root.pane.x + x, root.pane.y + y); }
+        context-requested(index, x, y) => { root.tab-menu-requested(index, x * 1px, y * 1px); }
+    }
+
+    // The foot of the strip: blue for the pane with the focus.
+    if root.strip-shown: Rectangle {
+        x: 0px;
+        y: root.strip-room - self.height;
+        width: parent.width;
+        height: root.pane.focused ? 2px : 1px;
+        background: root.pane.focused ? Tokens.accent-default : Tokens.border-subtle;
+    }
+
+    Rectangle {
+        x: 0px;
+        y: root.strip-room;
+        width: parent.width;
+        height: parent.height - root.strip-room;
+        clip: true;
+
+        if root.pane.kind == "home": HomePage { pane: root.pane.id; }
+        if root.pane.kind == "files": FilesPage { }
+        if root.pane.kind == "voice": VoicePage { }
+        if root.pane.kind == "camera": CameraPage { }
+        if root.pane.kind == "image": Rectangle {
+            for i in Viewer.docs.length: Rectangle {
+                if i == root.pane.slot: ImageBody { slot: i; }
             }
-            Tooltip {
-                body: "Show in folder";
-                placement: TooltipPlacement.bottom;
-                width: Tokens.size-control-md;
-                height: Tokens.size-control-md;
-                trigger << Button {
-                    icon: "folder-search";
-                    tooltip: "Show in folder";
-                    aria-label: "Show in folder";
-                    variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;                     disabled: !root.loaded;
-                    click => { Player.open-folder(); }
-                }
+        }
+        if root.pane.kind == "player": Rectangle {
+            for i in Player.docs.length: Rectangle {
+                if i == root.pane.slot: PlayerBody { slot: i; }
             }
-            ToolDivider { }
-            Tooltip {
-                body: "Save (replaces the file with the trim)";
-                placement: TooltipPlacement.bottom;
-                width: Tokens.size-control-md;
-                height: Tokens.size-control-md;
-                trigger << Button {
-                    icon: "save";
-                    tooltip: "Save (replaces the file with the trim)";
-                    aria-label: "Save (replaces the file with the trim)";
-                    variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;                     disabled: !(root.loaded && Player.trim-dirty && !Player.exporting);
-                    click => { Player.save-in-place(); }
-                }
-            }
-            Tooltip {
-                body: "Save as (trimmed copy)";
-                placement: TooltipPlacement.bottom;
-                width: Tokens.size-control-md;
-                height: Tokens.size-control-md;
-                trigger << Button {
-                    icon: "rimelight:save-as";
-                    tooltip: "Save as (trimmed copy)";
-                    aria-label: "Save as (trimmed copy)";
-                    variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;                     disabled: !(root.loaded && !Player.exporting);
-                    click => { Player.trim-save(); }
-                }
-            }
-            Tooltip {
-                body: "Share";
-                placement: TooltipPlacement.bottom;
-                width: Tokens.size-control-md;
-                height: Tokens.size-control-md;
-                trigger << Button {
-                    icon: "share-2";
-                    tooltip: "Share";
-                    aria-label: "Share";
-                    variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;                     disabled: !root.loaded;
-                    click => { Player.share(); }
-                }
-            }
-            ToolDivider { }
-            Tooltip {
-                body: "Undo trim";
-                placement: TooltipPlacement.bottom;
-                width: Tokens.size-control-md;
-                height: Tokens.size-control-md;
-                trigger << Button {
-                    icon: "undo-2";
-                    tooltip: "Undo trim";
-                    aria-label: "Undo trim";
-                    variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;                     disabled: !(root.loaded && Player.can-undo);
-                    click => { Player.trim-undo(); }
-                }
-            }
-            Tooltip {
-                body: "Redo trim";
-                placement: TooltipPlacement.bottom;
-                width: Tokens.size-control-md;
-                height: Tokens.size-control-md;
-                trigger << Button {
-                    icon: "redo-2";
-                    tooltip: "Redo trim";
-                    aria-label: "Redo trim";
-                    variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;                     disabled: !(root.loaded && Player.can-redo);
-                    click => { Player.trim-redo(); }
-                }
-            }
-            Tooltip {
-                body: "Discard trim (whole file)";
-                placement: TooltipPlacement.bottom;
-                width: Tokens.size-control-md;
-                height: Tokens.size-control-md;
-                trigger << Button {
-                    icon: "x";
-                    tooltip: "Discard trim (whole file)";
-                    aria-label: "Discard trim (whole file)";
-                    variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;                     disabled: !(root.loaded && Player.trim-dirty);
-                    click => { Player.trim-discard(); }
-                }
-            }
-            Rectangle { horizontal-stretch: 1; }
-            Tooltip {
-                body: "Trim";
-                placement: TooltipPlacement.bottom;
-                width: Tokens.size-control-md;
-                height: Tokens.size-control-md;
-                trigger << Button {
-                    icon: "scissors";
-                    tooltip: "Trim";
-                    aria-label: "Trim";
-                    variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;                     active: Player.trim-mode;
-                    disabled: !root.loaded;
-                    click => { Player.trim-mode = !Player.trim-mode; }
-                }
-            }
-            if Player.has-video: Tooltip {
-                body: "Save this frame as a picture";
-                placement: TooltipPlacement.bottom;
-                width: Tokens.size-control-md;
-                height: Tokens.size-control-md;
-                trigger << Button {
-                    icon: "camera";
-                    tooltip: "Save this frame as a picture";
-                    aria-label: "Save this frame as a picture";
-                    variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;                     disabled: !root.loaded;
-                    click => { Player.snapshot(); }
-                }
-            }
-            if Shell.recording || (Player.media-title != "" && Player.has-video == root.want-video): ToolDivider { }
-            if Shell.recording: Tooltip {
-                body: "Stop recording";
-                placement: TooltipPlacement.bottom;
-                width: Tokens.size-control-md;
-                height: Tokens.size-control-md;
-                trigger << Button {
-                    icon: "square-stop";
-                    tooltip: "Stop recording";
-                    aria-label: "Stop recording";
-                    variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;                     click => { Shell.stop-recording(); }
-                }
-            }
-            // Closes the open file and stops it (shown only while one is loaded on this tab).
-            Tooltip {
-                body: "Close and stop";
-                placement: TooltipPlacement.bottom;
-                width: Tokens.size-control-md;
-                height: Tokens.size-control-md;
-                trigger << Button {
-                    icon: "x";
-                    tooltip: "Close and stop";
-                    aria-label: "Close and stop";
-                    variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;                     disabled: !root.loaded;
-                    click => { Shell.close-tab(); }
-                }
+        }
+        if root.pane.kind == "text": Rectangle {
+            for i in TextDoc.docs.length: Rectangle {
+                if i == root.pane.slot: TextBody { slot: i; focused: root.pane.focused; }
             }
         }
 
-        Rectangle {
-            vertical-stretch: 1;
-            if root.loaded: MediaPage { }
-            if !root.loaded: EmptyState {
-                on-stage: true;
-                width: parent.width;
-                height: parent.height;
-                icon-kind: root.want-video ? "video" : "music";
-                title: root.want-video ? "Open a video" : "Open a song";
-                formats: root.want-video ? ".3gp, .avi, .flv, .m2ts, .m4v, .mkv, .mov, .mp4, .mpeg, .mpg, .mts, .ogv, .webm, .wmv" : ".aac, .aif, .aiff, .flac, .m4a, .mp3, .oga, .ogg, .opus, .wav, .wma";
-                new-text: "New recording";
-                new-icon: root.want-video ? "rimelight:record" : "lucide:mic";
-                recents: root.want-video ? Shell.recents-video : Shell.recents-audio;
-                open => { Shell.open-file(); }
-                new-file => { if root.want-video { Shell.record-screen("region"); } else { Shell.go("voice"); } }
-                open-recent(i) => { Shell.open-recent(i); }
-                clear-recents => { Shell.clear-recents(root.want-video ? "video" : "audio"); }
+        // Where a dragged tab would go: the edge it would split, or the middle to join this pane's tabs. Red when refused.
+        if root.drop-zone > 0: Rectangle {
+            property <bool> beside: root.drop-zone == 1 || root.drop-zone == 2;
+            property <bool> stacked: root.drop-zone == 3 || root.drop-zone == 4;
+            Rectangle {
+                x: root.drop-zone == 2 ? parent.width * 0.75 : root.drop-zone == 5 ? parent.width * 0.25 : 0px;
+                y: root.drop-zone == 4 ? parent.height * 0.75 : root.drop-zone == 5 ? parent.height * 0.25 : 0px;
+                width: parent.width * (parent.stacked ? 1 : parent.beside ? 0.25 : 0.5);
+                height: parent.height * (parent.beside ? 1 : parent.stacked ? 0.25 : 0.5);
+                background: Shell.drag-refused ? Tokens.status-danger.transparentize(0.8) : Tokens.accent-default.transparentize(0.75);
             }
         }
     }
@@ -305,7 +184,7 @@ export component AppWindow inherits FrameWindow {
     in property <[ToastItem]> toasts: [];
     callback toast-action(string);
     callback toast-close(string);
-    title: Shell.title == "" ? "Rimelight Media" : Shell.title + " - Rimelight Media";
+    title: MediaShell.title == "" ? "Rimelight Media" : MediaShell.title + " - Rimelight Media";
     icon: Brand.logo;
     preferred-width: 1200px;
     preferred-height: 780px;
@@ -324,83 +203,141 @@ export component AppWindow inherits FrameWindow {
 
     forward-focus: keys;
 
-    // Under the cast button (its right edge lines up with the button's).
+    // A page without an editor has the focus now, so the window's own keys do.
+    property <int> keys-serial: MediaShell.keys-serial;
+    changed keys-serial => { keys.focus(); }
+
+    // The tab the open menu is for.
+    property <int> menu-tab;
+    function show-tab-menu(pane: int, index: int, x: length, y: length) {
+        // Rust gives the pane the focus and fills the rows first.
+        MediaShell.tab-menu-requested(pane, index);
+        root.menu-tab = index;
+        tab-menu.open-at(x, y);
+    }
+
     keys := FocusScope {
         key-pressed(e) => {
             // Every key goes to Rust, which answers it from the keymap (app.rs `on_key`): the window's keys, the page's, and
             // Ctrl+? for the shortcut list. While the list is open, Rust takes the keys.
-            if Shell.key(e.text, e.modifiers.control, e.modifiers.shift, e.modifiers.alt, e.modifiers.meta) { return accept; }
+            if MediaShell.key(e.text, e.modifiers.control, e.modifiers.shift, e.modifiers.alt, e.modifiers.meta) { return accept; }
             reject
         }
 
         VerticalLayout {
             padding-top: root.bar-height;
 
-            // The pages' tabs and the tools (hidden in full screen).
+            // Home, Files, the tabs and the tools (hidden in full screen). With the window split the tabs are in the panes.
             if !WindowCtl.full-screen: Rectangle {
                 height: Tokens.component-toolbar-height;
                 background: Tokens.surface-raised;
-                HorizontalLayout {
+                places := HorizontalLayout {
                     x: Tokens.space-2;
                     width: self.preferred-width;
                     padding-top: 6px;
                     padding-bottom: 6px;
                     spacing: Tokens.space-1;
-                    Tabs {
-                        items: [
-                            { value: "home", label: "Home", icon: "house", badge: "", content: "", disabled: false },
-                            { value: "files", label: "Files", icon: "folder", badge: "", content: "", disabled: false },
-                            { value: "image", label: "Image", icon: "image", badge: "", content: "", disabled: false },
-                            { value: "audio", label: "Audio", icon: "music", badge: "", content: "", disabled: false },
-                            { value: "video", label: "Video", icon: "video", badge: "", content: "", disabled: false },
-                            { value: "text", label: "Text", icon: "file-text", badge: "", content: "", disabled: false },
-                        ];
-                        value: Shell.page;
-                        panels: false;
-                        accessible-name: "Pages";
-                        update-value(v) => { Shell.go(v); }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; icon: "house"; aria-label: "Home"; tooltip: "Home"; active: MediaShell.page == "home"; click => { MediaShell.go("home"); } }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; icon: "folder"; aria-label: "Files"; tooltip: "Files"; active: MediaShell.page == "files"; click => { MediaShell.go("files"); } }
+                }
+                if !MediaShell.split: Rectangle {
+                    property <MediaPane> pane: MediaShell.panes[0];
+                    x: places.x + places.width + Tokens.space-1;
+                    width: max(0px, tools.x - self.x - Tokens.space-2);
+                    height: parent.height;
+                    strip := TabStrip {
+                        x: 0px;
+                        y: (parent.height - self.height) / 2;
+                        width: max(0px, min(self.content-width, parent.width - Tokens.size-control-md - Tokens.space-1));
+                        tabs: parent.pane.tabs;
+                        pinned-count: parent.pane.pinned-count;
+                        active: parent.pane.active;
+                        drop-mark: Shell.drag-group == parent.pane.id ? Shell.drag-mark : -1;
+                        strip-background: Tokens.surface-raised;
+                        accessible-name: "Open files";
+                        // The pointer in the page area, from the pointer in the strip.
+                        pure function area-x(x: float) -> float { return x + (self.absolute-position.x - area.absolute-position.x) / 1px; }
+                        pure function area-y(y: float) -> float { return y + (self.absolute-position.y - area.absolute-position.y) / 1px; }
+                        leave-requested => { keys.focus(); }
+                        activated(index) => { MediaShell.tab-activated(parent.pane.id, index); }
+                        closed(index) => { MediaShell.tab-closed(parent.pane.id, index); }
+                        drag-moved(index, x, y) => { MediaShell.tab-drag-moved(parent.pane.id, index, x, y, self.area-x(x), self.area-y(y)); }
+                        drag-dropped(index, x, y) => { MediaShell.tab-drag-dropped(x, y, self.area-x(x), self.area-y(y)); }
+                        context-requested(index, x, y) => { root.show-tab-menu(parent.pane.id, index, x * 1px, y * 1px); }
+                    }
+                    Button {
+                        x: strip.width + (strip.width > 0px ? Tokens.space-1 : 0px);
+                        y: (parent.height - self.height) / 2;
+                        width: Tokens.size-control-md;
+                        height: Tokens.size-control-md;
+                        variant: ButtonVariant.ghost;
+                        icon: "plus";
+                        aria-label: "New tab";
+                        tooltip: "New tab: pick a file on Home";
+                        click => { MediaShell.go("home"); }
                     }
                 }
-                HorizontalLayout {
+                tools := HorizontalLayout {
                     x: parent.width - self.width - Tokens.space-2;
                     width: self.preferred-width;
                     padding-top: 6px;
                     padding-bottom: 6px;
                     spacing: Tokens.space-1;
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "scan"; aria-label: "Snip (Print Screen)"; tooltip: "Snip (Print Screen)"; click => { Shell.snip("region"); } }
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "record";
-                        aria-label: Shell.recording ? "Stop recording" : "Record the screen"; tooltip: Shell.recording ? "Stop recording" : "Record the screen";
-                        click => { if Shell.recording { Shell.stop-recording(); } else { Shell.record-screen("region"); } }}
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "mic"; aria-label: "Voice recorder"; tooltip: "Voice recorder"; active: Shell.page == "voice"; click => { Shell.go("voice"); } }
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "camera"; aria-label: "Camera"; tooltip: "Camera"; active: Shell.page == "camera"; click => { Shell.go("camera"); } }
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "brush"; aria-label: "Canvas (Ctrl+N): a new 1920 x 1080 white picture to draw on"; tooltip: "Canvas (Ctrl+N): a new 1920 x 1080 white picture to draw on"; click => { Shell.new-canvas(1, "", "", false); } }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "scan"; aria-label: "Snip (Print Screen)"; tooltip: "Snip (Print Screen)"; click => { MediaShell.snip("region"); } }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "rimelight:record";
+                        aria-label: MediaShell.recording ? "Stop recording" : "Record the screen"; tooltip: MediaShell.recording ? "Stop recording" : "Record the screen";
+                        click => { if MediaShell.recording { MediaShell.stop-recording(); } else { MediaShell.record-screen("region"); } }}
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "mic"; aria-label: "Voice recorder"; tooltip: "Voice recorder"; active: MediaShell.page == "voice"; click => { MediaShell.go("voice"); } }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "camera"; aria-label: "Camera"; tooltip: "Camera"; active: MediaShell.page == "camera"; click => { MediaShell.go("camera"); } }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "brush"; aria-label: "Canvas (Ctrl+N): a new 1920 x 1080 white picture to draw on"; tooltip: "Canvas (Ctrl+N): a new 1920 x 1080 white picture to draw on"; click => { MediaShell.new-canvas(1, "", "", false); } }
                     Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "file-plus"; aria-label: "New text file"; tooltip: "New text file"; click => { TextDoc.new-doc(); } }
-                    cast-pop := Popover {
-                        width: Tokens.size-control-md;
-                        height: Tokens.size-control-md;
-                        aria-label: "Cast to a TV or speaker";
-                        align: PopoverAlign.end;
-                        panel-width: 300px;
-                        opened => { Shell.cast(); }
-                        trigger << Button { width: parent.width; height: parent.height; variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "cast"; aria-label: "Cast to a TV or speaker"; tooltip: "Cast to a TV or speaker"; }
-                        CastPanel { width: 100%; }
-                    }
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "folder-open"; aria-label: "Open (Ctrl+O)"; tooltip: "Open (Ctrl+O)"; click => { Shell.open-file(); } }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "folder-open"; aria-label: "Open (Ctrl+O)"; tooltip: "Open (Ctrl+O)"; click => { MediaShell.open-file(); } }
                 }
                 Rectangle { y: parent.height - 1px; height: 1px; background: Tokens.border-subtle; }
             }
 
-            Rectangle {
-                vertical-stretch: 1;
-                if Shell.page == "home": HomePage { }
-                if Shell.page == "files": FilesPage { }
-                if Shell.page == "image": ImagePage { }
-                if Shell.page == "audio": MediaSlot {  }
-                if Shell.page == "video": MediaSlot { want-video: true; }
-                if Shell.page == "text": TextPage { }
-                if Shell.page == "voice": VoicePage { }
-                if Shell.page == "camera": CameraPage { }
+            // The toolbar of the page with the focus.
+            if !WindowCtl.full-screen: VerticalLayout {
+                if MediaShell.kind == "home": ToolbarRow { }
+                if MediaShell.kind == "files": FilesTools { }
+                if MediaShell.kind == "voice": VoiceTools { }
+                if MediaShell.kind == "camera": CameraTools { }
+                if MediaShell.kind == "image": ImageTools { slot: MediaShell.slot; }
+                if MediaShell.kind == "player": PlayerTools { slot: MediaShell.slot; }
+                if MediaShell.kind == "text": TextTools { slot: MediaShell.slot; }
             }
+
+            area := TileArea {
+                for pane in MediaShell.panes: Pane {
+                    pane: pane;
+                    tab-menu-requested(index, x, y) => { root.show-tab-menu(pane.id, index, x, y); }
+                    strip-left => { keys.focus(); }
+                }
+            }
+
+            // Its status bar.
+            if !WindowCtl.full-screen: VerticalLayout {
+                if MediaShell.kind == "home": MediaStatusBar { }
+                if MediaShell.kind == "files": FilesStatus { }
+                if MediaShell.kind == "voice": VoiceStatus { }
+                if MediaShell.kind == "camera": CameraStatus { }
+                if MediaShell.kind == "image": ImageStatus { slot: MediaShell.slot; }
+                if MediaShell.kind == "player": PlayerStatus { slot: MediaShell.slot; }
+                if MediaShell.kind == "text": TextStatus { slot: MediaShell.slot; }
+            }
+        }
+
+        // The menu of a tab, opened at the pointer (`show-tab-menu`). It has no size: nothing is drawn while it is closed.
+        tab-menu := ContextMenu {
+            x: 0px;
+            y: 0px;
+            width: 0px;
+            height: 0px;
+            aria-label: "Tab";
+            trigger << PopoverTrigger { }
+            menu-width: 240px;
+            items: MediaShell.tab-menu;
+            select(id) => { MediaShell.tab-menu-picked(root.menu-tab, id); }
         }
 
         // The title bar: the window's tools and the menu, then the window buttons.
@@ -439,7 +376,7 @@ export component AppWindow inherits FrameWindow {
             title-text := Text {
                 width: parent.width;
                 height: parent.height;
-                text: Shell.title;
+                text: MediaShell.title;
                 color: Tokens.text-muted;
                 font-size: Type.caption.size;
                 horizontal-alignment: center;
@@ -449,7 +386,7 @@ export component AppWindow inherits FrameWindow {
             }
             title-ta := TouchArea {
                 mouse-cursor: pointer;
-                enabled: Shell.title-name != "" && !root.renaming;
+                enabled: MediaShell.title-name != "" && !root.renaming;
                 clicked => { root.renaming = true; }
             }
             // Edits in place: the title's font and colour, a 1px border with radius 4, padding 2px 6px, as wide as
@@ -468,7 +405,7 @@ export component AppWindow inherits FrameWindow {
                     y: 2px;
                     width: parent.width - 12px;
                     height: parent.height - 4px;
-                    text: Shell.title-name;
+                    text: MediaShell.title-name;
                     color: Tokens.text-muted;
                     font-size: Type.caption.size;
                     horizontal-alignment: left;
@@ -476,7 +413,7 @@ export component AppWindow inherits FrameWindow {
                     init => { self.focus(); self.set-selection-offsets(self.text.character-count, self.text.character-count); }
                     accepted => {
                         root.renaming = false;
-                        Shell.rename(self.text);
+                        MediaShell.rename(self.text);
                     }
                     key-pressed(e) => {
                         if e.text == "\u{1b}" {
@@ -493,28 +430,30 @@ export component AppWindow inherits FrameWindow {
         }
 
         // The unsaved-changes question (over everything). Escape, the close control and a scrim press
-        // are Cancel (answer 2). Once a button answers, Rust clears confirm-open before the popup closes, so `closed` only
-        // reports a dismissal.
+        // are Cancel (answer 2).
         // The unsaved-changes question: the shared Confirm (Cancel, the discarding answer in error colour, then the primary
         // answer). Its dismissal (close, Escape, scrim) is Cancel.
         // Answers: 0 primary (Save), 1 secondary (Don't save, shown only when the name is set), 2 Cancel. Cancel, Escape, the
         // close control and a scrim press all answer 2 once; `unsaved-decided` stops the close that follows a button from answering again.
-        if Shell.confirm-open: unsaved := Modal {
+        unsaved := Modal {
             size: Size.sm;
-            init => {
+            // A new question. It may come while the answered one fades out (several unsaved files close one after another):
+            // the dialog then stays, with the new text.
+            property <int> serial: MediaShell.confirm-serial;
+            changed serial => {
                 root.unsaved-decided = false;
-                unsaved.show();
+                self.show();
             }
             closed => {
                 if (!root.unsaved-decided) {
-                    Shell.confirm-answer(2);
+                    MediaShell.confirm-answer(2);
                 }
                 root.unsaved-decided = true;
             }
 
             ModalHeader {
-                title: Shell.confirm-title;
-                description: Shell.confirm-name + "\n" + Shell.confirm-detail;
+                title: MediaShell.confirm-title;
+                description: MediaShell.confirm-name + "\n" + MediaShell.confirm-detail;
             }
 
             ModalFooter {
@@ -524,7 +463,7 @@ export component AppWindow inherits FrameWindow {
                     click => {
                         root.unsaved-decided = true;
                         unsaved.close();
-                        Shell.confirm-answer(2);
+                        MediaShell.confirm-answer(2);
                     }
                 }
 
@@ -532,29 +471,29 @@ export component AppWindow inherits FrameWindow {
                     horizontal-stretch: 1;
                 }
 
-                if Shell.confirm-secondary != "" : Button {
-                    label: Shell.confirm-secondary;
+                if MediaShell.confirm-secondary != "" : Button {
+                    label: MediaShell.confirm-secondary;
                     color: UiPalette.error;
                     click => {
                         root.unsaved-decided = true;
                         unsaved.close();
-                        Shell.confirm-answer(1);
+                        MediaShell.confirm-answer(1);
                     }
                 }
 
                 Button {
-                    label: Shell.confirm-primary;
+                    label: MediaShell.confirm-primary;
                     color: UiPalette.primary;
                     click => {
                         root.unsaved-decided = true;
                         unsaved.close();
-                        Shell.confirm-answer(0);
+                        MediaShell.confirm-answer(0);
                     }
                 }
             }
         }
 
-        // The Ctrl+? shortcut list for the current tab (ui/shortcuts.slint). Its rows come from the keymap (keymap.rs).
+        // The Ctrl+? shortcut list for the focused page (ui/shortcuts.slint). Its rows come from the keymap (keymap.rs).
         shortcuts := MediaShortcuts { }
 
         // The toasts: the bottom-right stack, above the status bar and over everything. Rust owns the model (app.rs).

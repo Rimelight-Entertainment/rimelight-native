@@ -1,0 +1,26 @@
+[package]
+name = "route_map"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Writes one HTML page with the tree of every Rimelight app's pages (`cargo xtask routes`)."
+
+[lints]
+workspace = true
+
+# One feature per app, so `cargo xtask routes <app>` builds only that app's pages. The website needs none.
+[features]
+default = ["space", "personal", "companion", "media"]
+space = ["dep:space_nav"]
+personal = ["dep:personal_nav"]
+companion = ["dep:companion_nav"]
+media = ["dep:media_nav"]
+
+[dependencies]
+serde_json.workspace = true
+rimelight_shell.workspace = true
+space_nav = { workspace = true, optional = true }
+personal_nav = { workspace = true, optional = true }
+companion_nav = { workspace = true, optional = true }
+media_nav = { workspace = true, optional = true }

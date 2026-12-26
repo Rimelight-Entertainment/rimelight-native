@@ -4,6 +4,7 @@
 //!   owner), the Win+Shift+S hook, the start lock, Recycle Bin, known folders, print, Share and text recognition.
 //! - `android` (Android only): open a URL, read the activity's intent data, save a download and pick an image, through JNI.
 //! - `web` (wasm32 only): the browser's file picker.
+//! - `cast` (Windows, macOS and Linux): casting a file or the window to a TV on the network (`wire_cast!`).
 //! - `frame` (Windows, macOS and Linux): the window frame the apps draw themselves (`wire_frame!`).
 //! - `webview` (every target): a native web view over a rectangle of the window, for web-only content blocks.
 //! - `notification` (every target): OS notifications. WinRT toasts on Windows, the browser's Notification on wasm32, and an
@@ -24,6 +25,8 @@ pub mod win32;
 #[allow(unsafe_code)]
 pub mod android;
 
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+pub mod cast;
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 pub mod frame;
 

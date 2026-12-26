@@ -4,8 +4,8 @@
 //! quick to-do modal, the theme, zoom, the clock and fullscreen, the toast stack, the route switch, the page glue, and the window's
 //! event loop.
 //!
-//! A route is a nav row (`rimelight_personal_nav::parse`) or one of the shell screens (Profile, Settings, Give Feedback, Report
-//! Issue), which open as tabs.
+//! A route is a page of `personal_nav::SITE`: a side bar row, a canvas, or one of the shell screens (Profile,
+//! Settings, Give Feedback, Report Issue), which open as tabs.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -17,20 +17,21 @@ use std::time::Duration;
 use crate::widgets::stretch::Stretch;
 use chrono::{DateTime, Utc};
 use drive_ui::SearchHit;
+use personal_nav::{Route, SITE};
 use rimelight_keymap::{Platform, press_chord};
 use rimelight_personal_core::provision::version_is_newer;
 use rimelight_personal_core::{
     ApiClient, BackendMeta, InstanceConfig, Notification, UserSettingsPatch,
 };
-use rimelight_personal_nav::{Domain, Entry, crumbs, domain_for_route, parse, title_for};
 use rimelight_shell::desk::PageHeader;
-use rimelight_shell::routes::Routes;
+use rimelight_shell::routes::{self, Area, Routes, SidebarLine};
 use rimelight_shell::tabs::action;
 use rimelight_shell::window_close::{CloseAction, CloseInputs, close_action};
 use rimelight_shell::workspace::{FileStore, MemoryStore, Store, startup};
 use rimelight_ui_kit::theme::Mode;
 use rimelight_ui_kit::toast::{Toast, Tone};
 use shell_glue::{TabHost, Tabs, Toasts, menu_items, start_clock, wire_tabs, wire_window_keys};
+use shell_nav::{NavHost, ShownArea, fill_rail, show_area, wire_nav};
 use slint::{
     CloseRequestResponse, ComponentHandle as _, Model as _, ModelRc, Timer, TimerMode, VecModel,
 };
@@ -67,42 +68,19 @@ const LINK_SCHEME: &str = "rimelight-personal://";
 
 /// The link of `route`, as Copy link writes it: `rimelight-personal://finances/bills` for `/finances/bills`.
 pub fn link_for(route: &str) -> String {
-    format!("{LINK_SCHEME}{}", route.trim_matches('/'))
+    routes::link_for(LINK_SCHEME, route)
 }
 
 /// The route a link opens: `/finances/bills` for `rimelight-personal://finances/bills`. `None` when `link` is not a Personal link.
 pub fn route_from_link(link: &str) -> Option<String> {
-    let rest = link.strip_prefix(LINK_SCHEME)?;
-    Some(format!("/{}", rest.trim_matches('/')))
+    routes::route_from_link(LINK_SCHEME, link)
 }
 
-/// The first domains of the rail are the phone's tabs; the rest sit under More (see `Domain::ALL`).
-const PHONE_TABS: usize = 4;
-
-/// The shell screens, which open as tabs: their route, title and Lucide icon. Their pages are mounted by a later step.
-const SHELL_PAGES: [(&str, &str, &str); 4] = [
-    ("/profile", "Profile", "user"),
-    ("/settings", "Settings", "settings"),
-    ("/feedback", "Give Feedback", "message-square"),
-    ("/report", "Report Issue", "flag"),
-];
-
-/// The shell screen at `route`, with its title and icon.
-fn shell_page(route: &str) -> Option<(&'static str, &'static str)> {
-    SHELL_PAGES
-        .iter()
-        .find(|(path, _, _)| *path == route)
-        .map(|(_, title, icon)| (*title, *icon))
-}
-
-/// The canonical route for `path`: a nav row (see `parse`) or a shell screen. `None` for any other path.
+/// The address of the page at `path`, when `path` names one page without parameters.
 fn canonical(path: &str) -> Option<&'static str> {
-    parse(path).or_else(|| {
-        SHELL_PAGES
-            .iter()
-            .find(|(route, _, _)| *route == path)
-            .map(|(route, _, _)| *route)
-    })
+    SITE.find(path)
+        .filter(|page| !page.has_params())
+        .map(|page| page.path)
 }
 
 /// The route `path` opens: a nav row or a shell screen (see `canonical`), or a canvas, which keeps its id (`/canvas/{id}`).
@@ -118,15 +96,9 @@ thread_local! {
     static CANVAS_NAMES: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
 }
 
-/// The page title of `route`: the shell screen's title, or the nav row's label. `None` for a route with no page.
+/// The page title of `route`. `None` for a route with no page.
 fn title_of(route: &str) -> Option<&'static str> {
-    if canvas_page::canvas_id_of(route).is_some() {
-        return Some("Canvas");
-    }
-    match shell_page(route) {
-        Some((title, _)) => Some(title),
-        None => parse(route).map(title_for),
-    }
+    SITE.find(route).map(|page| page.title)
 }
 
 /// The tab title of `route`: a canvas route shows the canvas's name once the canvas page has announced it, and `title_of`
@@ -139,59 +111,50 @@ fn page_title_of(route: &str) -> Option<String> {
     title_of(route).map(str::to_owned)
 }
 
-/// The Lucide icon of `route`: a nav row's icon, or the shell screen's. "file" for a route with no icon.
+/// The Lucide icon of `route`. "file" for a route with no page.
 fn icon_of(route: &str) -> &'static str {
-    if canvas_page::canvas_id_of(route).is_some() || route == "/canvas" {
-        return "presentation";
-    }
-    if let Some((_, icon)) = shell_page(route) {
-        return icon;
-    }
-    Domain::ALL
-        .iter()
-        .flat_map(|domain| domain.rows())
-        .find(|row| row.route == route)
-        .map_or("file", |row| row.icon)
+    SITE.find(route).map_or("file", |page| page.icon)
 }
 
-/// The breadcrumbs of `route`: its domain and its page (Area > Page), or just its title for a shell screen.
-fn crumbs_of(route: &str) -> Vec<&'static str> {
-    match shell_page(route) {
-        Some((title, _)) => vec![title],
-        None => crumbs(route),
-    }
+/// The breadcrumbs of `route`: its area, the pages above it, and its own tab title.
+fn crumbs_of(route: &str) -> Vec<String> {
+    let trail = SITE.trail(route);
+    let Some((page, above)) = trail.split_last() else {
+        return vec!["Not ported yet".to_owned()];
+    };
+    let area = page
+        .area
+        .and_then(|id| SITE.area_index(id))
+        .and_then(|index| SITE.areas.get(index));
+    area.map(|area| area.title)
+        .into_iter()
+        .chain(above.iter().map(|page| page.title))
+        .map(str::to_owned)
+        .chain(page_title_of(route))
+        .collect()
 }
 
-/// The routes of the shell, as the shared models see them: the areas are the nav domains.
+/// The routes of the shell, as the shared models see them: the areas are the ids of the table's areas.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct PersonalRoutes;
 
 impl Routes for PersonalRoutes {
-    type Area = Domain;
+    type Area = &'static str;
     const HOME_ROUTE: &'static str = "/";
-    const HOME_AREA: Domain = Domain::Home;
+    const HOME_AREA: &'static str = "home";
 
     fn title(route: &str) -> Option<String> {
         page_title_of(route)
     }
 
-    fn area_id(area: Domain) -> &'static str {
-        match area {
-            Domain::Home => "home",
-            Domain::Finances => "finances",
-            Domain::Projects => "projects",
-            Domain::Housing => "housing",
-            Domain::Health => "health",
-            Domain::Music => "music",
-            Domain::Watchlist => "watchlist",
-            Domain::Admin => "admin",
-        }
+    fn area_id(area: &'static str) -> &'static str {
+        area
     }
 
-    fn area_from_id(id: &str) -> Option<Domain> {
-        Domain::ALL
-            .into_iter()
-            .find(|&domain| Self::area_id(domain) == id)
+    fn area_from_id(id: &str) -> Option<&'static str> {
+        SITE.area_index(id)
+            .and_then(|index| SITE.areas.get(index))
+            .map(|area| area.id)
     }
 }
 
@@ -234,13 +197,14 @@ fn header_of(route: &str) -> PageHeader {
     PageHeader {
         icon: icon_of(route).to_owned(),
         title: title_of(route).unwrap_or_default().to_owned(),
-        crumbs: crumbs_of(route).into_iter().map(str::to_owned).collect(),
+        crumbs: crumbs_of(route),
         can_share: !route.is_empty(),
         inspector: false,
     }
 }
 
 rimelight_shell::shell_glue!(crate::generated, PersonalRoutes);
+rimelight_shell::shell_nav!(crate::generated);
 
 /// The page glue of the shell: one value per page, built once when the window opens.
 pub struct AppShell {
@@ -292,13 +256,13 @@ impl AppShell {
     /// Opens a shell screen as a tab, or activates the tab that shows it.
     fn open_tab(&self, route: &str) {
         // Give Feedback and Report Issue are dialogs over the window, not tabs.
-        match route {
-            "/feedback" => return self.ui.global::<Shell>().set_feedback_open(true),
-            "/settings" => {
+        match Route::parse(route) {
+            Some(Route::Feedback) => return self.ui.global::<Shell>().set_feedback_open(true),
+            Some(Route::Settings) => {
                 self.settings.activate();
                 return self.ui.global::<Shell>().set_settings_open(true);
             }
-            "/report" => return self.ui.global::<Shell>().set_report_open(true),
+            Some(Route::Report) => return self.ui.global::<Shell>().set_report_open(true),
             _ => {}
         }
         let Some(route) = open_path(route) else {
@@ -321,37 +285,50 @@ impl AppShell {
     }
 
     fn activate(&self, route: &str) {
-        match route {
-            "/" => self.overview.activate(),
-            "/tasks" => self.todos.activate(),
-            "/notebook" => {
+        let Some(page) = Route::parse(route) else {
+            return;
+        };
+        match page {
+            Route::Dashboard => self.overview.activate(),
+            Route::Tasks => self.todos.activate(),
+            Route::Notebook => {
                 self.notes.activate();
                 self.notebooks.activate();
             }
-            "/habits" => self.habits.activate(),
-            "/projects" => self.projects.activate(),
-            "/assets" => self.assets.activate(),
-            "/admin/asset-tags" => self.admin.activate_tags(),
-            "/admin/audit" => self.admin.activate_audit(),
-            "/profile" => self.profile.activate(),
-            "/settings" => self.settings.activate(),
+            Route::Habits => self.habits.activate(),
+            Route::Projects => self.projects.activate(),
+            Route::Assets => self.assets.activate(),
+            Route::AdminAssetTags => self.admin.activate_tags(),
+            Route::AdminAudit => self.admin.activate_audit(),
+            Route::Profile => self.profile.activate(),
+            Route::Settings => self.settings.activate(),
+            Route::Watchlist
+            | Route::WatchlistMovies
+            | Route::WatchlistSeries
+            | Route::WatchlistBooks => self.watchlist.activate(route),
+            Route::Finances
+            | Route::FinancesTransactions
+            | Route::FinancesAccounts
+            | Route::FinancesIncomes
+            | Route::FinancesBills
+            | Route::FinancesBudgets
+            | Route::FinancesDebts
+            | Route::FinancesWishlist => self.finances.activate(route),
+            Route::Housing
+            | Route::HousingPets
+            | Route::HousingGroceries
+            | Route::HousingWishlist => self.housing.activate(route),
+            Route::Health
+            | Route::HealthFasting
+            | Route::HealthWorkouts
+            | Route::HealthMeasurements => {
+                self.health.open(route);
+                self.health.activate();
+            }
+            Route::Music | Route::MusicPiano | Route::MusicGuitar | Route::MusicDj => {
+                self.music.activate(route)
+            }
             _ => {}
-        }
-        if route.starts_with("/watchlist") {
-            self.watchlist.activate(route);
-        }
-        if route.starts_with("/finances") {
-            self.finances.activate(route);
-        }
-        if route.starts_with("/housing") {
-            self.housing.activate(route);
-        }
-        if route.starts_with("/health") {
-            self.health.open(route);
-            self.health.activate();
-        }
-        if route.starts_with("/music") {
-            self.music.activate(route);
         }
     }
 
@@ -425,65 +402,81 @@ impl TabHost for AppShell {
 }
 
 /// One rail item (a nav domain).
-fn rail_item(icons: &Icons<'_>, domain: Domain) -> RailItem {
+fn rail_item(icons: &Icons<'_>, area: &Area) -> RailItem {
     RailItem {
-        label: domain.title().into(),
-        icon: icons.invoke_icon_for(domain.icon().into()),
+        label: area.title.into(),
+        icon: icons.invoke_icon_for(area.icon.into()),
     }
 }
 
 /// The rail's items: one per nav domain, in rail order.
 fn rail_items(ui: &AppWindow) -> Vec<RailItem> {
     let icons = ui.global::<Icons>();
-    Domain::ALL
+    SITE.areas
         .iter()
-        .map(|domain| rail_item(&icons, *domain))
+        .map(|area| rail_item(&icons, area))
         .collect()
 }
 
-/// The phone's tabs: the first domains, then More.
-fn phone_tab_items(ui: &AppWindow) -> Vec<RailItem> {
-    let icons = ui.global::<Icons>();
-    let mut tabs: Vec<RailItem> = Domain::ALL
-        .iter()
-        .take(PHONE_TABS)
-        .map(|domain| rail_item(&icons, *domain))
-        .collect();
-    tabs.push(RailItem {
-        label: "More".into(),
-        icon: icons.invoke_icon_for("ellipsis".into()),
-    });
-    tabs
-}
-
-/// The domains listed under More on a phone: the rest of the rail.
-fn more_items(ui: &AppWindow) -> Vec<RailItem> {
-    let icons = ui.global::<Icons>();
-    Domain::ALL
-        .iter()
-        .skip(PHONE_TABS)
-        .map(|domain| rail_item(&icons, *domain))
-        .collect()
-}
-
-/// One sidebar entry of a nav domain: a section heading (drawn muted, always open) or a route row.
-fn sidebar_item(entry: &Entry) -> SidebarItem {
-    match entry {
-        Entry::Heading(title) => SidebarItem {
+/// One side bar line: a section heading (drawn muted, always open) or a page's row.
+fn sidebar_item(line: &SidebarLine) -> SidebarItem {
+    match line {
+        SidebarLine::Heading(title) => SidebarItem {
             label: (*title).into(),
             kind: SidebarItemKind::Heading,
             open: true,
             depth: 0,
             ..Default::default()
         },
-        Entry::Row(link) => SidebarItem {
-            label: link.label.into(),
-            icon: link.icon.into(),
+        SidebarLine::Page(page) => SidebarItem {
+            label: page.title.into(),
+            icon: page.icon.into(),
             kind: SidebarItemKind::Page,
             open: false,
             depth: 0,
             ..Default::default()
         },
+    }
+}
+
+/// The page the rail button of the area at `index` opens: its first row.
+fn area_route(index: usize) -> Option<&'static str> {
+    let area = SITE.areas.get(index)?;
+    SITE.rows(area.id).next().map(|page| page.path)
+}
+
+impl NavHost for AppShell {
+    const PHONE_TABS: &'static [usize] = &[0, 1, 2, 3];
+
+    fn open_page(&self, route: &str) {
+        self.navigate(route);
+    }
+
+    fn area_route(&self, area: usize) -> Option<String> {
+        area_route(area).map(str::to_owned)
+    }
+
+    fn row_route(&self, row: usize) -> Option<String> {
+        let shown = usize::try_from(self.ui.global::<Shell>().get_shell_area()).ok()?;
+        let area = SITE.areas.get(shown)?;
+        match SITE.sidebar(area.id).get(row)? {
+            SidebarLine::Page(page) => Some(page.path.to_owned()),
+            SidebarLine::Heading(_) => None,
+        }
+    }
+
+    /// The area's crumb comes first and opens the area's first page. A page above opens itself. The last is the page on
+    /// screen.
+    fn crumb_route(&self, crumb: usize) -> Option<String> {
+        let trail = SITE.trail(&self.tabs().active_route()?);
+        let area = trail.last()?.area.and_then(|id| SITE.area_index(id));
+        let above = match area {
+            Some(area) if crumb == 0 => return NavHost::area_route(self, area),
+            Some(_) => crumb - 1,
+            None => crumb,
+        };
+        let page = trail.get(..trail.len().saturating_sub(1))?.get(above)?;
+        Some(page.path.to_owned())
     }
 }
 
@@ -497,22 +490,25 @@ fn show_route(ui: &AppWindow, route: &str) {
             .unwrap_or_else(|| "Not ported yet".to_owned())
             .into(),
     );
-    let index =
-        domain_for_route(route).unwrap_or(ui.global::<Shell>().get_shell_area().max(0) as usize);
-    let Some(domain) = Domain::ALL.get(index).copied() else {
+    let index = SITE
+        .find(route)
+        .and_then(|page| page.area)
+        .and_then(|id| SITE.area_index(id))
+        .unwrap_or(ui.global::<Shell>().get_shell_area().max(0) as usize);
+    let Some(area) = SITE.areas.get(index) else {
         return;
     };
-    ui.global::<Shell>().set_shell_area(index as i32);
-    ui.global::<Shell>()
-        .set_tab_selected(if index < PHONE_TABS { index as i32 } else { -1 });
-    ui.global::<Shell>()
-        .set_sidebar_title(domain.title().into());
-    ui.global::<Shell>().set_sidebar_icon(domain.icon().into());
-    let rows: Vec<SidebarItem> = domain.entries().iter().map(sidebar_item).collect();
-    ui.global::<Shell>()
-        .set_sidebar_rows(ModelRc::new(VecModel::from(rows)));
-    let selected = domain.sidebar_index(route).map_or(-1, |row| row as i32);
-    ui.global::<Shell>().set_sidebar_selected(selected);
+    let rows = SITE.sidebar(area.id).iter().map(sidebar_item).collect();
+    show_area::<AppShell>(
+        ui,
+        ShownArea {
+            index,
+            title: area.title,
+            icon: area.icon,
+            rows,
+            selected: SITE.selected_line(area.id, route),
+        },
+    );
 }
 
 /// The quick action menu (IA section 4): Personal's actions, grouped by domain. Each id is answered by `fab-picked` in `run`.
@@ -570,12 +566,12 @@ fn next_mode(mode: Mode) -> Mode {
 }
 
 /// A nav link in the command palette: the web's GlobalCommandPalette entries. Each one is a link to a route.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Command {
     pub category: &'static str,
     pub title: &'static str,
     pub subtitle: &'static str,
-    pub route: &'static str,
+    pub route: Route,
 }
 
 /// The palette's commands, in the web's order (its 20 entries, then Calendar and Canvas).
@@ -584,140 +580,140 @@ pub const COMMANDS: &[Command] = &[
         category: "Navigation",
         title: "Dashboard",
         subtitle: "Hub stats and modules",
-        route: "/",
+        route: Route::Dashboard,
     },
     Command {
         category: "Navigation",
         title: "Notebook",
         subtitle: "Personal notes and topic threads for quick info dumping",
-        route: "/notebook",
+        route: Route::Notebook,
     },
     Command {
         category: "Navigation",
         title: "Tasks",
         subtitle: "Task checklists and recurring tasks",
-        route: "/tasks",
+        route: Route::Tasks,
     },
     Command {
         category: "Navigation",
         title: "Projects & Kanban",
         subtitle: "Kanban boards and tasks",
-        route: "/projects",
+        route: Route::Projects,
     },
     Command {
         category: "Navigation",
         title: "Habit Tracker",
         subtitle: "Streaks and 52-week grid",
-        route: "/habits",
+        route: Route::Habits,
     },
     Command {
         category: "Navigation",
         title: "Assets",
         subtitle: "Files and folders in your drive",
-        route: "/assets",
+        route: Route::Assets,
     },
     Command {
         category: "Navigation",
         title: "Mail",
         subtitle: "Personal inbox messages",
-        route: "/mail",
+        route: Route::Mail,
     },
     Command {
         category: "Navigation",
         title: "Calendar",
         subtitle: "Days, events and the week ahead",
-        route: "/calendar",
+        route: Route::Calendar,
     },
     Command {
         category: "Navigation",
         title: "Canvas",
         subtitle: "Infinite canvases for notes, sketches and boards",
-        route: "/canvas",
+        route: Route::Canvas,
     },
     Command {
         category: "Finances",
         title: "Finances Overview",
         subtitle: "Net cashflow and accounts",
-        route: "/finances",
+        route: Route::Finances,
     },
     Command {
         category: "Finances",
         title: "Bills",
         subtitle: "Recurring bills and services",
-        route: "/finances/bills",
+        route: Route::FinancesBills,
     },
     Command {
         category: "Finances",
         title: "Incomes & Deposits",
         subtitle: "Income streams and earnings",
-        route: "/finances/incomes",
+        route: Route::FinancesIncomes,
     },
     Command {
         category: "Finances",
         title: "Financial Wishlist",
         subtitle: "Planned gear and hardware purchases",
-        route: "/finances/wishlist",
+        route: Route::FinancesWishlist,
     },
     Command {
         category: "Finances",
         title: "Bank Accounts",
         subtitle: "Checking, savings, and balances",
-        route: "/finances/accounts",
+        route: Route::FinancesAccounts,
     },
     Command {
         category: "Health",
         title: "Fasting Tracker",
         subtitle: "Live timer & metabolic progress",
-        route: "/health/fasting",
+        route: Route::HealthFasting,
     },
     Command {
         category: "Health",
         title: "Workouts & Stretches",
         subtitle: "Gym exercises and timers",
-        route: "/health/workouts",
+        route: Route::HealthWorkouts,
     },
     Command {
         category: "Health",
         title: "Body Measurements",
         subtitle: "Weight targets and body dimensions",
-        route: "/health/measurements",
+        route: Route::HealthMeasurements,
     },
     Command {
         category: "Media",
         title: "Piano Studio",
         subtitle: "Repertoire, routines, and metronome",
-        route: "/music/piano",
+        route: Route::MusicPiano,
     },
     Command {
         category: "Media",
         title: "Guitar Studio",
         subtitle: "Fretboard, exercises, and tabs",
-        route: "/music/guitar",
+        route: Route::MusicGuitar,
     },
     Command {
         category: "Media",
         title: "DJ Mixes",
         subtitle: "Set transitions and mix archive",
-        route: "/music/dj",
+        route: Route::MusicDj,
     },
     Command {
         category: "Media",
         title: "Watchlist Matrix",
         subtitle: "Movies, TV series, and books",
-        route: "/watchlist",
+        route: Route::Watchlist,
     },
     Command {
         category: "Media",
         title: "Housing Groceries",
         subtitle: "Shopping lists and pantry stores",
-        route: "/housing/groceries",
+        route: Route::HousingGroceries,
     },
 ];
 
 /// What a palette row opens: a page (a command's route), or a file or folder the drive search found.
 #[derive(Clone)]
 enum Pick {
-    Route(&'static str),
+    Route(Route),
     Drive(SearchHit),
 }
 
@@ -760,11 +756,11 @@ fn fill_palette(ui: &AppWindow, query: &str) {
         let mut rows: Vec<CommandItem> = matches
             .iter()
             .map(|command| CommandItem {
-                value: command.route.into(),
+                value: command.route.path().into(),
                 label: command.title.into(),
-                icon: icon_of(command.route).into(),
+                icon: icon_of(&command.route.path()).into(),
                 description: command.subtitle.into(),
-                route: command.route.into(),
+                route: command.route.path().into(),
                 category: command.category.into(),
                 group: "".into(),
                 kbds: ModelRc::default(),
@@ -773,7 +769,7 @@ fn fill_palette(ui: &AppWindow, query: &str) {
             .collect();
         let mut picks: Vec<(String, Pick)> = matches
             .iter()
-            .map(|command| (command.route.to_owned(), Pick::Route(command.route)))
+            .map(|command| (command.route.path(), Pick::Route(command.route.clone())))
             .collect();
         for (n, hit) in state.hits.iter().enumerate() {
             let id = format!("drive-hit-{n}");
@@ -1205,12 +1201,11 @@ pub fn run(
         }
         None => None,
     };
-    ui.global::<Shell>()
-        .set_rail_items(ModelRc::new(VecModel::from(rail_items(&ui))));
-    ui.global::<Shell>()
-        .set_tab_items(ModelRc::new(VecModel::from(phone_tab_items(&ui))));
-    ui.global::<Shell>()
-        .set_more_areas(ModelRc::new(VecModel::from(more_items(&ui))));
+    let more = RailItem {
+        label: "More".into(),
+        icon: ui.global::<Icons>().invoke_icon_for("ellipsis".into()),
+    };
+    fill_rail::<AppShell>(&ui, &rail_items(&ui), more);
     ui.global::<Shell>().set_mac_keys(cfg!(target_os = "macos"));
     refresh_shortcuts(&ui);
     wire_about(&ui, about);
@@ -1254,7 +1249,11 @@ pub fn run(
     // The window draws its own frame: the title bar moves, minimises, maximises and closes it. In a browser and on a phone only
     // the full screen button has something to do.
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
-    rimelight_platform::wire_frame!(ui, WindowCtl);
+    {
+        rimelight_platform::wire_frame!(ui, WindowCtl);
+        // The title bar's cast button shows the window on a TV.
+        rimelight_platform::wire_cast!(ui, crate::generated::CastCtl);
+    }
     #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {
         let weak = ui.as_weak();
@@ -1335,7 +1334,7 @@ pub fn run(
             .upgrade()
             .map(|ui| ui.get_route().to_string())
             .unwrap_or_default();
-        let on_assets = route == "/assets";
+        let on_assets = Route::parse(&route) == Some(Route::Assets);
         let on_canvas = canvas_page::canvas_id_of(&route).is_some();
         match drop {
             crate::platform::FileDrop::Hovered(_) => {
@@ -1377,7 +1376,7 @@ pub fn run(
                 ui.set_quick_todo_open(view.open);
                 ui.set_quick_todo_busy(view.busy);
                 ui.set_quick_todo_error(view.error.clone().unwrap_or_default().into());
-                if saved && ui.get_route() == "/tasks" {
+                if saved && Route::parse(&ui.get_route()) == Some(Route::Tasks) {
                     ui.global::<TodosState>().invoke_refresh_requested();
                 }
             });
@@ -1592,105 +1591,20 @@ pub fn run(
     }
     start_tray(&ui, Rc::downgrade(&tabs));
 
-    // The rail: a domain opens its first page. The sidebar: a row of the active domain opens its route.
-    let weak_shell = Rc::downgrade(&shell);
-    ui.global::<Shell>().on_rail_activated(move |index| {
-        let Some(shell) = weak_shell.upgrade() else {
-            return;
-        };
-        let route = usize::try_from(index)
-            .ok()
-            .and_then(|i| Domain::ALL.get(i))
-            .and_then(|domain| domain.first_route());
-        if let Some(route) = route {
-            shell.navigate(route);
-        }
-    });
-    let weak_shell = Rc::downgrade(&shell);
-    let weak_ui = ui.as_weak();
-    ui.global::<Shell>().on_sidebar_activated(move |index| {
-        let (Some(shell), Some(ui)) = (weak_shell.upgrade(), weak_ui.upgrade()) else {
-            return;
-        };
-        let route = usize::try_from(ui.global::<Shell>().get_shell_area())
-            .ok()
-            .and_then(|i| Domain::ALL.get(i))
-            .and_then(|domain| {
-                usize::try_from(index)
-                    .ok()
-                    .and_then(|row| domain.route_at(row))
-            });
-        if let Some(route) = route {
-            shell.navigate(route);
-        }
-    });
-    // A sidebar row opened in a new tab (Ctrl+click, Cmd+click or a middle-button click).
-    let weak_shell = Rc::downgrade(&shell);
-    let weak_ui = ui.as_weak();
-    ui.global::<Shell>()
-        .on_sidebar_opened_in_new_tab(move |index| {
-            let (Some(shell), Some(ui)) = (weak_shell.upgrade(), weak_ui.upgrade()) else {
-                return;
-            };
-            let route = usize::try_from(ui.global::<Shell>().get_shell_area())
-                .ok()
-                .and_then(|i| Domain::ALL.get(i))
-                .and_then(|domain| {
-                    usize::try_from(index)
-                        .ok()
-                        .and_then(|row| domain.route_at(row))
-                });
-            if let Some(route) = route {
-                shell.open_new_tab(route);
-            }
-        });
-    // The phone tab bar: the first four domains open their first page; More opens the More list in the drawer.
-    let weak_shell = Rc::downgrade(&shell);
-    let weak_ui = ui.as_weak();
-    ui.global::<Shell>().on_tab_activated(move |index| {
-        let (Some(shell), Some(ui)) = (weak_shell.upgrade(), weak_ui.upgrade()) else {
-            return;
-        };
-        match usize::try_from(index).ok().and_then(|i| Domain::ALL.get(i)) {
-            Some(domain) if index >= 0 && (index as usize) < PHONE_TABS => {
-                if let Some(route) = domain.first_route() {
-                    shell.navigate(route);
-                }
-            }
-            _ => {
-                ui.global::<Shell>().set_more_view(true);
-                ui.global::<Shell>().set_drawer_open(true);
-            }
-        }
-    });
-    // The More list: a domain picked from it opens its first page.
-    let weak_shell = Rc::downgrade(&shell);
-    ui.global::<Shell>().on_more_area_activated(move |index| {
-        let Some(shell) = weak_shell.upgrade() else {
-            return;
-        };
-        let route = usize::try_from(index)
-            .ok()
-            .and_then(|i| Domain::ALL.get(PHONE_TABS + i))
-            .and_then(|domain| domain.first_route());
-        if let Some(route) = route {
-            shell.navigate(route);
-        }
-    });
-
+    wire_nav(&ui, &shell);
     wire_tabs(&ui, &shell);
 
     // The profile menu: Profile opens as a tab, the others over the window.
     let weak_shell = Rc::downgrade(&shell);
     ui.global::<Shell>().on_profile_clicked(move || {
         if let Some(shell) = weak_shell.upgrade() {
-            shell.open_tab("/profile");
+            shell.open_tab(&Route::Profile.path());
         }
     });
     let weak_shell = Rc::downgrade(&shell);
     ui.global::<Shell>().on_settings_clicked(move || {
         if let Some(shell) = weak_shell.upgrade() {
-            shell.open_tab("/settings");
+            shell.open_tab(&Route::Settings.path());
         }
     });
 
@@ -1754,10 +1668,10 @@ pub fn run(
             }
             if let Some(shell) = weak_shell.upgrade() {
                 match pick {
-                    Pick::Route(route) => shell.navigate(route),
+                    Pick::Route(route) => shell.navigate(&route.path()),
                     Pick::Drive(hit) => {
                         // The Assets page opens first, then the item is revealed in its folder.
-                        shell.navigate("/assets");
+                        shell.navigate(&Route::Assets.path());
                         shell.assets.reveal(&hit.drive_id, hit.folder, hit.item);
                     }
                 }
@@ -1781,19 +1695,19 @@ pub fn run(
         let quick = quick_todo.clone();
         ui.global::<Shell>().on_quick_item_picked(move |id| {
             let route = match id.as_str() {
-                "email" => "/mail",
-                "event" => "/calendar",
-                "note" | "notebook" => "/notebook",
-                "transaction" => "/finances/transactions",
-                "income" => "/finances/incomes",
-                "bill" => "/finances/bills",
-                "wishlist" => "/finances/wishlist",
-                "account" => "/finances/accounts",
-                "watchlist" => "/watchlist",
+                "email" => Route::Mail,
+                "event" => Route::Calendar,
+                "note" | "notebook" => Route::Notebook,
+                "transaction" => Route::FinancesTransactions,
+                "income" => Route::FinancesIncomes,
+                "bill" => Route::FinancesBills,
+                "wishlist" => Route::FinancesWishlist,
+                "account" => Route::FinancesAccounts,
+                "watchlist" => Route::Watchlist,
                 "canvas" => {
                     // A new canvas: the list opens, and its New canvas dialog with it.
                     if let Some(shell) = weak_shell.upgrade() {
-                        shell.navigate("/canvas");
+                        shell.navigate(&Route::Canvas.path());
                     }
                     if let Some(ui) = weak_ui.upgrade() {
                         let canvas = ui.global::<CanvasListState>();
@@ -1807,7 +1721,7 @@ pub fn run(
                     let paths = rimelight_platform::pick_files(&[], true);
                     if let Some(shell) = weak_shell.upgrade() {
                         shell.assets.upload_to_root(&paths);
-                        shell.navigate("/assets");
+                        shell.navigate(&Route::Assets.path());
                     }
                     return;
                 }
@@ -1891,7 +1805,8 @@ pub fn run(
 
     // The route opens: the saved workspaces come back as they were, and a start route that is not the focused page opens as a
     // new tab. With nothing saved, the start route opens as the first tab.
-    let start = canonical(start).unwrap_or("/");
+    let start = open_path(start).unwrap_or_else(|| "/".to_owned());
+    let start = start.as_str();
     if loaded {
         shell.show_active();
         if tabs.active_route().as_deref() != Some(start) {
@@ -2193,12 +2108,12 @@ pub(crate) mod tests {
     /// The rail has one item per domain, the first domain opens Overview and the last (Admin) opens the audit log. The palette
     /// has the web's 22 entries.
     pub(crate) fn scenario() {
-        assert_eq!(Domain::ALL[0].first_route(), Some("/"));
+        assert_eq!(area_route(0), Some("/"));
         assert_eq!(
-            Domain::ALL
+            SITE.areas
                 .last()
-                .and_then(|domain| domain.rows().last())
-                .map(|link| link.route),
+                .and_then(|area| SITE.rows(area.id).last())
+                .map(|page| page.path),
             Some("/admin/audit")
         );
         assert_eq!(COMMANDS.len(), 22);

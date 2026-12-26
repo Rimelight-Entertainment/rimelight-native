@@ -30,7 +30,7 @@ fn press_key(ui: &AppWindow, key: Key) {
 fn home_routes() -> Vec<&'static str> {
     pages_in(Area::Home)
         .filter(|page| !page.has_params())
-        .map(|page| page.route)
+        .map(|page| page.path)
         .filter(|route| *route != START)
         .take(2)
         .collect()

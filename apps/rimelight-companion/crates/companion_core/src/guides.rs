@@ -531,7 +531,7 @@ pub fn place(text: &str, from: usize, to: usize, tool: &str, words: &str) -> Pla
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pack::tests::library;
+    use crate::fixtures::library;
 
     const HASH: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 

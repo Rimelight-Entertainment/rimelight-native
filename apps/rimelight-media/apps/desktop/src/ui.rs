@@ -4,6 +4,32 @@
 
 slint::include_modules!();
 
+/// Getters and setters for one file's row in the window's lists, so the code of a file reads and writes it as it would a
+/// global. `$list` is the global's list, `get` or `set` says which one is made, and `$field` is the row's field. Setting the
+/// value it has changes nothing.
+macro_rules! row_fields {
+    (@get $list:ident $name:ident $field:ident $ty:ty) => {
+        fn $name(&self) -> $ty {
+            self.all.$list().row_data(self.slot).unwrap_or_default().$field
+        }
+    };
+    (@set $list:ident $name:ident $field:ident $ty:ty) => {
+        fn $name(&self, value: $ty) {
+            let rows = self.all.$list();
+            if let Some(mut row) = rows.row_data(self.slot)
+                && row.$field != value
+            {
+                row.$field = value;
+                rows.set_row_data(self.slot, row);
+            }
+        }
+    };
+    ($list:ident: $($kind:ident $name:ident $field:ident: $ty:ty;)+) => {
+        $($crate::ui::row_fields!(@$kind $list $name $field $ty);)+
+    };
+}
+pub(crate) use row_fields;
+
 /// The theme setters from rimelight_ui_kit (set_mode, is_dark, set_reduced_motion, set_text_scale) for the shared Tokens
 /// global. Only set_mode is called today; the others stay available with the same wiring.
 #[allow(dead_code)]

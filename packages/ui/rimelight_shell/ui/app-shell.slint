@@ -6,7 +6,7 @@
 import { Shell, NotificationRow, TileGroup, TileHandle } from "shell-state.slint";
 import { FrameWindow, TitleBar, WindowTools, WindowCtl } from "window-frame.slint";
 import { AboutModal, FeedbackDialog, ReportDialog } from "about.slint";
-import { StatusClock, StatusZoom } from "components/status-bar.slint";
+import { BarTip, StatusButton, StatusClock, StatusZoom } from "components/status-bar.slint";
 import { ShortcutsDialog } from "@rimelight_ui/components/shortcuts-dialog.slint";
 import { ContextMenu } from "@rimelight_ui/components/menu.slint";
 import { Slideover, SlideoverSize } from "@rimelight_ui/components/slideover.slint";
@@ -28,7 +28,7 @@ import { Avatar } from "@rimelight_ui/components/avatar.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { TabStrip } from "@rimelight_ui/components/tabs.slint";
-import { Sidebar, SidebarSize } from "@rimelight_ui/components/sidebar.slint";
+import { Sidebar } from "@rimelight_ui/components/sidebar.slint";
 import { ProfileMenu, PresenceMark, UserPresence } from "@rimelight_shell/components/account-menu.slint";
 import { Rail } from "@rimelight_ui/components/rail.slint";
 import { CommandPalette } from "@rimelight_ui/components/command-palette.slint";
@@ -180,9 +180,12 @@ export component ShellAccount inherits HorizontalLayout {
     out property <bool> notifications-open: notif.open;
     out property <string> avatar-initials: top-avatar.text;
 
-    spacing: Tokens.space-2;
-    padding-top: Tokens.space-1;
-    padding-bottom: Tokens.space-1;
+    // As big as the title bar's other buttons; a finger needs more on a phone.
+    property <length> control: Shell.phone ? Tokens.size-control-md : Tokens.size-control-sm;
+    property <bool> bell-hovered;
+    property <bool> avatar-hovered;
+
+    spacing: Tokens.space-1;
 
     public function close-profile() { profile.close(); }
     public function toggle-profile() { profile.toggle(); }
@@ -192,8 +195,15 @@ export component ShellAccount inherits HorizontalLayout {
         alignment: center;
 
         Rectangle {
-            width: Tokens.size-control-md;
-            height: Tokens.size-control-md;
+            width: root.control;
+            height: root.control;
+
+            BarTip {
+                width: parent.width;
+                height: parent.height;
+                text: @tr("Notifications");
+                hovered: root.bell-hovered && !notif.open;
+            }
 
             // The panel's right edge is the bell's right edge (the bell sits left of the avatar).
             notif := Popover {
@@ -205,13 +215,13 @@ export component ShellAccount inherits HorizontalLayout {
                 align: PopoverAlign.end;
                 panel-width: 360px;
 
-                trigger << Button {
+                trigger << StatusButton {
                     width: parent.width;
                     height: parent.height;
                     icon: "bell";
                     aria-label: "Notifications";
                     tooltip: "Notifications";
-                    variant: ButtonVariant.ghost;
+                    changed hovered => { root.bell-hovered = self.hovered; }
                     click => { Shell.notifications-clicked(); }
                 }
 
@@ -254,8 +264,15 @@ export component ShellAccount inherits HorizontalLayout {
         alignment: center;
 
         Rectangle {
-            width: Tokens.size-control-md;
-            height: Tokens.size-control-md;
+            width: root.control;
+            height: root.control;
+
+            BarTip {
+                width: parent.width;
+                height: parent.height;
+                text: @tr("Account");
+                hovered: root.avatar-hovered && !profile.menu-open;
+            }
 
             // The avatar's button is the menu's trigger; the panel is right-aligned under it.
             profile := ProfileMenu {
@@ -284,8 +301,9 @@ export component ShellAccount inherits HorizontalLayout {
                 quit-clicked => { Shell.quit-clicked(); }
 
                 trigger << Button {
-                    width: Tokens.size-control-md;
-                    height: Tokens.size-control-md;
+                    width: root.control;
+                    height: root.control;
+                    changed hovered => { root.avatar-hovered = self.hovered; }
                     variant: ButtonVariant.ghost;
                     aria-label: Shell.user-name == "" ? "Account" : "Account: \{Shell.user-name}";
                 }
@@ -294,6 +312,7 @@ export component ShellAccount inherits HorizontalLayout {
             top-avatar := Avatar {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
+                size: Shell.phone ? Size.md : Size.sm;
                 alt: Shell.user-name;
                 text: Shell.user-initials;
                 icon: "user-round";
@@ -386,102 +405,127 @@ component ShellTabRow inherits Rectangle {
         height: Shell.workspace-height;
         visible: !Shell.phone;
 
-        // Sidebar collapse, Back and Forward, at the left end of the tab row. The block takes the top bar's
-        // surface, so the ghost buttons sit on a background as they did in the top bar. The button stays in
-        // place when the sidebar opens or closes; only its label and icon state follow the sidebar.
+        // Sidebar collapse, Back and Forward, at the left end of the tab row. The block takes the title bar's surface. The
+        // collapse button stays in place when the sidebar opens or closes; only its label follows the sidebar.
         Rectangle {
-            width: Shell.workspace-height * 3;
+            width: nav-buttons.preferred-width;
             height: Shell.workspace-height;
             background: Tokens.surface-raised;
 
-            HorizontalLayout {
+            nav-buttons := HorizontalLayout {
                 width: 100%;
                 height: 100%;
-                alignment: start;
+                padding-left: Tokens.space-2;
+                padding-right: Tokens.space-2;
+                spacing: Tokens.space-1;
 
-                collapse-btn := Button {
-                    width: Shell.workspace-height;
-                    height: Shell.workspace-height;
-                    icon: "panel-left";
-                    aria-label: Shell.sidebar-collapsed ? "Show sidebar" : "Collapse sidebar";
-                    tooltip: Shell.sidebar-collapsed ? "Show sidebar" : "Collapse sidebar";
-                    variant: ButtonVariant.ghost;
-                    class: "rounded-none";
-                    click => { Shell.sidebar-collapsed = !Shell.sidebar-collapsed; }}
+                VerticalLayout {
+                    alignment: center;
+                    BarTip {
+                        text: Shell.sidebar-collapsed ? "Show sidebar" : "Collapse sidebar";
+                        hovered: collapse-btn.hovered;
+                        collapse-btn := StatusButton {
+                            icon: "panel-left";
+                            aria-label: Shell.sidebar-collapsed ? "Show sidebar" : "Collapse sidebar";
+                            tooltip: self.aria-label;
+                            click => { Shell.sidebar-collapsed = !Shell.sidebar-collapsed; }
+                        }
+                    }
+                }
 
                 // Back and forward through the active page tab's history.
-                Button {
-                    width: Shell.workspace-height;
-                    height: Shell.workspace-height;
-                    icon: "arrow-left";
-                    aria-label: "Back";
-                    tooltip: "Back";
-                    disabled: !(Shell.can-back);
-                    variant: ButtonVariant.ghost;
-                    class: "rounded-none";
-                    click => { Shell.back-requested(); }}
+                VerticalLayout {
+                    alignment: center;
+                    BarTip {
+                        text: "Back";
+                        hovered: back-btn.hovered;
+                        back-btn := StatusButton {
+                            icon: "arrow-left";
+                            aria-label: "Back";
+                            tooltip: "Back";
+                            disabled: !(Shell.can-back);
+                            click => { Shell.back-requested(); }
+                        }
+                    }
+                }
 
-                Button {
-                    width: Shell.workspace-height;
-                    height: Shell.workspace-height;
-                    icon: "arrow-right";
-                    aria-label: "Forward";
-                    tooltip: "Forward";
-                    disabled: !(Shell.can-forward);
-                    variant: ButtonVariant.ghost;
-                    class: "rounded-none";
-                    click => { Shell.forward-requested(); }}
+                VerticalLayout {
+                    alignment: center;
+                    BarTip {
+                        text: "Forward";
+                        hovered: forward-btn.hovered;
+                        forward-btn := StatusButton {
+                            icon: "arrow-right";
+                            aria-label: "Forward";
+                            tooltip: "Forward";
+                            disabled: !(Shell.can-forward);
+                            click => { Shell.forward-requested(); }
+                        }
+                    }
+                }
             }
         }
 
-        ws-strip := TabStrip {
-            visible: Shell.show-workspace-strip;
-            changed absolute-position => {
-                strip-x = self.absolute-position.x;
-                strip-y = self.absolute-position.y;
-            }
-            changed height => { strip-h = self.height; }
-            test-hover-tick: Shell.test-hover-tick;
-            // As wide as its tabs, so the "+" button sits right after the last tab; it shrinks when they overflow.
+        VerticalLayout {
+            alignment: center;
             horizontal-stretch: 0;
             min-width: 0px;
-            preferred-width: self.content-width;
-            // The selected-tab treatment of the page-tab strip (raised tab, accent foot line), on the base
-            // surface, so the strip reads apart from the page-tab strip below it.
-            strip-background: Tokens.surface-base;
-            accent-underline: true;
-            // The sidebar context-header height, so the workspace row lines up with the sidebar header.
-            strip-height: SidebarSize.header-height;
-            tabs: Shell.workspace-tabs;
-            pinned-count: Shell.workspace-pinned-count;
-            active: Shell.workspace-active;
-            drop-mark: Shell.workspace-drop-mark;
-            accessible-name: "Workspaces";
-            refocus: Shell.strip-to-refocus == -1;
-            refocus-tick: Shell.refocus-tick;
-            leave-requested => { root.left(); }
-            focus-changed(focused, index) => { Shell.strip-focus-changed(-1, focused, index); }
-            tip-changed(shown, text, x, y, w, h) => { Shell.set-tip(-1, shown, text, x, y); }
-            activated(index) => { Shell.workspace-activated(index); }
-            closed(index) => { Shell.workspace-closed(index); }
-            drag-moved(index, x, y) => { Shell.workspace-drag-moved(index, x, y); }
-            drag-dropped(index, x, y) => { Shell.workspace-drag-dropped(index, x, y); }
-            context-requested(index, x, y) => {
-                root.menu-requested(index, x * 1px, y * 1px);
+
+            ws-strip := TabStrip {
+                visible: Shell.show-workspace-strip;
+                changed absolute-position => {
+                    strip-x = self.absolute-position.x;
+                    strip-y = self.absolute-position.y;
+                }
+                changed height => { strip-h = self.height; }
+                test-hover-tick: Shell.test-hover-tick;
+                // As wide as its tabs, so the "+" button sits right after the last tab; it shrinks when they overflow.
+                horizontal-stretch: 0;
+                min-width: 0px;
+                preferred-width: self.content-width;
+                // The selected-tab treatment of the page-tab strip (raised tab, accent foot line), on the base
+                // surface, so the strip reads apart from the page-tab strip below it.
+                strip-background: Tokens.surface-base;
+                accent-underline: true;
+                // As tall as a page tab, in the middle of the row, which is as tall as the sidebar's header.
+                strip-height: Tokens.size-control-md;
+                tabs: Shell.workspace-tabs;
+                pinned-count: Shell.workspace-pinned-count;
+                active: Shell.workspace-active;
+                drop-mark: Shell.workspace-drop-mark;
+                accessible-name: "Workspaces";
+                refocus: Shell.strip-to-refocus == -1;
+                refocus-tick: Shell.refocus-tick;
+                leave-requested => { root.left(); }
+                focus-changed(focused, index) => { Shell.strip-focus-changed(-1, focused, index); }
+                tip-changed(shown, text, x, y, w, h) => { Shell.set-tip(-1, shown, text, x, y); }
+                activated(index) => { Shell.workspace-activated(index); }
+                closed(index) => { Shell.workspace-closed(index); }
+                drag-moved(index, x, y) => { Shell.workspace-drag-moved(index, x, y); }
+                drag-dropped(index, x, y) => { Shell.workspace-drag-dropped(index, x, y); }
+                context-requested(index, x, y) => {
+                    root.menu-requested(index, x * 1px, y * 1px);
+                }
             }
         }
 
-        ws-plus := Button {
-            visible: Shell.show-workspace-strip;
-            width: Shell.workspace-height;
-            height: Shell.workspace-height;
-            icon: "plus";
-            aria-label: "New workspace";
-            tooltip: "New workspace";
-            disabled: !(Shell.workspace-can-add);
-            variant: ButtonVariant.ghost;
-            class: "rounded-none";
-            click => { Shell.new-workspace-requested(); }}
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+
+            BarTip {
+                text: "New workspace";
+                hovered: ws-plus.hovered;
+                ws-plus := StatusButton {
+                    visible: Shell.show-workspace-strip;
+                    icon: "plus";
+                    aria-label: "New workspace";
+                    tooltip: "New workspace";
+                    disabled: !(Shell.workspace-can-add);
+                    click => { Shell.new-workspace-requested(); }
+                }
+            }
+        }
 
         // Takes the rest of the row, so the strip and the "+" button stay at the left.
         Rectangle {
@@ -1707,7 +1751,7 @@ export component ShellWindow inherits FrameWindow {
             middle-room: root.bar-full ? 360px : 0px;
 
             HorizontalLayout {
-                spacing: Tokens.space-2;
+                spacing: Tokens.space-1;
 
                 if Shell.show-switcher && root.bar-full : WorkspaceSwitcher {
                     clicked => { workspace-sheet.show(); }

@@ -20,11 +20,13 @@ use std::path::Path;
 
 #[cfg(windows)]
 pub mod engine;
+#[cfg(windows)]
+pub use engine::export::stream_live;
 
 #[cfg(not(windows))]
 mod stub;
 #[cfg(not(windows))]
-pub use stub::{Player, poster, probe, probe_media};
+pub use stub::{Player, poster, probe, probe_media, stream_live};
 
 #[cfg(all(test, windows))]
 mod tests;

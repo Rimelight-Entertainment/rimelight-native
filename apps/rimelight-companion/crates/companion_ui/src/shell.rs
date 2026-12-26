@@ -5,26 +5,29 @@
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use companion_core::Language;
-use companion_core::nav::{Area, Route, selected_row, side_bar};
+use companion_nav::{Area, Route, selected_row, side_bar};
 use companion_core::store::{SERVER, SERVER_ENV, Settings, Store as ContentStore};
 use rimelight_shell::desk::{PageHeader, SAVE_DELAY};
-use rimelight_shell::routes::Routes;
+use rimelight_shell::routes::{self, Routes};
 use rimelight_shell::tabs::action;
 use rimelight_shell::workspace::{FileStore, MemoryStore, Store, app_data_folder, startup};
 use rimelight_ui_kit::theme::Mode;
 use rimelight_ui_kit::toast::{Toast, Tone};
 use shell_glue::{TabHost, Tabs, Toasts, menu_items, start_clock, wire_tabs, wire_window_keys};
+use shell_nav::{NavHost, ShownArea, fill_rail, show_area, wire_nav};
 use slint::{
     CloseRequestResponse, ComponentHandle as _, ModelRc, SharedString, Timer, TimerMode, VecModel,
 };
 
 use crate::generated::{
-    AppWindow, CommandItem, Companion, Icons, Overlays, RailItem, SettingsState, Shell,
+    AppWindow, CastCtl, CommandItem, Companion, Icons, Overlays, RailItem, SettingsState, Shell,
     SidebarItem, SidebarItemKind, WindowCtl,
 };
-use crate::{decks, guides, online, overlay, pages, theme};
+use crate::updates::{self, Updates};
+use crate::{decks, guides, hero_builds, online, overlay, pages, theme};
 
 /// The app's folder under the app data folder: the workspaces, the settings, the keyboard shortcuts and the game's content.
 pub(crate) const APP_FOLDER: &str = "rimelight-companion";
@@ -32,21 +35,17 @@ pub(crate) const APP_FOLDER: &str = "rimelight-companion";
 /// The scheme of a page's copied link: `rimelight-companion://db/items/apple` for `/db/items/apple`.
 const LINK_SCHEME: &str = "rimelight-companion://";
 
-/// The first areas of the rail are the phone's tabs; the rest sit under More.
-const PHONE_TABS: usize = 4;
-
 /// The most pages a search lists.
 const FOUND: usize = 30;
 
 /// The link of `route`, as Copy link writes it.
 fn link_for(route: &str) -> String {
-    format!("{LINK_SCHEME}{}", route.trim_matches('/'))
+    routes::link_for(LINK_SCHEME, route)
 }
 
 /// The route a copied link opens. `None` when `link` isn't one of this app's.
 pub fn route_from_link(link: &str) -> Option<String> {
-    let rest = link.strip_prefix(LINK_SCHEME)?;
-    Some(format!("/{}", rest.trim_matches('/')))
+    routes::route_from_link(LINK_SCHEME, link)
 }
 
 /// The title of `route`. `None` for a route with no page.
@@ -111,6 +110,7 @@ fn header_of(route: &str) -> PageHeader {
 }
 
 rimelight_shell::shell_glue!(crate::generated, CompanionRoutes);
+rimelight_shell::shell_nav!(crate::generated);
 
 /// The window with its tabs. The clock stops when its timer is dropped, so it lives here.
 pub struct AppShell {
@@ -156,6 +156,8 @@ impl TabHost for AppShell {
     fn copy_link(&self, route: &str) {
         match Route::parse(route) {
             Some(Route::Deck(_)) => return decks::copy_code(&self.ui, route),
+            // Only on this computer, so there is no link to it.
+            Some(Route::HeroBuild(_)) => return,
             Some(Route::Build(address) | Route::Guide(_, address)) => {
                 return online::copy_link(&self.ui, &address);
             }
@@ -170,23 +172,16 @@ impl TabHost for AppShell {
     }
 }
 
-/// The rail, the phone's tabs with More, and the areas under More, in the app's language.
-fn fill_rail(ui: &AppWindow) {
+/// The rail's areas, in the app's language.
+fn fill_areas(ui: &AppWindow) {
     let icons = ui.global::<Icons>();
     let item = |label: &str, icon: &str| RailItem {
         label: label.into(),
         icon: icons.invoke_icon_for(icon.into()),
     };
     let areas = Area::ALL.map(|area| item(area.title(pages::language()), area.icon()));
-    let (tabs, more) = areas.split_at(PHONE_TABS);
-    let mut tabs = tabs.to_vec();
-    tabs.push(item(pages::language().pick("More", "Mais"), "ellipsis"));
-    ui.global::<Shell>()
-        .set_tab_items(ModelRc::new(VecModel::from(tabs)));
-    ui.global::<Shell>()
-        .set_more_areas(ModelRc::new(VecModel::from(more.to_vec())));
-    ui.global::<Shell>()
-        .set_rail_items(ModelRc::new(VecModel::from(areas.to_vec())));
+    let more = item(pages::language().pick("More", "Mais"), "ellipsis");
+    fill_rail::<AppShell>(ui, &areas, more);
 }
 
 /// Shows `route` in the window: its title, the area that owns it on the rail, and that area's side bar with the row of the route
@@ -196,15 +191,12 @@ fn show_route(ui: &AppWindow, route: &str) {
         return;
     };
     let shown = usize::try_from(ui.global::<Shell>().get_shell_area()).unwrap_or(0);
-    let (area, selected) = pages::with_library(|library, language| {
+    pages::with_library(|library, language| {
         ui.set_route(route.path().into());
         ui.set_page_title(pages::title(&route).into());
         let area = route.area(library);
         let area = area.unwrap_or(*Area::ALL.get(shown).unwrap_or(&Area::Home));
         let rows = side_bar(area, language);
-        ui.global::<Shell>()
-            .set_sidebar_title(area.title(language).into());
-        ui.global::<Shell>().set_sidebar_icon(area.icon().into());
         let selected = selected_row(&rows, &route, library);
         let rows = rows.into_iter().map(|row| SidebarItem {
             label: row.label.into(),
@@ -212,16 +204,17 @@ fn show_route(ui: &AppWindow, route: &str) {
             kind: SidebarItemKind::Page,
             ..Default::default()
         });
-        ui.global::<Shell>()
-            .set_sidebar_rows(ModelRc::new(VecModel::from(rows.collect::<Vec<_>>())));
-        (area, selected)
+        show_area::<AppShell>(
+            ui,
+            ShownArea {
+                index: Area::ALL.iter().position(|a| *a == area).unwrap_or(0),
+                title: area.title(language),
+                icon: area.icon(),
+                rows: rows.collect(),
+                selected,
+            },
+        );
     });
-    let index = Area::ALL.iter().position(|a| *a == area).unwrap_or(0);
-    ui.global::<Shell>().set_shell_area(index as i32);
-    ui.global::<Shell>()
-        .set_tab_selected(if index < PHONE_TABS { index as i32 } else { -1 });
-    ui.global::<Shell>()
-        .set_sidebar_selected(selected.map_or(-1, |row| row as i32));
 }
 
 /// Fills the palette: the pages of the game that `query` finds, then the app's own pages with it in their name. A row's value is
@@ -318,7 +311,7 @@ fn apply_language(ui: &AppWindow, language: Language) {
     ui.global::<SettingsState>()
         .set_language(language.code().into());
     pages::set_language(ui, language);
-    fill_rail(ui);
+    fill_areas(ui);
 }
 
 /// The status bar clock: local time as HH:MM (24 hours).
@@ -363,6 +356,8 @@ pub struct Start {
     /// A theme for this run in place of the saved one.
     pub theme: Option<Mode>,
     pub version: &'static str,
+    /// New versions of an installed copy.
+    pub updates: Option<Arc<dyn Updates>>,
 }
 
 /// Whether `route` is a page of this app.
@@ -442,7 +437,10 @@ pub fn run(start: Start) -> Result<(), slint::PlatformError> {
     wire_settings(&ui, &shell, &prefs, &mode);
     // The window draws its own frame: the title bar moves, minimises, maximises and closes it.
     rimelight_platform::wire_frame!(ui, WindowCtl);
-    wire_navigation(&ui, &shell);
+    // The title bar's cast button shows the window on a TV.
+    rimelight_platform::wire_cast!(ui, CastCtl);
+    wire_nav(&ui, &shell);
+    wire_links(&ui, &shell);
     wire_tabs(&ui, &shell);
     wire_palette(&ui, &shell);
     wire_window_keys(&ui, crate::keymap::WINDOW_SCOPE, |_| false);
@@ -479,11 +477,13 @@ pub fn run(start: Start) -> Result<(), slint::PlatformError> {
         }
     };
     decks::start(&ui, &folder, retitle());
+    hero_builds::start(&ui, &folder, retitle());
     guides::start(&ui, &folder, retitle());
     online::start(&ui, &server, &folder, retitle());
     overlay::start(&ui, settings.lookup);
     online::set_notices(settings.notices);
     pages::start(&ui, ContentStore::new(&folder, &server), retitle());
+    updates::start(&ui, start.updates);
 
     // The saved workspaces come back as they were. A start page that isn't the focused one opens as a new tab.
     let route = start.route.filter(|route| is_route(route));
@@ -580,71 +580,35 @@ fn wire_settings(ui: &AppWindow, shell: &Rc<AppShell>, prefs: &Rc<Prefs>, mode: 
     state.on_language_picked(move |code| set_language(Language::from_code(&code)));
 }
 
-/// The rail, the side bar, the breadcrumbs, the phone's tabs, and the links in the pages.
-fn wire_navigation(ui: &AppWindow, shell: &Rc<AppShell>) {
-    fn area_at(index: i32) -> Option<Area> {
-        Area::ALL.get(usize::try_from(index).ok()?).copied()
+fn area_at(index: usize) -> Option<Area> {
+    Area::ALL.get(index).copied()
+}
+
+impl NavHost for AppShell {
+    const PHONE_TABS: &'static [usize] = &[0, 1, 2, 3];
+
+    fn open_page(&self, route: &str) {
+        self.navigate(route);
     }
-    /// The route of row `index` of the side bar that is shown.
-    fn row_at(ui: &AppWindow, index: i32) -> Option<String> {
-        let rows = side_bar(
-            area_at(ui.global::<Shell>().get_shell_area())?,
-            pages::language(),
-        );
-        Some(rows.get(usize::try_from(index).ok()?)?.route.path())
+
+    fn area_route(&self, area: usize) -> Option<String> {
+        Some(area_at(area)?.first(pages::language()).path())
     }
-    let open_area = {
-        let weak = Rc::downgrade(shell);
-        Rc::new(move |index: i32| {
-            if let (Some(shell), Some(area)) = (weak.upgrade(), area_at(index)) {
-                shell.navigate(&area.first(pages::language()).path());
-            }
-        })
-    };
-    {
-        let open = open_area.clone();
-        ui.global::<Shell>()
-            .on_rail_activated(move |index| open(index));
+
+    fn row_route(&self, row: usize) -> Option<String> {
+        let shown = usize::try_from(self.ui.global::<Shell>().get_shell_area()).ok()?;
+        let rows = side_bar(area_at(shown)?, pages::language());
+        Some(rows.get(row)?.route.path())
     }
-    {
-        let open = open_area.clone();
-        ui.global::<Shell>()
-            .on_more_area_activated(move |index| open(index + PHONE_TABS as i32));
+
+    fn crumb_route(&self, crumb: usize) -> Option<String> {
+        let crumbs = crumbs_of(&self.tabs().active_route()?);
+        Some(crumbs.get(crumb)?.1.path())
     }
-    let weak = ui.as_weak();
-    ui.global::<Shell>().on_tab_activated(move |index| {
-        if index < PHONE_TABS as i32 {
-            open_area(index);
-        } else if let Some(ui) = weak.upgrade() {
-            ui.global::<Shell>().set_more_view(true);
-            ui.global::<Shell>().set_drawer_open(true);
-        }
-    });
-    let weak = Rc::downgrade(shell);
-    ui.global::<Shell>().on_sidebar_activated(move |index| {
-        if let Some(shell) = weak.upgrade()
-            && let Some(route) = row_at(&shell.ui, index)
-        {
-            shell.navigate(&route);
-        }
-    });
-    let weak = Rc::downgrade(shell);
-    ui.global::<Shell>()
-        .on_sidebar_opened_in_new_tab(move |index| {
-            if let Some(shell) = weak.upgrade()
-                && let Some(route) = row_at(&shell.ui, index)
-            {
-                shell.open_new_tab(&route);
-            }
-        });
-    let weak = Rc::downgrade(shell);
-    ui.global::<Shell>().on_crumb_activated(move |index| {
-        let Some(shell) = weak.upgrade() else { return };
-        let crumbs = crumbs_of(&shell.tabs.active_route().unwrap_or_default());
-        if let Some((_, route)) = usize::try_from(index).ok().and_then(|at| crumbs.get(at)) {
-            shell.navigate(&route.path());
-        }
-    });
+}
+
+/// The links in the pages, and Android's Back.
+fn wire_links(ui: &AppWindow, shell: &Rc<AppShell>) {
     let global = ui.global::<Companion>();
     let weak = Rc::downgrade(shell);
     global.on_open(move |route| {

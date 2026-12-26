@@ -714,3 +714,157 @@ macro_rules! shell_glue {
         }
     };
 }
+
+/// Writes the module `shell_nav`: the rail, the side bar and the breadcrumbs, the same in every app that has a rail. It is
+/// expanded after [`shell_glue!`](crate::shell_glue!), with the same module of Slint types.
+///
+/// - `NavHost`: what an app says about its pages: where an area, a side bar row and a breadcrumb lead.
+/// - `fill_rail`: the rail, the phone's tabs with More, and the areas under More.
+/// - `show_area`: the rail area on screen and its side bar.
+/// - `wire_nav`: answers the rail, phone tab, More, side bar and breadcrumb callbacks of `Shell`.
+///
+/// ```ignore
+/// rimelight_shell::shell_nav!(crate::generated);
+/// use shell_nav::{NavHost, ShownArea, fill_rail, show_area, wire_nav};
+/// ```
+#[macro_export]
+macro_rules! shell_nav {
+    ($($ui:ident)::+) => {
+        pub(crate) mod shell_nav {
+            use ::std::rc::Rc;
+
+            use ::slint::{ComponentHandle as _, ModelRc, VecModel};
+
+            use super::shell_glue::TabHost;
+            use $($ui)::+::{AppWindow, RailItem, Shell, SidebarItem};
+
+            /// The app behind the rail. Areas are named by their place on it.
+            pub(crate) trait NavHost: TabHost {
+                /// The areas with a tab on a phone, in tab order. The others are listed under More.
+                const PHONE_TABS: &'static [usize];
+
+                /// Shows `route` in the focused tab.
+                fn open_page(&self, route: &str);
+
+                /// The page the rail button of `area` opens.
+                fn area_route(&self, area: usize) -> Option<String>;
+
+                /// The page of row `row` of the side bar on screen. `None` for a heading.
+                fn row_route(&self, row: usize) -> Option<String>;
+
+                /// The page the breadcrumb at `crumb` of the focused page leads to.
+                fn crumb_route(&self, crumb: usize) -> Option<String>;
+
+                /// The rail button of an area with no page to open.
+                fn area_without_page(&self, _area: usize) {}
+
+                /// A pick under More.
+                fn pick_more(&self, area: usize) {
+                    self.open_area(area);
+                }
+
+                /// Opens the first page of `area`.
+                fn open_area(&self, area: usize) {
+                    match self.area_route(area) {
+                        Some(route) => self.open_page(&route),
+                        None => self.area_without_page(area),
+                    }
+                }
+            }
+
+            /// The areas under More: every area with no phone tab, in rail order.
+            fn under_more(count: usize, phone: &'static [usize]) -> impl Iterator<Item = usize> {
+                (0..count).filter(move |area| !phone.contains(area))
+            }
+
+            /// Fills the rail with `areas`, the phone's tabs with those of `H::PHONE_TABS` and then `more`, and the More list
+            /// with the other areas.
+            pub(crate) fn fill_rail<H: NavHost>(ui: &AppWindow, areas: &[RailItem], more: RailItem) {
+                let pick = |at: usize| areas.get(at).cloned();
+                let mut tabs: Vec<RailItem> = H::PHONE_TABS.iter().filter_map(|&at| pick(at)).collect();
+                tabs.push(more);
+                let rest: Vec<RailItem> = under_more(areas.len(), H::PHONE_TABS).filter_map(pick).collect();
+                let shell = ui.global::<Shell>();
+                shell.set_rail_items(ModelRc::new(VecModel::from(areas.to_vec())));
+                shell.set_tab_items(ModelRc::new(VecModel::from(tabs)));
+                shell.set_more_areas(ModelRc::new(VecModel::from(rest)));
+            }
+
+            /// An area as the side bar shows it.
+            pub(crate) struct ShownArea<'a> {
+                /// Its place on the rail.
+                pub index: usize,
+                pub title: &'a str,
+                /// A Lucide icon name.
+                pub icon: &'a str,
+                pub rows: Vec<SidebarItem>,
+                /// The row to highlight.
+                pub selected: Option<usize>,
+            }
+
+            /// Puts `area` on screen: its place on the rail and the phone's tabs, and its side bar.
+            pub(crate) fn show_area<H: NavHost>(ui: &AppWindow, area: ShownArea<'_>) {
+                let shell = ui.global::<Shell>();
+                shell.set_shell_area(area.index as i32);
+                let tab = H::PHONE_TABS.iter().position(|&at| at == area.index);
+                shell.set_tab_selected(tab.map_or(-1, |at| at as i32));
+                shell.set_sidebar_title(area.title.into());
+                shell.set_sidebar_icon(area.icon.into());
+                shell.set_sidebar_rows(ModelRc::new(VecModel::from(area.rows)));
+                shell.set_sidebar_selected(area.selected.map_or(-1, |row| row as i32));
+            }
+
+            /// Answers the shell's rail, phone tab, More, side bar and breadcrumb callbacks. They hold `host` weakly. A
+            /// callback names a place from 0; -1 is none.
+            pub(crate) fn wire_nav<H: NavHost>(ui: &AppWindow, host: &Rc<H>) {
+                let shell = ui.global::<Shell>();
+                $crate::shell_on!(shell, host, on_rail_activated, |host, index| {
+                    if let Ok(area) = usize::try_from(index) {
+                        host.open_area(area);
+                    }
+                });
+                let weak = ui.as_weak();
+                $crate::shell_on!(shell, host, on_tab_activated, |host, index| {
+                    let area = usize::try_from(index).ok().and_then(|at| H::PHONE_TABS.get(at));
+                    match area {
+                        Some(&area) => host.open_area(area),
+                        // The tab after the last area is More: it opens the list in the drawer.
+                        None => {
+                            if let Some(ui) = weak.upgrade() {
+                                ui.global::<Shell>().set_more_view(true);
+                                ui.global::<Shell>().set_drawer_open(true);
+                            }
+                        }
+                    }
+                });
+                let weak = ui.as_weak();
+                $crate::shell_on!(shell, host, on_more_area_activated, |host, index| {
+                    let Some(ui) = weak.upgrade() else { return };
+                    let count = ::slint::Model::row_count(&ui.global::<Shell>().get_rail_items());
+                    let area = usize::try_from(index)
+                        .ok()
+                        .and_then(|at| under_more(count, H::PHONE_TABS).nth(at));
+                    if let Some(area) = area {
+                        host.pick_more(area);
+                    }
+                });
+                $crate::shell_on!(shell, host, on_sidebar_activated, |host, index| {
+                    if let Some(route) = usize::try_from(index).ok().and_then(|row| host.row_route(row)) {
+                        host.open_page(&route);
+                    }
+                });
+                // Ctrl+click, Cmd+click or a middle-button click on a row.
+                $crate::shell_on!(shell, host, on_sidebar_opened_in_new_tab, |host, index| {
+                    if let Some(route) = usize::try_from(index).ok().and_then(|row| host.row_route(row)) {
+                        host.open_new_tab(&route);
+                    }
+                });
+                $crate::shell_on!(shell, host, on_crumb_activated, |host, index| {
+                    if let Some(route) = usize::try_from(index).ok().and_then(|at| host.crumb_route(at)) {
+                        host.open_page(&route);
+                    }
+                });
+            }
+        }
+    };
+}

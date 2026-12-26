@@ -1,0 +1,65 @@
+name: Release Rimelight Companion
+
+# Pushing a version tag such as companion-v0.1.0 builds the Windows installer and update package, uploads them to the Companion's
+# update feed and attaches the installer to a GitHub release (the same way as Media and Personal).
+# The tag version (without `companion-v`) must equal `version` in apps/rimelight-companion/apps/desktop/Cargo.toml.
+
+on:
+  push:
+    tags:
+      - "companion-v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-companion
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    name: Windows installer and update package (Companion)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3 (Node 24)
+      - name: Install vpk (Velopack CLI, the version xtask packs with)
+        run: dotnet tool install --global vpk --version $(cargo xtask pack companion vpk-version)
+        shell: pwsh
+      - name: Build and pack
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}" -replace '^companion-v', ''
+          cargo xtask pack companion --version $version
+      - name: Upload to R2 (the Companion update feed)
+        shell: bash
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          out=target/companion-releases
+          dest="s3://rimelight-dot-com/companion/releases/win"
+          endpoint="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          aws s3 sync "$out" "$dest" --endpoint-url "$endpoint" --exclude "*" --include "*.nupkg"
+          aws s3 sync "$out" "$dest" --endpoint-url "$endpoint" --exclude "*" --include "*-Setup.exe" --include "*-Portable.zip"
+          aws s3 sync "$out" "$dest" --endpoint-url "$endpoint" --exclude "*" --include "assets.*.json" --include "RELEASES*"
+          aws s3 sync "$out" "$dest" --endpoint-url "$endpoint" --exclude "*" --include "releases.*.json"
+      - name: Attach the installer to a GitHub Release (download and notes only; updates come from R2)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release create "$GITHUB_REF_NAME" target/companion-releases/RimelightCompanion-win-Setup.exe \
+            --repo "$GITHUB_REPOSITORY" --title "Rimelight Companion $GITHUB_REF_NAME" --generate-notes || \
+          gh release upload "$GITHUB_REF_NAME" target/companion-releases/RimelightCompanion-win-Setup.exe --repo "$GITHUB_REPOSITORY" --clobber

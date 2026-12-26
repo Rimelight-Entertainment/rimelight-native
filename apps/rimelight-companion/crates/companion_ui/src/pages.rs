@@ -9,7 +9,7 @@ use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use companion_core::Language;
-use companion_core::nav::{Area, Route, kind_icon, side_bar};
+use companion_nav::{Area, Route, kind_icon, side_bar};
 use companion_core::notes::{Change, Kind, Notes, Release, Verdict};
 use companion_core::pack::{Block, Library, Page, markdown, plain};
 use companion_core::store::{Content, Store, Update};
@@ -63,6 +63,7 @@ pub fn with_library<T>(f: impl FnOnce(Option<&Library>, Language) -> T) -> T {
 pub fn title(route: &Route) -> String {
     let title = || with_library(|library, language| route.title(library, language));
     let named = crate::decks::name_of(route).or_else(|| crate::guides::name_of(route));
+    let named = named.or_else(|| crate::hero_builds::name_of(route));
     let named = named.or_else(|| crate::online::name_of(route));
     named.unwrap_or_else(title)
 }
@@ -282,6 +283,8 @@ fn kind_of(route: &str) -> &'static str {
         Some(Route::Overlays) => "overlays",
         Some(Route::MyDecks) => "decks",
         Some(Route::Deck(_)) => "deck",
+        Some(Route::HeroBuilds) => "hero-builds",
+        Some(Route::HeroBuild(_)) => "hero-build",
         Some(Route::Later(_)) => "later",
         None => "",
     }

@@ -1,7 +1,6 @@
 // The state Rust drives, as globals so every page reads it without passing properties down.
-import { Choice } from "widgets.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
-import { SelectItem } from "@rimelight_design/generated/structs.slint";
+import { SelectItem, TabStripItem } from "@rimelight_design/generated/structs.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { RecentItem } from "@rimelight_shell/components/recent-list.slint";
 import { ListRow } from "@rimelight_design/generated/structs.slint";
@@ -44,17 +43,51 @@ export struct Thumb {
     selected: bool,
 }
 
-export global Shell {
-    // "home", "image", "audio", "video", "voice", "camera", "settings"
-    in-out property <string> page: "home";
+// One pane of the split view: its place in the page area, the page it shows, and the tabs of its strip. `kind` is "home",
+// "files", "image", "player", "text", "voice" or "camera"; `slot` is the open file's row in Viewer, Player or TextDoc.
+export struct MediaPane {
+    id: int,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    focused: bool,
+    kind: string,
+    slot: int,
+    tabs: [TabStripItem],
+    // -1 while the pane shows Home or Files, which have no tab.
+    active: int,
+    pinned-count: int,
+}
+
+export global MediaShell {
+    // The page with the focus: "home", "files", "image", "audio", "video", "text", "voice" or "camera".
+    in property <string> page: "home";
+    // Its pane's kind and slot: the toolbar and the bottom bar are this page's.
+    in property <string> kind: "home";
+    in property <int> slot: -1;
+    // The panes on screen. With more than one, each has its own tab strip; else the tabs are in the top row.
+    in property <[MediaPane]> panes;
+    in property <bool> split;
+    // Bumped when a page without an editor takes the focus: the window's own keys get the keyboard back.
+    in property <int> keys-serial;
+    // The rows of the menu of the tab that was right-clicked. Rust fills them before the menu opens.
+    in property <[MenuItem]> tab-menu;
+    callback tab-menu-requested(int, int); // the pane's id, the tab
+    callback tab-menu-picked(int, string);
+    callback tab-activated(int, int);
+    callback tab-closed(int, int);
+    // A tab dragged: the pane's id, the tab, then the pointer in the strip and in the page area (px).
+    callback tab-drag-moved(int, int, float, float, float, float);
+    callback tab-drag-dropped(float, float, float, float);
+    // A press on a pane that shows no file, by the pane's id.
+    callback pane-focused(int);
     in property <string> title: "Rimelight Media";
-    // Recent files: all of them (Home), and each tab's kind only (the tab's empty state). Each item's index is its
-    // place in `recents`, which open-recent takes.
+    // Recent files, of the type picked on Home. Each item's index is its place in the whole list, which open-recent takes.
     in property <[RecentItem]> recents;
-    in property <[RecentItem]> recents-image;
-    in property <[RecentItem]> recents-audio;
-    in property <[RecentItem]> recents-video;
-    in property <[RecentItem]> recents-text;
+    // The type picked: "all", "image", "audio", "video" or "text".
+    in property <string> recents-kind: "all";
+    callback pick-recents-kind(string);
     in property <bool> recording;
     in property <string> recording-time;
     in property <bool> drop-hover;
@@ -66,77 +99,117 @@ export global Shell {
     callback rename(string);
     callback open-file();
     callback open-recent(int);
-    // Clears the recent files of one kind ("image", "audio", "video", "text"); "" clears them all.
-    callback clear-recents(string);
+    // Clears the recent files of the type picked.
+    callback clear-recents();
     callback go(string);
+    // A press in the pane showing the file of this kind ("image", "player" or "text") and slot: the pane takes the focus.
+    callback pane-pressed(string, int);
     callback snip(string); // "region", "window", "screen"
     callback record-screen(string); // "region", "window", "screen"
     callback stop-recording();
-    // Back to the empty version of the current tab.
+    // Closes the focused tab (after asking about unsaved changes).
     callback close-tab();
-    // The in-app "Save changes to ...?" question (Text tab). confirm-answer: 0 Save, 1 Don't save, 2 Cancel.
-    in property <bool> confirm-open;
+    // The in-app "Save changes to ...?" question. confirm-answer: 0 Save, 1 Don't save, 2 Cancel.
+    // Bumped for each question.
+    in property <int> confirm-serial;
     in property <string> confirm-name;
-    // The question's wording (app::ask sets them; the defaults are the "Save changes?" question).
+    // The question's wording (app::ask sets them).
     in property <string> confirm-title: "Save changes?";
     in property <string> confirm-detail: "Your changes will be lost if you don't save them.";
     in property <string> confirm-primary: "Save";
     in property <string> confirm-secondary: "Don't save";
     callback confirm-answer(int);
-    // Opens the cast popup (and searches for devices).
-    callback cast();
     callback key(string, bool, bool, bool, bool) -> bool; // text, ctrl (or Cmd), shift, alt, meta; the keymap answers it in Rust
     // Canvas: a new blank picture at once (Ctrl+N or the top bar). preset: 0 window size, 1 1920 x 1080,
     // 2 A4 at 150 dpi; the width and height strings are used only for preset 3 (custom).
     callback new-canvas(int, string, string, bool);
 }
 
-// Casting to a TV or speaker (src/cast.rs): the devices found on the network and the cast in progress.
-export global Cast {
-    in property <[string]> devices;
-    in property <bool> searching;
-    // True once a search has ended, so "nothing found" can be told from "still searching".
-    in property <bool> searched;
-    // The device the file is cast to; empty when not casting.
-    in property <string> casting-to;
-    in property <bool> playing;
-    callback refresh();
-    callback pick(int);
-    callback pause();
-    callback stop();
-    callback system-cast();
+// One open picture or canvas: what changes when it is opened, edited or saved.
+export struct ViewDoc {
+    pic-w: int,
+    pic-h: int,
+    loading: bool,
+    error: string,
+    position: string, // "3 / 27"
+    has-prev: bool,
+    has-next: bool,
+    dirty: bool,
+    show-info: bool,
+    info-name: string,
+    info-detail: string,
+    // "", "crop", "markup", "resize"
+    mode: string,
+    // Width over height of the crop box; 0 means free.
+    crop-aspect: float,
+    // A canvas (a new document with no file yet), and whether its background is transparent.
+    canvas: bool,
+    canvas-transparent: bool,
+    can-undo: bool,
+    can-redo: bool,
+    resize-w: string,
+    resize-h: string,
+    resize-keep: bool,
+    // Animated GIF / WebP.
+    animated: bool,
+    anim-playing: bool,
+    // The type, the size in pixels and the file size, for the status bar.
+    facts-text: string,
+    // The picture is a file (Share and Show in folder need one).
+    can-share: bool,
+    thumbs: [Thumb],
+    comparing: bool,
+    compare-images: [image],
+    // The grid for the comparison: columns and rows.
+    compare-cols: int,
+    compare-rows: int,
+    // Slideshow: moves through the folder's pictures every few seconds, wrapping at the end.
+    slideshow-on: bool,
+}
+
+// What changes while the pointer moves over an open picture: kept apart, so a drag redraws little.
+export struct ViewLive {
+    // Zoom: fit to the window, or `scale` picture pixels per logical pixel.
+    fit: bool,
+    scale: float,
+    pan-x: length,
+    pan-y: length,
+    crop-x: float,
+    crop-y: float,
+    crop-w: float,
+    crop-h: float,
+    marks: [Mark],
+    // The rectangle selection (picture pixels), and the mark picked for moving or resizing.
+    has-sel: bool,
+    sel-x: float,
+    sel-y: float,
+    sel-w: float,
+    sel-h: float,
+    // The picked mark's outline (a path in picture pixels, turned with the mark) and its handles.
+    has-box: bool,
+    box-commands: string,
+    box-handles: [MarkHandle],
+    // The cursor over the picked mark: 0 the tool's own, 1 ew, 2 ns, 3 nwse, 4 nesw, 5 grab (rotate), 6 move.
+    hover-cursor: int,
+    loupe-hex: string,
+    loupe-swatch: color,
+    // Where the text tool is typing (picture pixels); -1 when not typing.
+    text-x: float,
+    text-y: float,
+    frame-text: string,
+    // The fit-to-window scale the stage computes (for the zoom slider and percentage).
+    fit-scale: float,
 }
 
 export global Viewer {
-    in property <image> picture;
-    in property <int> pic-w: 1;
-    in property <int> pic-h: 1;
-    in property <bool> loading;
-    in property <string> error;
-    in property <string> position; // "3 / 27"
-    in property <bool> has-prev;
-    in property <bool> has-next;
-    in property <bool> dirty;
-    in property <bool> show-info;
-    in property <string> info-name;
-    in property <string> info-detail;
+    // The open pictures. A picture keeps its row (its slot) while it is open; a closed one's row is used again. Every
+    // callback that acts on one picture takes its slot first. The three other lists have the same rows.
+    in-out property <[ViewDoc]> docs;
+    in-out property <[ViewLive]> live;
+    in property <[image]> pictures;
+    // The rendered picture the eyedropper's loupe samples.
+    in property <[image]> loupes;
 
-    // Zoom: fit to the window, or `scale` picture pixels per logical pixel.
-    in-out property <bool> fit: true;
-    in-out property <float> scale: 1;
-    in-out property <length> pan-x;
-    in-out property <length> pan-y;
-
-    // "", "crop", "markup", "resize"
-    in-out property <string> mode;
-    in-out property <float> crop-x: 0;
-    in-out property <float> crop-y: 0;
-    in-out property <float> crop-w: 1;
-    in-out property <float> crop-h: 1;
-    // Width over height of the crop box; 0 means free.
-    in-out property <float> crop-aspect: 0;
-
-    in property <[Mark]> marks;
     // Tools: 0 pen, 1 highlighter, 2 arrow, 3 box, 4 text, 5 eraser, 6 ellipse, 7 line, 8 eyedropper, 9 paint bucket,
     // 10 rectangle select, 11 move.
     in-out property <int> tool: 0;
@@ -146,117 +219,68 @@ export global Viewer {
     in-out property <bool> fill-shape;
     // Up to six recent colours, newest first.
     in property <[color]> recent-colours;
-    // A canvas (a new document with no file yet), and whether its background is transparent.
-    in property <bool> canvas;
-    in-out property <bool> canvas-transparent;
     // The canvas size flyout: resize to w x h (strings typed) with the background; a preset: 0 window, 1 1080p, 2 A4.
-    callback canvas-resize(string, string, bool);
-    callback canvas-preset(int);
+    callback canvas-resize(int, string, string, bool);
+    callback canvas-preset(int, int);
     // The eraser: false removes whole marks (object eraser), true paints out markup ink only (pixel eraser).
     in-out property <bool> pixel-eraser: false;
-    // The rectangle selection (picture pixels), and the mark picked for moving or resizing.
-    in property <bool> has-sel;
-    in property <float> sel-x;
-    in property <float> sel-y;
-    in property <float> sel-w;
-    in property <float> sel-h;
-    // The picked mark's outline (a path in picture pixels, turned with the mark) and its handles.
-    in property <bool> has-box;
-    in property <string> box-commands;
-    in property <[MarkHandle]> box-handles;
-    // The cursor over the picked mark: 0 the tool's own, 1 ew, 2 ns, 3 nwse, 4 nesw, 5 grab (rotate), 6 move.
-    in property <int> hover-cursor;
     // The pointer over the markup stage (picture pixels), with no button down: Rust sets the cursor for it.
-    callback mark-hover(float, float);
+    callback mark-hover(int, float, float);
     // The eyedropper's loupe: the pointer over the picture (picture pixels), and the rendered picture it samples.
-    callback loupe-at(float, float);
-    in property <image> loupe-image;
-    in property <string> loupe-hex;
-    in property <color> loupe-swatch;
-    in property <bool> can-undo;
-    in property <bool> can-redo;
-    // Where the text tool is typing (picture pixels); -1 when not typing.
-    in property <float> text-x: -1;
-    in property <float> text-y: -1;
+    callback loupe-at(int, float, float);
     // The text being typed for the text tool (kept here so Rust can commit it on any exit).
     in-out property <string> pending-text;
 
-    in-out property <string> resize-w;
-    in-out property <string> resize-h;
-    in-out property <bool> resize-keep: true;
-
-    callback prev();
-    callback next();
-    callback rotate();
-    callback flip(bool); // true: left-right
-    callback set-mode(string);
-    callback apply-crop();
-    callback crop-preset(float);
-    callback apply-resize();
-    callback resize-edited(bool); // true: width changed
+    callback prev(int);
+    callback next(int);
+    callback rotate(int);
+    callback flip(int, bool); // true: left-right
+    callback set-mode(int, string);
+    callback apply-crop(int);
+    callback crop-preset(int, float);
+    callback apply-resize(int);
+    callback resize-edited(int, bool); // true: width changed
     // Shift was held when a mark's press started: its corner handle keeps the box's proportions.
     in-out property <bool> mark-shift;
-    callback mark-begin(float, float);
-    callback mark-move(float, float);
-    callback mark-end();
-    callback commit-text();
-    callback undo();
-    callback redo();
-    callback clear-marks();
-    callback apply-marks();
-    callback save();
-    callback save-as();
-    callback copy();
-    callback revert();
-    callback toggle-info();
-    callback open-folder();
+    callback mark-begin(int, float, float);
+    callback mark-move(int, float, float);
+    callback mark-end(int);
+    callback commit-text(int);
+    callback undo(int);
+    callback redo(int);
+    callback clear-marks(int);
+    callback apply-marks(int);
+    callback save(int);
+    callback save-as(int);
+    callback copy(int);
+    callback revert(int);
+    callback toggle-info(int);
+    callback open-folder(int);
 
-    // Animated GIF / WebP.
-    in property <bool> animated;
-    in property <bool> anim-playing;
-    in property <string> frame-text;
-    callback anim-toggle();
-    callback anim-step(int);
-    callback save-frame();
+    callback anim-toggle(int);
+    callback anim-step(int, int);
+    callback save-frame(int);
     // Recycle Bin for a file, discard for a snip that was never saved.
-    callback delete-current();
+    callback delete-current(int);
 
-    // Status bar.
-    in property <string> file-type;
-    in property <string> dims-text;
-    in property <string> size-text;
-    // The three above joined with " | " for the status bar.
-    in property <string> facts-text;
-    // The picture is a file (Share and Show in folder need one).
-    in property <bool> can-share;
-    // The fit-to-window scale the stage computes (for the zoom slider and percentage).
-    in-out property <float> fit-scale: 1;
-    callback print();
-    callback share();
+    callback print(int);
+    callback share(int);
 
     // Filmstrip, and side-by-side comparison of the pictures picked in it (Ctrl+click).
     in-out property <bool> filmstrip;
-    in property <[Thumb]> thumbs;
-    in property <bool> comparing;
-    in property <[image]> compare-images;
-    // The grid for the comparison: columns and rows.
-    in property <int> compare-cols: 1;
-    in property <int> compare-rows: 1;
-    callback toggle-filmstrip();
-    callback thumb-clicked(int, bool);
-    callback close-compare();
+    callback toggle-filmstrip(int);
+    callback thumb-clicked(int, int, bool);
+    callback close-compare(int);
 
-    // Slideshow: moves through the folder's pictures every few seconds, wrapping at the end.
-    in property <bool> slideshow-on;
-    callback toggle-slideshow();
+    callback toggle-slideshow(int);
 
     // Markup tools and colours.
-    callback set-tool(int);
-    callback pick-colour(color);
-    callback pick-hex(string);
-    callback crop-selection();
-    callback cut-selection();
-    callback delete-selection();
+    callback set-tool(int, int);
+    callback pick-colour(int, color);
+    callback pick-hex(int, string);
+    callback crop-selection(int);
+    callback cut-selection(int);
+    callback delete-selection(int);
 
     // The colour picker: hue (0 to 360), saturation and value (0 to 1); the colour and pure hue it shows; the hex text.
     in-out property <float> picker-h: 0;
@@ -267,7 +291,7 @@ export global Viewer {
     in-out property <string> picker-hex;
     callback picker-sync();
     callback picker-changed();
-    callback picker-use();
+    callback picker-use(int);
     // The colour picker's model (0 RGB, 1 HSL, 2 OKLCH) and its three fields as text; picker-field(index, text) is
     // a field typed in.
     in-out property <int> picker-model: 0;
@@ -277,109 +301,116 @@ export global Viewer {
     callback picker-field(int, string);
 }
 
-export global Player {
-    in property <image> frame;
-    in property <bool> has-video;
-    in property <bool> playing;
-    in property <float> position; // 0..1
-    // Scrubbing: while the seek bar or the waveform is dragged, scrub-pos is the spot under the pointer, and both show it.
-    in-out property <bool> scrubbing: false;
-    in-out property <float> scrub-pos: 0;
-    in property <string> time-text; // "2:42 / 6:16"
-    in-out property <float> volume: 1;
-    in property <bool> muted;
+// One open song or video.
+export struct PlayDoc {
+    has-video: bool,
+    playing: bool,
+    muted: bool,
     // Repeat: 0 off, 1 once more, 2 forever.
-    in property <int> loop-mode;
-    in property <string> subtitle;
-    in property <[MenuItem]> audio-tracks;
-    in property <[MenuItem]> subtitle-tracks;
-    in property <string> media-title;
-    in property <string> media-detail;
-    // Details panel (Audio and Video tabs): the file name, then the facts as lines of "Label: value".
-    in property <bool> show-info;
-    in property <string> info-name;
-    in property <string> info-detail;
-    callback toggle-info();
-    in property <string> error;
-    in property <bool> buffering;
-    in-out property <bool> trim-mode;
-    in property <float> trim-start: 0;
-    in property <float> trim-end: 1;
-    in property <string> trim-text;
-    in property <bool> exporting;
+    loop-mode: int,
+    audio-tracks: [MenuItem],
+    subtitle-tracks: [MenuItem],
+    media-title: string,
+    media-detail: string,
+    // Details panel (songs and videos): the file name, then the facts as lines of "Label: value".
+    show-info: bool,
+    info-name: string,
+    info-detail: string,
+    error: string,
+    buffering: bool,
+    trim-mode: bool,
+    exporting: bool,
     // Trim edits: undo and redo are possible, and the range differs from the whole file (Discard).
-    in property <bool> can-undo;
-    in property <bool> can-redo;
-    in property <bool> trim-dirty;
-
-    in property <int> video-w: 16;
-    in property <int> video-h: 9;
-    in property <string> speed-text: "1×";
-    in property <[Choice]> speeds;
+    can-undo: bool,
+    can-redo: bool,
+    trim-dirty: bool,
+    video-w: int,
+    video-h: int,
+    speed-text: string,
     // The speed as a number (0.25 to 3), for the speed slider.
-    in property <float> speed-value: 1;
+    speed-value: float,
     // Status bar: codec, bitrate, sample rate, channels, resolution and fps, duration, size.
-    in property <string> meta-text;
+    meta-text: string,
     // Waveform of the sound track: about 300 bar heights (0..1), and whether it is ready.
-    in property <[float]> wave-bars;
-    in property <bool> has-wave;
+    wave-bars: [float],
+    has-wave: bool,
     // Markers saved with the recording (<name>.json): each one's place on the seek bar (0..1) and its label.
-    in property <[float]> marker-ticks;
-    in property <[string]> marker-labels;
+    marker-ticks: [float],
+    marker-labels: [string],
     // Show the waveform as the seek bar too (the trim range always shows it).
-    in-out property <bool> wave-seek: false;
+    wave-seek: bool,
     // Subtitle controls: delay, size, and a picture subtitle placed as fractions of the video.
-    in property <string> sub-delay-text: "0 ms";
-    in property <float> sub-scale: 1;
-    in property <bool> has-sub-picture;
-    in property <image> sub-picture;
-    in property <float> sub-x;
-    in property <float> sub-y;
-    in property <float> sub-w;
-    in property <float> sub-h;
-
-    // Playlist panel (Audio and Video tabs): the files opened together, or the folder's files of the same kind.
+    sub-delay-text: string,
+    sub-scale: float,
+    has-sub-picture: bool,
+    sub-picture: image,
+    sub-x: float,
+    sub-y: float,
+    sub-w: float,
+    sub-h: float,
+    // Playlist panel (songs and videos): the files opened together, or the folder's files of the same kind.
     // The files of the playlist, one row each; the playing file is selected. A pick plays that row.
-    in property <[ListRow]> playlist;
-    in property <bool> playlist-on;
-    in property <bool> has-prev;
-    in property <bool> has-next;
-    callback toggle-playlist();
-    callback play-item(int);
-    callback play-next();
-    callback play-prev();
+    playlist: [ListRow],
+    playlist-on: bool,
     // Continue: the next playlist item plays when one ends.
-    in-out property <bool> auto-next: true;
-    callback toggle-auto-next();
+    auto-next: bool,
+    has-prev: bool,
+    has-next: bool,
+}
 
-    callback toggle-play();
-    callback seek(float);
-    callback seek-preview(float);
-    callback seek-marker(int); // index into marker-ticks
-    callback skip(int); // seconds
-    callback step-frame(bool); // true: the next frame, false: the frame before
-    callback set-volume(float);
-    callback toggle-mute();
-    callback toggle-loop();
-    callback pick-audio(string);
-    callback pick-subtitle(string);
-    callback load-subtitle-file();
-    callback snapshot();
-    callback trim-set(bool); // true: start
-    callback trim-save();
-    callback save-in-place();
-    callback trim-undo();
-    callback trim-redo();
-    callback trim-discard();
-    callback share();
-    callback open-folder();
-    callback pick-speed(int);
-    callback speed-step(int);
-    callback set-speed(float); // 0.25 to 3 (Rust rounds to steps of 0.05)
-    callback trim-drag(bool, float); // true: start; the fraction of the timeline
-    callback trim-restart(); // the start handle was clicked or dragged: play again from the trim start
-    callback sub-delay(int); // change in ms; 0 resets
-    callback sub-size(int); // -1 smaller, +1 larger, 0 resets
+// What changes while a song or a video plays: kept apart, so playing redraws little.
+export struct PlayLive {
+    volume: float,
+    position: float, // 0..1
+    time-text: string, // "2:42 / 6:16"
+    subtitle: string,
+    trim-start: float,
+    trim-end: float,
+    trim-text: string,
+}
+
+export global Player {
+    // The open songs and videos, one row each (see Viewer.docs), and the frame each one shows.
+    in-out property <[PlayDoc]> docs;
+    in-out property <[PlayLive]> live;
+    in property <[image]> frames;
+
+    callback toggle-info(int);
+
+    callback toggle-playlist(int);
+    callback play-item(int, int);
+    callback play-next(int);
+    callback play-prev(int);
+    callback toggle-auto-next(int);
+
+    callback toggle-play(int);
+    callback seek(int, float);
+    callback seek-preview(int, float);
+    callback seek-marker(int, int); // index into marker-ticks
+    callback skip(int, int); // seconds
+    callback step-frame(int, bool); // true: the next frame, false: the frame before
+    callback set-volume(int, float);
+    callback toggle-mute(int);
+    callback toggle-loop(int);
+    callback pick-audio(int, string);
+    callback pick-subtitle(int, string);
+    callback load-subtitle-file(int);
+    // To the Recycle Bin; the next file of the playlist opens.
+    callback delete-current(int);
+    callback snapshot(int);
+    callback trim-set(int, bool); // true: start
+    callback trim-save(int);
+    callback save-in-place(int);
+    callback trim-undo(int);
+    callback trim-redo(int);
+    callback trim-discard(int);
+    callback share(int);
+    callback open-folder(int);
+    callback set-speed(int, float); // 0.25 to 3 (Rust rounds to steps of 0.05)
+    callback trim-drag(int, bool, float); // true: start; the fraction of the timeline
+    callback trim-restart(int); // the start handle was clicked or dragged: play again from the trim start
+    callback sub-delay(int, int); // change in ms; 0 resets
+    callback sub-size(int, int); // -1 smaller, +1 larger, 0 resets
 }
 
 // The camera page (src/cameractl.rs): the live preview, photo or video mode, the timer, the grid, the mirror and the
@@ -488,77 +519,89 @@ export struct JsonRow {
     path: string,
 }
 
-// The Text tab. Rust reads the editor's text on demand (TextDoc.text) and fills the status, preview and tree.
-export global TextDoc {
-    // The editor's text (LF line ends) and the caret (byte offset), from the editor.
-    in-out property <string> text;
-    in-out property <int> caret;
-    in property <bool> has-doc;
-    in property <string> file-name;
-    in property <bool> dirty;
-    in property <bool> markdown;
-    in property <bool> json;
+// One open text file.
+export struct TextFile {
+    file-name: string,
+    dirty: bool,
+    markdown: bool,
+    json: bool,
     // The file type (the toolbar's combo): 0 plain, 1 Markdown, 2 JSON, 3 TOML, 4 YAML, 5 XML, 6 CSV, 7 INI, 8 Log.
-    in-out property <int> kind: 0;
+    kind: int,
     // Bumped by Rust when a new document is made: the editor takes the focus.
-    in property <int> focus-serial: 0;
-    callback set-kind(int);
-    in property <string> status;
+    focus-serial: int,
+    // Where the caret is (a byte offset), for an editor that is made again.
+    caret: int,
     // The line under the tools: a JSON error, a result, or nothing.
-    in property <string> message;
+    message: string,
     // 0 editor only; 1 editor with the preview (Markdown) or the tree (JSON) beside it; 2 preview only (Markdown).
-    in-out property <int> view: 0;
-    in-out property <bool> word-wrap: true;
-    in property <[MdBlock]> md-blocks;
-    in property <[JsonRow]> json-rows;
+    view: int,
+    md-blocks: [MdBlock],
+    json-rows: [JsonRow],
     // The find bar.
-    in-out property <bool> find-open: false;
-    in property <string> find-status;
+    find-open: bool,
+    find-status: string,
     // A selection the find tools set (sel-serial changes each time, so the editor applies it again).
-    in property <int> sel-start;
-    in property <int> sel-end;
-    in property <int> sel-serial;
+    sel-start: int,
+    sel-end: int,
+    sel-serial: int,
     // The editor's syntax colours (highlight.rs): one layer per kind, each a monospace copy of the text with only that
     // kind showing. hl-on is off while the text is being typed (the layers would not match it), and for plain or big files.
-    in property <bool> hl-on: false;
-    in property <[color]> hl-colours;
+    hl-on: bool,
+    hl-colours: [color],
+    hl-texts: [string],
+    // A code file (a kind highlight.rs knows, and not too big): the editor does not wrap, so the colour layers line up.
+    code-file: bool,
+    // The Details panel (the info button): its name and facts, filled in by Rust (textctl.rs).
+    show-info: bool,
+    info-name: string,
+    info-detail: string,
+    // Undo and redo of the text (Rust keeps the history); Share sends the saved file.
+    can-undo: bool,
+    can-redo: bool,
+}
+
+// What changes at each key press in a text file.
+export struct TextLive {
+    status: string,
+    // The text up to the caret, with a mark after it: the editor lays it out to scroll the caret into view.
+    caret-prefix: string,
+}
+
+export global TextDoc {
+    // The open text files, one row each (see Viewer.docs), and the text of each (LF line ends), which its editor writes.
+    in-out property <[TextFile]> docs;
+    in property <[TextLive]> live;
+    in-out property <[string]> texts;
+
+    callback set-kind(int, int);
+    in-out property <bool> word-wrap: true;
     in-out property <int> text-font: 0;
     callback set-text-font(int);
-    in property <[string]> hl-texts;
-    // A code file (a kind highlight.rs knows, and not too big): the editor does not wrap, so the colour layers line up.
-    in property <bool> code-file: false;
-    // The text up to the caret, with a mark after it: the editor lays it out to scroll the caret into view.
-    in property <string> caret-prefix;
-    // The Details panel (the info button): its name and facts, filled in by Rust (textctl.rs).
-    in-out property <bool> show-info;
-    in property <string> info-name;
-    in property <string> info-detail;
-    callback toggle-info();
+    callback toggle-info(int);
 
-    callback caret-moved(int);
-    callback edited();
+    callback caret-moved(int, int);
+    callback edited(int);
     // Tab in the editor: inserts a tab at the caret (or over the selection; the two byte offsets are the caret and the anchor).
-    callback insert-tab(int, int);
-    callback save();
-    callback save-as();
+    callback insert-tab(int, int, int);
+    callback save(int);
+    callback save-as(int);
     callback new-doc();
-    callback revert(); // reload the file from disk, dropping the changes
-    // Undo and redo of the text (Rust keeps the history); Share sends the saved file.
-    in property <bool> can-undo;
-    in property <bool> can-redo;
-    callback undo();
-    callback redo();
-    callback share();
-    callback open-folder();
-    callback format-json(int); // 2 or 4 spaces
-    callback minify-json();
-    callback validate-json();
-    callback sort-json();
-    callback toggle-node(string);
-    callback find-next(string);
-    callback find-prev(string);
-    callback replace-one(string, string);
-    callback replace-all(string, string);
+    callback revert(int); // reload the file from disk, dropping the changes
+    callback undo(int);
+    callback redo(int);
+    callback share(int);
+    // To the Recycle Bin; its tab closes.
+    callback delete-current(int);
+    callback open-folder(int);
+    callback format-json(int, int); // 2 or 4 spaces
+    callback minify-json(int);
+    callback validate-json(int);
+    callback sort-json(int);
+    callback toggle-node(int, string);
+    callback find-next(int, string);
+    callback find-prev(int, string);
+    callback replace-one(int, string, string);
+    callback replace-all(int, string, string);
     // A link clicked in the Markdown preview: opened with the system.
     callback open-link(string);
 }

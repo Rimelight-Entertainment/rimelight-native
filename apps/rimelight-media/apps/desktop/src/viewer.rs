@@ -1,16 +1,19 @@
 //! The picture page: open (in the background), browse the folder, zoom, crop, rotate, flip, resize, markup and save.
-//! The canvas (Ctrl+N) is a new blank picture with no file: it uses the same markup engine.
+//! The canvas (Ctrl+N) is a new blank picture with no file: it uses the same markup engine. Each open picture has a tab and
+//! a `Pic`: its state, and its row (slot) in the lists the window draws.
 
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, VecModel};
 
-use crate::app::{App, go, post, remember, toast, update_title, with_app};
+use crate::app::{self, App, post, remember, toast, update_title, with_app};
 use crate::files;
 use crate::picture;
 use crate::ui;
+use media_nav::Route;
 use rimelight_keymap::Chord;
 use rimelight_picture::{Mark, Picture};
 use rimelight_ui_kit::toast::Tone;
@@ -213,9 +216,6 @@ fn resized(origin: &Mark, hx: i8, hy: i8, dx: f32, dy: f32, keep: bool) -> Mark 
     m
 }
 
-/// The action waiting for the answer to the in-app question about unsaved canvas changes.
-type Then = Box<dyn FnOnce(&Rc<App>)>;
-
 #[derive(Default)]
 pub struct ViewState {
     pub path: Option<PathBuf>,
@@ -226,6 +226,8 @@ pub struct ViewState {
     original: Option<Picture>,
     pic: Option<Picture>,
     folder: Vec<PathBuf>,
+    /// `folder` is the pictures opened together, not the whole folder: browsing keeps the list.
+    is_set: bool,
     index: usize,
     marks: Vec<Mark>,
     /// The marks before each markup change (Undo) and the ones taken back (Redo), newest last.
@@ -260,18 +262,17 @@ pub struct ViewState {
     grab: Option<Grab>,
     /// The hand tool's drag on empty space: the press (picture space) and the pan it started from.
     pan_grab: Option<(f32, f32, f32, f32)>,
-    /// Up to six recent colours, newest first.
-    recent: Vec<[u8; 4]>,
     /// Slint images of the picture marks (made once per picture, kept while the mark exists).
     mark_images: Vec<(Arc<Picture>, slint::Image)>,
     /// The eyedropper's picture: the rendered picture (marks burned in), flattened once when the tool is up and the
     /// picture or marks change, with its Slint image for the loupe. None when the eyedropper is not up.
     loupe: Option<(Picture, slint::Image)>,
-    /// What to do after the in-app question about unsaved canvas changes.
-    pending: Option<Then>,
     /// The slideshow: running (on) and the timer that moves on to the next picture every SLIDESHOW_SECS.
     slideshow: bool,
     slideshow_timer: slint::Timer,
+    /// The committed pixel eraser strokes last burned into the picture (their count and point total), and whether the
+    /// picture shows that composite now.
+    erased: Cell<((usize, usize), bool)>,
 }
 
 /// Seconds each picture stays on screen in the slideshow.
@@ -307,19 +308,227 @@ fn push_history(s: &mut ViewState, pic: Picture) {
 /// Paint bucket: how far a pixel's colour may differ from the seed's (per channel).
 const FILL_TOLERANCE: u8 = 16;
 
-fn viewer(app: &Rc<App>) -> ui::Viewer<'_> {
+/// The tools and colours, shared by every open picture.
+fn tools(app: &Rc<App>) -> ui::Viewer<'_> {
     app.ui.global::<ui::Viewer>()
 }
 
+/// One open picture: the app, its row (slot) in the window's lists, and its state.
+#[derive(Clone)]
+pub struct Pic {
+    app: Rc<App>,
+    pub slot: usize,
+    pub view: Rc<RefCell<ViewState>>,
+}
+
+impl std::ops::Deref for Pic {
+    type Target = Rc<App>;
+
+    fn deref(&self) -> &Rc<App> {
+        &self.app
+    }
+}
+
+/// The picture in `slot`, if one is open there.
+pub fn pic(app: &Rc<App>, slot: usize) -> Option<Pic> {
+    let view = app.pics.borrow().get(slot)?.clone()?;
+    Some(Pic {
+        app: Rc::clone(app),
+        slot,
+        view,
+    })
+}
+
+/// Every open picture.
+pub fn pics(app: &Rc<App>) -> Vec<Pic> {
+    let count = app.pics.borrow().len();
+    (0..count).filter_map(|slot| pic(app, slot)).collect()
+}
+
+/// Runs `f` on the picture in `slot`, if it is still open (UI thread only).
+fn with_pic(slot: i32, f: impl FnOnce(&Pic)) {
+    with_app(|a| {
+        if let Some(pic) = pic(a, slot.max(0) as usize) {
+            f(&pic);
+        }
+    });
+}
+
+/// As `with_pic`, for a click in the picture's pane or in its toolbar: the pane takes the focus first.
+fn act(slot: i32, f: impl FnOnce(&Pic)) {
+    with_pic(slot, |pic| {
+        app::focus_page(pic, Route::Image(pic.slot));
+        f(pic);
+    });
+}
+
+/// The window's row of one open picture. Everything else of the `Viewer` global is reached through it too.
+struct ViewRow<'a> {
+    all: ui::Viewer<'a>,
+    slot: usize,
+}
+
+impl<'a> std::ops::Deref for ViewRow<'a> {
+    type Target = ui::Viewer<'a>;
+
+    fn deref(&self) -> &ui::Viewer<'a> {
+        &self.all
+    }
+}
+
+impl ViewRow<'_> {
+    ui::row_fields! { get_docs:
+        get get_pic_w pic_w: i32;
+        set set_pic_w pic_w: i32;
+        get get_pic_h pic_h: i32;
+        set set_pic_h pic_h: i32;
+        set set_loading loading: bool;
+        set set_error error: SharedString;
+        set set_position position: SharedString;
+        set set_has_prev has_prev: bool;
+        set set_has_next has_next: bool;
+        get get_dirty dirty: bool;
+        set set_dirty dirty: bool;
+        get get_show_info show_info: bool;
+        set set_show_info show_info: bool;
+        set set_info_name info_name: SharedString;
+        set set_info_detail info_detail: SharedString;
+        get get_mode mode: SharedString;
+        set set_crop_aspect crop_aspect: f32;
+        set set_canvas canvas: bool;
+        set set_canvas_transparent canvas_transparent: bool;
+        set set_can_undo can_undo: bool;
+        set set_can_redo can_redo: bool;
+        get get_resize_w resize_w: SharedString;
+        set set_resize_w resize_w: SharedString;
+        get get_resize_h resize_h: SharedString;
+        set set_resize_h resize_h: SharedString;
+        get get_resize_keep resize_keep: bool;
+        get get_animated animated: bool;
+        set set_animated animated: bool;
+        set set_anim_playing anim_playing: bool;
+        set set_facts_text facts_text: SharedString;
+        set set_can_share can_share: bool;
+        set set_thumbs thumbs: ModelRc<ui::Thumb>;
+        get get_comparing comparing: bool;
+        set set_comparing comparing: bool;
+        get get_compare_images compare_images: ModelRc<slint::Image>;
+        set set_compare_images compare_images: ModelRc<slint::Image>;
+        set set_compare_cols compare_cols: i32;
+        set set_compare_rows compare_rows: i32;
+        set set_slideshow_on slideshow_on: bool;
+    }
+
+    ui::row_fields! { get_live:
+        get get_fit fit: bool;
+        set set_fit fit: bool;
+        get get_scale scale: f32;
+        set set_scale scale: f32;
+        get get_pan_x pan_x: f32;
+        set set_pan_x pan_x: f32;
+        get get_pan_y pan_y: f32;
+        set set_pan_y pan_y: f32;
+        get get_crop_x crop_x: f32;
+        set set_crop_x crop_x: f32;
+        get get_crop_y crop_y: f32;
+        set set_crop_y crop_y: f32;
+        get get_crop_w crop_w: f32;
+        set set_crop_w crop_w: f32;
+        get get_crop_h crop_h: f32;
+        set set_crop_h crop_h: f32;
+        set set_marks marks: ModelRc<ui::Mark>;
+        set set_has_sel has_sel: bool;
+        set set_sel_x sel_x: f32;
+        set set_sel_y sel_y: f32;
+        set set_sel_w sel_w: f32;
+        set set_sel_h sel_h: f32;
+        set set_has_box has_box: bool;
+        set set_box_commands box_commands: SharedString;
+        set set_box_handles box_handles: ModelRc<ui::MarkHandle>;
+        get get_hover_cursor hover_cursor: i32;
+        set set_hover_cursor hover_cursor: i32;
+        set set_loupe_hex loupe_hex: SharedString;
+        set set_loupe_swatch loupe_swatch: slint::Color;
+        set set_text_x text_x: f32;
+        set set_text_y text_y: f32;
+        set set_frame_text frame_text: SharedString;
+        get get_fit_scale fit_scale: f32;
+    }
+
+    fn set_picture(&self, picture: slint::Image) {
+        self.all.get_pictures().set_row_data(self.slot, picture);
+    }
+
+    fn set_loupe_image(&self, picture: slint::Image) {
+        self.all.get_loupes().set_row_data(self.slot, picture);
+    }
+}
+
+fn viewer(app: &Pic) -> ViewRow<'_> {
+    ViewRow {
+        all: tools(app),
+        slot: app.slot,
+    }
+}
+
+/// The rows of a picture that has just been opened, or closed.
+fn reset_rows(app: &Rc<App>, slot: usize) {
+    let v = tools(app);
+    v.get_docs().set_row_data(
+        slot,
+        ui::ViewDoc {
+            pic_w: 1,
+            pic_h: 1,
+            resize_keep: true,
+            compare_cols: 1,
+            compare_rows: 1,
+            ..Default::default()
+        },
+    );
+    v.get_live().set_row_data(
+        slot,
+        ui::ViewLive {
+            fit: true,
+            scale: 1.0,
+            fit_scale: 1.0,
+            crop_w: 1.0,
+            crop_h: 1.0,
+            text_x: -1.0,
+            text_y: -1.0,
+            ..Default::default()
+        },
+    );
+    v.get_pictures().set_row_data(slot, slint::Image::default());
+    v.get_loupes().set_row_data(slot, slint::Image::default());
+}
+
+/// A new, empty picture: it has no tab yet (app::show opens one).
+fn add(app: &Rc<App>) -> Pic {
+    let v = tools(app);
+    let (slot, added) = app::take_slot(&app.pics);
+    if added {
+        app::push_row(&v.get_docs());
+        app::push_row(&v.get_live());
+        app::push_row(&v.get_pictures());
+        app::push_row(&v.get_loupes());
+    }
+    reset_rows(app, slot);
+    pic(app, slot).expect("the slot was just filled")
+}
+
 pub fn wire(app: &Rc<App>) {
-    let v = viewer(app);
-    v.on_prev(|| with_app(|a| step(a, -1)));
-    v.on_next(|| with_app(|a| step(a, 1)));
-    v.on_rotate(|| with_app(|a| edit(a, rimelight_picture::rotate_cw)));
-    v.on_flip(|lr| with_app(move |a| edit(a, move |p| rimelight_picture::flip(p, lr))));
-    v.on_set_mode(|m| with_app(|a| set_mode(a, &m)));
-    v.on_apply_crop(|| {
-        with_app(|a| {
+    let v = tools(app);
+    v.on_prev(|slot| act(slot, |a| step(a, -1)));
+    v.on_next(|slot| act(slot, |a| step(a, 1)));
+    v.on_rotate(|slot| act(slot, |a| edit(a, rimelight_picture::rotate_cw)));
+    v.on_flip(|slot, lr| {
+        act(slot, move |a| {
+            edit(a, move |p| rimelight_picture::flip(p, lr))
+        })
+    });
+    v.on_set_mode(|slot, m| act(slot, |a| set_mode(a, &m)));
+    v.on_apply_crop(|slot| {
+        act(slot, |a| {
             let v = viewer(a);
             let (x, y, w, h) = (
                 v.get_crop_x(),
@@ -331,10 +540,10 @@ pub fn wire(app: &Rc<App>) {
             set_mode(a, "");
         })
     });
-    v.on_crop_preset(|aspect| with_app(move |a| crop_preset(a, aspect)));
-    v.on_resize_edited(|width_changed| with_app(move |a| resize_edited(a, width_changed)));
-    v.on_apply_resize(|| {
-        with_app(|a| {
+    v.on_crop_preset(|slot, aspect| act(slot, move |a| crop_preset(a, aspect)));
+    v.on_resize_edited(|slot, width_changed| act(slot, move |a| resize_edited(a, width_changed)));
+    v.on_apply_resize(|slot| {
+        act(slot, |a| {
             let v = viewer(a);
             let (Ok(w), Ok(h)) = (
                 v.get_resize_w().trim().parse::<u32>(),
@@ -355,22 +564,22 @@ pub fn wire(app: &Rc<App>) {
             set_mode(a, "");
         })
     });
-    v.on_mark_begin(|x, y| with_app(move |a| mark_begin(a, x, y)));
-    v.on_mark_move(|x, y| with_app(move |a| mark_move(a, x, y)));
-    v.on_mark_end(|| with_app(mark_end));
-    v.on_mark_hover(|x, y| with_app(move |a| mark_hover(a, x, y)));
-    v.on_loupe_at(|x, y| with_app(move |a| loupe_at(a, x, y)));
-    v.on_commit_text(|| with_app(commit_text));
-    v.on_undo(|| with_app(undo));
-    v.on_redo(|| with_app(redo));
-    v.on_print(|| with_app(print));
-    v.on_share(|| with_app(share));
-    v.on_toggle_filmstrip(|| with_app(toggle_filmstrip));
-    v.on_toggle_slideshow(|| with_app(slideshow_toggle));
-    v.on_thumb_clicked(|i, add| with_app(move |a| thumb_clicked(a, i as usize, add)));
-    v.on_close_compare(|| with_app(close_compare));
-    v.on_clear_marks(|| {
-        with_app(|a| {
+    v.on_mark_begin(|slot, x, y| act(slot, move |a| mark_begin(a, x, y)));
+    v.on_mark_move(|slot, x, y| with_pic(slot, move |a| mark_move(a, x, y)));
+    v.on_mark_end(|slot| with_pic(slot, mark_end));
+    v.on_mark_hover(|slot, x, y| with_pic(slot, move |a| mark_hover(a, x, y)));
+    v.on_loupe_at(|slot, x, y| with_pic(slot, move |a| loupe_at(a, x, y)));
+    v.on_commit_text(|slot| act(slot, commit_text));
+    v.on_undo(|slot| act(slot, undo));
+    v.on_redo(|slot| act(slot, redo));
+    v.on_print(|slot| act(slot, print));
+    v.on_share(|slot| act(slot, share));
+    v.on_toggle_filmstrip(|slot| act(slot, |a| toggle_filmstrip(a)));
+    v.on_toggle_slideshow(|slot| act(slot, slideshow_toggle));
+    v.on_thumb_clicked(|slot, i, add| act(slot, move |a| thumb_clicked(a, i as usize, add)));
+    v.on_close_compare(|slot| act(slot, close_compare));
+    v.on_clear_marks(|slot| {
+        act(slot, |a| {
             let mut s = a.view.borrow_mut();
             if !s.marks.is_empty() {
                 snap_marks(&mut s);
@@ -382,8 +591,8 @@ pub fn wire(app: &Rc<App>) {
             refresh_marks(a);
         })
     });
-    v.on_apply_marks(|| {
-        with_app(|a| {
+    v.on_apply_marks(|slot| {
+        act(slot, |a| {
             let marks = std::mem::take(&mut a.view.borrow_mut().marks);
             if !marks.is_empty() {
                 let on_canvas = a.view.borrow().canvas;
@@ -395,30 +604,36 @@ pub fn wire(app: &Rc<App>) {
             set_mode(a, "");
         })
     });
-    v.on_set_tool(|t| with_app(move |a| set_tool(a, t)));
-    v.on_pick_colour(|c| with_app(move |a| pick_colour(a, [c.red(), c.green(), c.blue(), 255])));
-    v.on_pick_hex(|t: SharedString| with_app(move |a| pick_hex(a, &t)));
+    v.on_set_tool(|slot, t| act(slot, move |a| set_tool(a, t)));
+    v.on_pick_colour(|slot, c| {
+        act(slot, move |a| {
+            pick_colour(a, [c.red(), c.green(), c.blue(), 255])
+        })
+    });
+    v.on_pick_hex(|slot, t: SharedString| act(slot, move |a| pick_hex(a, &t)));
     v.on_picker_sync(|| with_app(picker_sync));
     v.on_picker_changed(|| with_app(picker_show));
-    v.on_picker_use(|| with_app(picker_use));
+    v.on_picker_use(|slot| act(slot, |a| picker_use(a)));
     v.on_picker_field(|i, t: SharedString| {
         with_app(move |a| picker_field(a, i.max(0) as usize, &t))
     });
-    v.on_canvas_resize(|w: SharedString, h: SharedString, transparent: bool| {
-        with_app(move |a| canvas_resize_typed(a, &w, &h, transparent));
-    });
-    v.on_canvas_preset(|p| with_app(move |a| canvas_preset(a, p)));
-    v.on_crop_selection(|| with_app(crop_selection));
-    v.on_cut_selection(|| with_app(|a| remove_selection(a, true)));
-    v.on_delete_selection(|| with_app(|a| remove_selection(a, false)));
-    v.on_save(|| with_app(save));
-    v.on_save_as(|| with_app(save_as));
-    v.on_copy(|| with_app(copy));
-    v.on_revert(|| {
-        with_app(|a| {
+    v.on_canvas_resize(
+        |slot, w: SharedString, h: SharedString, transparent: bool| {
+            act(slot, move |a| canvas_resize_typed(a, &w, &h, transparent));
+        },
+    );
+    v.on_canvas_preset(|slot, p| act(slot, move |a| canvas_preset(a, p)));
+    v.on_crop_selection(|slot| act(slot, crop_selection));
+    v.on_cut_selection(|slot| act(slot, |a| remove_selection(a, true)));
+    v.on_delete_selection(|slot| act(slot, |a| remove_selection(a, false)));
+    v.on_save(|slot| act(slot, save));
+    v.on_save_as(|slot| act(slot, save_as));
+    v.on_copy(|slot| act(slot, copy));
+    v.on_revert(|slot| {
+        act(slot, |a| {
             // The X on a canvas closes it (after the in-app question when it has changes); a picture reverts its edits.
             if a.view.borrow().canvas {
-                settle_canvas(a, close);
+                settle(a, close);
                 return;
             }
             // The picture as opened: kept aside, else the oldest Undo step, else the picture showing (see `original`).
@@ -446,34 +661,75 @@ pub fn wire(app: &Rc<App>) {
             }
         })
     });
-    v.on_toggle_info(|| with_app(|a| viewer(a).set_show_info(!viewer(a).get_show_info())));
-    v.on_anim_toggle(|| with_app(anim_toggle));
-    v.on_anim_step(|d| with_app(move |a| anim_step(a, d)));
-    v.on_save_frame(|| with_app(save_frame));
-    v.on_delete_current(|| with_app(delete_current));
-    v.on_open_folder(|| {
-        with_app(|a| {
+    v.on_toggle_info(|slot| {
+        act(slot, |a| {
+            viewer(a).set_show_info(!viewer(a).get_show_info())
+        })
+    });
+    v.on_anim_toggle(|slot| act(slot, anim_toggle));
+    v.on_anim_step(|slot, d| act(slot, move |a| anim_step(a, d)));
+    v.on_save_frame(|slot| act(slot, save_frame));
+    v.on_delete_current(|slot| act(slot, delete_current));
+    v.on_open_folder(|slot| {
+        act(slot, |a| {
             if let Some(p) = a.view.borrow().path.clone() {
                 files::reveal(&p);
             }
         })
     });
     app.ui
-        .global::<ui::Shell>()
+        .global::<ui::MediaShell>()
         .on_new_canvas(|preset, w, h, transparent| {
             with_app(move |a| new_canvas(a, preset, &w, &h, transparent));
         });
 }
 
-/// Opens a picture file: the folder list is built at once, the pixels arrive from a worker thread.
+/// Opens a picture file in a tab of its own, or goes to the tab that has it.
 pub fn open(app: &Rc<App>, path: &Path) {
-    open_with(app, path, None);
+    open_new(app, path, None);
 }
 
-/// Opens several pictures at once: the filmstrip shows only them, in the order given.
+/// Opens several pictures at once, in one tab: the filmstrip shows only them, in the order given.
 pub fn open_set(app: &Rc<App>, paths: &[PathBuf]) {
     if let Some(first) = paths.first() {
-        open_with(app, first, Some(paths.to_vec()));
+        open_new(app, first, Some(paths.to_vec()));
+    }
+}
+
+fn open_new(app: &Rc<App>, path: &Path, set: Option<Vec<PathBuf>>) {
+    let opened = pics(app)
+        .into_iter()
+        .find(|p| p.view.borrow().path.as_deref() == Some(path));
+    let pic = match opened {
+        // The file is open: its tab comes to the front, with its unsaved changes. A new set is shown in it.
+        Some(pic) => {
+            if let Some(set) = set {
+                pic.view.borrow_mut().is_set = true;
+                set_folder(&pic, path, set);
+                update_position(&pic);
+            }
+            pic
+        }
+        None => {
+            let pic = add(app);
+            open_with(&pic, path, set);
+            pic
+        }
+    };
+    app::show(app, Route::Image(pic.slot));
+}
+
+/// The list of pictures that Next, Previous and the filmstrip walk, and the place of `path` in it.
+fn set_folder(app: &Pic, path: &Path, folder: Vec<PathBuf>) {
+    let mut s = app.view.borrow_mut();
+    s.index = folder.iter().position(|p| p == path).unwrap_or(0);
+    if s.folder != folder {
+        // A new list of pictures: the filmstrip makes its thumbnails again.
+        s.thumbs = None;
+        s.thumbs_dir = None;
+        s.thumbs_gen = app::next_ticket();
+        s.picked.clear();
+        s.folder = folder;
     }
 }
 
@@ -507,33 +763,24 @@ fn clear_markup(s: &mut ViewState) {
 }
 
 /// A canvas with changes not saved yet.
-pub fn canvas_unsaved(app: &Rc<App>) -> bool {
+pub fn canvas_unsaved(app: &Pic) -> bool {
     let s = app.view.borrow();
     s.canvas && (viewer(app).get_dirty() || !s.marks.is_empty() || s.drawing.is_some())
 }
 
-fn open_with(app: &Rc<App>, path: &Path, set: Option<Vec<PathBuf>>) {
-    if canvas_unsaved(app) {
-        let (p, set) = (path.to_path_buf(), set);
-        settle_canvas(app, move |a| open_with(a, &p, set));
-        return;
-    }
-    let folder = set.unwrap_or_else(|| files::sibling_pictures(path));
-    let index = folder.iter().position(|p| p == path).unwrap_or(0);
+/// Loads a picture file into this tab: the folder list is built at once, the pixels arrive from a worker thread.
+fn open_with(app: &Pic, path: &Path, set: Option<Vec<PathBuf>>) {
+    app.view.borrow_mut().is_set = set.is_some();
+    set_folder(
+        app,
+        path,
+        set.unwrap_or_else(|| files::sibling_pictures(path)),
+    );
     let generation = {
         let mut s = app.view.borrow_mut();
-        if s.folder != folder {
-            // A new list of pictures: the filmstrip makes its thumbnails again.
-            s.thumbs = None;
-            s.thumbs_dir = None;
-            s.thumbs_gen += 1;
-            s.picked.clear();
-        }
-        s.generation += 1;
+        s.generation = app::next_ticket();
         s.canvas = false;
         s.path = Some(path.to_path_buf());
-        s.folder = folder;
-        s.index = index;
         s.pic = None;
         s.original = None;
         clear_markup(&mut s);
@@ -556,7 +803,8 @@ fn open_with(app: &Rc<App>, path: &Path, set: Option<Vec<PathBuf>>) {
     v.set_info_name(files::file_name(path).into());
     update_position(app);
     refresh_marks(app);
-    go(app, "image");
+    update_title(app);
+    let slot = app.slot as i32;
     let p = path.to_path_buf();
     std::thread::spawn(move || {
         let animation = rimelight_picture::load_animation(&p);
@@ -564,41 +812,40 @@ fn open_with(app: &Rc<App>, path: &Path, set: Option<Vec<PathBuf>>) {
             Some(anim) => Ok(anim.frames[0].0.clone()),
             None => rimelight_picture::load(&p),
         };
-        post(move |a| {
-            if a.view.borrow().generation != generation {
-                return;
-            }
-            viewer(a).set_loading(false);
-            match result {
-                Ok(pic) => {
-                    {
-                        let mut s = a.view.borrow_mut();
-                        s.original = None;
-                        s.pic = Some(pic);
+        post(move |_| {
+            with_pic(slot, |a| {
+                if a.view.borrow().generation != generation {
+                    return;
+                }
+                viewer(a).set_loading(false);
+                match result {
+                    Ok(pic) => {
+                        {
+                            let mut s = a.view.borrow_mut();
+                            s.original = None;
+                            s.pic = Some(pic);
+                        }
+                        show_picture(a, true);
+                        if let Some(anim) = animation {
+                            start_anim(a, anim);
+                        }
                     }
-                    show_picture(a, true);
-                    if let Some(anim) = animation {
-                        start_anim(a, anim);
+                    Err(e) => {
+                        viewer(a).set_picture(slint::Image::default());
+                        viewer(a).set_error(format!("This picture can't be shown.\n{e}").into());
                     }
                 }
-                Err(e) => {
-                    viewer(a).set_picture(slint::Image::default());
-                    viewer(a).set_error(format!("This picture can't be shown.\n{e}").into());
-                }
-            }
+            });
         });
     });
 }
 
-/// Shows a picture that isn't a file yet (a fresh snip). `path` is where it was saved, if it was.
+/// Shows a picture that isn't a file yet (a fresh snip), in a new tab. `path` is where it was saved, if it was.
 pub fn open_picture(app: &Rc<App>, pic: Picture, path: Option<PathBuf>) {
-    if canvas_unsaved(app) {
-        settle_canvas(app, move |a| open_picture(a, pic, path));
-        return;
-    }
+    let app = &add(app);
     {
         let mut s = app.view.borrow_mut();
-        s.generation += 1;
+        s.generation = app::next_ticket();
         s.canvas = false;
         s.folder = path
             .as_ref()
@@ -636,13 +883,13 @@ pub fn open_picture(app: &Rc<App>, pic: Picture, path: Option<PathBuf>) {
     update_position(app);
     refresh_marks(app);
     show_picture(app, true);
-    go(app, "image");
+    app::show(app, Route::Image(app.slot));
     if let Some(p) = &path {
         remember(app, p);
     }
 }
 
-fn show_picture(app: &Rc<App>, fresh: bool) {
+fn show_picture(app: &Pic, fresh: bool) {
     let s = app.view.borrow();
     let Some(pic) = s.pic.as_ref() else { return };
     let v = viewer(app);
@@ -663,14 +910,11 @@ fn show_picture(app: &Rc<App>, fresh: bool) {
     } else {
         String::new()
     };
-    let facts: Vec<String> = [file_type.clone(), dims.clone(), size.clone()]
+    let facts: Vec<String> = [file_type, dims, size]
         .into_iter()
         .filter(|f| !f.is_empty())
         .collect();
     v.set_facts_text(facts.join("  |  ").into());
-    v.set_dims_text(dims.into());
-    v.set_file_type(file_type.into());
-    v.set_size_text(size.into());
     v.set_can_share(s.path.as_ref().is_some_and(|p| p.exists()));
     let mut detail = format!("{} × {} pixels", pic.w, pic.h);
     if let Some(p) = &s.path {
@@ -697,7 +941,7 @@ fn show_picture(app: &Rc<App>, fresh: bool) {
     update_title(app);
 }
 
-fn update_position(app: &Rc<App>) {
+fn update_position(app: &Pic) {
     sync_thumbs(app);
     let s = app.view.borrow();
     let v = viewer(app);
@@ -711,12 +955,18 @@ fn update_position(app: &Rc<App>) {
     v.set_has_next(n > 1 && s.index + 1 < n);
 }
 
-pub fn step(app: &Rc<App>, delta: i32) {
+pub fn step(app: &Pic, delta: i32) {
     let next = {
         let s = app.view.borrow();
         let i = s.index as i64 + i64::from(delta);
         (i >= 0 && (i as usize) < s.folder.len()).then(|| s.folder[i as usize].clone())
     };
+    go_to(app, next);
+}
+
+/// Shows another picture of the folder in this tab. Unsaved changes stop it.
+fn go_to(app: &Pic, next: Option<PathBuf>) {
+    let Some(path) = next else { return };
     if viewer(app).get_dirty() {
         toast(
             Tone::Warning,
@@ -725,12 +975,15 @@ pub fn step(app: &Rc<App>, delta: i32) {
         );
         return;
     }
-    if let Some(p) = next {
-        open(app, &p);
-    }
+    let set = {
+        let s = app.view.borrow();
+        s.is_set
+            .then(|| s.folder.iter().filter(|p| p.exists()).cloned().collect())
+    };
+    open_with(app, &path, set);
 }
 
-fn edit(app: &Rc<App>, f: impl FnOnce(&Picture) -> Picture) {
+fn edit(app: &Pic, f: impl FnOnce(&Picture) -> Picture) {
     if app.view.borrow().anim.is_some() {
         freeze_anim(app);
         toast(
@@ -763,7 +1016,7 @@ fn edit(app: &Rc<App>, f: impl FnOnce(&Picture) -> Picture) {
 
 /// Starts the slideshow, or stops it when it runs (the Slideshow button and the S key). It needs a folder of at least
 /// two pictures and no unsaved changes.
-pub fn slideshow_toggle(app: &Rc<App>) {
+pub fn slideshow_toggle(app: &Pic) {
     if app.view.borrow().slideshow {
         slideshow_stop(app);
         return;
@@ -788,20 +1041,21 @@ pub fn slideshow_toggle(app: &Rc<App>) {
         );
         return;
     }
+    let slot = app.slot as i32;
     {
         let mut s = app.view.borrow_mut();
         s.slideshow = true;
         s.slideshow_timer.start(
             slint::TimerMode::Repeated,
             std::time::Duration::from_secs(SLIDESHOW_SECS),
-            || with_app(slideshow_tick),
+            move || with_pic(slot, slideshow_tick),
         );
     }
     viewer(app).set_slideshow_on(true);
 }
 
 /// Ends the slideshow. Safe to call when it is not running.
-pub fn slideshow_stop(app: &Rc<App>) {
+pub fn slideshow_stop(app: &Pic) {
     {
         let mut s = app.view.borrow_mut();
         s.slideshow = false;
@@ -811,14 +1065,10 @@ pub fn slideshow_stop(app: &Rc<App>) {
 }
 
 /// One slideshow step: the next picture in the folder, wrapping from the last back to the first. It stops instead when
-/// the Image tab is no longer shown, a canvas or markup/crop/resize is open, or the picture has unsaved changes.
-fn slideshow_tick(app: &Rc<App>) {
+/// a canvas or markup/crop/resize is open, or the picture has unsaved changes. (A tab that is no longer shown stops it too:
+/// see app::sync.)
+fn slideshow_tick(app: &Pic) {
     if !app.view.borrow().slideshow {
-        return;
-    }
-    // The tick also runs on other tabs: it must not open a picture there (open() switches to the Image tab).
-    if app.ui.global::<ui::Shell>().get_page() != "image" {
-        slideshow_stop(app);
         return;
     }
     let next = {
@@ -828,12 +1078,12 @@ fn slideshow_tick(app: &Rc<App>) {
     };
     let v = viewer(app);
     match next {
-        Some(p) if !v.get_dirty() && v.get_mode().is_empty() => open(app, &p),
+        Some(p) if !v.get_dirty() && v.get_mode().is_empty() => go_to(app, Some(p)),
         _ => slideshow_stop(app),
     }
 }
 
-pub fn set_mode(app: &Rc<App>, mode: &str) {
+pub fn set_mode(app: &Pic, mode: &str) {
     // An open text box is committed on a mode switch, so it is a normal mark from then on.
     commit_text(app);
     if !mode.is_empty() {
@@ -862,7 +1112,7 @@ pub fn set_mode(app: &Rc<App>, mode: &str) {
     refresh_marks(app);
 }
 
-fn crop_preset(app: &Rc<App>, aspect: f32) {
+fn crop_preset(app: &Pic, aspect: f32) {
     let v = viewer(app);
     let (w, h) = (v.get_pic_w() as f32, v.get_pic_h() as f32);
     let aspect = if aspect < 0.0 { w / h } else { aspect };
@@ -882,7 +1132,7 @@ fn crop_preset(app: &Rc<App>, aspect: f32) {
     v.set_crop_y((1.0 - fh) / 2.0);
 }
 
-fn resize_edited(app: &Rc<App>, width_changed: bool) {
+fn resize_edited(app: &Pic, width_changed: bool) {
     let v = viewer(app);
     if !v.get_resize_keep() {
         return;
@@ -898,13 +1148,13 @@ fn resize_edited(app: &Rc<App>, width_changed: bool) {
 }
 
 fn ink(app: &Rc<App>) -> [u8; 4] {
-    let c = viewer(app).get_ink();
+    let c = tools(app).get_ink();
     [c.red(), c.green(), c.blue(), c.alpha()]
 }
 
 /// Sets the ink and keeps the colour in the recent list.
 fn pick_colour(app: &Rc<App>, rgba: [u8; 4]) {
-    viewer(app).set_ink(slint::Color::from_argb_u8(
+    tools(app).set_ink(slint::Color::from_argb_u8(
         rgba[3], rgba[0], rgba[1], rgba[2],
     ));
     remember_colour(app, rgba);
@@ -970,9 +1220,9 @@ fn rgb_to_hsv(rgb: [u8; 3]) -> (f32, f32, f32) {
 
 /// Opens the picker from the ink: its hue, saturation and value follow the current colour.
 fn picker_sync(app: &Rc<App>) {
-    let c = viewer(app).get_ink();
+    let c = tools(app).get_ink();
     let (h, s, v) = rgb_to_hsv([c.red(), c.green(), c.blue()]);
-    let pv = viewer(app);
+    let pv = tools(app);
     pv.set_picker_h(h);
     pv.set_picker_s(s);
     pv.set_picker_v(v);
@@ -986,7 +1236,7 @@ fn picker_show(app: &Rc<App>) {
 
 /// As picker_show, but the field `skip` (the one being typed in) keeps its text.
 fn picker_show_skip(app: &Rc<App>, skip: Option<usize>) {
-    let v = viewer(app);
+    let v = tools(app);
     let rgb = hsv_to_rgb(v.get_picker_h(), v.get_picker_s(), v.get_picker_v());
     let [r, g, b] = rgb;
     let [hr, hg, hb] = hsv_to_rgb(v.get_picker_h(), 1.0, 1.0);
@@ -1016,7 +1266,7 @@ fn picker_field(app: &Rc<App>, idx: usize, text: &str) {
     let Ok(x) = text.trim().replace(',', ".").parse::<f32>() else {
         return;
     };
-    let v = viewer(app);
+    let v = tools(app);
     let model = v.get_picker_model();
     let rgb = hsv_to_rgb(v.get_picker_h(), v.get_picker_s(), v.get_picker_v());
     let mut fields = model_fields(model, rgb);
@@ -1147,7 +1397,7 @@ fn oklch_to_rgb(lightness: f32, chroma: f32, hue: f32) -> [u8; 3] {
 }
 
 /// The canvas resized to w x h, with the background for the new area (the top bar's size controls).
-fn canvas_resize(app: &Rc<App>, w: u32, h: u32, bg: [u8; 4]) {
+fn canvas_resize(app: &Pic, w: u32, h: u32, bg: [u8; 4]) {
     if !app.view.borrow().canvas {
         return;
     }
@@ -1157,7 +1407,7 @@ fn canvas_resize(app: &Rc<App>, w: u32, h: u32, bg: [u8; 4]) {
 }
 
 /// The size fields (typed) and the background of the canvas size flyout.
-fn canvas_resize_typed(app: &Rc<App>, w: &str, h: &str, transparent: bool) {
+fn canvas_resize_typed(app: &Pic, w: &str, h: &str, transparent: bool) {
     let parsed = w
         .trim()
         .parse::<u32>()
@@ -1185,7 +1435,7 @@ fn canvas_resize_typed(app: &Rc<App>, w: &str, h: &str, transparent: bool) {
 }
 
 /// A size preset of the canvas flyout (0 window, 1 1920 x 1080, 2 A4), keeping the background.
-fn canvas_preset(app: &Rc<App>, preset: i32) {
+fn canvas_preset(app: &Pic, preset: i32) {
     let Some((w, h)) = canvas_size(app, preset, "", "") else {
         return;
     };
@@ -1195,31 +1445,24 @@ fn canvas_preset(app: &Rc<App>, preset: i32) {
 
 /// The picker's Use button: its colour becomes the ink and joins the recent colours.
 fn picker_use(app: &Rc<App>) {
-    let v = viewer(app);
+    let v = tools(app);
     let [r, g, b] = hsv_to_rgb(v.get_picker_h(), v.get_picker_s(), v.get_picker_v());
     pick_colour(app, [r, g, b, 255]);
 }
 
 fn remember_colour(app: &Rc<App>, rgba: [u8; 4]) {
-    {
-        let mut s = app.view.borrow_mut();
-        s.recent.retain(|c| *c != rgba);
-        s.recent.insert(0, rgba);
-        s.recent.truncate(6);
-    }
-    let colours: Vec<slint::Color> = app
-        .view
-        .borrow()
-        .recent
-        .iter()
-        .map(|c| slint::Color::from_argb_u8(c[3], c[0], c[1], c[2]))
-        .collect();
-    viewer(app).set_recent_colours(ModelRc::new(VecModel::from(colours)));
+    let v = tools(app);
+    let colour = slint::Color::from_argb_u8(rgba[3], rgba[0], rgba[1], rgba[2]);
+    let mut colours: Vec<slint::Color> = v.get_recent_colours().iter().collect();
+    colours.retain(|c| *c != colour);
+    colours.insert(0, colour);
+    colours.truncate(6);
+    v.set_recent_colours(ModelRc::new(VecModel::from(colours)));
 }
 
 /// Picks a markup tool. Picking another tool lets go of the picked mark (and of the selection, except for the
 /// rectangle select tool itself).
-fn set_tool(app: &Rc<App>, tool: i32) {
+fn set_tool(app: &Pic, tool: i32) {
     viewer(app).set_tool(tool);
     {
         let mut s = app.view.borrow_mut();
@@ -1242,7 +1485,7 @@ fn rect_of(a: (f32, f32), b: (f32, f32)) -> (f32, f32, f32, f32) {
     )
 }
 
-fn mark_begin(app: &Rc<App>, x: f32, y: f32) {
+fn mark_begin(app: &Pic, x: f32, y: f32) {
     let v = viewer(app);
     let tool = v.get_tool();
     let width = v.get_ink_width();
@@ -1375,7 +1618,7 @@ fn mark_begin(app: &Rc<App>, x: f32, y: f32) {
     }
 }
 
-fn mark_move(app: &Rc<App>, x: f32, y: f32) {
+fn mark_move(app: &Pic, x: f32, y: f32) {
     let mut s = app.view.borrow_mut();
     let pan = s.pan_grab;
     if let Some((sx, sy, px, py)) = pan {
@@ -1454,7 +1697,7 @@ fn mark_move(app: &Rc<App>, x: f32, y: f32) {
     refresh_marks(app);
 }
 
-fn mark_end(app: &Rc<App>) {
+fn mark_end(app: &Pic) {
     // A committed eraser stroke changes the composite, which refresh_marks burns once here (at pointer-up).
     let mut s = app.view.borrow_mut();
     if s.pan_grab.take().is_some() {
@@ -1494,7 +1737,7 @@ fn mark_end(app: &Rc<App>) {
 }
 
 /// Ends the text box: what was typed becomes a text mark (when there is text). Safe to call when no box is open.
-pub fn commit_text(app: &Rc<App>) {
+pub fn commit_text(app: &Pic) {
     let v = viewer(app);
     let text = v.get_pending_text().to_string();
     v.set_pending_text(SharedString::new());
@@ -1522,8 +1765,28 @@ pub fn commit_text(app: &Rc<App>) {
     refresh_marks(app);
 }
 
+/// Another page takes the focus: a text box still open becomes a mark.
+pub fn end_text(app: &Pic) {
+    if app.view.borrow().text_at.is_some() {
+        commit_text(app);
+    }
+}
+
+/// Escape: leaves the comparison, or the mode in progress. False when there was neither.
+pub fn escape(app: &Pic) -> bool {
+    let v = viewer(app);
+    if v.get_comparing() {
+        close_compare(app);
+    } else if !v.get_mode().is_empty() {
+        set_mode(app, "");
+    } else {
+        return false;
+    }
+    true
+}
+
 /// Undo: the last mark while marking up, otherwise the last edit of the picture (a paint bucket fill is one too).
-fn undo(app: &Rc<App>) {
+fn undo(app: &Pic) {
     let markup = viewer(app).get_mode() == "markup";
     if markup && !app.view.borrow().marks_undo.is_empty() {
         let mut s = app.view.borrow_mut();
@@ -1563,7 +1826,7 @@ fn undo(app: &Rc<App>) {
     refresh_undo(app);
 }
 
-fn redo(app: &Rc<App>) {
+fn redo(app: &Pic) {
     let markup = viewer(app).get_mode() == "markup";
     if markup && !app.view.borrow().marks_redo.is_empty() {
         let mut s = app.view.borrow_mut();
@@ -1603,7 +1866,7 @@ fn redo(app: &Rc<App>) {
 }
 
 /// Undo and Redo follow the marks while marking up, and the picture's edits too.
-fn refresh_undo(app: &Rc<App>) {
+fn refresh_undo(app: &Pic) {
     let s = app.view.borrow();
     let v = viewer(app);
     if v.get_mode() == "markup" {
@@ -1648,12 +1911,6 @@ fn to_ui(m: &Mark, images: &[(Arc<Picture>, slint::Image)]) -> ui::Mark {
     }
 }
 
-thread_local! {
-    /// The committed pixel eraser strokes last burned into the picture (their count and point total), and whether the
-    /// picture currently shows that composite.
-    static ERASE_PREVIEW: std::cell::Cell<((usize, usize), bool)> = const { std::cell::Cell::new(((0, 0), false)) };
-}
-
 /// How a pixel eraser stroke in progress is drawn (a grey outline: the eraser's colour may be transparent on a photo).
 const ERASER_OUTLINE: [u8; 4] = [0x80, 0x80, 0x80, 0xC0];
 
@@ -1661,13 +1918,13 @@ const ERASER_OUTLINE: [u8; 4] = [0x80, 0x80, 0x80, 0xC0];
 /// render of the picture, so it runs only when the committed strokes change (at the stroke's pointer-up, or on undo),
 /// never on each pointer move. A stroke in progress is drawn as a vector overlay instead. Returns true when the picture
 /// holds the composite, so the overlay leaves the committed marks out.
-fn erase_preview(app: &Rc<App>, s: &ViewState) -> bool {
+fn erase_preview(app: &Pic, s: &ViewState) -> bool {
     let committed = s.marks.iter().filter(|m| m.kind == 8);
     let print = committed
         .clone()
         .fold((0, 0), |(n, p), m| (n + 1, p + m.points.len()));
     let dragging = s.drawing.as_ref().is_some_and(|m| m.kind == 8);
-    let (shown, showing) = ERASE_PREVIEW.with(|c| c.get());
+    let (shown, showing) = s.erased.get();
     if print.0 > 0 {
         if !showing || (shown != print && !dragging) {
             if let Some(pic) = s.pic.as_ref()
@@ -1675,18 +1932,18 @@ fn erase_preview(app: &Rc<App>, s: &ViewState) -> bool {
             {
                 viewer(app).set_picture(picture::to_slint(&out));
             }
-            ERASE_PREVIEW.with(|c| c.set((print, true)));
+            s.erased.set((print, true));
         }
     } else if showing {
         if let Some(pic) = s.pic.as_ref() {
             viewer(app).set_picture(picture::to_slint(pic));
         }
-        ERASE_PREVIEW.with(|c| c.set(((0, 0), false)));
+        s.erased.set(((0, 0), false));
     }
-    ERASE_PREVIEW.with(|c| c.get().1)
+    s.erased.get().1
 }
 
-fn refresh_marks(app: &Rc<App>) {
+fn refresh_marks(app: &Pic) {
     {
         let mut s = app.view.borrow_mut();
         // The Slint image of each picture mark is made once.
@@ -1726,14 +1983,14 @@ fn refresh_marks(app: &Rc<App>) {
 }
 
 /// The size factor of the marks and their handles: marks scale with the picture, so they read the same on any picture.
-fn mark_scale(app: &Rc<App>) -> f32 {
+fn mark_scale(app: &Pic) -> f32 {
     let v = viewer(app);
     (v.get_pic_w().max(v.get_pic_h()) as f32 / 1600.0).max(1.0)
 }
 
 /// The pointer over the markup stage with no button down: the cursor shows what a press would do at it (a resize axis,
 /// the rotate knob, or the body of the picked mark). Rust sets the cursor code the stage reads.
-fn mark_hover(app: &Rc<App>, x: f32, y: f32) {
+fn mark_hover(app: &Pic, x: f32, y: f32) {
     let reach = 16.0 * mark_scale(app);
     let cursor = {
         let s = app.view.borrow();
@@ -1754,7 +2011,7 @@ fn mark_hover(app: &Rc<App>, x: f32, y: f32) {
 }
 
 /// The eyedropper's loupe: the colour of the cached picture under the pointer (picture pixels), shown with the loupe.
-fn loupe_at(app: &Rc<App>, x: f32, y: f32) {
+fn loupe_at(app: &Pic, x: f32, y: f32) {
     let picked = {
         let s = app.view.borrow();
         s.loupe.as_ref().and_then(|(flat, _)| pixel_at(flat, x, y))
@@ -1768,7 +2025,7 @@ fn loupe_at(app: &Rc<App>, x: f32, y: f32) {
 
 /// The eyedropper's picture: the rendered picture (marks burned in) is flattened once while the eyedropper is up, and
 /// again when the picture or the marks change. It is never flattened on a pointer move.
-fn refresh_loupe(app: &Rc<App>) {
+fn refresh_loupe(app: &Pic) {
     let v = viewer(app);
     let up = v.get_mode() == "markup" && v.get_tool() == 8;
     let loupe = if up {
@@ -1788,7 +2045,7 @@ fn refresh_loupe(app: &Rc<App>) {
 }
 
 /// The rectangle selection and the picked mark's box, for the outlines on the picture.
-fn refresh_selection(app: &Rc<App>) {
+fn refresh_selection(app: &Pic) {
     let s = app.view.borrow();
     let v = viewer(app);
     match s.sel {
@@ -1824,7 +2081,7 @@ fn refresh_selection(app: &Rc<App>) {
 }
 
 /// The picture as the person sees it: the picture with the marks burned in.
-fn current(app: &Rc<App>) -> Option<Picture> {
+fn current(app: &Pic) -> Option<Picture> {
     let s = app.view.borrow();
     let pic = s.pic.clone()?;
     // Unapplied marks are part of what the person sees: include them.
@@ -1836,7 +2093,7 @@ fn current(app: &Rc<App>) -> Option<Picture> {
 
 /// The marks go into the picture: returns the render with them burned in and clears the markup. The caller makes the
 /// edit (it is kept in Undo as one step).
-fn flatten(app: &Rc<App>) -> Option<Picture> {
+fn flatten(app: &Pic) -> Option<Picture> {
     let flat = current(app)?;
     clear_markup(&mut app.view.borrow_mut());
     Some(flat)
@@ -1855,7 +2112,7 @@ fn sel_px(pic: &Picture, sel: (f32, f32, f32, f32)) -> Option<(u32, u32, u32, u3
 }
 
 /// The paint bucket: a flood fill of the render, kept as one edit in Undo.
-fn bucket(app: &Rc<App>, x: f32, y: f32) {
+fn bucket(app: &Pic, x: f32, y: f32) {
     if x < 0.0 || y < 0.0 {
         return;
     }
@@ -1866,7 +2123,7 @@ fn bucket(app: &Rc<App>, x: f32, y: f32) {
 }
 
 /// The eyedropper: the rendered pixel under the pointer (the loupe's picture) becomes the ink.
-fn eyedrop(app: &Rc<App>, x: f32, y: f32) {
+fn eyedrop(app: &Pic, x: f32, y: f32) {
     let picked = {
         let s = app.view.borrow();
         s.loupe.as_ref().and_then(|(flat, _)| pixel_at(flat, x, y))
@@ -1877,7 +2134,7 @@ fn eyedrop(app: &Rc<App>, x: f32, y: f32) {
 }
 
 /// Crop to the rectangle selection.
-fn crop_selection(app: &Rc<App>) {
+fn crop_selection(app: &Pic) {
     let sel = app.view.borrow().sel;
     let Some(sel) = sel else { return };
     let Some(flat) = flatten(app) else { return };
@@ -1890,7 +2147,7 @@ fn crop_selection(app: &Rc<App>) {
 }
 
 /// Cut (copies the selection, then fills it with the background) or Delete (fills it). Without a selection it does nothing.
-fn remove_selection(app: &Rc<App>, cut: bool) {
+fn remove_selection(app: &Pic, cut: bool) {
     let sel = app.view.borrow().sel;
     let Some(sel) = sel else { return };
     let Some(flat) = current(app) else { return };
@@ -1919,7 +2176,7 @@ fn remove_selection(app: &Rc<App>, cut: bool) {
 }
 
 /// Delete with a mark picked: the mark goes (it can be redone, like an eraser stroke).
-fn delete_selected(app: &Rc<App>) {
+fn delete_selected(app: &Pic) {
     let mut s = app.view.borrow_mut();
     let Some(i) = s.selected.take() else { return };
     if i < s.marks.len() {
@@ -1946,16 +2203,16 @@ pub fn clipboard_image() -> Option<Picture> {
     })
 }
 
-/// Ctrl+V on a page that is not the picture page: the picture on the clipboard opens as a new canvas.
+/// Ctrl+V on Home: the picture on the clipboard opens as a new canvas.
 pub fn paste_new(app: &Rc<App>) {
     match clipboard_image() {
-        Some(pic) => settle_canvas(app, move |a| install_canvas(a, pic, [255, 255, 255, 255])),
+        Some(pic) => install_canvas(app, pic, [255, 255, 255, 255]),
         None => toast(Tone::Warning, "There's no picture on the clipboard.", ""),
     }
 }
 
 /// Ctrl+V on the picture page: the clipboard picture comes in.
-fn paste_clipboard(app: &Rc<App>) {
+fn paste_clipboard(app: &Pic) {
     match clipboard_image() {
         Some(pic) => place_picture(app, pic),
         None => toast(Tone::Warning, "There's no picture on the clipboard.", ""),
@@ -1964,7 +2221,7 @@ fn paste_clipboard(app: &Rc<App>) {
 
 /// A picture pasted or dropped: it becomes the canvas when the canvas is still empty, otherwise a picture mark that
 /// can be moved and resized until another tool is picked.
-pub fn place_picture(app: &Rc<App>, pic: Picture) {
+pub fn place_picture(app: &Pic, pic: Picture) {
     let empty_canvas = {
         let s = app.view.borrow();
         s.canvas && s.marks.is_empty() && s.history.is_empty()
@@ -2011,7 +2268,7 @@ pub fn place_picture(app: &Rc<App>, pic: Picture) {
 }
 
 /// A picture dropped on the window while marking up (or on the canvas).
-pub fn drop_picture(app: &Rc<App>, path: &Path) {
+pub fn drop_picture(app: &Pic, path: &Path) {
     match rimelight_picture::load(path) {
         Ok(pic) => place_picture(app, pic),
         Err(e) => toast(Tone::Danger, "That picture can't be used", e.to_string()),
@@ -2019,11 +2276,11 @@ pub fn drop_picture(app: &Rc<App>, path: &Path) {
 }
 
 /// True while the picture page is marking up (or drawing on the canvas).
-pub fn in_markup(app: &Rc<App>) -> bool {
+pub fn in_markup(app: &Pic) -> bool {
     viewer(app).get_mode() == "markup"
 }
 
-fn save(app: &Rc<App>) {
+fn save(app: &Pic) {
     let path = app.view.borrow().path.clone();
     let canvas = app.view.borrow().canvas;
     match path {
@@ -2039,7 +2296,7 @@ fn save(app: &Rc<App>) {
     }
 }
 
-fn save_as(app: &Rc<App>) {
+fn save_as(app: &Pic) {
     let canvas = app.view.borrow().canvas;
     let (dir, stem) = {
         let s = app.view.borrow();
@@ -2089,7 +2346,7 @@ fn save_as(app: &Rc<App>) {
     }
 }
 
-fn write_to(app: &Rc<App>, path: &Path) {
+fn write_to(app: &Pic, path: &Path) {
     let Some(pic) = current(app) else { return };
     match rimelight_picture::save(&pic, path) {
         Ok(()) => {
@@ -2121,7 +2378,7 @@ fn write_to(app: &Rc<App>, path: &Path) {
 }
 
 /// Copies the rectangle selection, or the whole picture (marks included) when nothing is selected.
-fn copy(app: &Rc<App>) {
+fn copy(app: &Pic) {
     let Some(pic) = current(app) else { return };
     let sel = app.view.borrow().sel;
     let pic = match sel.and_then(|s| sel_px(&pic, s)) {
@@ -2135,35 +2392,19 @@ fn copy(app: &Rc<App>) {
 }
 
 /// Zooms by a factor around the middle of the stage.
-fn zoom(app: &Rc<App>, factor: f32) {
+fn zoom(app: &Pic, factor: f32) {
     let v = viewer(app);
-    let current = if v.get_fit() {
-        let size = app
-            .ui
-            .window()
-            .size()
-            .to_logical(app.ui.window().scale_factor());
-        let info = if v.get_show_info() { 280.0 } else { 0.0 };
-        let sw = (size.width - info - 48.0).max(1.0);
-        let sh = (size.height - 88.0 - 48.0).max(1.0);
-        (sw / v.get_pic_w() as f32)
-            .min(sh / v.get_pic_h() as f32)
-            .min(1.0)
+    let fit = v.get_fit();
+    let shown = if fit {
+        v.get_fit_scale()
     } else {
         v.get_scale()
     };
+    let current = shown.max(0.001);
     let new = (current * factor).clamp(0.02, 40.0);
-    let ratio = new / current;
-    v.set_pan_x(if v.get_fit() {
-        0.0
-    } else {
-        v.get_pan_x() * ratio
-    });
-    v.set_pan_y(if v.get_fit() {
-        0.0
-    } else {
-        v.get_pan_y() * ratio
-    });
+    let ratio = if fit { 0.0 } else { new / current };
+    v.set_pan_x(v.get_pan_x() * ratio);
+    v.set_pan_y(v.get_pan_y() * ratio);
     v.set_scale(new);
     v.set_fit(false);
 }
@@ -2171,7 +2412,7 @@ fn zoom(app: &Rc<App>, factor: f32) {
 /// The picture keys of the image page. Shell.key sends each key as a keymap chord, and each binding is an action of the
 /// `image` or `markup` scope. Ctrl keys work in any mode. In a mode (crop, markup, resize) only Enter applies it, and the
 /// markup tools answer while markup is open with no text box. Returns true when the key was used.
-pub fn on_key(app: &Rc<App>, chord: &Chord) -> bool {
+pub fn on_key(app: &Pic, chord: &Chord) -> bool {
     let keymap = rimelight_keymap::current();
     let v = viewer(app);
     let mode = v.get_mode();
@@ -2202,9 +2443,9 @@ pub fn on_key(app: &Rc<App>, chord: &Chord) -> bool {
         // Enter applies the crop, markup or resize.
         if id == Some("media.image.apply") {
             match mode.as_str() {
-                "crop" => v.invoke_apply_crop(),
-                "markup" => v.invoke_apply_marks(),
-                "resize" => v.invoke_apply_resize(),
+                "crop" => v.invoke_apply_crop(app.slot as i32),
+                "markup" => v.invoke_apply_marks(app.slot as i32),
+                "resize" => v.invoke_apply_resize(app.slot as i32),
                 _ => {}
             }
             return true;
@@ -2236,20 +2477,15 @@ pub fn on_key(app: &Rc<App>, chord: &Chord) -> bool {
         }
     }
     match id {
-        Some("media.image.delete") => delete_current(app),
         Some("media.image.previous") => step(app, -1),
         Some("media.image.next") => step(app, 1),
         Some("media.image.first") => {
             let first = app.view.borrow().folder.first().cloned();
-            if let Some(p) = first {
-                open(app, &p);
-            }
+            go_to(app, first);
         }
         Some("media.image.last") => {
             let last = app.view.borrow().folder.last().cloned();
-            if let Some(p) = last {
-                open(app, &p);
-            }
+            go_to(app, last);
         }
         Some("media.image.zoom-in") => zoom(app, 1.25),
         Some("media.image.zoom-out") => zoom(app, 1.0 / 1.25),
@@ -2271,7 +2507,7 @@ pub fn on_key(app: &Rc<App>, chord: &Chord) -> bool {
 }
 
 /// A markup key (markup is open with no text box): a tool by its letter, the fill toggle, or Delete for the selected mark.
-fn markup_key(app: &Rc<App>, id: &str) -> bool {
+fn markup_key(app: &Pic, id: &str) -> bool {
     let tool = match id {
         "media.markup.select" => 10,
         "media.markup.hand" => 11,
@@ -2312,7 +2548,7 @@ fn stop_anim(s: &mut ViewState) {
     s.anim_playing = false;
 }
 
-fn start_anim(app: &Rc<App>, anim: rimelight_picture::Animation) {
+fn start_anim(app: &Pic, anim: rimelight_picture::Animation) {
     let n = anim.frames.len();
     let cut = anim.cut;
     {
@@ -2336,7 +2572,7 @@ fn start_anim(app: &Rc<App>, anim: rimelight_picture::Animation) {
 }
 
 /// Shows frame `i` (its screen picture is made the first time).
-fn show_frame(app: &Rc<App>, i: usize) {
+fn show_frame(app: &Pic, i: usize) {
     let (image, text, playing) = {
         let mut s = app.view.borrow_mut();
         let Some(anim) = s.anim.clone() else { return };
@@ -2367,7 +2603,7 @@ fn show_frame(app: &Rc<App>, i: usize) {
     v.set_anim_playing(playing);
 }
 
-fn schedule_next(app: &Rc<App>) {
+fn schedule_next(app: &Pic) {
     let s = app.view.borrow();
     let Some(anim) = s.anim.as_ref() else { return };
     if !s.anim_playing {
@@ -2375,11 +2611,12 @@ fn schedule_next(app: &Rc<App>) {
     }
     let delay = anim.frames[s.anim_frame].1;
     let generation = s.generation;
+    let slot = app.slot as i32;
     s.anim_timer.start(
         slint::TimerMode::SingleShot,
         std::time::Duration::from_millis(u64::from(delay)),
         move || {
-            with_app(move |a| {
+            with_pic(slot, |a| {
                 if a.view.borrow().generation != generation || !a.view.borrow().anim_playing {
                     return;
                 }
@@ -2391,7 +2628,7 @@ fn schedule_next(app: &Rc<App>) {
     );
 }
 
-fn anim_toggle(app: &Rc<App>) {
+fn anim_toggle(app: &Pic) {
     {
         let mut s = app.view.borrow_mut();
         if s.anim.is_none() {
@@ -2408,7 +2645,7 @@ fn anim_toggle(app: &Rc<App>) {
 }
 
 /// One frame back or forward (pauses the animation).
-fn anim_step(app: &Rc<App>, delta: i32) {
+fn anim_step(app: &Pic, delta: i32) {
     let next = {
         let mut s = app.view.borrow_mut();
         let Some(anim) = s.anim.as_ref() else { return };
@@ -2421,7 +2658,7 @@ fn anim_step(app: &Rc<App>, delta: i32) {
 }
 
 /// Keeps the frame showing as a still picture (before an edit).
-fn freeze_anim(app: &Rc<App>) {
+fn freeze_anim(app: &Pic) {
     let mut s = app.view.borrow_mut();
     if let Some(anim) = s.anim.clone() {
         // Revert goes back to the first frame (the picture as opened), so it is kept aside when another frame is kept.
@@ -2435,7 +2672,7 @@ fn freeze_anim(app: &Rc<App>) {
     viewer(app).set_animated(false);
 }
 
-fn save_frame(app: &Rc<App>) {
+fn save_frame(app: &Pic) {
     let (pic, path, frame) = {
         let s = app.view.borrow();
         let Some(anim) = s.anim.as_ref() else { return };
@@ -2464,7 +2701,7 @@ fn save_frame(app: &Rc<App>) {
 
 /// Delete: a file goes to the Recycle Bin and the next picture in the folder opens; a snip (or canvas) that was never
 /// saved is discarded.
-fn delete_current(app: &Rc<App>) {
+fn delete_current(app: &Pic) {
     let (path, next) = {
         let s = app.view.borrow();
         let next = s
@@ -2476,170 +2713,79 @@ fn delete_current(app: &Rc<App>) {
     };
     match path {
         Some(p) => {
-            if !rimelight_platform::recycle(&p) {
-                toast(
-                    Tone::Danger,
-                    "Could not delete it",
-                    "Is it open in another app?",
-                );
+            if !app::recycle(app, &p) {
                 return;
             }
-            toast(
-                Tone::Success,
-                "Moved to the Recycle Bin",
-                files::file_name(&p),
-            );
-            app.recents.borrow_mut().retain(|r| r != &p);
-            crate::prefs::save_recents(&app.recents.borrow());
-            crate::app::refresh_recents(app);
             viewer(app).set_dirty(false);
             match next.filter(|n| n.exists()) {
-                Some(n) => open(app, &n),
+                Some(n) => go_to(app, Some(n)),
                 None => close(app),
             }
         }
-        None => settle_canvas(app, |a| {
-            toast(Tone::Info, "Snip discarded", "");
-            close(a);
-        }),
-    }
-}
-
-/// Empties the picture tab and frees the picture, its edits and the filmstrip.
-pub fn close(app: &Rc<App>) {
-    slideshow_stop(app);
-    {
-        let mut s = app.view.borrow_mut();
-        stop_anim(&mut s);
-        s.generation += 1;
-        s.path = None;
-        s.pic = None;
-        s.original = None;
-        s.folder.clear();
-        clear_markup(&mut s);
-        s.history.clear();
-        s.future.clear();
-        s.picked.clear();
-        s.canvas = false;
-        s.pending = None;
-    }
-    viewer(app).set_comparing(false);
-    viewer(app).set_canvas(false);
-    viewer(app).set_file_type(SharedString::new());
-    viewer(app).set_facts_text(SharedString::new());
-    viewer(app).set_dims_text(SharedString::new());
-    viewer(app).set_size_text(SharedString::new());
-    viewer(app).set_can_share(false);
-    refresh_undo(app);
-    let v = viewer(app);
-    v.set_animated(false);
-    v.set_dirty(false);
-    v.set_mode(SharedString::new());
-    v.set_picture(slint::Image::default());
-    v.set_info_name(SharedString::new());
-    v.set_position(SharedString::new());
-    v.set_has_prev(false);
-    v.set_has_next(false);
-    v.set_show_info(false);
-    v.set_compare_images(ModelRc::default());
-    v.set_thumbs(ModelRc::default());
-    {
-        let mut s = app.view.borrow_mut();
-        s.thumbs = None;
-        s.thumbs_dir = None;
-        s.thumbs_gen += 1;
-    }
-    refresh_marks(app);
-    crate::app::update_title(app);
-}
-
-/// The X in the top bar on the picture page: an unsaved canvas asks first (in the app), a picture asks as before.
-pub fn close_tab(app: &Rc<App>) {
-    if canvas_unsaved(app) {
-        settle_canvas(app, close);
-        return;
-    }
-    settle_picture(app, close);
-}
-
-/// Before the picture goes away: true when there's nothing unsaved, or the person saved it or chose to discard it.
-/// (A canvas is asked about in the app instead: see settle_canvas.)
-pub fn settle_picture(app: &Rc<App>, then: impl FnOnce(&Rc<App>) + 'static) {
-    if !viewer(app).get_dirty() || app.view.borrow().canvas {
-        then(app);
-        return;
-    }
-    let name = app
-        .view
-        .borrow()
-        .path
-        .as_deref()
-        .map(files::file_name)
-        .unwrap_or_else(|| "this snip".into());
-    let detail = "Your changes will be lost if you don't save them.";
-    crate::app::ask(
-        app,
-        "Save changes?",
-        &name,
-        detail,
-        "Save",
-        "Don't save",
-        move |a, choice| match choice {
-            0 => {
-                save(a);
-                if !viewer(a).get_dirty() {
-                    then(a);
-                }
+        None => {
+            // A canvas asks first; a snip is discarded at once.
+            let discard = |a: &Pic| {
+                toast(Tone::Info, "Snip discarded", "");
+                close(a);
+            };
+            if app.view.borrow().canvas {
+                settle(app, discard);
+            } else {
+                discard(app);
             }
-            1 => then(a),
-            _ => {}
-        },
-    );
+        }
+    }
 }
 
-/// Runs `then` now when the canvas has nothing unsaved; otherwise shows the in-app "Save changes?" question and runs it
-/// once the answer is in (see answer).
-pub fn settle_canvas(app: &Rc<App>, then: impl FnOnce(&Rc<App>) + 'static) {
-    if !canvas_unsaved(app) {
+/// Closes the picture's tab and frees the picture, its edits and the filmstrip. Nothing is asked: see `settle`.
+pub fn close(app: &Pic) {
+    let path = app.view.borrow().path.clone();
+    app::remove_tab(app, Route::Image(app.slot), path);
+    // The pixels go now, even when a caller up the stack still holds this handle.
+    app.view.replace(ViewState::default());
+    app::free_slot(&app.pics, app.slot);
+    reset_rows(app, app.slot);
+}
+
+/// True when the picture or the canvas has changes that are not saved.
+pub fn unsaved(app: &Pic) -> bool {
+    if app.view.borrow().canvas {
+        canvas_unsaved(app)
+    } else {
+        viewer(app).get_dirty()
+    }
+}
+
+/// Runs `then` now when nothing is unsaved. Otherwise the window asks "Save changes?" first, and `then` runs once they are
+/// saved or given up. Cancel, or a save that fails, stops it.
+pub fn settle(app: &Pic, then: impl FnOnce(&Pic) + 'static) {
+    if !unsaved(app) {
         then(app);
         return;
     }
-    app.view.borrow_mut().pending = Some(Box::new(then) as Then);
-    let shell = app.ui.global::<ui::Shell>();
-    shell.set_confirm_name("Untitled canvas".into());
-    shell.set_confirm_open(true);
-}
-
-/// True while the in-app question is about the picture page (the text tab's question is the other one).
-pub fn has_pending(app: &Rc<App>) -> bool {
-    app.view.borrow().pending.is_some()
-}
-
-/// The answer to the question: 0 Save (then the action, if the save worked), 1 Don't save (the action, dropping the
-/// canvas), 2 Cancel (nothing).
-pub fn answer(app: &Rc<App>, choice: i32) {
-    app.ui.global::<ui::Shell>().set_confirm_open(false);
-    let then = app.view.borrow_mut().pending.take();
-    let Some(then) = then else { return };
-    match choice {
+    let name = if app.view.borrow().canvas {
+        "Untitled canvas".to_string()
+    } else {
+        let s = app.view.borrow();
+        s.path
+            .as_deref()
+            .map_or_else(|| "this snip".into(), files::file_name)
+    };
+    let pic = app.clone();
+    app::ask_to_save(app, &name, move |_, choice| match choice {
         0 => {
-            save(app);
-            if !viewer(app).get_dirty() {
-                then(app);
+            save(&pic);
+            if !unsaved(&pic) {
+                then(&pic);
             }
         }
-        1 => {
-            viewer(app).set_dirty(false);
-            app.view.borrow_mut().canvas = false;
-            then(app);
-        }
+        1 => then(&pic),
         _ => {}
-    }
+    });
 }
 
-/// Ctrl+N and the top bar's Canvas button ask for the size with the "New canvas" popup; this makes the canvas.
+/// Ctrl+N, the Canvas button and Home: a new blank canvas, in a tab of its own.
 fn new_canvas(app: &Rc<App>, preset: i32, w: &str, h: &str, transparent: bool) {
-    slideshow_stop(app);
     let Some((w, h)) = canvas_size(app, preset, w, h) else {
         toast(
             Tone::Warning,
@@ -2658,7 +2804,7 @@ fn new_canvas(app: &Rc<App>, preset: i32, w: &str, h: &str, transparent: bool) {
         h,
         rgba: bg.repeat(w as usize * h as usize),
     };
-    settle_canvas(app, move |a| install_canvas(a, pic, bg));
+    install_canvas(app, pic, bg);
 }
 
 fn canvas_size(app: &Rc<App>, preset: i32, w: &str, h: &str) -> Option<(u32, u32)> {
@@ -2674,45 +2820,25 @@ fn canvas_size(app: &Rc<App>, preset: i32, w: &str, h: &str) -> Option<(u32, u32
     (w > 0 && h > 0 && w <= 10_000 && h <= 10_000).then_some((w, h))
 }
 
-/// Makes `pic` the canvas: no file, markup mode on, no undo history.
+/// Opens `pic` as a canvas in a new tab: no file, markup mode on.
 fn install_canvas(app: &Rc<App>, pic: Picture, bg: [u8; 4]) {
+    let app = &add(app);
     {
         let mut s = app.view.borrow_mut();
-        stop_anim(&mut s);
-        s.generation += 1;
         s.canvas = true;
         s.canvas_bg = bg;
-        s.path = None;
-        s.folder.clear();
-        s.index = 0;
-        s.file_size = 0;
-        // A canvas has no file to revert to, so it keeps one copy of its pixels (in `pic`), not two.
-        s.original = None;
         s.pic = Some(pic);
-        s.history.clear();
-        s.future.clear();
-        clear_markup(&mut s);
     }
     let v = viewer(app);
-    v.set_animated(false);
-    v.set_loading(false);
-    v.set_error(SharedString::new());
-    v.set_comparing(false);
-    v.set_dirty(false);
-    v.set_fit(true);
-    v.set_pan_x(0.0);
-    v.set_pan_y(0.0);
     v.set_canvas(true);
     v.set_canvas_transparent(bg[3] == 0);
     v.set_info_name("Untitled canvas".into());
-    v.set_mode(SharedString::new());
-    update_position(app);
     show_picture(app, true);
-    go(app, "image");
     set_mode(app, "markup");
+    app::show(app, Route::Image(app.slot));
 }
 
-fn print(app: &Rc<App>) {
+fn print(app: &Pic) {
     let Some(pic) = current(app) else { return };
     let title = app
         .view
@@ -2721,20 +2847,14 @@ fn print(app: &Rc<App>) {
         .as_deref()
         .map(files::file_name)
         .unwrap_or_else(|| "Picture".into());
-    match rimelight_platform::print_image(
-        crate::app::main_hwnd(app),
-        &pic.rgba,
-        pic.w,
-        pic.h,
-        &title,
-    ) {
+    match rimelight_platform::print_image(app::main_hwnd(app), &pic.rgba, pic.w, pic.h, &title) {
         Ok(true) => toast(Tone::Success, "Sent to the printer", ""),
         Ok(false) => {}
         Err(e) => toast(Tone::Danger, "Could not print", e.to_string()),
     }
 }
 
-fn share(app: &Rc<App>) {
+fn share(app: &Pic) {
     let Some(path) = app.view.borrow().path.clone().filter(|p| p.exists()) else {
         toast(Tone::Warning, "Save the picture first, then share it.", "");
         return;
@@ -2747,21 +2867,24 @@ fn share(app: &Rc<App>) {
         );
     }
     if let Err(e) =
-        rimelight_platform::share_file(crate::app::main_hwnd(app), &path, &files::file_name(&path))
+        rimelight_platform::share_file(app::main_hwnd(app), &path, &files::file_name(&path))
     {
         toast(Tone::Danger, "Could not share", e.to_string());
     }
 }
 
+/// The filmstrip shows, or hides, under every open picture.
 fn toggle_filmstrip(app: &Rc<App>) {
-    let v = viewer(app);
+    let v = tools(app);
     v.set_filmstrip(!v.get_filmstrip());
-    sync_thumbs(app);
+    for pic in pics(app) {
+        sync_thumbs(&pic);
+    }
 }
 
 /// Keeps the filmstrip in step with the folder: new thumbnails (made in the background) for a new folder, otherwise
 /// only the current and picked marks.
-fn sync_thumbs(app: &Rc<App>) {
+fn sync_thumbs(app: &Pic) {
     if !viewer(app).get_filmstrip() {
         return;
     }
@@ -2793,13 +2916,14 @@ fn sync_thumbs(app: &Rc<App>) {
         ));
         let generation = {
             let mut s = app.view.borrow_mut();
-            s.thumbs_gen += 1;
+            s.thumbs_gen = app::next_ticket();
             s.thumbs = Some(Rc::clone(&model));
             s.thumbs_dir = dir;
             s.picked.clear();
             s.thumbs_gen
         };
         viewer(app).set_thumbs(ModelRc::from(model));
+        let slot = app.slot;
         std::thread::spawn(move || {
             for (i, p) in folder.into_iter().enumerate() {
                 let Some(pic) = rimelight_picture::thumbnail_within(&p, 240, 176) else {
@@ -2811,11 +2935,12 @@ fn sync_thumbs(app: &Rc<App>) {
                 let keep_going = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
                 let flag = std::sync::Arc::clone(&keep_going);
                 post(move |a| {
-                    let s = a.view.borrow();
-                    if s.thumbs_gen != generation {
+                    let pic = pic(a, slot).filter(|p| p.view.borrow().thumbs_gen == generation);
+                    let Some(pic) = pic else {
                         flag.store(false, std::sync::atomic::Ordering::Relaxed);
                         return;
-                    }
+                    };
+                    let s = pic.view.borrow();
                     if let Some(m) = s.thumbs.as_ref()
                         && let Some(mut row) = m.row_data(i)
                     {
@@ -2845,22 +2970,14 @@ fn sync_thumbs(app: &Rc<App>) {
 }
 
 /// A click in the filmstrip opens that picture; Ctrl+click (or Shift+click) picks pictures to compare side by side.
-fn thumb_clicked(app: &Rc<App>, i: usize, add: bool) {
+fn thumb_clicked(app: &Pic, i: usize, add: bool) {
     let Some(path) = app.view.borrow().folder.get(i).cloned() else {
         return;
     };
     if !add {
-        if viewer(app).get_dirty() {
-            toast(
-                Tone::Warning,
-                "Changes not saved",
-                "Save them, or undo them, first.",
-            );
-            return;
-        }
         app.view.borrow_mut().picked.clear();
         viewer(app).set_comparing(false);
-        open(app, &path);
+        go_to(app, Some(path));
         return;
     }
     let picked = {
@@ -2896,7 +3013,8 @@ fn thumb_clicked(app: &Rc<App>, i: usize, add: bool) {
         picked.len()
     ])));
     let generation = app.view.borrow().generation;
-    for (slot, p) in picked.into_iter().enumerate() {
+    let slot = app.slot as i32;
+    for (place, p) in picked.into_iter().enumerate() {
         std::thread::spawn(move || {
             let Ok(pic) = rimelight_picture::load(&p) else {
                 return;
@@ -2915,27 +3033,29 @@ fn thumb_clicked(app: &Rc<App>, i: usize, add: bool) {
             let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
                 &pic.rgba, pic.w, pic.h,
             );
-            post(move |a| {
-                if a.view.borrow().generation != generation {
-                    return;
-                }
-                let model = viewer(a).get_compare_images();
-                if slot < model.row_count() {
-                    model.set_row_data(slot, slint::Image::from_rgba8(buf));
-                }
+            post(move |_| {
+                with_pic(slot, |a| {
+                    if a.view.borrow().generation != generation {
+                        return;
+                    }
+                    let model = viewer(a).get_compare_images();
+                    if place < model.row_count() {
+                        model.set_row_data(place, slint::Image::from_rgba8(buf));
+                    }
+                });
             });
         });
     }
 }
 
-pub fn close_compare(app: &Rc<App>) {
+pub fn close_compare(app: &Pic) {
     app.view.borrow_mut().picked.clear();
     viewer(app).set_comparing(false);
     sync_thumbs(app);
 }
 
 /// The open picture was renamed on disk: the folder list and the title follow the new name.
-pub fn renamed(app: &Rc<App>, new: &Path) {
+pub fn renamed(app: &Pic, new: &Path) {
     {
         let mut s = app.view.borrow_mut();
         s.path = Some(new.to_path_buf());

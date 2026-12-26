@@ -3,7 +3,7 @@
 
 use std::fmt::Write;
 
-use crate::{Area, pages, sections_in};
+use crate::{Area, headings_in, pages};
 
 /// The whole `PROJECT.md section 6.5` file as one string.
 pub fn render() -> String {
@@ -23,19 +23,20 @@ pub fn render() -> String {
     );
     for area in Area::ALL {
         let _ = writeln!(out, "## {}\n", area.title());
-        for section in sections_in(area) {
-            let _ = writeln!(out, "### {}\n", section.title);
+        for section in headings_in(area) {
+            let _ = writeln!(out, "### {section}\n");
             out.push_str("| Kind | Route | Title | Icon | Primary action |\n");
             out.push_str("|---|---|---|---|---|\n");
-            for page in all.iter().filter(|p| p.section == section.id) {
+            for page in all
+                .iter()
+                .filter(|p| p.area == Some(area.id()) && p.section == Some(section))
+            {
                 let kind = if page.has_params() { "record" } else { "row" };
-                let action = page.primary_action.unwrap_or("-");
+                let action = page.extra.primary_action.unwrap_or("-");
                 let _ = writeln!(
                     out,
                     "| {kind} | `{}` | {} | {} | {action} |",
-                    page.route,
-                    page.title,
-                    page.icon()
+                    page.path, page.title, page.icon
                 );
             }
             out.push('\n');
@@ -53,8 +54,8 @@ mod tests {
         let doc = render();
         assert_eq!(doc, render(), "same input, same output");
         for page in crate::pages() {
-            let cell = format!("| `{}` |", page.route);
-            assert_eq!(doc.matches(&cell).count(), 1, "{} once", page.route);
+            let cell = format!("| `{}` |", page.path);
+            assert_eq!(doc.matches(&cell).count(), 1, "{} once", page.path);
         }
         assert!(doc.contains("## People"));
         assert!(doc.contains("### HR records"));

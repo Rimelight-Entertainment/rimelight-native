@@ -1,3 +1,4 @@
+mod companion;
 mod media;
 mod personal;
 mod space;
@@ -21,14 +22,16 @@ pub fn run(args: &[&str]) -> ExitCode {
             media::run(&forwarded)
         }
         ["personal", "--version", version] => personal::run(version),
+        ["companion", rest @ ..] => companion::run(rest),
         _ => {
             eprintln!(
-                "usage: cargo xtask pack <space|media|personal> [options]\n\
+                "usage: cargo xtask pack <space|media|personal|companion> [options]\n\
                  \n\
                  apps:\n\
                  \x20 space [version | --expect-version <x.y.z> --out <dir> --no-download]\n\
                  \x20 media [vpk-version | --version <x.y.z> --repo <owner/name> --install]\n\
-                 \x20 personal --version <x.y.z>"
+                 \x20 personal --version <x.y.z>\n\
+                 \x20 companion [vpk-version | --version <x.y.z>]"
             );
             ExitCode::from(2)
         }

@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 
-use companion_core::nav::{Route, kind_icon};
+use companion_nav::{Route, kind_icon};
 use companion_core::pack::{Page, markdown};
 use companion_overlay_slint::{Lookup, LookupFact, LookupPage, LookupRow, LookupWindow};
 use global_hotkey::hotkey::HotKey;

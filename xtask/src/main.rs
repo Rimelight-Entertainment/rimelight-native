@@ -15,7 +15,8 @@ commands:
   gate targets    cargo check for installed targets: host, wasm32, android (cargo-ndk)
   ffmpeg          fetch the pinned FFmpeg build the apps link against into ffmpeg/current (Windows, once per machine)
   test            cargo nextest run --workspace; args after `--` go to nextest (see `cargo xtask test`)
-  pack            build and package an app: space | media | personal (see `cargo xtask pack`)";
+  pack            build and package an app: space | media | personal (see `cargo xtask pack`)
+  routes [app]    draw the pages of one app (or all) as a graph and open it";
 
 const TEST_USAGE: &str = "\
 usage: cargo xtask test [--doc] [--exclude <crate>]... [-- <cargo-nextest-run-args...>]
@@ -33,6 +34,21 @@ fn main() -> ExitCode {
         ["ffmpeg", rest @ ..] => ffmpeg::run(rest),
         ["test", rest @ ..] => run_test(rest),
         ["pack", rest @ ..] => pack::run(rest),
+        // Its own package, so xtask does not build the apps' crates.
+        ["routes", rest @ ..] => {
+            let mut args = vec!["run", "-p", "route_map"];
+            // Build only the pages of the app asked for. An unknown name builds them all, so the tool can list them.
+            match rest.iter().find(|arg| !arg.starts_with('-')) {
+                Some(&app @ ("space" | "personal" | "companion" | "media")) => {
+                    args.extend(["--no-default-features", "--features", app]);
+                }
+                Some(&"website") => args.push("--no-default-features"),
+                _ => {}
+            }
+            args.push("--");
+            args.extend_from_slice(rest);
+            run_step("route map", "cargo", &args)
+        }
         _ => {
             eprintln!("{USAGE}");
             ExitCode::from(2)

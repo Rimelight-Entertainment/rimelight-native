@@ -56,7 +56,7 @@
 - **Containers & Codecs:** MP4, MKV, WebM, MOV, AVI, MPEG; audio: MP3, FLAC, WAV, OGG, Opus, M4A.
 - **Playback Capabilities:** Subtitle support (embedded text/bitmap subtitles, external SRT, VTT, ASS) with size and timing offset adjustment. Variable playback speeds (0.25x to 3.0x).
 - **Waveform Seek Bar:** Visual audio waveform timeline with drag handles for in-app clip trimming.
-- **Network Streaming:** DLNA casting support to smart TVs and networked speakers.
+- **Network Streaming:** DLNA casting support to smart TVs and networked speakers, from the Cast button in the title bar. With no picture, video or song open it shows the window itself.
 
 #### 2.1.4 Text (Notepad Replacement)
 - **Supported Formats:** TXT, Markdown (`.md`), JSON, TOML, YAML, INI, CSV, XML, and log files.
@@ -82,6 +82,8 @@
 | | `Ctrl + Print Screen` | Capture entire screen |
 | | `Shift + Print Screen` | Start screen recording |
 | | `Ctrl + O` / `Ctrl + N` | Open file / New canvas |
+| | `Ctrl + W` / `Ctrl + Shift + T` | Close the tab / Reopen the last closed tab |
+| | `Tab` / `Shift + Tab` | Next / Previous tab |
 | | `F11` | Toggle Fullscreen |
 | | `F12` | Pin window on top / unpin |
 | **Pictures** | `Left` / `Right` | Previous / Next picture |
@@ -93,6 +95,7 @@
 | | `Up` / `Down` | Volume up / down |
 | | `[` / `]` / `=` | Slow down / Speed up / Reset speed |
 | | `G` / `H` | Subtitle delay adjustment |
+| | `F` | Toggle Fullscreen (also a button on the video) |
 | **Text** | `Ctrl + S` / `Ctrl + Shift + S` | Save / Save As |
 | | `Ctrl + F` | Find and Replace |
 
@@ -103,6 +106,8 @@
 | Module | Feature | Status | Implementation Details & Next Steps |
 |---|---|---|---|
 | **Installer** | Velopack Auto-Update | ✅ Done | Per-user setup, background delta updates, file associations. |
+| **Window** | Tabs & Split View | 🟨 In Review | One tab per file; panes side by side or stacked, each with its own tabs. One toolbar and status bar follow the focused pane. Written; pending a build and a smoke test. |
+| | Home | 🟨 In Review | Open, new and record buttons, and the recent files with a file type select. |
 | **Pictures** | Basic Image Viewer | ✅ Done | Zoom, pan, multi-format decoders, animated GIF/WebP playback. |
 | | Side-by-Side Comparison | ✅ Done | Multi-image selection compare grid. |
 | | Vector Markup & Editing | ✅ Done | Pen, highlighter, shapes, crop, rotation, image paste. |
@@ -125,3 +130,15 @@
 | # | Question | Notes |
 |---|---|---|
 | Q1 |  |  |
+
+### TODO
+
+1. Search
+2. Disk Cleaner
+3. Recycle Bin
+
+### Out of Scope
+
+1. Shell
+2. Task Bar
+3. Task Manager

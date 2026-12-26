@@ -45,25 +45,11 @@ impl rimelight_shell::Routes for SpaceRoutes {
     }
 
     fn area_id(area: Area) -> &'static str {
-        match area {
-            Area::Home => "home",
-            Area::Chat => "chat",
-            Area::Projects => "projects",
-            Area::Company => "company",
-            Area::People => "people",
-            Area::Finance => "finance",
-            Area::Customers => "customers",
-            Area::Operations => "operations",
-            Area::Analytics => "analytics",
-            Area::Admin => "admin",
-        }
+        area.id()
     }
 
     fn area_from_id(id: &str) -> Option<Area> {
-        Area::ALL
-            .iter()
-            .copied()
-            .find(|&area| <Self as rimelight_shell::Routes>::area_id(area) == id)
+        Area::from_id(id)
     }
 }
 

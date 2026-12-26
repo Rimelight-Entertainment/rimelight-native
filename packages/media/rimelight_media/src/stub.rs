@@ -1,6 +1,8 @@
 //! Stand-in backend for platforms without FFmpeg and cpal. Every call reports `MediaError::Unsupported`.
 
+use std::io::Write;
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
 
 use crate::{MediaError, MediaInfo, PlayerOptions, Rgba, VideoFrame};
 
@@ -17,6 +19,15 @@ pub fn probe_media(_path: &Path) -> Result<MediaInfo, MediaError> {
 /// One frame at `fraction` of the video. Always `Unsupported` on this platform.
 pub fn poster(_path: &Path, _fraction: f64, _max_side: u32) -> Result<Rgba, MediaError> {
     Err(MediaError::Unsupported)
+}
+
+/// Sends a live picture as a stream a TV can play. Always an error on this platform.
+pub fn stream_live(
+    _out: Box<dyn Write + Send>,
+    _stop: &AtomicBool,
+    _grab: &mut dyn FnMut(&mut dyn FnMut(u32, u32, &[u8])),
+) -> Result<(), String> {
+    Err(MediaError::Unsupported.to_string())
 }
 
 /// Video player stand-in. It cannot be built: `open` always fails.

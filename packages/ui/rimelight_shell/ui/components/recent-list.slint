@@ -1,5 +1,6 @@
-// RecentList and RecentRow (WS4 ST4.2). A generic list of recently opened files: a header with a Clear button (shown only
-// when there are files), then a card that always shows either the rows or a line saying the list is empty.
+// RecentList and RecentRow (WS4 ST4.2). A generic list of recently opened files: a header (the caller's own children on the
+// left, such as a title or a Select, and a Clear button shown only when there are files), then a card that always shows
+// either the rows or a line saying the list is empty.
 //
 // RecentItem: one file. kind: "image", "video", "audio" or "text" (audio draws the music tile). index: the caller's
 // position for the file (what `open-recent` passes back), so a filtered list still opens the right file.
@@ -123,13 +124,12 @@ export component RecentRow inherits Rectangle {
     }
 }
 
-// The Recent list: a header (title and Clear), then the card of rows. The strings are properties, so each app words them.
+// The Recent list: a header (the children and Clear), then the card of rows. The strings are properties, so each app words
+// them.
 export component RecentList inherits VerticalLayout {
     in property <[RecentItem]> recents;
-    in property <string> title: "Recent";
     in property <string> clear-text: "Clear";
     in property <string> empty-text: "Files you open show up here.";
-    in property <color> ink: Tokens.text-primary;
     in property <color> muted: Tokens.text-muted;
     // The file-kind tile styles of the rows; empty (the default) keeps the shared look.
     in property <FileKindStyles> file-kind-styles;
@@ -140,14 +140,7 @@ export component RecentList inherits VerticalLayout {
     // A fixed height: the header is the same whether or not Clear is shown, so only the list below changes.
     HorizontalLayout {
         height: Tokens.size-control-md;
-        Text {
-            text: root.title;
-            color: root.ink;
-            font-family: Type.subheading.family;
-            font-size: Type.subheading.size;
-            font-weight: Type.subheading.weight;
-            vertical-alignment: center;
-        }
+        @children
         Rectangle { horizontal-stretch: 1; }
         if root.recents.length > 0: Button {
             label: root.clear-text;

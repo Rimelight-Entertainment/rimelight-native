@@ -1,0 +1,187 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Rimelight routes</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f7f9; --card: #fff; --ink: #1c1f26; --dim: #6b7280; --line: #c9ced8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14161b; --card: #1e2129; --ink: #e8eaf0; --dim: #9aa1af; --line: #3a404c; }
+  }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
+    font: 13px system-ui, sans-serif; }
+  header { position: fixed; inset: 0 0 auto 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    padding: 8px 12px; background: var(--card); border-bottom: 1px solid var(--line); }
+  button, input { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line);
+    border-radius: 6px; padding: 4px 10px; }
+  button { cursor: pointer; }
+  button.on { border-color: #4f7df3; box-shadow: inset 0 0 0 1px #4f7df3; }
+  .legend { color: var(--dim); display: flex; gap: 12px; margin-left: auto; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; }
+  #notes { position: fixed; left: 12px; bottom: 12px; max-width: 460px; max-height: 30%; overflow: auto;
+    background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 0 12px; color: #c2620a; }
+  svg { width: 100%; height: 100%; cursor: grab; }
+  path { fill: none; stroke: var(--line); stroke-width: 1.5; }
+  rect.card { fill: var(--card); stroke: var(--line); }
+  rect.bar { stroke: none; }
+  g.node.has { cursor: pointer; }
+  g.node.hit rect.card { stroke: #e0a100; stroke-width: 3; }
+  text { fill: var(--ink); }
+  text.sub { fill: var(--dim); font-size: 10.5px; }
+  text.flag { fill: #c2620a; font-size: 10.5px; }
+</style>
+<header>
+  <span id="tabs"></span>
+  <input id="find" placeholder="Find a page or path">
+  <button id="open">Expand all</button>
+  <button id="shut">Collapse</button>
+  <button id="fit">Fit</button>
+  <span class="legend">
+    <span><i style="background:#4f7df3"></i>rail</span>
+    <span><i style="background:#8b5cf6"></i>side bar heading</span>
+    <span><i style="background:#10a574"></i>page</span>
+    <span><i style="background:#c2620a"></i>problem</span>
+    <span>drag to move, wheel to zoom, click to open or close</span>
+  </span>
+</header>
+<svg id="svg"><g id="world"></g></svg>
+<div id="notes" hidden></div>
+<script>
+const apps = /*DATA*/[];
+const NS = "http://www.w3.org/2000/svg";
+const W = 250, H = 38, COL = 300, ROW = 46;
+const colors = { app: "#64748b", area: "#4f7df3", section: "#8b5cf6", page: "#10a574" };
+const svg = document.getElementById("svg");
+const world = document.getElementById("world");
+let app = apps[0], view = { x: 40, y: 60, k: 1 };
+
+const each = (node, f) => { f(node); node.children.forEach((c) => each(c, f)); };
+const el = (name, attrs, parent) => {
+  const e = document.createElementNS(NS, name);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  parent.appendChild(e);
+  return e;
+};
+const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+
+function layout() {
+  let row = 0;
+  const place = (node, depth) => {
+    node.x = depth * COL;
+    const kids = node.shut ? [] : node.children;
+    kids.forEach((c) => place(c, depth + 1));
+    node.y = kids.length ? (kids[0].y + kids[kids.length - 1].y) / 2 : row++ * ROW;
+  };
+  place(app.root, 0);
+}
+
+function draw() {
+  layout();
+  world.textContent = "";
+  const walk = (node) => {
+    if (!node.shut) {
+      for (const child of node.children) {
+        const x1 = node.x + W, y1 = node.y + H / 2, x2 = child.x, y2 = child.y + H / 2, m = (x1 + x2) / 2;
+        el("path", { d: `M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}` }, world);
+        walk(child);
+      }
+    }
+    const g = el("g", { transform: `translate(${node.x} ${node.y})`,
+      class: "node" + (node.children.length ? " has" : "") + (node.hit ? " hit" : "") }, world);
+    el("title", {}, g).textContent = [node.label, node.path, node.flag].filter(Boolean).join("\n");
+    el("rect", { class: "card", width: W, height: H, rx: 7 }, g);
+    el("rect", { class: "bar", width: 5, height: H, rx: 2, fill: node.flag ? "#c2620a" : colors[node.kind] }, g);
+    const more = node.children.length && node.shut ? `  +${node.count}` : "";
+    el("text", { x: 14, y: node.path ? 16 : 24 }, g).textContent = cut(node.label, 32) + more;
+    if (node.path) el("text", { x: 14, y: 31, class: node.flag ? "sub flag" : "sub" }, g).textContent =
+      cut(node.flag ? `${node.path} · ${node.flag}` : node.path, 44);
+    if (node.children.length) {
+      g.addEventListener("click", () => {
+        if (dragged) return;
+        const before = node.y;
+        node.shut = !node.shut;
+        draw();
+        view.y += (before - node.y) * view.k;
+        move();
+      });
+    }
+  };
+  walk(app.root);
+}
+
+const move = () => world.setAttribute("transform", `translate(${view.x} ${view.y}) scale(${view.k})`);
+function fit() {
+  const box = world.getBBox();
+  view.k = Math.min(1, (innerWidth - 80) / box.width, (innerHeight - 120) / box.height);
+  view.x = 40 - box.x * view.k;
+  view.y = 70 - box.y * view.k;
+  move();
+}
+/** Readable size, with the first column in the middle of the window. */
+function home() {
+  view = { x: 30, y: innerHeight / 2 - (app.root.y + H / 2), k: 1 };
+  move();
+}
+
+let dragged = false, from = null;
+svg.addEventListener("pointerdown", (e) => { from = [e.clientX - view.x, e.clientY - view.y, e.clientX, e.clientY]; dragged = false; });
+addEventListener("pointermove", (e) => {
+  if (!from) return;
+  if (Math.abs(e.clientX - from[2]) + Math.abs(e.clientY - from[3]) > 4) dragged = true;
+  view.x = e.clientX - from[0];
+  view.y = e.clientY - from[1];
+  move();
+});
+addEventListener("pointerup", () => { from = null; });
+svg.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const k = Math.min(2.5, Math.max(0.05, view.k * Math.exp(-e.deltaY * 0.0012)));
+  view.x = e.clientX - ((e.clientX - view.x) / view.k) * k;
+  view.y = e.clientY - ((e.clientY - view.y) / view.k) * k;
+  view.k = k;
+  move();
+}, { passive: false });
+
+function show(next) {
+  app = next;
+  document.title = `${app.name} routes`;
+  [...document.getElementById("tabs").children].forEach((b) => b.classList.toggle("on", b.textContent.startsWith(app.name + " ")));
+  const notes = document.getElementById("notes");
+  notes.hidden = !app.notes.length;
+  notes.replaceChildren(...app.notes.map((n) => Object.assign(document.createElement("p"), { textContent: n })));
+  draw();
+  home();
+}
+
+for (const a of apps) {
+  each(a.root, (n) => {
+    n.count = -1;
+    each(n, () => n.count++);
+    // A big app starts with its rail only open, so it fits a screen.
+    n.shut = a.pages > 60 && n.kind === "area";
+  });
+  const b = document.createElement("button");
+  b.textContent = `${a.name} (${a.pages})`;
+  b.onclick = () => show(a);
+  document.getElementById("tabs").append(b, " ");
+}
+document.getElementById("open").onclick = () => { each(app.root, (n) => (n.shut = false)); draw(); fit(); };
+document.getElementById("shut").onclick = () => { each(app.root, (n) => (n.shut = n.kind === "area")); draw(); home(); };
+document.getElementById("fit").onclick = fit;
+document.getElementById("find").oninput = (e) => {
+  const q = e.target.value.trim().toLowerCase();
+  let first = null;
+  const mark = (node) => {
+    node.hit = q !== "" && `${node.label} ${node.path || ""}`.toLowerCase().includes(q);
+    const below = node.children.map(mark).includes(true);
+    if (below) node.shut = false;
+    if (node.hit && !first) first = node;
+    return node.hit || below;
+  };
+  mark(app.root);
+  draw();
+  if (first) {
+    view = { x: innerWidth / 2 - first.x - W / 2, y: innerHeight / 2 - first.y, k: 1 };
+    move();
+  }
+};
+show(app);
+</script>

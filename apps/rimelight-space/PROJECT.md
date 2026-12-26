@@ -515,7 +515,7 @@ Separately, the release page shows the release's **class** (6.4) with the reason
 | Release manager | Promote, restore, revoke and block |
 | See everything | Read all role-limited content. Needed to build dev or a candidate, but not for `gtc pull`. |
 
-Approving a candidate that changes types, formulas or settings also needs the schema role. AI agents connected through MCP can edit drafts and internal docs, but can never approve, promote, restore, revoke, block or close the game. All actions go to the existing audit log.
+Approving a candidate that changes types, formulas or settings also needs the schema role. AI agents connected through MCP act with the rights of the person who signed in. They can edit, mark ready, approve, test and release (owner, 2026-12-26), and are told to ask that person first. Withdrawing a release, blocking, maintenance and opening the wiki stay with people. All actions go to the existing audit log.
 
 In the code the roles are `game_editor`, `game_schema_editor`, `game_reviewer`, `release_manager` and `game_see_all`. Admins have every right, and give the others on Space's Roles page. Every staff member can read.
 
@@ -658,7 +658,7 @@ Readers get the pack hash from the authenticated API and check the download agai
 
 #### 8.4 API
 
-**Space** (staff): `/v1/game-content/…` for records, drafts, types, uploads, approval, channels, blocks, suggestions and game builds. MCP tools use the same rules.
+**Space** (staff): `/v1/game-content/…` for records, drafts, types, uploads, approval, channels, blocks, suggestions and game builds. Agents use the same rules (8.6).
 
 **Game server:** the release for its channel, pack download, a report every minute, and signing off when it stops. The running servers are listed in a Durable Object, one per game, so a report never touches Postgres. Staff see the list and register builds through Space's API.
 
@@ -669,6 +669,23 @@ Readers get the pack hash from the authenticated API and check the download agai
 #### 8.5 Search
 
 Space searches the drafts and live content it already holds, and the MCP search reads the same records. The role gate has removed what the person can't see from both, so neither finds it. The website uses Postgres full-text search on `gc_public_files`, where only the public pages of the live release count. The game and companion use an index prebuilt in their pack, without not-listed content.
+
+#### 8.6 Agents (MCP)
+
+Two servers on the website give AI agents everything a person can do in the apps:
+
+| Server | Address | For |
+|---|---|---|
+| Space | `rimelight.com/v1/mcp` | Staff: projects, people, mail, drive, canvases, todos and notes, pages, game content, players' posts and suggestions |
+| Companion | `rimelight.com/v1/player/mcp` | Players: the database, patch notes, deck codes, decks and guides, authors and corrections. Reading needs no account |
+
+- A tool calls the route the app itself calls, as the person who signed in, so rights, checks and the audit log are the same. The log names the agent's program with "(MCP)".
+- To connect, add the address to the agent's app. It opens the browser for the normal sign-in, once. The session can be ended like any other.
+- `mcp-tools.ts` in the website's `src/space` lists the tools as data. A new route needs a tool there, or a reason in `LEFT_OUT`; `test/mcp.test.ts` fails otherwise.
+- **Releasing:** `mark_content_ready`, then `gtc release` in the game's folder compiles the candidate (the server can't), then `approve_release`, `test_release` and `release_live`. `gtc restore` brings an older version back.
+- **Left to people:** withdrawing a release, blocking, maintenance, which a release with a new build needs, opening the wiki, approving versions of company pages, and changing or purging the audit log. Left to the apps: compiling, live connections, small pictures, and files over 10 MB.
+- What an agent saves for a player is private until the player asks to share it. Companion tools take cards and pages by name.
+- A canvas is changed through its live room, so whoever has it open sees it at once.
 
 ---
 
@@ -1005,7 +1022,7 @@ From here on, small invited tests may run (D29). Testers are told that their pro
 
 - Search over all content in Space.
 - Structs, variants, lists, kept lists and per-level tables, in the core, the C++ and Space's form. The remaining 86 records are imported as read-only previews. All 35 type files exist.
-- `public` and `staff` packs with the leak check, all roles and the role gate for records, fields and list items, dev builds, record history, and MCP tools to list types, search, read, create and update. They can't mark a draft ready or release it.
+- `public` and `staff` packs with the leak check, all roles and the role gate for records, fields and list items, dev builds, record history, and MCP tools to list types, search, read, create and update. Marking ready and the release steps came later (8.6).
 
 - Page rooms: several people write in a page at once, each room saves the text as the draft of the page's record, and takes in what the form, `gtc` or MCP saves meanwhile. When who may see a page changes, everyone in it is sent out and comes back with their rights checked again. The text a session ends with is kept in the page's history. A page of game content has no comments.
 - The `web` pack: a file for each public record and language with its page, and an index for each language. 8.3 has how it is stored and copied.
@@ -1123,14 +1140,16 @@ Still to do, with the cutover of P1 and P4: apply `20261224172906_game_emergency
 
 | Step | What | State |
 |---|---|---|
-| 1 | Frame, Home, settings, database, search and patch notes, on Windows | Done. The installer and updates come with the launch |
+| 1 | Frame, Home, settings, database, search and patch notes, on Windows | Done, with the installer and updates (below) |
 | 2 | Accounts, Tale C decks, publishing, following, copies, sharing, profiles, reports and the moderation queue | Built: accounts, decks kept offline and shared by code or link, voting, following, copies that show what their original changed, authors, blocking, reports, deleting an account, and notifications about what a player follows (the bell and Windows). Moderators work in Space under Content, Players' decks and guides (`/p/:key/content/shared`). Left: applying `20261225175952_player_builds` to the live database |
 | 3 | Guides, with their editor | Built: guides of Grand Crusade and Tale C, written and kept on the computer, shared with everyone or by link, with topics, pictures, videos, decks and mentions that show the current name; voting, following, reports and the bell, as for decks; a note when a version changes something a guide mentions. Moderators see guides and their pictures in the same page as decks. Left: maps, and applying `20261225195024_player_pictures` after `20261225175952_player_builds` to the live database |
 | 4 | Overlays, starting with quick lookup | Quick lookup built, in a window crate of its own (`companion_overlay_slint`). It works while the app is open or minimized. Left: messages over the game, and the price checker once items have prices to show; the build tracker and match overlay wait for the game connection (13.7) |
 | 5 | The same features on the website | Built: `/franchises/grand-tale/decks`, `/guides`, `/authors/<name>` and `/mine`, the page of a shared link (`/b/<code>`), a deck builder and a guide writer that keep what is not shared yet in the browser, and the same navigation on the database and patch notes. What changed in something a player follows is marked on the Mine page; there are no browser notifications. Left: applying `20261226022216_player_build_seen` after `20261225195024_player_pictures` to the live database |
 | 6 | Crusade builds, after P7 | |
 
-The website and the Windows app launch together (D6), after step 5. The Windows app needs its installer and its update feed by then.
+The website and the Windows app launch together (D6), after step 5.
+
+**Installer and updates (Windows).** Packed with Velopack and served from the site's bucket, like the other apps. To release one, raise `version` in `apps/rimelight-companion/apps/desktop/Cargo.toml` and push the tag `companion-v<version>`: `release-companion.yml` packs it (`cargo xtask pack companion`), uploads it to `companion/releases/win`, and attaches the installer to a GitHub release. The installed app reads `rimelight.com/v1/apps/companion/releases/win`. It opens at once, because it has to work without a connection, and looks for a new version at the start, every half hour, and from About. A notice offers to restart; otherwise the version is installed when the app closes. `RIMELIGHT_COMPANION_UPDATE_URL` names another feed, to try a release.
 
 Until the live database is back, the app has nothing public to read there. To run it against the local copy, set `RIMELIGHT_COMPANION_SERVER` to its address, then `cargo xtask dev companion`.
 

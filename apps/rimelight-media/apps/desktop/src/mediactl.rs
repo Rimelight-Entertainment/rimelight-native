@@ -1,5 +1,7 @@
-//! The player page: open, play, seek, volume, audio and subtitle tracks, repeat, frame snapshots and trimming.
+//! The player: open, play, seek, volume, audio and subtitle tracks, repeat, frame snapshots and trimming.
+//! Each open song or video has a tab and a `Play`: its state, and its row (slot) in the lists the window draws.
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -7,11 +9,12 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, VecModel};
 
-use crate::app::{App, go, post, remember, toast, update_title, with_app};
+use crate::app::{self, App, post, remember, toast, update_title, with_app};
 use crate::files;
 use crate::ui;
+use media_nav::Route;
 use rimelight_keymap::Chord;
 use rimelight_media::engine::player::{self, MediaInfo, Player, SUB_EXTERNAL, SUB_OFF};
 use rimelight_media::engine::{export, subs};
@@ -42,7 +45,6 @@ pub struct MediaState {
     trim_edit_at: Option<Instant>,
     /// When the trim loop last sought back to the start. Until the seek settles, the loop does not seek again.
     trim_wrap_at: Option<Instant>,
-    muted: bool,
     /// Repeat: 0 off, 1 once more, 2 forever.
     loop_mode: i32,
     /// Repeat-once has played its extra time.
@@ -63,13 +65,11 @@ pub struct MediaState {
     /// is taken, so no file stays open.
     tasks: Vec<(Arc<AtomicBool>, JoinHandle<()>)>,
     /// The playlist: the files opened together (mediactl::open_set), or the audio or video files in a single opened
-    /// file's folder (files::sibling_media), and the open file's place in it. Cleared on close.
+    /// file's folder (files::sibling_media), and the open file's place in it.
     playlist: Vec<PathBuf>,
     playlist_index: usize,
-    /// Whether the playlist panel is shown. Kept across files; off on close.
+    /// Whether the playlist panel is shown. Kept across the files of the tab.
     playlist_on: bool,
-    /// Whether the next item plays when one ends (the Continue button). Kept across files and on close.
-    auto_next: bool,
 }
 
 /// Keeps a background thread so take_player can cancel and join it; finished ones are forgotten.
@@ -112,7 +112,6 @@ impl Default for MediaState {
             trim_redo: Vec::new(),
             trim_edit_at: None,
             trim_wrap_at: None,
-            muted: false,
             loop_mode: 0,
             repeated: false,
             last_pos_text: String::new(),
@@ -128,7 +127,6 @@ impl Default for MediaState {
             playlist: Vec::new(),
             playlist_index: 0,
             playlist_on: false,
-            auto_next: true,
         }
     }
 }
@@ -148,24 +146,201 @@ impl MediaState {
     }
 }
 
-fn player_ui(app: &Rc<App>) -> ui::Player<'_> {
+/// The lists of the open files, one row each.
+fn lists(app: &Rc<App>) -> ui::Player<'_> {
     app.ui.global::<ui::Player>()
 }
 
+/// One open song or video: the app, its row (slot) in the window's lists, and its state.
+#[derive(Clone)]
+pub struct Play {
+    app: Rc<App>,
+    pub slot: usize,
+    pub media: Rc<RefCell<MediaState>>,
+}
+
+impl std::ops::Deref for Play {
+    type Target = Rc<App>;
+
+    fn deref(&self) -> &Rc<App> {
+        &self.app
+    }
+}
+
+/// The song or video in `slot`, if one is open there.
+pub fn play(app: &Rc<App>, slot: usize) -> Option<Play> {
+    let media = app.players.borrow().get(slot)?.clone()?;
+    Some(Play {
+        app: Rc::clone(app),
+        slot,
+        media,
+    })
+}
+
+/// Every open song and video.
+pub fn plays(app: &Rc<App>) -> Vec<Play> {
+    let count = app.players.borrow().len();
+    (0..count).filter_map(|slot| play(app, slot)).collect()
+}
+
+/// Runs `f` on the file in `slot`, if it is still open (UI thread only).
+fn with_play(slot: i32, f: impl FnOnce(&Play)) {
+    with_app(|a| {
+        if let Some(play) = play(a, slot.max(0) as usize) {
+            f(&play);
+        }
+    });
+}
+
+/// As `with_play`, for a click in the file's pane or in its toolbar: the pane takes the focus first.
+fn act(slot: i32, f: impl FnOnce(&Play)) {
+    with_play(slot, |play| {
+        app::focus_page(play, Route::Player(play.slot));
+        f(play);
+    });
+}
+
+/// The window's row of one open song or video.
+struct PlayRow<'a> {
+    all: ui::Player<'a>,
+    slot: usize,
+}
+
+impl PlayRow<'_> {
+    ui::row_fields! { get_docs:
+        get get_has_video has_video: bool;
+        set set_has_video has_video: bool;
+        get get_playing playing: bool;
+        set set_playing playing: bool;
+        get get_muted muted: bool;
+        set set_muted muted: bool;
+        get get_auto_next auto_next: bool;
+        set set_auto_next auto_next: bool;
+        set set_loop_mode loop_mode: i32;
+        set set_audio_tracks audio_tracks: ModelRc<ui::MenuItem>;
+        set set_subtitle_tracks subtitle_tracks: ModelRc<ui::MenuItem>;
+        set set_media_title media_title: SharedString;
+        set set_media_detail media_detail: SharedString;
+        get get_show_info show_info: bool;
+        set set_show_info show_info: bool;
+        set set_info_name info_name: SharedString;
+        set set_info_detail info_detail: SharedString;
+        get get_error error: SharedString;
+        set set_error error: SharedString;
+        get get_buffering buffering: bool;
+        set set_buffering buffering: bool;
+        get get_trim_mode trim_mode: bool;
+        set set_trim_mode trim_mode: bool;
+        get get_exporting exporting: bool;
+        set set_exporting exporting: bool;
+        set set_can_undo can_undo: bool;
+        set set_can_redo can_redo: bool;
+        set set_trim_dirty trim_dirty: bool;
+        get get_video_w video_w: i32;
+        set set_video_w video_w: i32;
+        get get_video_h video_h: i32;
+        set set_video_h video_h: i32;
+        get get_speed_text speed_text: SharedString;
+        set set_speed_text speed_text: SharedString;
+        get get_speed_value speed_value: f32;
+        set set_speed_value speed_value: f32;
+        set set_meta_text meta_text: SharedString;
+        set set_wave_bars wave_bars: ModelRc<f32>;
+        set set_has_wave has_wave: bool;
+        set set_marker_ticks marker_ticks: ModelRc<f32>;
+        set set_marker_labels marker_labels: ModelRc<SharedString>;
+        set set_sub_delay_text sub_delay_text: SharedString;
+        set set_sub_scale sub_scale: f32;
+        set set_has_sub_picture has_sub_picture: bool;
+        set set_sub_picture sub_picture: slint::Image;
+        set set_sub_x sub_x: f32;
+        set set_sub_y sub_y: f32;
+        set set_sub_w sub_w: f32;
+        set set_sub_h sub_h: f32;
+        set set_playlist playlist: ModelRc<ui::ListRow>;
+        set set_playlist_on playlist_on: bool;
+        set set_has_prev has_prev: bool;
+        set set_has_next has_next: bool;
+    }
+
+    ui::row_fields! { get_live:
+        get get_volume volume: f32;
+        set set_volume volume: f32;
+        get get_position position: f32;
+        set set_position position: f32;
+        set set_time_text time_text: SharedString;
+        get get_subtitle subtitle: SharedString;
+        set set_subtitle subtitle: SharedString;
+        set set_trim_start trim_start: f32;
+        set set_trim_end trim_end: f32;
+        set set_trim_text trim_text: SharedString;
+    }
+
+    fn set_frame(&self, picture: slint::Image) {
+        self.all.get_frames().set_row_data(self.slot, picture);
+    }
+}
+
+fn player_ui(app: &Play) -> PlayRow<'_> {
+    PlayRow {
+        all: lists(app),
+        slot: app.slot,
+    }
+}
+
+/// The rows of a file that has just been opened, or closed.
+fn reset_rows(app: &Rc<App>, slot: usize) {
+    let p = lists(app);
+    p.get_docs().set_row_data(
+        slot,
+        ui::PlayDoc {
+            video_w: 16,
+            video_h: 9,
+            speed_text: speed_label(1.0).into(),
+            speed_value: 1.0,
+            sub_delay_text: "0 ms".into(),
+            sub_scale: 1.0,
+            auto_next: true,
+            ..Default::default()
+        },
+    );
+    p.get_live().set_row_data(
+        slot,
+        ui::PlayLive {
+            volume: app.prefs.borrow().volume,
+            trim_end: 1.0,
+            ..Default::default()
+        },
+    );
+    p.get_frames().set_row_data(slot, slint::Image::default());
+}
+
+/// A new, empty player: it has no tab yet (app::show opens one).
+fn add(app: &Rc<App>) -> Play {
+    let p = lists(app);
+    let (slot, added) = app::take_slot(&app.players);
+    if added {
+        app::push_row(&p.get_docs());
+        app::push_row(&p.get_live());
+        app::push_row(&p.get_frames());
+    }
+    reset_rows(app, slot);
+    play(app, slot).expect("the slot was just filled")
+}
+
 pub fn wire(app: &Rc<App>) {
-    let p = player_ui(app);
-    p.set_volume(app.prefs.borrow().volume);
-    p.on_toggle_play(|| with_app(toggle_play));
-    p.on_seek(|f| {
-        with_app(move |a| {
+    let p = lists(app);
+    p.on_toggle_play(|slot| act(slot, toggle_play));
+    p.on_seek(|slot, f| {
+        act(slot, move |a| {
             a.media.borrow_mut().preview = None;
             // Show the new spot at once, so the handle and the waveform do not jump back while the seek runs.
-            a.ui.global::<ui::Player>().set_position(f);
+            player_ui(a).set_position(f);
             seek_fraction(a, f);
         })
     });
-    p.on_seek_preview(|f| {
-        with_app(move |a| {
+    p.on_seek_preview(|slot, f| {
+        with_play(slot, move |a| {
             {
                 let mut m = a.media.borrow_mut();
                 m.preview = Some(f);
@@ -176,100 +351,95 @@ pub fn wire(app: &Rc<App>) {
             player_ui(a).set_time_text(format!("{at} / {}", files::clock(dur)).into());
         })
     });
-    p.on_seek_marker(|i| with_app(move |a| seek_marker(a, i as usize)));
-    p.on_skip(|secs| with_app(move |a| skip(a, i64::from(secs) * 1000)));
-    p.on_step_frame(|forward| with_app(move |a| step_frame(a, forward)));
-    p.on_set_volume(|v| {
-        with_app(move |a| {
-            player_ui(a).set_volume(v);
-            a.prefs.borrow_mut().volume = v;
-            if let Some(pl) = a.media.borrow().player.as_ref() {
-                pl.set_volume(v);
-            }
-        })
-    });
-    p.on_toggle_mute(|| with_app(toggle_mute));
-    p.on_toggle_info(|| with_app(toggle_info));
-    p.on_toggle_loop(|| with_app(cycle_loop));
-    p.on_pick_audio(|id| {
+    p.on_seek_marker(|slot, i| act(slot, move |a| seek_marker(a, i as usize)));
+    p.on_skip(|slot, secs| act(slot, move |a| skip(a, i64::from(secs) * 1000)));
+    p.on_step_frame(|slot, forward| act(slot, move |a| step_frame(a, forward)));
+    p.on_set_volume(|slot, v| act(slot, move |a| set_volume(a, v)));
+    p.on_toggle_mute(|slot| act(slot, toggle_mute));
+    p.on_toggle_info(|slot| act(slot, toggle_info));
+    p.on_toggle_loop(|slot| act(slot, cycle_loop));
+    p.on_pick_audio(|slot, id| {
         let id = id.to_string();
-        with_app(move |a| {
+        act(slot, move |a| {
             if let Ok(i) = id.parse::<usize>() {
                 pick_audio(a, i);
             }
         })
     });
-    p.on_pick_subtitle(|id| {
+    p.on_pick_subtitle(|slot, id| {
         let id = id.to_string();
-        with_app(move |a| {
+        act(slot, move |a| {
             if let Ok(i) = id.parse::<usize>() {
                 pick_subtitle(a, i);
             }
         })
     });
-    p.on_load_subtitle_file(|| with_app(load_subtitle_file));
-    p.on_snapshot(|| with_app(snapshot));
-    p.on_trim_set(|start| with_app(move |a| trim_set(a, start)));
-    p.on_trim_save(|| with_app(trim_save));
-    p.on_save_in_place(|| with_app(save_in_place));
-    p.on_trim_undo(|| with_app(|a| trim_step(a, true)));
-    p.on_trim_redo(|| with_app(|a| trim_step(a, false)));
-    p.on_trim_discard(|| with_app(trim_discard));
-    p.on_share(|| with_app(share));
-    p.on_toggle_playlist(|| with_app(toggle_playlist));
-    p.on_play_item(|i| with_app(move |a| play_item(a, i.max(0) as usize)));
-    p.on_play_next(|| with_app(|a| play_step(a, 1)));
-    p.on_play_prev(|| with_app(|a| play_step(a, -1)));
-    p.set_auto_next(app.media.borrow().auto_next);
-    p.on_toggle_auto_next(|| with_app(toggle_auto_next));
-    p.on_open_folder(|| {
-        with_app(|a| {
+    p.on_load_subtitle_file(|slot| act(slot, load_subtitle_file));
+    p.on_delete_current(|slot| act(slot, delete_current));
+    p.on_snapshot(|slot| act(slot, snapshot));
+    p.on_trim_set(|slot, start| act(slot, move |a| trim_set(a, start)));
+    p.on_trim_save(|slot| act(slot, trim_save));
+    p.on_save_in_place(|slot| act(slot, save_in_place));
+    p.on_trim_undo(|slot| act(slot, |a| trim_step(a, true)));
+    p.on_trim_redo(|slot| act(slot, |a| trim_step(a, false)));
+    p.on_trim_discard(|slot| act(slot, trim_discard));
+    p.on_share(|slot| act(slot, share));
+    p.on_toggle_playlist(|slot| act(slot, toggle_playlist));
+    p.on_play_item(|slot, i| act(slot, move |a| play_item(a, i.max(0) as usize)));
+    p.on_play_next(|slot| act(slot, |a| play_step(a, 1)));
+    p.on_play_prev(|slot| act(slot, |a| play_step(a, -1)));
+    p.on_toggle_auto_next(|slot| act(slot, toggle_auto_next));
+    p.on_open_folder(|slot| {
+        act(slot, |a| {
             let path = a.media.borrow().path.clone();
             if let Some(path) = path {
                 files::reveal(&path);
             }
         })
     });
-    p.on_pick_speed(|i| {
-        with_app(move |a| set_speed(a, SPEEDS.get(i as usize).copied().unwrap_or(1.0)))
-    });
-    p.on_speed_step(|d| with_app(move |a| speed_step(a, d)));
     // The speed flyout (slider and presets): a speed from 0.25x to 3x, rounded to steps of 0.05. No toast.
-    p.on_set_speed(|s| {
-        with_app(move |a| {
+    p.on_set_speed(|slot, s| {
+        act(slot, move |a| {
             let speed = ((s.clamp(0.25, 3.0) / 0.05).round() * 0.05).clamp(0.25, 3.0);
             apply_speed(a, speed);
         })
     });
-    p.on_trim_drag(|start, frac| with_app(move |a| trim_drag(a, start, frac)));
-    p.on_trim_restart(|| with_app(trim_restart));
-    p.on_sub_delay(|ms| with_app(move |a| sub_delay(a, i64::from(ms))));
-    p.on_sub_size(|d| with_app(move |a| sub_size(a, d)));
-    refresh_speeds(app);
+    p.on_trim_drag(|slot, start, frac| with_play(slot, move |a| trim_drag(a, start, frac)));
+    p.on_trim_restart(|slot| act(slot, trim_restart));
+    p.on_sub_delay(|slot, ms| act(slot, move |a| sub_delay(a, i64::from(ms))));
+    p.on_sub_size(|slot, d| act(slot, move |a| sub_size(a, d)));
 
     app.tick
         .start(slint::TimerMode::Repeated, Duration::from_millis(8), || {
-            with_app(tick)
+            with_app(|a| plays(a).iter().for_each(tick))
         });
 }
 
-/// Opens one file on its own. The playlist becomes the folder's files of the same kind (files::sibling_media), so
-/// Next and Previous walk the folder.
+/// Opens one file in a tab of its own, or goes to the tab that has it. The playlist is the folder's files of the same kind
+/// (files::sibling_media), so Next and Previous walk the folder.
 pub fn open(app: &Rc<App>, path: &Path) {
-    {
-        let mut m = app.media.borrow_mut();
-        m.playlist = match files::kind_of(path) {
-            Some(kind @ (files::Kind::Audio | files::Kind::Video)) => {
-                files::sibling_media(path, kind)
-            }
-            _ => vec![path.to_path_buf()],
-        };
-    }
+    let opened = plays(app)
+        .into_iter()
+        .find(|p| p.media.borrow().path.as_deref() == Some(path));
+    let play = opened.unwrap_or_else(|| {
+        let play = add(app);
+        open_in(&play, path);
+        play
+    });
+    app::show(app, Route::Player(play.slot));
+}
+
+/// Opens one file in this tab, also when it is the file already there (it was renamed or trimmed).
+pub fn open_in(app: &Play, path: &Path) {
+    app.media.borrow_mut().playlist = match files::kind_of(path) {
+        Some(kind @ (files::Kind::Audio | files::Kind::Video)) => files::sibling_media(path, kind),
+        _ => vec![path.to_path_buf()],
+    };
     load(app, path);
 }
 
 /// Opens several audio or video files picked or dropped together. The playlist is exactly these files, of the first
-/// file's kind (others are ignored), in the order given.
+/// file's kind (others are ignored), in the order given. They share one new tab.
 pub fn open_set(app: &Rc<App>, paths: &[PathBuf]) {
     let Some(first) = paths.first() else { return };
     let Some(kind) = files::kind_of(first) else {
@@ -281,18 +451,20 @@ pub fn open_set(app: &Rc<App>, paths: &[PathBuf]) {
             list.push(p.clone());
         }
     }
-    app.media.borrow_mut().playlist = list;
-    load(app, first);
+    let play = add(app);
+    play.media.borrow_mut().playlist = list;
+    load(&play, first);
+    app::show(app, Route::Player(play.slot));
 }
 
 /// Starts a file that is already in the playlist: sets its place and loads it. Shared by open, open_set, the panel,
 /// Next and Previous, and auto-advance.
-fn load(app: &Rc<App>, path: &Path) {
+fn load(app: &Play, path: &Path) {
     // Stop what was playing.
     let generation = {
         let mut m = app.media.borrow_mut();
         m.take_player();
-        m.generation += 1;
+        m.generation = app::next_ticket();
         m.path = Some(path.to_path_buf());
         m.info = None;
         m.playlist_index = m.playlist.iter().position(|p| p == path).unwrap_or(0);
@@ -310,20 +482,16 @@ fn load(app: &Rc<App>, path: &Path) {
     p.set_playing(false);
     p.set_position(0.0);
     p.set_trim_mode(false);
+    p.set_exporting(false);
+    p.set_has_sub_picture(false);
     p.set_frame(slint::Image::default());
     p.set_media_title(files::file_name(path).into());
     p.set_media_detail(SharedString::new());
     p.set_info_name(files::file_name(path).into());
     p.set_info_detail(SharedString::new());
     p.set_has_video(files::kind_of(path) == Some(files::Kind::Video));
-    go(
-        app,
-        if files::kind_of(path) == Some(files::Kind::Audio) {
-            "audio"
-        } else {
-            "video"
-        },
-    );
+    update_title(app);
+    let slot = app.slot as i32;
     let path = path.to_path_buf();
     let cancel = Arc::new(AtomicBool::new(false));
     let probe_cancel = Arc::clone(&cancel);
@@ -332,18 +500,20 @@ fn load(app: &Rc<App>, path: &Path) {
             return;
         }
         let result = player::probe(&path);
-        post(move |a| {
-            if a.media.borrow().generation != generation {
-                return;
-            }
-            match result {
-                Ok(info) => start(a, &path, info),
-                Err(e) => {
-                    let p = player_ui(a);
-                    p.set_buffering(false);
-                    p.set_error(e.into());
+        post(move |_| {
+            with_play(slot, |a| {
+                if a.media.borrow().generation != generation {
+                    return;
                 }
-            }
+                match result {
+                    Ok(info) => start(a, &path, info),
+                    Err(e) => {
+                        let p = player_ui(a);
+                        p.set_buffering(false);
+                        p.set_error(e.into());
+                    }
+                }
+            });
         });
     });
     track(&mut app.media.borrow_mut(), cancel, handle);
@@ -358,7 +528,7 @@ fn trim_dirty(m: &MediaState) -> bool {
 
 /// Pushes the playlist to the Player page: the items, which one is current, the panel's state and whether Previous
 /// and Next have a target.
-fn refresh_playlist(app: &Rc<App>) {
+fn refresh_playlist(app: &Play) {
     let (items, index, on) = {
         let m = app.media.borrow();
         // One shared List row per file; the row's position is its playlist index (a pick plays that index).
@@ -381,7 +551,7 @@ fn refresh_playlist(app: &Rc<App>) {
     p.set_playlist_on(on);
 }
 
-fn toggle_playlist(app: &Rc<App>) {
+fn toggle_playlist(app: &Play) {
     {
         let mut m = app.media.borrow_mut();
         m.playlist_on = !m.playlist_on;
@@ -390,17 +560,13 @@ fn toggle_playlist(app: &Rc<App>) {
 }
 
 /// The Continue button: whether the next item plays when one ends.
-fn toggle_auto_next(app: &Rc<App>) {
-    let on = {
-        let mut m = app.media.borrow_mut();
-        m.auto_next = !m.auto_next;
-        m.auto_next
-    };
-    player_ui(app).set_auto_next(on);
+fn toggle_auto_next(app: &Play) {
+    let p = player_ui(app);
+    p.set_auto_next(!p.get_auto_next());
 }
 
 /// Opens the playlist item at `i`, if there is one (the panel's rows, Next and Previous).
-fn play_item(app: &Rc<App>, i: usize) {
+fn play_item(app: &Play, i: usize) {
     let path = app.media.borrow().playlist.get(i).cloned();
     if let Some(path) = path {
         load(app, &path);
@@ -409,7 +575,7 @@ fn play_item(app: &Rc<App>, i: usize) {
 }
 
 /// Next (+1) or Previous (-1). No wrap: at either end nothing happens.
-fn play_step(app: &Rc<App>, delta: isize) {
+fn play_step(app: &Play, delta: isize) {
     let target = {
         let m = app.media.borrow();
         let i = m.playlist_index as isize + delta;
@@ -420,26 +586,19 @@ fn play_step(app: &Rc<App>, delta: isize) {
     }
 }
 
-fn output_size(app: &Rc<App>) -> (u32, u32) {
-    let s = app.ui.window().size();
-    (s.width.max(320), s.height.max(240))
+/// The size the frames are decoded for, in pixels: the pane that shows the file, or the window while no pane does.
+fn output_size(app: &Play) -> (u32, u32) {
+    let window = app.ui.window();
+    let (w, h) = app::pane_size(app, Route::Player(app.slot)).unwrap_or_else(|| {
+        let s = window.size();
+        (s.width, s.height)
+    });
+    (w.max(320), h.max(240))
 }
 
-fn start(app: &Rc<App>, path: &Path, info: MediaInfo) {
+fn start(app: &Play, path: &Path, info: MediaInfo) {
     let p = player_ui(app);
     p.set_has_video(info.video.is_some());
-    // The extension guessed the tab; the file decides (a .mkv with only sound is music).
-    let page = app.ui.global::<ui::Shell>().get_page();
-    if matches!(page.as_str(), "audio" | "video") {
-        go(
-            app,
-            if info.video.is_some() {
-                "video"
-            } else {
-                "audio"
-            },
-        );
-    }
     p.set_video_w(info.width.max(1) as i32);
     p.set_video_h(info.height.max(1) as i32);
     p.set_has_sub_picture(false);
@@ -464,6 +623,7 @@ fn start(app: &Rc<App>, path: &Path, info: MediaInfo) {
         .or(info.audio.first())
         .map(|t| t.index)
     {
+        let slot = app.slot as i32;
         let wave_path = path.to_path_buf();
         let cancel = Arc::new(AtomicBool::new(false));
         let wave_cancel = Arc::clone(&cancel);
@@ -472,12 +632,14 @@ fn start(app: &Rc<App>, path: &Path, info: MediaInfo) {
             if let Ok(peaks) = player::peaks(&wave_path, idx, WAVE_BARS, &wave_cancel)
                 && peaks.iter().any(|v| *v > 0.0)
             {
-                post(move |a| {
-                    if a.media.borrow().path.as_deref() == Some(wave_path.as_path()) {
-                        let p = player_ui(a);
-                        p.set_wave_bars(ModelRc::new(VecModel::from(peaks)));
-                        p.set_has_wave(true);
-                    }
+                post(move |_| {
+                    with_play(slot, |a| {
+                        if a.media.borrow().path.as_deref() == Some(wave_path.as_path()) {
+                            let p = player_ui(a);
+                            p.set_wave_bars(ModelRc::new(VecModel::from(peaks)));
+                            p.set_has_wave(true);
+                        }
+                    });
                 });
             }
         });
@@ -492,13 +654,13 @@ fn start(app: &Rc<App>, path: &Path, info: MediaInfo) {
         .find(|t| t.default && !t.bitmap)
         .map(|t| t.index);
     let size = output_size(app);
-    let volume = app.prefs.borrow().volume;
+    let volume = p.get_volume();
     match Player::open(path, &info, None, 0, size) {
         Ok(pl) => {
             pl.set_volume(volume);
             {
                 let m = app.media.borrow();
-                pl.set_muted(m.muted);
+                pl.set_muted(player_ui(app).get_muted());
                 pl.set_looping(m.loop_mode == 2);
             }
             {
@@ -537,10 +699,11 @@ fn start(app: &Rc<App>, path: &Path, info: MediaInfo) {
     }
     refresh_tracks(app);
     update_trim_text(app);
-    update_title(app);
+    // The file decides whether it is a song or a video (a .mkv with only sound is music).
+    app::sync(app);
 }
 
-fn tick(app: &Rc<App>) {
+fn tick(app: &Play) {
     // While trimming, the trim range is the loop (the engine's own loop would go to the file's start instead).
     let trimming = player_ui(app).get_trim_mode();
     let mut m = app.media.borrow_mut();
@@ -551,7 +714,9 @@ fn tick(app: &Rc<App>) {
         m.preview = None;
         m.preview_at = None;
     }
-    let size = output_size(app);
+    // A tab that no pane shows keeps the size it had.
+    let shown = app::pane_size(app, Route::Player(app.slot)).is_some();
+    let size = if shown { output_size(app) } else { m.last_size };
     let Some(pl) = m.player.as_ref() else { return };
     if size != m.last_size {
         pl.set_output_size(size.0, size.1);
@@ -593,7 +758,12 @@ fn tick(app: &Rc<App>) {
         (pos, playing, ended)
     };
     // Auto-advance: when the item ends, and nothing repeats it or waits on an unsaved trim, the next item plays.
-    let advance = if ended && m.auto_next && m.loop_mode == 0 && !trimming && !trim_dirty(&m) {
+    let advance = if ended
+        && player_ui(app).get_auto_next()
+        && m.loop_mode == 0
+        && !trimming
+        && !trim_dirty(&m)
+    {
         m.playlist.get(m.playlist_index + 1).cloned()
     } else {
         None
@@ -655,7 +825,7 @@ fn tick(app: &Rc<App>) {
     }
 }
 
-fn toggle_play(app: &Rc<App>) {
+fn toggle_play(app: &Play) {
     let m = app.media.borrow();
     if let Some(pl) = m.player.as_ref() {
         if pl.is_playing() {
@@ -666,19 +836,20 @@ fn toggle_play(app: &Rc<App>) {
     }
 }
 
-pub fn pause(app: &Rc<App>) {
-    if let Some(pl) = app.media.borrow().player.as_ref() {
-        pl.pause();
-    }
+/// The file has a picture track (its extension says so until it has been read).
+pub fn is_video(app: &Play) -> bool {
+    player_ui(app).get_has_video()
 }
 
-/// Leaving the player page: video pauses, music keeps playing.
-pub fn leaving(app: &Rc<App>) {
-    if player_ui(app).get_has_video() {
-        pause(app);
-    }
+/// The file is playing now.
+pub fn is_playing(app: &Play) -> bool {
+    player_ui(app).get_playing()
+}
+
+/// No pane shows the file any more: it keeps playing, and full screen ends.
+pub fn leaving(app: &Play) {
     if app.ui.global::<ui::WindowCtl>().get_full_screen() {
-        crate::app::toggle_full_screen(app);
+        app::toggle_full_screen(app);
     }
 }
 
@@ -703,7 +874,7 @@ fn read_markers(path: &Path, duration_ms: u64) -> Vec<u64> {
 }
 
 /// Pushes the marker ticks (place on the seek bar, and label) to the player page.
-fn set_markers(app: &Rc<App>, markers: &[u64], duration_ms: u64) {
+fn set_markers(app: &Play, markers: &[u64], duration_ms: u64) {
     let dur = duration_ms.max(1) as f64;
     let ticks: Vec<f32> = markers.iter().map(|ms| (*ms as f64 / dur) as f32).collect();
     let labels: Vec<SharedString> = markers
@@ -717,7 +888,7 @@ fn set_markers(app: &Rc<App>, markers: &[u64], duration_ms: u64) {
 }
 
 /// Clicking a marker: seeks to its time.
-fn seek_marker(app: &Rc<App>, i: usize) {
+fn seek_marker(app: &Play, i: usize) {
     let ms = app.media.borrow().markers.get(i).copied();
     let Some(ms) = ms else { return };
     {
@@ -729,7 +900,7 @@ fn seek_marker(app: &Rc<App>, i: usize) {
     }
 }
 
-fn seek_fraction(app: &Rc<App>, f: f32) {
+fn seek_fraction(app: &Play, f: f32) {
     let m = app.media.borrow();
     if let Some(pl) = m.player.as_ref() {
         pl.seek((f64::from(f.clamp(0.0, 1.0)) * pl.duration_ms() as f64) as u64);
@@ -738,7 +909,7 @@ fn seek_fraction(app: &Rc<App>, f: f32) {
 
 /// One frame forward (`forward`) or back, and pauses (the `,` and `.` keys and the buttons). Audio-only files do
 /// nothing. The picture and the position update on the next UI tick.
-fn step_frame(app: &Rc<App>, forward: bool) {
+fn step_frame(app: &Play, forward: bool) {
     let m = app.media.borrow();
     if let Some(pl) = m.player.as_ref()
         && pl.has_video()
@@ -747,7 +918,7 @@ fn step_frame(app: &Rc<App>, forward: bool) {
     }
 }
 
-fn skip(app: &Rc<App>, delta_ms: i64) {
+fn skip(app: &Play, delta_ms: i64) {
     let m = app.media.borrow();
     if let Some(pl) = m.player.as_ref() {
         let to = (pl.position_ms() as i64 + delta_ms).clamp(0, pl.duration_ms() as i64);
@@ -755,18 +926,27 @@ fn skip(app: &Rc<App>, delta_ms: i64) {
     }
 }
 
-fn toggle_mute(app: &Rc<App>) {
-    let mut m = app.media.borrow_mut();
-    m.muted = !m.muted;
-    if let Some(pl) = m.player.as_ref() {
-        pl.set_muted(m.muted);
+fn toggle_mute(app: &Play) {
+    let p = player_ui(app);
+    let muted = !p.get_muted();
+    p.set_muted(muted);
+    if let Some(pl) = app.media.borrow().player.as_ref() {
+        pl.set_muted(muted);
     }
-    player_ui(app).set_muted(m.muted);
 }
 
-fn change_volume(app: &Rc<App>, delta: f32) {
+/// Sets the volume of this file. The last volume set is the one the next opened file starts with.
+fn set_volume(app: &Play, volume: f32) {
+    player_ui(app).set_volume(volume);
+    app.prefs.borrow_mut().volume = volume;
+    if let Some(pl) = app.media.borrow().player.as_ref() {
+        pl.set_volume(volume);
+    }
+}
+
+fn change_volume(app: &Play, delta: f32) {
     let v = (player_ui(app).get_volume() + delta).clamp(0.0, 1.0);
-    player_ui(app).invoke_set_volume(v);
+    set_volume(app, v);
     toast(Tone::Info, format!("Volume {}%", (v * 100.0).round()), "");
 }
 
@@ -798,7 +978,7 @@ fn track_item(id: usize, label: String, detail: String, checked: bool) -> ui::Me
     }
 }
 
-fn refresh_tracks(app: &Rc<App>) {
+fn refresh_tracks(app: &Play) {
     let m = app.media.borrow();
     let Some(info) = m.info.as_ref() else { return };
     let audio: Vec<ui::MenuItem> = info
@@ -851,7 +1031,7 @@ fn refresh_tracks(app: &Rc<App>) {
     p.set_subtitle_tracks(ModelRc::new(VecModel::from(subs)));
 }
 
-fn pick_audio(app: &Rc<App>, i: usize) {
+fn pick_audio(app: &Play, i: usize) {
     let (path, info, pos, playing, idx) = {
         let m = app.media.borrow();
         let (Some(path), Some(info), Some(pl)) =
@@ -874,8 +1054,8 @@ fn pick_audio(app: &Rc<App>, i: usize) {
     match Player::open(&path, &info, Some(idx), pos, size) {
         Ok(pl) => {
             let mut m = app.media.borrow_mut();
-            pl.set_volume(app.prefs.borrow().volume);
-            pl.set_muted(m.muted);
+            pl.set_volume(player_ui(app).get_volume());
+            pl.set_muted(player_ui(app).get_muted());
             pl.set_looping(m.loop_mode == 2);
             pl.set_speed(m.speed);
             pl.set_sub_delay(m.sub_delay_ms);
@@ -893,7 +1073,7 @@ fn pick_audio(app: &Rc<App>, i: usize) {
     refresh_tracks(app);
 }
 
-fn set_sub(app: &Rc<App>, choice: SubChoice) {
+fn set_sub(app: &Play, choice: SubChoice) {
     let mut m = app.media.borrow_mut();
     let Some(pl) = m.player.as_ref() else { return };
     match &choice {
@@ -911,7 +1091,7 @@ fn set_sub(app: &Rc<App>, choice: SubChoice) {
     m.sub = choice;
 }
 
-fn pick_subtitle(app: &Rc<App>, i: usize) {
+fn pick_subtitle(app: &Play, i: usize) {
     let choice = {
         let m = app.media.borrow();
         let Some(info) = m.info.as_ref() else { return };
@@ -938,7 +1118,7 @@ fn pick_subtitle(app: &Rc<App>, i: usize) {
     refresh_tracks(app);
 }
 
-fn load_subtitle_file(app: &Rc<App>) {
+fn load_subtitle_file(app: &Play) {
     let dir = app
         .media
         .borrow()
@@ -957,7 +1137,43 @@ fn load_subtitle_file(app: &Rc<App>) {
     }
 }
 
-fn snapshot(app: &Rc<App>) {
+/// Delete: the file goes to the Recycle Bin, with its markers, and the next one of the playlist plays (else the one before). With
+/// none left the tab closes.
+fn delete_current(app: &Play) {
+    if player_ui(app).get_exporting() {
+        return;
+    }
+    let (path, next, marked) = {
+        let m = app.media.borrow();
+        let Some(path) = m.path.clone() else { return };
+        let at = m.playlist_index;
+        let before = || at.checked_sub(1).and_then(|i| m.playlist.get(i));
+        let next = m.playlist.get(at + 1).or_else(before).cloned();
+        (path, next, !m.markers.is_empty())
+    };
+    // The file is let go first, so Windows lets it move.
+    app.media.borrow_mut().take_player();
+    if !app::recycle(app, &path) {
+        load(app, &path);
+        return;
+    }
+    if marked {
+        let _ = rimelight_platform::recycle(&path.with_extension("json"));
+    }
+    if path.starts_with(&app.prefs.borrow().voice_dir) {
+        crate::capturectl::refresh_takes(app);
+    }
+    app.media.borrow_mut().playlist.retain(|p| *p != path);
+    match next.filter(|n| n.exists()) {
+        Some(next) => {
+            load(app, &next);
+            remember(app, &next);
+        }
+        None => close(app),
+    }
+}
+
+fn snapshot(app: &Play) {
     let (path, pos) = {
         let m = app.media.borrow();
         let (Some(path), Some(pl)) = (m.path.clone(), m.player.as_ref()) else {
@@ -992,7 +1208,7 @@ fn snapshot(app: &Rc<App>) {
     });
 }
 
-fn update_trim_text(app: &Rc<App>) {
+fn update_trim_text(app: &Play) {
     let m = app.media.borrow();
     let dur = m.info.as_ref().map_or(1, |i| i.duration_ms.max(1));
     let (s, e) = m.trim;
@@ -1031,7 +1247,7 @@ fn record_trim(m: &mut MediaState, force: bool) {
     m.trim_edit_at = Some(now);
 }
 
-fn trim_set(app: &Rc<App>, start: bool) {
+fn trim_set(app: &Play, start: bool) {
     {
         let mut m = app.media.borrow_mut();
         let Some(pos) = m.player.as_ref().map(Player::position_ms) else {
@@ -1053,7 +1269,7 @@ fn trim_set(app: &Rc<App>, start: bool) {
 }
 
 /// Undo (back) or redo (forward) of the trim range.
-fn trim_step(app: &Rc<App>, undo: bool) {
+fn trim_step(app: &Play, undo: bool) {
     {
         let mut m = app.media.borrow_mut();
         let popped = if undo {
@@ -1075,7 +1291,7 @@ fn trim_step(app: &Rc<App>, undo: bool) {
 }
 
 /// Discard: the trim goes back to the whole file (undoable).
-fn trim_discard(app: &Rc<App>) {
+fn trim_discard(app: &Play) {
     {
         let mut m = app.media.borrow_mut();
         let dur = m.info.as_ref().map_or(0, |i| i.duration_ms);
@@ -1087,40 +1303,41 @@ fn trim_discard(app: &Rc<App>) {
     update_trim_text(app);
 }
 
-fn share(app: &Rc<App>) {
+fn share(app: &Play) {
     let Some(path) = app.media.borrow().path.clone() else {
         return;
     };
     if let Err(e) =
-        rimelight_platform::share_file(crate::app::main_hwnd(app), &path, &files::file_name(&path))
+        rimelight_platform::share_file(app::main_hwnd(app), &path, &files::file_name(&path))
     {
         toast(Tone::Danger, "Could not share", e.to_string());
     }
 }
 
 /// Save: replaces the open file with the trimmed range, after a question (the same native dialog as the viewer's).
-fn save_in_place(app: &Rc<App>) {
+fn save_in_place(app: &Play) {
     let (path, (s, e)) = {
         let m = app.media.borrow();
         let Some(path) = m.path.clone() else { return };
         (path, m.trim)
     };
-    crate::app::ask(
+    let play = app.clone();
+    app::ask(
         app,
         "Replace the original?",
         &files::file_name(&path),
         "The file is replaced by the trimmed version. The cut parts can't be brought back.",
         "Replace",
         "",
-        move |a, choice| {
+        move |_, choice| {
             if choice == 0 {
-                replace_with_trim(a, path, s, e);
+                replace_with_trim(&play, path, s, e);
             }
         },
     );
 }
 
-fn replace_with_trim(app: &Rc<App>, path: PathBuf, s: u64, e: u64) {
+fn replace_with_trim(app: &Play, path: PathBuf, s: u64, e: u64) {
     let ext = files::ext_of(&path);
     let stem = path
         .file_stem()
@@ -1129,11 +1346,13 @@ fn replace_with_trim(app: &Rc<App>, path: PathBuf, s: u64, e: u64) {
         .to_string();
     let tmp = path.with_file_name(format!("{stem} (trimming).{ext}"));
     // The file is let go first, so it can be replaced.
-    {
+    let generation = {
         let mut m = app.media.borrow_mut();
         m.take_player();
-        m.generation += 1;
-    }
+        m.generation = app::next_ticket();
+        m.generation
+    };
+    let slot = app.slot as i32;
     player_ui(app).set_exporting(true);
     std::thread::spawn(move || {
         let result = export::trim(&path, &tmp, s, e)
@@ -1141,24 +1360,24 @@ fn replace_with_trim(app: &Rc<App>, path: PathBuf, s: u64, e: u64) {
         if result.is_err() {
             let _ = std::fs::remove_file(&tmp);
         }
-        post(move |a| {
-            player_ui(a).set_exporting(false);
+        post(move |_| {
             match result {
-                Ok(()) => {
-                    toast(Tone::Success, "Saved", files::file_name(&path));
-                    open(a, &path);
-                }
-                Err(err) => {
-                    // Nothing was replaced: the player comes back on the same file.
-                    toast(Tone::Danger, "Could not save", err.to_string());
-                    open(a, &path);
-                }
+                Ok(()) => toast(Tone::Success, "Saved", files::file_name(&path)),
+                // Nothing was replaced: the player comes back on the same file.
+                Err(err) => toast(Tone::Danger, "Could not save", err.to_string()),
             }
+            with_play(slot, |a| {
+                // The tab may have been closed, or shows another file by now.
+                if a.media.borrow().generation == generation {
+                    player_ui(a).set_exporting(false);
+                    open_in(a, &path);
+                }
+            });
         });
     });
 }
 
-fn trim_save(app: &Rc<App>) {
+fn trim_save(app: &Play) {
     let (path, (s, e)) = {
         let m = app.media.borrow();
         let Some(path) = m.path.clone() else { return };
@@ -1188,13 +1407,21 @@ fn trim_save(app: &Rc<App>) {
         return;
     }
     player_ui(app).set_exporting(true);
+    let slot = app.slot as i32;
+    let generation = app.media.borrow().generation;
     std::thread::spawn(move || {
         let result = export::trim(&path, &out, s, e);
         post(move |a| {
-            player_ui(a).set_exporting(false);
+            with_play(slot, |play| {
+                if play.media.borrow().generation == generation {
+                    player_ui(play).set_exporting(false);
+                    if result.is_ok() {
+                        player_ui(play).set_trim_mode(false);
+                    }
+                }
+            });
             match result {
                 Ok(()) => {
-                    player_ui(a).set_trim_mode(false);
                     toast(Tone::Success, "Saved", files::file_name(&out));
                     remember(a, &out);
                 }
@@ -1204,9 +1431,9 @@ fn trim_save(app: &Rc<App>) {
     });
 }
 
-/// The audio and video keys (the one player). Shell.key sends each key as a keymap chord, and each binding is an action of
+/// The audio and video keys (the focused player). MediaShell.key sends each key as a keymap chord, and each binding is an action of
 /// the `player` scope. Ctrl keys are not the player's. Returns true when the key was used.
-pub fn on_key(app: &Rc<App>, chord: &Chord) -> bool {
+pub fn on_key(app: &Play, chord: &Chord) -> bool {
     if chord.mods.ctrl {
         return false;
     }
@@ -1260,13 +1487,13 @@ pub fn on_key(app: &Rc<App>, chord: &Chord) -> bool {
             toggle_mute(app);
         }
         "media.player.fullscreen" => {
-            crate::app::toggle_full_screen(app);
+            app::toggle_full_screen(app);
         }
         "media.player.info" => {
             toggle_info(app);
         }
         "media.player.loop" => {
-            player_ui(app).invoke_toggle_loop();
+            cycle_loop(app);
         }
         "media.player.next" => {
             play_step(app, 1);
@@ -1290,7 +1517,7 @@ pub fn on_key(app: &Rc<App>, chord: &Chord) -> bool {
 
 /// Pushes the speed to the control's label and value. Each is set only when it differs, so the slider in the
 /// flyout is not reset by its own change.
-fn refresh_speeds(app: &Rc<App>) {
+fn refresh_speeds(app: &Play) {
     let current = app.media.borrow().speed;
     let p = player_ui(app);
     let text = speed_label(current);
@@ -1303,7 +1530,7 @@ fn refresh_speeds(app: &Rc<App>) {
 }
 
 /// Sets the speed without a message (the flyout's slider and presets call this). Does nothing when it is unchanged.
-fn apply_speed(app: &Rc<App>, speed: f32) {
+fn apply_speed(app: &Play, speed: f32) {
     {
         let mut m = app.media.borrow_mut();
         if (m.speed - speed).abs() < 0.001 {
@@ -1317,13 +1544,13 @@ fn apply_speed(app: &Rc<App>, speed: f32) {
     refresh_speeds(app);
 }
 
-fn set_speed(app: &Rc<App>, speed: f32) {
+fn set_speed(app: &Play, speed: f32) {
     apply_speed(app, speed);
     toast(Tone::Info, format!("Speed {}", speed_label(speed)), "");
 }
 
 /// Moves the start or the end of the trim range to a fraction of the timeline (from a drag on a handle).
-fn trim_drag(app: &Rc<App>, start: bool, frac: f32) {
+fn trim_drag(app: &Play, start: bool, frac: f32) {
     {
         let mut m = app.media.borrow_mut();
         let dur = m.info.as_ref().map_or(0, |i| i.duration_ms);
@@ -1343,7 +1570,7 @@ fn trim_drag(app: &Rc<App>, start: bool, frac: f32) {
 }
 
 /// The start handle was clicked or dragged: plays again from the trim start.
-fn trim_restart(app: &Rc<App>) {
+fn trim_restart(app: &Play) {
     let mut m = app.media.borrow_mut();
     let start = m.trim.0;
     if let Some(pl) = m.player.as_ref() {
@@ -1419,7 +1646,7 @@ fn info_detail(path: &Path, info: &MediaInfo) -> String {
 }
 
 /// Shows or hides the Details panel (the info button, or the I key).
-fn toggle_info(app: &Rc<App>) {
+fn toggle_info(app: &Play) {
     let p = player_ui(app);
     p.set_show_info(!p.get_show_info());
 }
@@ -1452,7 +1679,7 @@ fn meta_text(path: &Path, info: &MediaInfo) -> String {
     parts.join("  |  ")
 }
 
-fn speed_step(app: &Rc<App>, delta: i32) {
+fn speed_step(app: &Play, delta: i32) {
     let current = app.media.borrow().speed;
     let i = SPEEDS
         .iter()
@@ -1462,7 +1689,7 @@ fn speed_step(app: &Rc<App>, delta: i32) {
     set_speed(app, SPEEDS[next]);
 }
 
-fn sub_delay(app: &Rc<App>, change_ms: i64) {
+fn sub_delay(app: &Play, change_ms: i64) {
     let ms = {
         let mut m = app.media.borrow_mut();
         m.sub_delay_ms = if change_ms == 0 {
@@ -1484,7 +1711,7 @@ fn sub_delay(app: &Rc<App>, change_ms: i64) {
     toast(Tone::Info, format!("Subtitle delay {text}"), "");
 }
 
-fn sub_size(app: &Rc<App>, delta: i32) {
+fn sub_size(app: &Play, delta: i32) {
     let scale = {
         let mut m = app.media.borrow_mut();
         m.sub_scale = if delta == 0 {
@@ -1503,7 +1730,7 @@ fn sub_size(app: &Rc<App>, delta: i32) {
 }
 
 /// V: subtitles off, and back to the last choice.
-fn toggle_subs(app: &Rc<App>) {
+fn toggle_subs(app: &Play) {
     let (current, before) = {
         let m = app.media.borrow();
         (m.sub.clone(), m.sub_before_off.clone())
@@ -1541,7 +1768,7 @@ fn toggle_subs(app: &Rc<App>) {
 }
 
 fn show_sub_picture(
-    app: &Rc<App>,
+    app: &Play,
     picture: Option<std::sync::Arc<rimelight_media::engine::bitmap_sub::SubPicture>>,
 ) {
     let p = player_ui(app);
@@ -1567,7 +1794,7 @@ fn show_sub_picture(
     p.set_has_sub_picture(true);
 }
 /// Repeat: off, then once more, then forever.
-fn cycle_loop(app: &Rc<App>) {
+fn cycle_loop(app: &Play) {
     let mode = {
         let mut m = app.media.borrow_mut();
         m.loop_mode = (m.loop_mode + 1) % 3;
@@ -1585,50 +1812,12 @@ fn cycle_loop(app: &Rc<App>) {
     );
 }
 
-/// Empties the Audio/Video tab: stops playback and frees the player and its pictures.
-pub fn close(app: &Rc<App>) {
-    {
-        let mut m = app.media.borrow_mut();
-        m.take_player();
-        m.generation += 1;
-        m.path = None;
-        m.info = None;
-        m.sub_files.clear();
-        m.markers.clear();
-        m.shown_sub_picture = 0;
-        m.repeated = false;
-        m.trim_undo.clear();
-        m.trim_redo.clear();
-        m.trim_edit_at = None;
-        m.playlist.clear();
-        m.playlist_index = 0;
-        m.playlist_on = false;
-    }
-    refresh_playlist(app);
-    let p = player_ui(app);
-    p.set_frame(slint::Image::default());
-    p.set_media_title(SharedString::new());
-    p.set_media_detail(SharedString::new());
-    p.set_has_video(false);
-    p.set_playing(false);
-    p.set_position(0.0);
-    p.set_subtitle(SharedString::new());
-    p.set_has_sub_picture(false);
-    p.set_sub_picture(slint::Image::default());
-    p.set_error(SharedString::new());
-    p.set_buffering(false);
-    p.set_trim_mode(false);
-    p.set_can_undo(false);
-    p.set_can_redo(false);
-    p.set_trim_dirty(false);
-    p.set_audio_tracks(ModelRc::default());
-    p.set_subtitle_tracks(ModelRc::default());
-    p.set_has_wave(false);
-    p.set_wave_bars(ModelRc::default());
-    set_markers(app, &[], 1);
-    p.set_meta_text(SharedString::new());
-    p.set_info_name(SharedString::new());
-    p.set_info_detail(SharedString::new());
-    p.set_show_info(false);
-    crate::app::update_title(app);
+/// Closes the file's tab: stops playback and frees the player and its pictures.
+pub fn close(app: &Play) {
+    let path = app.media.borrow().path.clone();
+    app.media.borrow_mut().take_player();
+    app::remove_tab(app, Route::Player(app.slot), path);
+    app.media.replace(MediaState::default());
+    app::free_slot(&app.players, app.slot);
+    reset_rows(app, app.slot);
 }

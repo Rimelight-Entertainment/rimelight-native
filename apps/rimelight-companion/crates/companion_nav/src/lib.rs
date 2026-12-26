@@ -1,8 +1,13 @@
 //! The addresses of the app's pages, and the rail and side bar that lead to them. A side bar row is there once its page works, and
 //! a Tale that isn't designed yet has one page that says so.
 
-use crate::Language;
-use crate::pack::Library;
+use companion_core::Language;
+use companion_core::pack::Library;
+use rimelight_shell::routes;
+
+mod pages;
+
+pub use pages::SITE;
 
 /// A place on the rail: Home, then the five Tales.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,26 +56,21 @@ impl Area {
         Self::ALL.into_iter().find(|area| area.id() == id)
     }
 
+    /// Its place in the table.
+    fn entry(self) -> Option<&'static routes::Area> {
+        SITE.areas.iter().find(|entry| entry.id == self.id())
+    }
+
     pub fn title(self, language: Language) -> &'static str {
+        let title = self.entry().map_or("", |entry| entry.title);
         match self {
-            Self::Home => language.pick("Home", "Início"),
-            Self::GrandCrusade => "Grand Crusade",
-            Self::Heartbringer => "Heartbringer",
-            Self::TaleC => "Tale C",
-            Self::TaleR => "Tale R",
-            Self::AutoBattler => "AutoBattler",
+            Self::Home => language.pick(title, "Início"),
+            _ => title,
         }
     }
 
     pub fn icon(self) -> &'static str {
-        match self {
-            Self::Home => "house",
-            Self::GrandCrusade => "shield",
-            Self::Heartbringer => "heart",
-            Self::TaleC => "layers",
-            Self::TaleR => "flag",
-            Self::AutoBattler => "grid-3x3",
-        }
+        self.entry().map_or("", |entry| entry.icon)
     }
 
     /// Where the things of a type are shown.
@@ -150,6 +150,10 @@ pub enum Route {
     MyDecks,
     /// One of them, by its id.
     Deck(String),
+    /// The player's own Grand Crusade hero builds.
+    HeroBuilds,
+    /// One of them, by its id.
+    HeroBuild(String),
     /// A Tale that comes later.
     Later(Area),
 }
@@ -163,67 +167,10 @@ pub struct Row {
 }
 
 impl Route {
-    pub fn parse(path: &str) -> Option<Self> {
-        let parts: Vec<&str> = path.trim_matches('/').split('/').collect();
-        let area = parts.first().and_then(|id| Area::from_id(id));
-        let tale = area.filter(|area| *area != Area::Home);
-        Some(match (parts.as_slice(), tale) {
-            ([""], _) => Self::Home,
-            (["estate"], _) => Self::Database(Area::Home),
-            (["notes"], _) => Self::Notes(Area::Home),
-            (["notes", version], _) => Self::Version(Area::Home, (*version).to_owned()),
-            (["db", list], _) => Self::List((*list).to_owned()),
-            (["db", list, page], _) => Self::Page(format!("{list}/{page}")),
-            (["account"], _) => Self::Account,
-            (["overlays"], _) => Self::Overlays,
-            (["tale-c", "decks"], _) => Self::Builds,
-            (["tale-c", "decks", address], _) => Self::Build((*address).to_owned()),
-            (["tale-c", "my-decks"], _) => Self::MyDecks,
-            (["tale-c", "my-decks", id], _) => Self::Deck((*id).to_owned()),
-            ([_], Some(area)) if !area.is_open() => Self::Later(area),
-            ([_, "database"], Some(area)) if area.is_open() => Self::Database(area),
-            ([_, "guides"], Some(area)) if area.is_open() => Self::Guides(area),
-            ([_, "guides", address], Some(area)) if area.is_open() => {
-                Self::Guide(area, (*address).to_owned())
-            }
-            ([_, "my-guides", id], Some(area)) if area.is_open() => {
-                Self::MyGuide(area, (*id).to_owned())
-            }
-            ([_, "authors", name], Some(area)) if area.is_open() => {
-                Self::Author(area, (*name).to_owned())
-            }
-            ([_, "notes"], Some(area)) if area.is_open() => Self::Notes(area),
-            ([_, "notes", version], Some(area)) if area.is_open() => {
-                Self::Version(area, (*version).to_owned())
-            }
-            _ => return None,
-        })
-    }
-
-    pub fn path(&self) -> String {
-        let tale = |area: &Area| match area {
-            Area::Home => String::new(),
-            area => format!("/{}", area.id()),
-        };
-        match self {
-            Self::Home => "/".to_owned(),
-            Self::Database(Area::Home) => "/estate".to_owned(),
-            Self::Database(area) => format!("{}/database", tale(area)),
-            Self::List(address) | Self::Page(address) => format!("/db/{address}"),
-            Self::Notes(area) => format!("{}/notes", tale(area)),
-            Self::Version(area, version) => format!("{}/notes/{version}", tale(area)),
-            Self::Account => "/account".to_owned(),
-            Self::Overlays => "/overlays".to_owned(),
-            Self::Builds => format!("{}/decks", tale(&Area::TaleC)),
-            Self::Build(address) => format!("{}/decks/{address}", tale(&Area::TaleC)),
-            Self::Guides(area) => format!("{}/guides", tale(area)),
-            Self::Guide(area, address) => format!("{}/guides/{address}", tale(area)),
-            Self::MyGuide(area, id) => format!("{}/my-guides/{id}", tale(area)),
-            Self::Author(area, name) => format!("{}/authors/{name}", tale(area)),
-            Self::MyDecks => format!("{}/my-decks", tale(&Area::TaleC)),
-            Self::Deck(id) => format!("{}/my-decks/{id}", tale(&Area::TaleC)),
-            Self::Later(area) => tale(area),
-        }
+    /// The title the table gives the page, in `language`.
+    fn listed_title(&self, language: Language) -> &'static str {
+        SITE.find(&self.path())
+            .map_or("", |page| language.pick(page.title, page.extra))
     }
 
     /// The area the page belongs to. A list belongs where its type does, which is known once the content is here.
@@ -239,6 +186,7 @@ impl Route {
             | Self::Author(area, _)
             | Self::Later(area) => Some(*area),
             Self::Builds | Self::Build(_) | Self::MyDecks | Self::Deck(_) => Some(Area::TaleC),
+            Self::HeroBuilds | Self::HeroBuild(_) => Some(Area::GrandCrusade),
             Self::List(address) | Self::Page(address) => {
                 let list = address.split('/').next()?;
                 let list = library?.list(Language::English, list)?;
@@ -250,20 +198,8 @@ impl Route {
     /// Its title. The names of decks and guides aren't known here.
     pub fn title(&self, library: Option<&Library>, language: Language) -> String {
         match self {
-            Self::Home => Area::Home.title(language).to_owned(),
-            Self::Database(area) => database_label(*area, language).to_owned(),
-            Self::Notes(_) => notes_label(language).to_owned(),
-            Self::Version(_, version) => {
-                format!("{} {version}", language.pick("Version", "Versão"))
-            }
-            Self::Account => account_label(language).to_owned(),
-            Self::Overlays => overlays_label(language).to_owned(),
-            Self::Builds => builds_label(language).to_owned(),
-            Self::Guides(_) => guides_label(language).to_owned(),
-            Self::Guide(..) | Self::MyGuide(..) => language.pick("Guide", "Guia").to_owned(),
+            Self::Version(_, version) => format!("{} {version}", self.listed_title(language)),
             Self::Author(_, name) => name.clone(),
-            Self::MyDecks => my_decks_label(language).to_owned(),
-            Self::Deck(_) | Self::Build(_) => language.pick("Deck", "Baralho").to_owned(),
             Self::Later(area) => area.title(language).to_owned(),
             Self::List(address) => library
                 .and_then(|l| l.list(language, address))
@@ -271,24 +207,19 @@ impl Route {
             Self::Page(address) => library
                 .and_then(|l| l.page(language, address))
                 .map_or_else(|| address.clone(), |hit| hit.page.name.clone()),
+            route => route.listed_title(language).to_owned(),
         }
     }
 
     pub fn icon(&self, library: Option<&Library>) -> &'static str {
         match self {
-            Self::Home => Area::Home.icon(),
-            Self::Database(area) => database_icon(*area),
-            Self::Notes(_) | Self::Version(..) => "scroll-text",
-            Self::Account | Self::Author(..) => "user-round",
-            Self::Overlays => "app-window",
-            Self::Guides(_) | Self::Guide(..) | Self::MyGuide(..) => "book-open",
-            Self::Builds | Self::Build(_) => "users",
-            Self::MyDecks | Self::Deck(_) => "book-marked",
-            Self::Later(area) => area.icon(),
             Self::List(address) | Self::Page(address) => library
                 .zip(address.split('/').next())
                 .and_then(|(library, list)| library.list(Language::English, list))
                 .map_or("file-text", |list| kind_icon(&list.kind)),
+            route => SITE
+                .find(&route.path())
+                .map_or("file-text", |page| page.icon),
         }
     }
 
@@ -311,6 +242,7 @@ impl Route {
                 above(Self::Guides(*area));
             }
             Self::Deck(_) => above(Self::MyDecks),
+            Self::HeroBuild(_) => above(Self::HeroBuilds),
             Self::List(_) | Self::Page(_) => {
                 // The cards are the only list of their Tale, so there is no page of lists above them.
                 if let Some(area) = area.filter(|area| *area != Area::TaleC) {
@@ -328,106 +260,25 @@ impl Route {
             | Self::Builds
             | Self::Account
             | Self::Overlays
-            | Self::MyDecks => {}
+            | Self::MyDecks
+            | Self::HeroBuilds => {}
         }
         out.push((self.title(library, language), self.clone()));
         out
     }
 }
 
-fn database_label(area: Area, language: Language) -> &'static str {
-    match area {
-        Area::Home => language.pick("Gathering and estate", "Coleta e propriedade"),
-        _ => language.pick("Database", "Banco de dados"),
-    }
-}
-
-fn database_icon(area: Area) -> &'static str {
-    match area {
-        Area::Home => "tree-palm",
-        _ => "database",
-    }
-}
-
-fn builds_label(language: Language) -> &'static str {
-    language.pick("Players' decks", "Baralhos dos jogadores")
-}
-
-fn guides_label(language: Language) -> &'static str {
-    language.pick("Guides", "Guias")
-}
-
-fn overlays_label(language: Language) -> &'static str {
-    language.pick("Overlays", "Sobreposições")
-}
-
-fn account_label(language: Language) -> &'static str {
-    language.pick("Your account", "Sua conta")
-}
-
-fn my_decks_label(language: Language) -> &'static str {
-    language.pick("My decks", "Meus baralhos")
-}
-
-fn notes_label(language: Language) -> &'static str {
-    language.pick("Patch notes", "Notas de atualização")
-}
-
-/// The side bar of an area.
+/// The side bar of an area: its rows in the table.
 pub fn side_bar(area: Area, language: Language) -> Vec<Row> {
-    let row = |label: &str, icon, route| Row {
-        label: label.to_owned(),
-        icon,
-        route,
-    };
-    let database = row(
-        database_label(area, language),
-        database_icon(area),
-        Route::Database(area),
-    );
-    let notes = row(notes_label(language), "scroll-text", Route::Notes(area));
-    let guides = Route::Guides(area);
-    let guides = row(guides_label(language), guides.icon(None), guides);
-    match area {
-        Area::Home => vec![
-            row(area.title(language), area.icon(), Route::Home),
-            database,
-            notes,
-            row(
-                overlays_label(language),
-                Route::Overlays.icon(None),
-                Route::Overlays,
-            ),
-            row(
-                account_label(language),
-                Route::Account.icon(None),
-                Route::Account,
-            ),
-        ],
-        Area::GrandCrusade => vec![database, guides, notes],
-        Area::TaleC => {
-            let cards = language.pick("Cards", "Cartas");
-            vec![
-                row(cards, area.icon(), Route::List("cards".to_owned())),
-                guides,
-                notes,
-                row(
-                    builds_label(language),
-                    Route::Builds.icon(None),
-                    Route::Builds,
-                ),
-                row(
-                    my_decks_label(language),
-                    Route::MyDecks.icon(None),
-                    Route::MyDecks,
-                ),
-            ]
-        }
-        Area::Heartbringer | Area::TaleR | Area::AutoBattler => {
-            let about = language.pick("About", "Sobre");
-            vec![row(about, "info", Route::Later(area))]
-        }
-    }
+    SITE.rows(area.id())
+        .filter_map(|page| {
+            Some(Row {
+                label: language.pick(page.title, page.extra).to_owned(),
+                icon: page.icon,
+                route: Route::parse(page.path)?,
+            })
+        })
+        .collect()
 }
 
 /// The row of the side bar that `route` is under.
@@ -436,6 +287,7 @@ pub fn selected_row(rows: &[Row], route: &Route, library: Option<&Library>) -> O
     match route {
         Route::Version(area, _) => find(&Route::Notes(*area)),
         Route::Deck(_) => find(&Route::MyDecks),
+        Route::HeroBuild(_) => find(&Route::HeroBuilds),
         Route::Build(_) | Route::Author(Area::TaleC, _) => find(&Route::Builds),
         Route::Guide(area, _) | Route::MyGuide(area, _) | Route::Author(area, _) => {
             find(&Route::Guides(*area))
@@ -454,7 +306,7 @@ pub fn selected_row(rows: &[Row], route: &Route, library: Option<&Library>) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pack::tests::library;
+    use companion_core::fixtures::library;
 
     #[test]
     fn every_address_reads_back() {
@@ -478,6 +330,8 @@ mod tests {
             "/grand-crusade/authors/Ana",
             "/tale-c/my-decks",
             "/tale-c/my-decks/18f",
+            "/grand-crusade/my-builds",
+            "/grand-crusade/my-builds/18f",
             "/heartbringer",
         ];
         for path in routes {
@@ -498,6 +352,23 @@ mod tests {
             for row in side_bar(area, Language::English) {
                 assert_eq!(Route::parse(&row.route.path()), Some(row.route));
             }
+        }
+    }
+
+    #[test]
+    fn the_table_and_the_addresses_agree() {
+        assert_eq!(SITE.problems(), Vec::<String>::new());
+        for page in SITE.pages {
+            let path = page
+                .path
+                .replace(":list", "items")
+                .replace("*address", "items/apple")
+                .replace(":version", "1.2.0")
+                .replace(":address", "bcdf2345")
+                .replace(":name", "Ana")
+                .replace(":id", "18f");
+            let route = Route::parse(&path).expect(page.path);
+            assert_eq!(SITE.find(&route.path()).map(|p| p.path), Some(page.path));
         }
     }
 

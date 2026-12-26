@@ -1,31 +1,13 @@
 // Media's own controls that the shared rimelight_ui components cannot replace without losing behaviour. Everything else
 // (Button, Switch, Slider, Card, ToolbarRow, ActionRow, ToolDivider, FileKindTile, RecentList) comes
-// from @rimelight_ui. The kept pieces and why:
-// - Choice: the row struct the track and subtitle lists fill (Rust builds it, ui::Choice).
-// - EmptyState: Open and New buttons, a file-kind tile and the Recent list in one fixed layout (the shared EmptyState has
-//   one action and no file tile). It also holds Media's file-kind tile colours and glyphs.
+// from @rimelight_ui and @rimelight_shell. The kept pieces and why:
 // - MediaStatusBar: the bar at the bottom of a page, for the page's own row.
 // - ShortcutsCtl: the open flag of Media's shortcut list.
-import { Empty } from "@rimelight_ui/components/empty.slint";
-import { EmptyVariant } from "@rimelight_design/generated/enums.slint";
-import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
-import { ButtonVariant, ButtonActiveVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
-import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "@rimelight_ui/typography.slint";
-import { Button } from "@rimelight_ui/components/button.slint";
-import { FileKindTile } from "@rimelight_ui/components/tile.slint";
 import { ShortcutSection } from "@rimelight_ui/components/shortcuts-dialog.slint";
-import { RecentList, RecentItem, FileKindStyle, FileKindStyles } from "@rimelight_shell/components/recent-list.slint";
-
-export struct Choice {
-    label: string,
-    detail: string,
-    selected: bool,
-}
 
 // The Ctrl+? shortcut list: `open` is true while it is shown. Setting it shows the window's shortcut list
-// (shortcuts.slint), which clears it when it closes. `sections` are the list's rows for the current tab, from the keymap.
+// (shortcuts.slint), which clears it when it closes. `sections` are the list's rows for the focused page, from the keymap.
 export global ShortcutsCtl {
     in-out property <bool> open;
     in-out property <[ShortcutSection]> sections: [];
@@ -49,10 +31,6 @@ export component MediaStatusBar inherits Rectangle {
     }
 }
 
-// The empty state of a tab: a centred column (max 640 px wide) with the big icon in the file-type colour, the title,
-// the supported file types, the Open button and, when new-text is set, the New button beside it. The tab's Recent list
-// (already filtered to its kind by the host) sits under the buttons, with a Clear button that clears that kind.
-// on-stage: the light-on-dark look for the picture and video stage. The host supplies the background.
 // The colour picker's loupe: the pixels round the pointer, 9x larger, with the centre pixel marked and its swatch and hex.
 // It sits beside the pointer (flipped to the other side near the edges of limit-w x limit-h). source is the picture the
 // pixels come from; pixel-x and pixel-y are the pixel under the pointer, in that picture's pixels.
@@ -99,100 +77,5 @@ export component ColourLoupe inherits Rectangle {
             Rectangle { width: 16px; height: 16px; border-radius: 3px; background: root.swatch; border-width: 1px; border-color: #FFFFFF60; }
         }
         Text { text: root.hex; color: Tokens.extension-media-text-on-stage; font-size: 13px; font-weight: 600; vertical-alignment: center; }
-    }
-}
-
-export component EmptyState inherits Rectangle {
-    in property <image> icon;
-    in property <color> icon-colour: Tokens.text-muted;
-    // The icon keeps its own colours (the app icon); otherwise it is tinted with icon-colour.
-    in property <bool> icon-full-colour: false;
-    // A file kind ("picture", "video", "music" or "text"): shows that kind's Explorer tile instead of `icon`.
-    in property <string> icon-kind;
-    in property <string> title;
-    // The types the open button takes, e.g. ".png, .jpg and more". A "Supported file types:" label sits above them.
-    in property <string> formats;
-    // A sentence shown in place of the types (the home page). Empty: the types are shown.
-    in property <string> hint;
-    in property <string> open-text: "Open a file";
-    // Empty: no new-file button (audio, for example).
-    in property <string> new-text: "";
-    in property <string> new-icon;
-    in property <[RecentItem]> recents;
-    in property <bool> on-stage: false;
-    callback open();
-    callback new-file();
-    callback open-recent(int);
-    callback clear-recents();
-
-    property <color> ink: root.on-stage ? Tokens.extension-media-text-on-stage : Tokens.text-primary;
-    property <color> muted: root.on-stage ? #9AA4B2 : Tokens.text-muted;
-    // The file-kind tiles of Media: the header tile and the Recent rows use these.
-    property <FileKindStyles> file-kinds: {
-        picture: { top-colour: Tokens.extension-file-kind-picture, bottom-colour: #0284C7, glyph: Icons.image, styled: true },
-        video: { top-colour: Tokens.extension-file-kind-video, bottom-colour: #7C3AED, glyph: Icons.video, styled: true },
-        music: { top-colour: Tokens.extension-file-kind-music, bottom-colour: #E11D48, glyph: Icons.music, styled: true },
-        text: { top-colour: Tokens.extension-file-kind-text, bottom-colour: #16A34A, glyph: Icons.type, styled: true },
-    };
-    property <FileKindStyle> icon-style: root.icon-kind == "picture" ? root.file-kinds.picture
-        : root.icon-kind == "video" ? root.file-kinds.video
-        : root.icon-kind == "music" ? root.file-kinds.music
-        : root.file-kinds.text;
-
-    ScrollView {
-        VerticalLayout {
-            padding-top: Tokens.space-8;
-            padding-bottom: Tokens.space-6;
-            alignment: start;
-            Empty {
-                variant: EmptyVariant.ghost;
-                title: root.title;
-                description: root.hint != "" ? root.hint : "Supported file types: " + root.formats;
-                ui: { title: root.on-stage ? "text-white" : "", description: root.on-stage ? "text-neutral-400" : "", body: "max-w-2xl" };
-
-                leading << Rectangle {
-                    width: 56px;
-                    height: 56px;
-                    if root.icon-kind != "": FileKindTile {
-                        kind: root.icon-kind;
-                        tile-size: 56px;
-                        top-colour: root.icon-style.top-colour;
-                        bottom-colour: root.icon-style.bottom-colour;
-                        glyph: root.icon-style.glyph;
-                    }
-                    if root.icon-kind == "" && !root.icon-full-colour: Image { source: root.icon; width: 56px; height: 56px; colorize: root.icon-colour; }
-                    if root.icon-kind == "" && root.icon-full-colour: Image { source: root.icon; width: 56px; height: 56px; }
-                }
-
-                HorizontalLayout {
-                    height: Tokens.size-control-md;
-                    alignment: center;
-                    spacing: Tokens.space-2;
-                    Button {
-                        label: root.open-text;
-                        leading-icon: "folder-open";
-                        click => { root.open(); }
-                    }
-                    if root.new-text != "": Button {
-                        label: root.new-text;
-                        variant: ButtonVariant.outline;
-                        leading-icon: root.new-icon;
-                        click => { root.new-file(); }
-                    }
-                }
-                VerticalLayout {
-                    width: min(640px, root.width - 2 * Tokens.space-6);
-                    padding-top: Tokens.space-5;
-                    RecentList {
-                        recents: root.recents;
-                        ink: root.ink;
-                        muted: root.muted;
-                        file-kind-styles: root.file-kinds;
-                        open-recent(i) => { root.open-recent(i); }
-                        clear-recents => { root.clear-recents(); }
-                    }
-                }
-            }
-        }
     }
 }

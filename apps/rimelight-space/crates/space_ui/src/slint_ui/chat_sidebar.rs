@@ -313,7 +313,13 @@ fn push_conversation(
     current: &str,
     indented: bool,
 ) {
-    let route = format!("/chat/{segment}/{}", conversation.id);
+    let id = conversation.id.to_string();
+    let route = match segment {
+        "channels" => space_nav::Route::ChatChannelsById(id),
+        "chats" => space_nav::Route::ChatChatsById(id),
+        _ => space_nav::Route::ChatRoomsById(id),
+    }
+    .path();
     if route == current {
         out.selected = out.items.len() as i32;
     }

@@ -25,7 +25,7 @@ export { SidebarItemStatus, SidebarItemLeading } from "@rimelight_ui/components/
 export { RailItem } from "@rimelight_design/generated/structs.slint";
 export { TabStripItem } from "@rimelight_ui/components/tabs.slint";
 export { Shell, TileGroup, TileHandle, NotificationRow } from "@rimelight_shell/app-shell.slint";
-export { WindowCtl } from "@rimelight_shell/window-frame.slint";
+export { CastCtl, WindowCtl } from "@rimelight_shell/window-frame.slint";
 export { BreadcrumbItem } from "@rimelight_design/generated/structs.slint";
 export { CommandItem, ToastItem } from "@rimelight_design/generated/structs.slint";
 export { AvatarItem } from "@rimelight_design/generated/structs.slint";
@@ -35,6 +35,8 @@ export * from "shared.slint";
 import { Companion, HomePage, ListsPage, ListPage, RecordPage, NotesPage, VersionPage, LaterPage } from "pages.slint";
 import { MyDecksPage, DeckPage } from "decks.slint";
 export { Decks, DeckCard, DeckRule, CurveBar, DeckView, OriginalView, ShareView } from "decks.slint";
+import { MyHeroBuildsPage, HeroBuildPage } from "hero_builds.slint";
+export { HeroBuilds, HeroBuildSheet, PickView, ModifierView, StatView } from "hero_builds.slint";
 import { AccountPage } from "online.slint";
 export { Online, AccountView, KnownRow } from "online.slint";
 import { GuidePage } from "guides.slint";
@@ -80,6 +82,8 @@ export component AppWindow inherits ShellWindow {
             if Companion.kind-of(tile.route) == "version" : VersionPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
             if Companion.kind-of(tile.route) == "decks" : MyDecksPage { width: parent.body-width; height: parent.body-height; }
             if Companion.kind-of(tile.route) == "deck" : DeckPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
+            if Companion.kind-of(tile.route) == "hero-builds" : MyHeroBuildsPage { width: parent.body-width; height: parent.body-height; }
+            if Companion.kind-of(tile.route) == "hero-build" : HeroBuildPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
             if Companion.kind-of(tile.route) == "builds" || Companion.kind-of(tile.route) == "guides" : BuildsPage { width: parent.body-width; height: parent.body-height; route: tile.route; guides: Companion.kind-of(tile.route) == "guides"; }
             if Companion.kind-of(tile.route) == "guide" : GuidePage { width: parent.body-width; height: parent.body-height; route: tile.route; }
             if Companion.kind-of(tile.route) == "build" : BuildPage { width: parent.body-width; height: parent.body-height; route: tile.route; }

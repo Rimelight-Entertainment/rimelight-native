@@ -232,10 +232,10 @@ const SLINT_ONLY_ICONS: [&str; 59] = [
 fn every_page_icon_is_a_sidebar_icon() {
     for page in space_nav::pages() {
         assert!(
-            SIDEBAR_ICONS.contains(&page.icon()),
+            SIDEBAR_ICONS.contains(&page.icon),
             "{} uses icon {} that is not bundled in SIDEBAR_ICONS",
-            page.route,
-            page.icon()
+            page.path,
+            page.icon
         );
     }
 }

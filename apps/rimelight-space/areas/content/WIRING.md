@@ -24,7 +24,7 @@ Status of the CMS.6 wiring pass (W8). Nothing was built or tested (owner rule); 
   `opened()`. The `on_opened` trait methods are removed from the content modules, and each module's `load()` is called by the
   dispatcher after `wire`.
 - Section 5 (routes): the Team and Department docs rows, the Admin > Content section (Collections) and the
-  Home > Reviews row are in `crates/space_nav/src/manifest.rs`. The admin rows went in a new `admin.content` section.
+  Home > Reviews row are in `crates/space_nav/src/pages.rs`. The admin rows went in a new `admin.content` section.
 - Section 6 (editor): `BlockEditor {}` is placed inside the content page block (no bindings). The editor is the window's
   `EditorBridge` global, so the page's binding is the window itself, not a second window. The bind is in
   `glue::block_editor` (`wire_block_editor!`); the page's `EditorHandle` is `Bound` in `content.rs`.
@@ -188,7 +188,7 @@ already has `kind`, which does this.)
 Empty exclusion list: the shell shows an empty state for routes with no page. Add the four content kinds (`"home"`,
 `"page"`, `"page-types"`, `"reviews"`) to the exclusion list, as the company pages are excluded.
 
-## 5. Route rows (`crates/space_nav/src/manifest.rs`)
+## 5. Route rows (`crates/space_nav/src/pages.rs`)
 
 Scope homes and pages (PROJECT_DOCUMENTS, COMPANY_INFORMATION): `/p/:key/{wiki,blog,docs,legal}`,
 `/company/{wiki,blog,docs,legal}`, each with a `/:page` row. Team and department rows (COMPANY_ORG, section 8, Company >

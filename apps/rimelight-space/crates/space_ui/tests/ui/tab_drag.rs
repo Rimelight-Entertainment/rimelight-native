@@ -23,7 +23,7 @@ const AREA_H: f32 = 600.0;
 fn home_routes() -> Vec<&'static str> {
     pages_in(Area::Home)
         .filter(|page| !page.has_params())
-        .map(|page| page.route)
+        .map(|page| page.path)
         .filter(|route| *route != START)
         .collect()
 }

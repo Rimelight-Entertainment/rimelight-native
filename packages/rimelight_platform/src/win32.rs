@@ -8,8 +8,9 @@
 //! - `each` (EnumWindows callback), `list_windows`: the callback's lparam is the `&mut Collect` alive for the call.
 //! - `file_types_changed`: SHChangeNotify with no items.
 //! - `keep_awake`: SetThreadExecutionState with flag bits only.
-//! - `ScreenGrabber::new`, `grab`, `Drop`: GDI set-up, BitBlt and cursor drawing, the DIB section read after GdiFlush;
-//!   every handle is released once in Drop (or on the failure path of `new`).
+//! - `ScreenGrabber::new`, `grab`, `draw_cursor`, `Drop`: GDI set-up, BitBlt and cursor drawing, the DIB section read after
+//!   GdiFlush; every handle is released once in Drop (or on the failure path of `new`).
+//! - `WindowGrabber::grab`: PrintWindow into a ScreenGrabber's bitmap (a stale window handle only makes the calls fail).
 //! - `cursor_monitor`: GetCursorPos, MonitorFromPoint, GetMonitorInfoW with cbSize set.
 //! - `take_start_lock`, `release_start_lock`: CreateMutexW with a NUL-terminated name; the handle is closed once.
 //! - `exit_now`: TerminateProcess on the current process pseudo-handle.
@@ -467,39 +468,108 @@ impl ScreenGrabber {
                 return None;
             }
             if cursor {
-                let mut ci: CURSORINFO = std::mem::zeroed();
-                ci.cbSize = std::mem::size_of::<CURSORINFO>() as u32;
-                if GetCursorInfo(&mut ci) != 0 && ci.flags & CURSOR_SHOWING != 0 {
-                    let mut ii: ICONINFO = std::mem::zeroed();
-                    let (hx, hy) = if GetIconInfo(ci.hCursor, &mut ii) != 0 {
-                        if !ii.hbmMask.is_null() {
-                            DeleteObject(ii.hbmMask);
-                        }
-                        if !ii.hbmColor.is_null() {
-                            DeleteObject(ii.hbmColor);
-                        }
-                        (ii.xHotspot as i32, ii.yHotspot as i32)
-                    } else {
-                        (0, 0)
-                    };
-                    DrawIconEx(
-                        self.mem_dc,
-                        ci.ptScreenPos.x - r.x - hx,
-                        ci.ptScreenPos.y - r.y - hy,
-                        ci.hCursor,
-                        0,
-                        0,
-                        0,
-                        std::ptr::null_mut(),
-                        DI_NORMAL,
-                    );
-                }
+                self.draw_cursor(r.x, r.y);
             }
             GdiFlush();
             Some(std::slice::from_raw_parts(
                 self.bits,
                 (r.w * r.h * 4) as usize,
             ))
+        }
+    }
+}
+
+impl ScreenGrabber {
+    /// Draws the pointer into the bitmap, whose top left corner is at `x`, `y` on the screen.
+    fn draw_cursor(&self, x: i32, y: i32) {
+        // SAFETY: plain queries filling structs we own, with cbSize set; the icon's two bitmaps are deleted once; `mem_dc` lives as
+        // long as self.
+        unsafe {
+            let mut ci: CURSORINFO = std::mem::zeroed();
+            ci.cbSize = std::mem::size_of::<CURSORINFO>() as u32;
+            if GetCursorInfo(&mut ci) == 0 || ci.flags & CURSOR_SHOWING == 0 {
+                return;
+            }
+            let mut ii: ICONINFO = std::mem::zeroed();
+            let (hx, hy) = if GetIconInfo(ci.hCursor, &mut ii) != 0 {
+                if !ii.hbmMask.is_null() {
+                    DeleteObject(ii.hbmMask);
+                }
+                if !ii.hbmColor.is_null() {
+                    DeleteObject(ii.hbmColor);
+                }
+                (ii.xHotspot as i32, ii.yHotspot as i32)
+            } else {
+                (0, 0)
+            };
+            DrawIconEx(
+                self.mem_dc,
+                ci.ptScreenPos.x - x - hx,
+                ci.ptScreenPos.y - y - hy,
+                ci.hCursor,
+                0,
+                0,
+                0,
+                std::ptr::null_mut(),
+                DI_NORMAL,
+            );
+        }
+    }
+}
+
+/// Copies the pixels of one window, also when others cover it.
+pub struct WindowGrabber {
+    hwnd: isize,
+    /// The bitmap, of the size the window had last.
+    grabber: Option<ScreenGrabber>,
+}
+
+impl WindowGrabber {
+    pub fn new(hwnd: isize) -> Self {
+        WindowGrabber {
+            hwnd,
+            grabber: None,
+        }
+    }
+
+    /// The window's width, height and pixels with the pointer (BGRA rows, top-down; alpha undefined). None while it is minimised or
+    /// hidden.
+    pub fn grab(&mut self) -> Option<(u32, u32, &[u8])> {
+        use windows_sys::Win32::Foundation::POINT;
+        use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
+        use windows_sys::Win32::Storage::Xps::{PW_CLIENTONLY, PrintWindow};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            GetClientRect, IsIconic, IsWindowVisible, PW_RENDERFULLCONTENT,
+        };
+        let hwnd = self.hwnd as HWND;
+        // SAFETY: a stale window handle only makes these calls fail; `area` is a RECT we own.
+        let area = unsafe {
+            let mut area: RECT = std::mem::zeroed();
+            if IsWindowVisible(hwnd) == 0
+                || IsIconic(hwnd) != 0
+                || GetClientRect(hwnd, &mut area) == 0
+            {
+                return None;
+            }
+            area
+        };
+        let (w, h) = (area.right, area.bottom);
+        if !matches!(&self.grabber, Some(g) if g.rect.w == w && g.rect.h == h) {
+            self.grabber = ScreenGrabber::new(ScreenRect { x: 0, y: 0, w, h });
+        }
+        let grabber = self.grabber.as_ref()?;
+        // SAFETY: the DC and the bitmap live as long as the grabber; `bits` points to its w * h * 4 bytes, read only after GdiFlush
+        // finished drawing into it.
+        unsafe {
+            if PrintWindow(hwnd, grabber.mem_dc, PW_CLIENTONLY | PW_RENDERFULLCONTENT) == 0 {
+                return None;
+            }
+            let mut corner = POINT { x: 0, y: 0 };
+            ClientToScreen(hwnd, &mut corner);
+            grabber.draw_cursor(corner.x, corner.y);
+            GdiFlush();
+            let pixels = std::slice::from_raw_parts(grabber.bits, (w * h * 4) as usize);
+            Some((w as u32, h as u32, pixels))
         }
     }
 }

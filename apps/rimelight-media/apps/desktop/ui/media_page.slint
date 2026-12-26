@@ -1,8 +1,8 @@
-// The video and music player: the top trim row, the waveform track and seek bar, one control row, and the shared
-// StatusBar at the bottom (the playlist and details tools and the file facts on the left).
+// The video and music player. Three parts, each for the file in one slot: PlayerTools (the toolbar), PlayerBody (the pane:
+// the trim row, the picture, the waveform and the seek bar, and one control row) and PlayerStatus (the bottom bar).
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
-import { ButtonVariant, ButtonActiveVariant, Size } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ButtonActiveVariant, ButtonJustify, CheckState, PopoverAlign, Size } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
@@ -16,31 +16,34 @@ import { List } from "@rimelight_ui/components/list.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Tooltip } from "@rimelight_ui/components/tooltip.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
-import { ToolDivider } from "@rimelight_ui/components/toolbar.slint";
+import { ToolDivider, ToolbarRow } from "@rimelight_ui/components/toolbar.slint";
 import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
 import { ActionRow } from "@rimelight_shell/components/action-row.slint";
 import { FileKindTile } from "@rimelight_ui/components/tile.slint";
-import { Player, Shell } from "state.slint";
+import { MenuItem } from "@rimelight_design/generated/structs.slint";
+import { Player, PlayDoc, PlayLive, MediaShell } from "state.slint";
 
 // The subtitle settings panel, in a shared Popover: the delay and the size of the subtitles. The track list is the subtitle
 // Menu (media_page's sub-menu); this panel only adjusts, so it stays open while the user does.
 component SubtitleSettings inherits VerticalLayout {
+    in property <int> slot;
+    property <PlayDoc> d: Player.docs[root.slot];
     spacing: Tokens.space-2;
     HorizontalLayout {
         spacing: Tokens.space-1;
         Text { text: "Delay"; color: Tokens.text-primary; font-size: Type.body.size; vertical-alignment: center; width: 52px; }
-        Button { variant: ButtonVariant.ghost; label: "−"; click => { Player.sub-delay(-100); }}
-        Text { text: Player.sub-delay-text; color: Tokens.text-primary; font-size: Type.body.size; vertical-alignment: center; horizontal-alignment: center; min-width: 76px; }
-        Button { variant: ButtonVariant.ghost; label: "+"; click => { Player.sub-delay(100); }}
-        Button { label: "Reset"; variant: ButtonVariant.ghost; click => { Player.sub-delay(0); }}
+        Button { variant: ButtonVariant.ghost; label: "−"; click => { Player.sub-delay(root.slot, -100); }}
+        Text { text: root.d.sub-delay-text; color: Tokens.text-primary; font-size: Type.body.size; vertical-alignment: center; horizontal-alignment: center; min-width: 76px; }
+        Button { variant: ButtonVariant.ghost; label: "+"; click => { Player.sub-delay(root.slot, 100); }}
+        Button { label: "Reset"; variant: ButtonVariant.ghost; click => { Player.sub-delay(root.slot, 0); }}
     }
     HorizontalLayout {
         spacing: Tokens.space-1;
         Text { text: "Size"; color: Tokens.text-primary; font-size: Type.body.size; vertical-alignment: center; width: 52px; }
-        Button { variant: ButtonVariant.ghost; label: "−"; click => { Player.sub-size(-1); }}
-        Text { text: round(Player.sub-scale * 100) + "%"; color: Tokens.text-primary; font-size: Type.body.size; vertical-alignment: center; horizontal-alignment: center; min-width: 76px; }
-        Button { variant: ButtonVariant.ghost; label: "+"; click => { Player.sub-size(1); }}
-        Button { label: "Reset"; variant: ButtonVariant.ghost; click => { Player.sub-size(0); }}
+        Button { variant: ButtonVariant.ghost; label: "−"; click => { Player.sub-size(root.slot, -1); }}
+        Text { text: round(root.d.sub-scale * 100) + "%"; color: Tokens.text-primary; font-size: Type.body.size; vertical-alignment: center; horizontal-alignment: center; min-width: 76px; }
+        Button { variant: ButtonVariant.ghost; label: "+"; click => { Player.sub-size(root.slot, 1); }}
+        Button { label: "Reset"; variant: ButtonVariant.ghost; click => { Player.sub-size(root.slot, 0); }}
     }
     Text { text: "Keys: G / H delay, Shift+G / Shift+H size, V on/off"; color: Tokens.text-faint; font-size: Type.caption.size; wrap: word-wrap; }
 }
@@ -48,19 +51,21 @@ component SubtitleSettings inherits VerticalLayout {
 // The speed panel, in a shared Popover: the value, a slider from 0.25x to 3x (Rust rounds it to steps of 0.05), and the nine
 // presets. The slider only displays the speed; it changes the speed on change, so it never fights its own binding.
 component SpeedPanel inherits VerticalLayout {
+    in property <int> slot;
+    property <PlayDoc> d: Player.docs[root.slot];
     spacing: Tokens.space-3;
     HorizontalLayout {
         Text { text: "Playback speed"; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; horizontal-stretch: 1; }
-        Text { text: Player.speed-text; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: 600; vertical-alignment: center; }
+        Text { text: root.d.speed-text; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: 600; vertical-alignment: center; }
     }
     Slider {
         controlled: true;
         max: 1;
         step: 0;
         height: Tokens.size-control-md;
-        value: (Player.speed-value - 0.25) / 2.75;
-        update-value(v) => { Player.set-speed(0.25 + v * 2.75); }
-        value-commit(v) => { Player.set-speed(0.25 + v * 2.75); }
+        value: (root.d.speed-value - 0.25) / 2.75;
+        update-value(v) => { Player.set-speed(root.slot, 0.25 + v * 2.75); }
+        value-commit(v) => { Player.set-speed(root.slot, 0.25 + v * 2.75); }
     }
     // The speed presets: one segmented control, the current speed selected. Rust takes the value as the speed's text.
     FieldGroup {
@@ -77,10 +82,98 @@ component SpeedPanel inherits VerticalLayout {
             { value: "2.5", label: "2.5", icon: "", tooltip: "", aria-label: "2.5", disabled: false },
             { value: "3", label: "3", icon: "", tooltip: "", aria-label: "3", disabled: false },
         ];
-        value: "\{Player.speed-value}";
-        select(v) => { Player.set-speed(v.to-float()); }
+        value: "\{root.d.speed-value}";
+        select(v) => { Player.set-speed(root.slot, v.to-float()); }
     }
 }
+
+// The tracks of the More panel, the current one marked. The list scrolls when there are many.
+component TrackList inherits VerticalLayout {
+    in property <string> title;
+    in property <[MenuItem]> tracks;
+    callback pick(string);
+    spacing: Tokens.space-1;
+    Text { text: root.title; color: Tokens.text-muted; font-size: Type.caption.size; }
+    ScrollView {
+        height: min(rows.preferred-height, 3 * Tokens.size-control-md);
+        rows := VerticalLayout {
+            alignment: start;
+            for t in root.tracks: Button {
+                block: true;
+                justify: ButtonJustify.start;
+                variant: ButtonVariant.ghost;
+                active-variant: ButtonActiveVariant.subtle;
+                label: t.label;
+                active: t.checked == CheckState.checked;
+                disabled: t.disabled;
+                click => { root.pick(t.id); }
+            }
+        }
+    }
+}
+
+// The controls a narrow pane has no room for (PlayerBody's `compact`).
+component MorePanel inherits VerticalLayout {
+    in property <int> slot;
+    property <PlayDoc> d: Player.docs[root.slot];
+    spacing: Tokens.space-3;
+    SpeedPanel { slot: root.slot; }
+    HorizontalLayout {
+        spacing: Tokens.space-1;
+        alignment: start;
+        if root.d.has-video: Button { variant: ButtonVariant.ghost; icon: "step-back"; tooltip: "Previous frame (,)"; aria-label: "Previous frame (,)"; click => { Player.step-frame(root.slot, false); } }
+        if root.d.has-video: Button { variant: ButtonVariant.ghost; icon: "step-forward"; tooltip: "Next frame (.)"; aria-label: "Next frame (.)"; click => { Player.step-frame(root.slot, true); } }
+        Button {
+            variant: ButtonVariant.ghost;
+            active-variant: ButtonActiveVariant.subtle;
+            leading-icon: "repeat";
+            label: root.d.loop-mode == 0 ? "Repeat: off" : root.d.loop-mode == 1 ? "Repeat: once" : "Repeat: forever";
+            active: root.d.loop-mode > 0;
+            click => { Player.toggle-loop(root.slot); }
+        }
+        Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; icon: "skip-forward"; tooltip: "Continue to the next file"; aria-label: "Continue to the next file"; active: root.d.auto-next; disabled: !(root.d.playlist.length > 1); click => { Player.toggle-auto-next(root.slot); } }
+        Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; icon: "audio-lines"; tooltip: "Show the waveform"; aria-label: "Show the waveform"; active: root.d.wave-seek; disabled: !root.d.has-wave; click => { Player.docs[root.slot].wave-seek = !root.d.wave-seek; } }
+    }
+    if root.d.audio-tracks.length > 0: TrackList {
+        title: "Audio track";
+        tracks: root.d.audio-tracks;
+        pick(id) => { Player.pick-audio(root.slot, id); }
+    }
+    if root.d.has-video: TrackList {
+        title: "Subtitles";
+        tracks: root.d.subtitle-tracks;
+        pick(id) => { Player.pick-subtitle(root.slot, id); }
+    }
+    if root.d.has-video: SubtitleSettings { slot: root.slot; }
+}
+
+// A slider on the dark stage. The rail behind it is Media's own: the shared one hardly shows on black.
+component StageSlider inherits Rectangle {
+    in property <float> value;
+    in property <bool> show-range: false;
+    in property <float> range-start: 0;
+    in property <float> range-end: 1;
+    in property <color> range-color: transparent;
+    callback update-value(float);
+    callback value-commit(float);
+    Rectangle { x: 9px; width: parent.width - 18px; height: 6px; border-radius: 3px; background: #FFFFFF4D; }
+    Slider {
+        on-stage: true;
+        controlled: true;
+        max: 1;
+        step: 0;
+        width: parent.width;
+        height: parent.height;
+        value: root.value;
+        show-range: root.show-range;
+        range-start: root.range-start;
+        range-end: root.range-end;
+        range-color: root.range-color;
+        update-value(v) => { root.update-value(v); }
+        value-commit(v) => { root.value-commit(v); }
+    }
+}
+
 // A trim marker on the timeline. Drag it to move the start or end of the kept range.
 component TrimHandle inherits Rectangle {
     callback drag(length); // the pointer's x on the window
@@ -119,49 +212,296 @@ component WaveBars inherits Rectangle {
     }
 }
 
-export component MediaPage inherits Rectangle {
-    // The empty tab uses the shared page colour; media plays on the dark stage.
-    background: Player.media-title == "" ? Tokens.surface-base : Tokens.extension-media-stage;
+// The toolbar of the focused song or video. Left: file actions, then the trim edits. Right: Trim, and the frame snapshot on
+// video only.
+export component PlayerTools inherits ToolbarRow {
+    in property <int> slot;
+    property <PlayDoc> d: Player.docs[root.slot];
+
+    Tooltip {
+        body: "Open a file (Ctrl+O)";
+        placement: TooltipPlacement.bottom;
+        width: Tokens.size-control-md;
+        height: Tokens.size-control-md;
+        trigger << Button {
+            icon: "folder-open";
+            tooltip: "Open a file (Ctrl+O)";
+            aria-label: "Open a file (Ctrl+O)";
+            variant: ButtonVariant.ghost;
+            active-variant: ButtonActiveVariant.ghost;
+        click => { MediaShell.open-file(); }
+        }
+    }
+    Tooltip {
+        body: "Show in folder";
+        placement: TooltipPlacement.bottom;
+        width: Tokens.size-control-md;
+        height: Tokens.size-control-md;
+        trigger << Button {
+            icon: "folder-search";
+            tooltip: "Show in folder";
+            aria-label: "Show in folder";
+            variant: ButtonVariant.ghost;
+            active-variant: ButtonActiveVariant.ghost;
+            click => { Player.open-folder(root.slot); }
+        }
+    }
+    ToolDivider { }
+    Tooltip {
+        body: "Save (replaces the file with the trim)";
+        placement: TooltipPlacement.bottom;
+        width: Tokens.size-control-md;
+        height: Tokens.size-control-md;
+        trigger << Button {
+            icon: "save";
+            tooltip: "Save (replaces the file with the trim)";
+            aria-label: "Save (replaces the file with the trim)";
+            variant: ButtonVariant.ghost;
+            active-variant: ButtonActiveVariant.ghost;
+        disabled: !(root.d.trim-dirty && !root.d.exporting);
+            click => { Player.save-in-place(root.slot); }
+        }
+    }
+    Tooltip {
+        body: "Save as (trimmed copy)";
+        placement: TooltipPlacement.bottom;
+        width: Tokens.size-control-md;
+        height: Tokens.size-control-md;
+        trigger << Button {
+            icon: "rimelight:save-as";
+            tooltip: "Save as (trimmed copy)";
+            aria-label: "Save as (trimmed copy)";
+            variant: ButtonVariant.ghost;
+            active-variant: ButtonActiveVariant.ghost;
+        disabled: !(!root.d.exporting);
+            click => { Player.trim-save(root.slot); }
+        }
+    }
+    Tooltip {
+        body: "Share";
+        placement: TooltipPlacement.bottom;
+        width: Tokens.size-control-md;
+        height: Tokens.size-control-md;
+        trigger << Button {
+            icon: "share-2";
+            tooltip: "Share";
+            aria-label: "Share";
+            variant: ButtonVariant.ghost;
+            active-variant: ButtonActiveVariant.ghost;
+            click => { Player.share(root.slot); }
+        }
+    }
+    ToolDivider { }
+    Tooltip {
+        body: "Undo trim";
+        placement: TooltipPlacement.bottom;
+        width: Tokens.size-control-md;
+        height: Tokens.size-control-md;
+        trigger << Button {
+            icon: "undo-2";
+            tooltip: "Undo trim";
+            aria-label: "Undo trim";
+            variant: ButtonVariant.ghost;
+            active-variant: ButtonActiveVariant.ghost;
+        disabled: !(root.d.can-undo);
+            click => { Player.trim-undo(root.slot); }
+        }
+    }
+    Tooltip {
+        body: "Redo trim";
+        placement: TooltipPlacement.bottom;
+        width: Tokens.size-control-md;
+        height: Tokens.size-control-md;
+        trigger << Button {
+            icon: "redo-2";
+            tooltip: "Redo trim";
+            aria-label: "Redo trim";
+            variant: ButtonVariant.ghost;
+            active-variant: ButtonActiveVariant.ghost;
+        disabled: !(root.d.can-redo);
+            click => { Player.trim-redo(root.slot); }
+        }
+    }
+    Tooltip {
+        body: "Discard trim (whole file)";
+        placement: TooltipPlacement.bottom;
+        width: Tokens.size-control-md;
+        height: Tokens.size-control-md;
+        trigger << Button {
+            icon: "x";
+            tooltip: "Discard trim (whole file)";
+            aria-label: "Discard trim (whole file)";
+            variant: ButtonVariant.ghost;
+            active-variant: ButtonActiveVariant.ghost;
+        disabled: !(root.d.trim-dirty);
+            click => { Player.trim-discard(root.slot); }
+        }
+    }
+    ToolDivider { }
+    Tooltip {
+        body: "Delete";
+        placement: TooltipPlacement.bottom;
+        width: Tokens.size-control-md;
+        height: Tokens.size-control-md;
+        trigger << Button {
+            icon: "trash";
+            tooltip: "Delete";
+            aria-label: "Delete";
+            variant: ButtonVariant.ghost;
+            active-variant: ButtonActiveVariant.ghost;
+            disabled: root.d.exporting;
+            click => { Player.delete-current(root.slot); }
+        }
+    }
+    Rectangle { horizontal-stretch: 1; }
+    Tooltip {
+        body: "Trim";
+        placement: TooltipPlacement.bottom;
+        width: Tokens.size-control-md;
+        height: Tokens.size-control-md;
+        trigger << Button {
+            icon: "scissors";
+            tooltip: "Trim";
+            aria-label: "Trim";
+            variant: ButtonVariant.ghost;
+            active-variant: ButtonActiveVariant.ghost;
+        active: root.d.trim-mode;
+            click => { Player.docs[root.slot].trim-mode = !root.d.trim-mode; }
+        }
+    }
+    if root.d.has-video: Tooltip {
+        body: "Save this frame as a picture";
+        placement: TooltipPlacement.bottom;
+        width: Tokens.size-control-md;
+        height: Tokens.size-control-md;
+        trigger << Button {
+            icon: "camera";
+            tooltip: "Save this frame as a picture";
+            aria-label: "Save this frame as a picture";
+            variant: ButtonVariant.ghost;
+            active-variant: ButtonActiveVariant.ghost;
+            click => { Player.snapshot(root.slot); }
+        }
+    }
+    ToolDivider { }
+    if MediaShell.recording: Tooltip {
+        body: "Stop recording";
+        placement: TooltipPlacement.bottom;
+        width: Tokens.size-control-md;
+        height: Tokens.size-control-md;
+        trigger << Button {
+            icon: "square-stop";
+            tooltip: "Stop recording";
+            aria-label: "Stop recording";
+            variant: ButtonVariant.ghost;
+            active-variant: ButtonActiveVariant.ghost;
+        click => { MediaShell.stop-recording(); }
+        }
+    }
+    // Stops the file and closes its tab.
+    Tooltip {
+        body: "Close and stop";
+        placement: TooltipPlacement.bottom;
+        width: Tokens.size-control-md;
+        height: Tokens.size-control-md;
+        trigger << Button {
+            icon: "x";
+            tooltip: "Close and stop";
+            aria-label: "Close and stop";
+            variant: ButtonVariant.ghost;
+            active-variant: ButtonActiveVariant.ghost;
+            click => { MediaShell.close-tab(); }
+        }
+    }
+}
+
+// The bottom bar of the focused song or video: the Playlist and Details buttons, then the file facts.
+export component PlayerStatus inherits MediaStatusBar {
+    in property <int> slot;
+    property <PlayDoc> d: Player.docs[root.slot];
+
+    HorizontalLayout {
+        horizontal-stretch: 1;
+        spacing: 6px;
+        HorizontalLayout {
+        height: 28px;
+        spacing: 6px;
+        Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; size: Size.sm;
+            icon: "layers";
+            aria-label: "Playlist"; tooltip: "Playlist";
+            active: root.d.playlist-on;
+            disabled: !(root.d.playlist.length > 1);
+            click => { Player.toggle-playlist(root.slot); }}
+        Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; size: Size.sm;
+            icon: "info";
+            aria-label: "Details (I)"; tooltip: "Details (I)";
+            active: root.d.show-info;
+            click => { Player.toggle-info(root.slot); }}
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.d.meta-text;
+            color: Tokens.text-muted;
+            font-size: Type.caption.size;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+// An open song or video: the trim row, the picture, the side panels and the controls.
+export component PlayerBody inherits Rectangle {
+    in property <int> slot;
+    property <PlayDoc> d: Player.docs[root.slot];
+    property <PlayLive> v: Player.live[root.slot];
+    background: Tokens.extension-media-stage;
+
+    // Scrubbing: while the seek bar or the waveform is dragged, scrub-pos is the spot under the pointer, and both show it.
+    property <bool> scrubbing: false;
+    property <float> scrub-pos: 0;
+    // A pane too narrow for every control: the ones after the volume, and the frame steps, are in the More panel.
+    property <bool> compact: root.width <= 900px;
 
     // The trim row at the top (hidden in full screen) and the status bar at the bottom; the picture sits between.
-    property <length> top-h: (Player.trim-mode && !WindowCtl.full-screen) ? Tokens.component-action-row-height : 0px;
+    property <length> top-h: (root.d.trim-mode && !WindowCtl.full-screen) ? Tokens.component-action-row-height : 0px;
     property <length> area-h: WindowCtl.full-screen ? root.height : root.height - bar.height - root.top-h;
-    property <float> aspect: Player.video-w * 1.0 / max(1, Player.video-h);
+    property <float> aspect: root.d.video-w * 1.0 / max(1, root.d.video-h);
     property <length> vw: min(root.width, root.area-h * root.aspect);
     property <length> vh: root.vw / root.aspect;
     property <length> vx: (root.width - root.vw) / 2;
     property <length> vy: root.top-h + (root.area-h - root.vh) / 2;
     // The waveform track's height (0 when hidden). The gap below it is Tokens.space-2, the same as the gap above it (the
     // padding of the timeline), so the waveform sits centred between them.
-    property <length> wave-h: (Player.has-wave && (Player.trim-mode || Player.wave-seek)) ? 48px : 0px;
+    property <length> wave-h: (root.d.has-wave && (root.d.trim-mode || root.d.wave-seek)) ? 48px : 0px;
     // Top of the seek bar's 24px row. Its 4px track is centred in the row (10px down), so the track starts Tokens.space-2
     // below the waveform.
     property <length> seek-y: root.wave-h > 0px ? root.wave-h + Tokens.space-2 - 10px : 0px;
 
-    property <bool> bars-visible: !WindowCtl.full-screen || (stage-ta.has-hover && stage-ta.mouse-y > self.height - 160px) || !Player.playing;
+    property <bool> bars-visible: !WindowCtl.full-screen || (stage-ta.has-hover && stage-ta.mouse-y > self.height - 160px) || !root.d.playing;
     // The Details panel on the left takes 280px of the picture's width (none in full screen, like the bars).
-    property <length> info-w: (Player.show-info && !WindowCtl.full-screen) ? 280px : 0px;
+    property <length> info-w: (root.d.show-info && !WindowCtl.full-screen) ? 280px : 0px;
     // The Playlist panel sits right of the Details panel, also 280px (none in full screen).
-    property <length> playlist-w: (Player.playlist-on && !WindowCtl.full-screen) ? 280px : 0px;
+    property <length> playlist-w: (root.d.playlist-on && !WindowCtl.full-screen) ? 280px : 0px;
     // Everything the picture has to clear on the left: both panels.
     property <length> left-w: root.info-w + root.playlist-w;
 
     // The stage. Only double-click does something here (full screen): clicks never play or pause; the play button and
     // Space do that.
     stage-ta := TouchArea {
+        pointer-event(e) => { if e.kind == PointerEventKind.down { MediaShell.pane-pressed("player", root.slot); } }
         double-clicked => { WindowCtl.toggle-full-screen(); }
     }
 
-    if Player.has-video: Image {
+    if root.d.has-video: Image {
         x: root.left-w;
         width: parent.width - root.left-w;
         height: parent.height - root.top-h - (WindowCtl.full-screen ? 0px : bar.height);
         y: root.top-h;
-        source: Player.frame;
+        source: Player.frames[root.slot];
         image-fit: contain;
     }
 
-    if !Player.has-video: VerticalLayout {
+    if !root.d.has-video: VerticalLayout {
         x: root.left-w;
         width: parent.width - root.left-w;
         y: root.top-h;
@@ -185,7 +525,7 @@ export component MediaPage inherits Rectangle {
             }
         }
         Text {
-            text: Player.media-title;
+            text: root.d.media-title;
             color: Tokens.extension-media-text-on-stage;
             font-size: Type.heading.size;
             font-weight: 600;
@@ -193,7 +533,7 @@ export component MediaPage inherits Rectangle {
             overflow: elide;
         }
         Text {
-            text: Player.media-detail;
+            text: root.d.media-detail;
             color: #9AA4B2;
             font-size: Type.body.size;
             horizontal-alignment: center;
@@ -202,7 +542,7 @@ export component MediaPage inherits Rectangle {
     }
 
     // Details: on the left of the picture, the same look as the picture's panel. Hidden in full screen.
-    if Player.show-info && !WindowCtl.full-screen: Rectangle {
+    if root.d.show-info && !WindowCtl.full-screen: Rectangle {
         x: root.playlist-w;
         y: root.top-h;
         width: 280px;
@@ -216,14 +556,14 @@ export component MediaPage inherits Rectangle {
             spacing: Tokens.space-2;
             alignment: start;
             Text { text: "Details"; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: 600; }
-            Text { text: Player.info-name; color: Tokens.text-primary; font-size: Type.body.size; wrap: word-wrap; }
-            Text { text: Player.info-detail; color: Tokens.text-muted; font-size: Type.caption.size; wrap: word-wrap; }
+            Text { text: root.d.info-name; color: Tokens.text-primary; font-size: Type.body.size; wrap: word-wrap; }
+            Text { text: root.d.info-detail; color: Tokens.text-muted; font-size: Type.caption.size; wrap: word-wrap; }
         }
     }
 
     // Playlist: the other files of the same kind in the folder, in order, right of Details. The row of the file playing
     // is highlighted. Hidden in full screen.
-    if Player.playlist-on && !WindowCtl.full-screen: Rectangle {
+    if root.d.playlist-on && !WindowCtl.full-screen: Rectangle {
         x: 0;
         y: root.top-h;
         width: 280px;
@@ -248,23 +588,23 @@ export component MediaPage inherits Rectangle {
             y: Tokens.space-4 + 32px;
             width: parent.width;
             height: parent.height - self.y;
-            rows: Player.playlist;
+            rows: root.d.playlist;
             accessible-name: "Playlist";
-            picked(row, shift, ctrl) => { Player.play-item(row); }
+            picked(row, shift, ctrl) => { Player.play-item(root.slot, row); }
         }
     }
 
-    if Player.has-video && Player.has-sub-picture: Image {
-        x: root.vx + Player.sub-x * root.vw;
-        y: root.vy + Player.sub-y * root.vh;
-        width: Player.sub-w * root.vw;
-        height: Player.sub-h * root.vh;
-        source: Player.sub-picture;
+    if root.d.has-video && root.d.has-sub-picture: Image {
+        x: root.vx + root.d.sub-x * root.vw;
+        y: root.vy + root.d.sub-y * root.vh;
+        width: root.d.sub-w * root.vw;
+        height: root.d.sub-h * root.vh;
+        source: root.d.sub-picture;
         image-fit: fill;
     }
 
     // Subtitles.
-    if Player.subtitle != "": Rectangle {
+    if root.v.subtitle != "": Rectangle {
         x: (parent.width - self.width) / 2;
         y: parent.height - (root.bars-visible ? bar.height : 0px) - self.height - Tokens.space-6;
         width: min(parent.width - 64px, sub.preferred-width + 24px);
@@ -273,16 +613,16 @@ export component MediaPage inherits Rectangle {
         background: #000000A0;
         sub := Text {
             width: parent.width - 24px;
-            text: Player.subtitle;
+            text: root.v.subtitle;
             color: Tokens.ramp-neutral-0;
-            font-size: max(14px, root.height / 26 * Player.sub-scale);
+            font-size: max(14px, root.height / 26 * root.d.sub-scale);
             font-weight: 600;
             wrap: word-wrap;
             horizontal-alignment: center;
         }
     }
 
-    if Player.error != "": Rectangle {
+    if root.d.error != "": Rectangle {
         x: (parent.width - self.width) / 2;
         y: root.top-h + Tokens.space-6;
         width: min(parent.width - 64px, err.preferred-width + 24px);
@@ -291,28 +631,28 @@ export component MediaPage inherits Rectangle {
         background: Tokens.status-danger-surface;
         err := Text {
             width: parent.width - 24px;
-            text: Player.error;
+            text: root.d.error;
             color: Tokens.status-danger;
             wrap: word-wrap;
             horizontal-alignment: center;
         }
     }
 
-    if Player.buffering: Text {
+    if root.d.buffering: Text {
         text: "Opening…";
         color: Tokens.extension-media-text-on-stage;
         font-size: Type.subheading.size;
     }
 
-    // The trim row (an edit in progress): the kept range on the left, Cancel and the save on the right. The tab's
-    // ToolbarRow (MediaSlot) holds the Trim and snapshot buttons. Shown only while trimming; hidden in full screen.
-    if Player.trim-mode && !WindowCtl.full-screen: ActionRow {
+    // The trim row (an edit in progress): the kept range on the left, Cancel and the save on the right. The
+    // toolbar (PlayerTools) holds the Trim and snapshot buttons. Shown only while trimming; hidden in full screen.
+    if root.d.trim-mode && !WindowCtl.full-screen: ActionRow {
         y: 0;
         show-confirm: true;
-        confirm-text: Player.exporting ? "Saving…" : "Save trimmed copy";
-        confirm-enabled: !Player.exporting;
-        cancel => { Player.trim-mode = false; }
-        confirm => { Player.trim-save(); }
+        confirm-text: root.d.exporting ? "Saving…" : "Save trimmed copy";
+        confirm-enabled: !root.d.exporting;
+        cancel => { Player.docs[root.slot].trim-mode = false; }
+        confirm => { Player.trim-save(root.slot); }
         HorizontalLayout {
             spacing: Tokens.space-2;
             Rectangle {
@@ -325,9 +665,9 @@ export component MediaPage inherits Rectangle {
                     colorize: Tokens.text-primary;
                 }
             }
-            Text { text: Player.trim-text; color: Tokens.text-primary; font-size: Type.body.size; vertical-alignment: center; }
-            Button { label: "Start here"; variant: ButtonVariant.outline;  click => { Player.trim-set(true); }}
-            Button { label: "End here"; variant: ButtonVariant.outline;  click => { Player.trim-set(false); }}
+            Text { text: root.v.trim-text; color: Tokens.text-primary; font-size: Type.body.size; vertical-alignment: center; }
+            Button { label: "Start here"; variant: ButtonVariant.outline;  click => { Player.trim-set(root.slot, true); }}
+            Button { label: "End here"; variant: ButtonVariant.outline;  click => { Player.trim-set(root.slot, false); }}
         }
     }
 
@@ -361,22 +701,22 @@ export component MediaPage inherits Rectangle {
                             x: 0; y: 0; width: parent.width;
                             height: root.wave-h;
                             clip: true;
-                            if Player.trim-mode: Rectangle {
-                                y: 0; x: Player.trim-start * wave-box.width;
-                                width: (Player.trim-end - Player.trim-start) * wave-box.width;
+                            if root.d.trim-mode: Rectangle {
+                                y: 0; x: root.v.trim-start * wave-box.width;
+                                width: (root.v.trim-end - root.v.trim-start) * wave-box.width;
                                 height: parent.height;
                                 background: #FFC14D26;
                             }
                             // Grey: every bar, once. Blue: the same bars (same WaveBars geometry) in a box clipped to the
                             // played part. Only the clip's width changes during playback; the bars never move.
-                            WaveBars { x: 0; y: 0; width: wave-box.width; height: wave-box.height; bars: Player.wave-bars; tint: #FFFFFF59; }
+                            WaveBars { x: 0; y: 0; width: wave-box.width; height: wave-box.height; bars: root.d.wave-bars; tint: #FFFFFF59; }
                             played := Rectangle {
                                 x: 0; y: 0;
                                 // While scrubbing (here or on the seek bar) the blue follows the shared scrub position.
-                                width: wave-box.width * (Player.scrubbing ? Player.scrub-pos : Player.position);
+                                width: wave-box.width * (root.scrubbing ? root.scrub-pos : root.v.position);
                                 height: wave-box.height;
                                 clip: true;
-                                WaveBars { x: 0; y: 0; width: wave-box.width; height: wave-box.height; bars: Player.wave-bars; tint: Tokens.accent-default; }
+                                WaveBars { x: 0; y: 0; width: wave-box.width; height: wave-box.height; bars: root.d.wave-bars; tint: Tokens.accent-default; }
                             }
                         }
                         // The waveform seeks like the seek bar: a click or a drag moves to that spot.
@@ -387,48 +727,44 @@ export component MediaPage inherits Rectangle {
                             mouse-cursor: pointer;
                             moved => {
                                 if self.pressed {
-                                    Player.scrub-pos = clamp(self.mouse-x / wave-box.width, 0, 1);
-                                    Player.seek-preview(Player.scrub-pos);
+                                    root.scrub-pos = clamp(self.mouse-x / wave-box.width, 0, 1);
+                                    Player.seek-preview(root.slot, root.scrub-pos);
                                 }
                             }
                             pointer-event(e) => {
                                 if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
-                                    Player.scrubbing = true;
-                                    Player.scrub-pos = clamp(self.mouse-x / wave-box.width, 0, 1);
-                                    Player.seek-preview(Player.scrub-pos);
+                                    root.scrubbing = true;
+                                    root.scrub-pos = clamp(self.mouse-x / wave-box.width, 0, 1);
+                                    Player.seek-preview(root.slot, root.scrub-pos);
                                 }
                                 if e.button == PointerEventButton.left && e.kind == PointerEventKind.up {
-                                    Player.seek(clamp(self.mouse-x / wave-box.width, 0, 1));
-                                    Player.scrubbing = false;
+                                    Player.seek(root.slot, clamp(self.mouse-x / wave-box.width, 0, 1));
+                                    root.scrubbing = false;
                                 }
                             }
                         }
-                        Slider {
-                            on-stage: true;
-                            controlled: true;
-                            max: 1;
-                            step: 0;
+                        StageSlider {
                             range-color: #FFC14D80;
                             y: root.seek-y;
                             width: parent.width;
                             height: 24px;
                             // While scrubbing (here or on the waveform) the handle shows the shared scrub position.
-                            value: Player.scrubbing ? Player.scrub-pos : Player.position;
-                            show-range: Player.trim-mode;
-                            range-start: Player.trim-start;
-                            range-end: Player.trim-end;
+                            value: root.scrubbing ? root.scrub-pos : root.v.position;
+                            show-range: root.d.trim-mode;
+                            range-start: root.v.trim-start;
+                            range-end: root.v.trim-end;
                             update-value(v) => {
-                                Player.scrubbing = true;
-                                Player.scrub-pos = v;
-                                Player.seek-preview(v);
+                                root.scrubbing = true;
+                                root.scrub-pos = v;
+                                Player.seek-preview(root.slot, v);
                             }
                             value-commit(v) => {
-                                Player.seek(v);
-                                Player.scrubbing = false;
+                                Player.seek(root.slot, v);
+                                root.scrubbing = false;
                             }
                         }
                         // Markers saved with the recording: a tick on the seek bar. Click seeks to it; hovering shows its label.
-                        for m[i] in Player.marker-ticks: Rectangle {
+                        for m[i] in root.d.marker-ticks: Rectangle {
                             x: m * timeline.width - 1.5px;
                             y: root.seek-y + 4px;
                             width: 3px;
@@ -441,7 +777,7 @@ export component MediaPage inherits Rectangle {
                                 width: 13px;
                                 height: 24px;
                                 mouse-cursor: pointer;
-                                clicked => { Player.seek-marker(i); }
+                                clicked => { Player.seek-marker(root.slot, i); }
                             }
                             if mark-ta.has-hover: Rectangle {
                                 x: (parent.width - self.width) / 2;
@@ -453,22 +789,22 @@ export component MediaPage inherits Rectangle {
                                 mark-txt := Text {
                                     x: 8px;
                                     y: 4px;
-                                    text: Player.marker-labels[i];
+                                    text: root.d.marker-labels[i];
                                     color: Tokens.text-primary;
                                     font-size: Type.caption.size;
                                 }
                             }
                         }
-                        if Player.trim-mode: TrimHandle {
-                            x: Player.trim-start * timeline.width - 5px;
+                        if root.d.trim-mode: TrimHandle {
+                            x: root.v.trim-start * timeline.width - 5px;
                             y: root.seek-y + (24px - self.height) / 2;
-                            drag(ax) => { Player.trim-drag(true, (ax - timeline.absolute-position.x) / timeline.width); }
-                            released => { Player.trim-restart(); }
+                            drag(ax) => { Player.trim-drag(root.slot, true, (ax - timeline.absolute-position.x) / timeline.width); }
+                            released => { Player.trim-restart(root.slot); }
                         }
-                        if Player.trim-mode: TrimHandle {
-                            x: Player.trim-end * timeline.width - 5px;
+                        if root.d.trim-mode: TrimHandle {
+                            x: root.v.trim-end * timeline.width - 5px;
                             y: root.seek-y + (24px - self.height) / 2;
-                            drag(ax) => { Player.trim-drag(false, (ax - timeline.absolute-position.x) / timeline.width); }
+                            drag(ax) => { Player.trim-drag(root.slot, false, (ax - timeline.absolute-position.x) / timeline.width); }
                         }
                     }
                 }
@@ -476,13 +812,12 @@ export component MediaPage inherits Rectangle {
                 // One control row, all controls the same height (Tokens.size-control-md), so they centre on one line. Left:
                 // transport, pinned to the row's left edge. Right: volume, speed, tracks, repeat, waveform, pinned to the
                 // right edge. The time is centred on the whole row, independent of the side groups (they never push it).
-                // The row's min width leaves room for the wider group on each side plus the time, so the time is only
-                // hidden if a host forces the row narrower than that.
+                // The time is hidden when the row has no room for it between the two groups.
                 Rectangle {
                     height: Tokens.size-control-md;
                     horizontal-stretch: 1;
                     property <length> side-w: max(ctrl-left.preferred-width, ctrl-right.preferred-width);
-                    min-width: 2 * (self.side-w + Tokens.space-2) + 104px;
+                    min-width: 0px;
                     ctrl-left := HorizontalLayout {
                         x: 0px;
                         width: self.preferred-width;
@@ -498,8 +833,9 @@ export component MediaPage inherits Rectangle {
                                 icon: "chevron-left";
                                 tooltip: "Previous file";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle;                                 disabled: !Player.has-prev;
-                                click => { Player.play-prev(); }
+                                class: "text-white";
+                                active-variant: ButtonActiveVariant.subtle; disabled: !root.d.has-prev;
+                                click => { Player.play-prev(root.slot); }
                             }
                         }
                         Tooltip {
@@ -511,23 +847,25 @@ export component MediaPage inherits Rectangle {
                                 icon: "chevron-right";
                                 tooltip: "Next file";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle;                                 disabled: !Player.has-next;
-                                click => { Player.play-next(); }
+                                class: "text-white";
+                                active-variant: ButtonActiveVariant.subtle; disabled: !root.d.has-next;
+                                click => { Player.play-next(root.slot); }
                             }
                         }
                         Tooltip {
-                            body: Player.playing ? "Pause (Space)" : "Play (Space)";
+                            body: root.d.playing ? "Pause (Space)" : "Play (Space)";
                             placement: TooltipPlacement.bottom;
                             width: Tokens.size-control-md;
                             height: Tokens.size-control-md;
                             trigger << Button {
-                                icon: Player.playing ? "pause" : "play";
-                                tooltip: Player.playing ? "Pause (Space)" : "Play (Space)";
+                                icon: root.d.playing ? "pause" : "play";
+                                tooltip: root.d.playing ? "Pause (Space)" : "Play (Space)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle;                                 click => { Player.toggle-play(); }
+                                class: "text-white";
+                                active-variant: ButtonActiveVariant.subtle; click => { Player.toggle-play(root.slot); }
                             }
                         }
-                        Tooltip {
+                        if root.width > 400px: Tooltip {
                             body: "Back 10 s (Left)";
                             placement: TooltipPlacement.bottom;
                             width: Tokens.size-control-md;
@@ -536,10 +874,11 @@ export component MediaPage inherits Rectangle {
                                 icon: "undo-2";
                                 tooltip: "Back 10 s (Left)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle;                                 click => { Player.skip(-10); }
+                                class: "text-white";
+                                active-variant: ButtonActiveVariant.subtle; click => { Player.skip(root.slot, -10); }
                             }
                         }
-                        Tooltip {
+                        if root.width > 400px: Tooltip {
                             body: "Forward 10 s (Right)";
                             placement: TooltipPlacement.bottom;
                             width: Tokens.size-control-md;
@@ -548,11 +887,12 @@ export component MediaPage inherits Rectangle {
                                 icon: "redo-2";
                                 tooltip: "Forward 10 s (Right)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle;                                 click => { Player.skip(10); }
+                                class: "text-white";
+                                active-variant: ButtonActiveVariant.subtle; click => { Player.skip(root.slot, 10); }
                             }
                         }
                         // Frame steps (video only): pause and move one frame.
-                        if Player.has-video: Tooltip {
+                        if root.d.has-video && !root.compact: Tooltip {
                             body: "Previous frame (,)";
                             placement: TooltipPlacement.bottom;
                             width: Tokens.size-control-md;
@@ -561,10 +901,11 @@ export component MediaPage inherits Rectangle {
                                 icon: "step-back";
                                 tooltip: "Previous frame (,)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle;                                 click => { Player.step-frame(false); }
+                                class: "text-white";
+                                active-variant: ButtonActiveVariant.subtle; click => { Player.step-frame(root.slot, false); }
                             }
                         }
-                        if Player.has-video: Tooltip {
+                        if root.d.has-video && !root.compact: Tooltip {
                             body: "Next frame (.)";
                             placement: TooltipPlacement.bottom;
                             width: Tokens.size-control-md;
@@ -573,7 +914,8 @@ export component MediaPage inherits Rectangle {
                                 icon: "step-forward";
                                 tooltip: "Next frame (.)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle;                                 click => { Player.step-frame(true); }
+                                class: "text-white";
+                                active-variant: ButtonActiveVariant.subtle; click => { Player.step-frame(root.slot, true); }
                             }
                         }
                     }
@@ -583,7 +925,7 @@ export component MediaPage inherits Rectangle {
                         width: 104px;
                         height: parent.height;
                         visible: parent.width >= 2 * (parent.side-w + Tokens.space-2) + self.width;
-                        text: Player.time-text;
+                        text: root.v.time-text;
                         color: Tokens.extension-media-text-on-stage;
                         font-size: Type.body.size;
                         min-width: 0px;
@@ -602,186 +944,198 @@ export component MediaPage inherits Rectangle {
                             width: Tokens.size-control-md;
                             height: Tokens.size-control-md;
                             trigger << Button {
-                                icon: Player.muted || Player.volume == 0 ? "volume-x" : "volume-2";
+                                icon: root.d.muted || root.v.volume == 0 ? "volume-x" : "volume-2";
                                 tooltip: "Mute (M)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle;                                 click => { Player.toggle-mute(); }
+                                class: "text-white";
+                                active-variant: ButtonActiveVariant.subtle; click => { Player.toggle-mute(root.slot); }
                             }
                         }
-                        Slider {
-                            on-stage: true;
-                            controlled: true;
-                            max: 1;
-                            step: 0;
+                        if root.width > 500px: StageSlider {
                             width: 96px;
                             height: Tokens.size-control-md;
-                            value: Player.volume;
-                            update-value(v) => { Player.set-volume(v); }
-                            value-commit(v) => { Player.set-volume(v); }
+                            value: root.v.volume;
+                            update-value(v) => { Player.set-volume(root.slot, v); }
+                            value-commit(v) => { Player.set-volume(root.slot, v); }
                         }
-                        ToolDivider { }
-                        ToolDivider { }
-                        // Speed: a shared Popover; its trigger shows the speed and opens the slider and presets.
-                        Rectangle {
-                            width: 64px;
-                            height: Tokens.size-control-md;
-                            speed-pop := Popover {
-                            width: 64px;
-                            height: Tokens.size-control-md;
-                            aria-label: "Playback speed";
-                            side: PopoverSide.top;
-                            panel-width: 380px;
-                            trigger << Button {
-                                width: parent.width;
-                                height: parent.height;
-                                label: Player.speed-text;
+                        if !root.compact: HorizontalLayout {
+                            spacing: Tokens.space-2;
+                            ToolDivider { }
+                            // Speed: a shared Popover; its trigger shows the speed and opens the slider and presets.
+                            Rectangle {
+                                width: 64px;
+                                height: Tokens.size-control-md;
+                                speed-pop := Popover {
+                                width: 64px;
+                                height: Tokens.size-control-md;
                                 aria-label: "Playback speed";
-                                variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle;                             }
-                            SpeedPanel { width: 100%; }
-                        }
-                        }
-                        ToolDivider { }
-                        // Audio track: the shared Menu, the current track checked.
-                        Rectangle {
-                            width: Tokens.size-control-md;
-                            height: Tokens.size-control-md;
-                        audio-menu := Menu {
-                            accessible-name: "Audio track";
-                            align-end: true;
-                            items: Player.audio-tracks;
-                            trigger << Button {
-                                width: Tokens.size-control-md;
-                                height: Tokens.size-control-md;
-                                icon: "languages";
-                                tooltip: "Audio track";
-                                aria-label: "Audio track";
-                                variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle;                                 disabled: !(Player.audio-tracks.length > 0);
+                                side: PopoverSide.top;
+                                panel-width: 380px;
+                                trigger << Button {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    label: root.d.speed-text;
+                                    aria-label: "Playback speed";
+                                    variant: ButtonVariant.ghost;
+                                class: "text-white";
+                                    active-variant: ButtonActiveVariant.subtle; }
+                                SpeedPanel { width: 100%; slot: root.slot; }
                             }
-                            selected(id) => { audio-menu.close(); Player.pick-audio(id); }
-                        }
-                        }
-                        // Subtitles: the shared Menu of the tracks, and a Popover for the delay and size.
-                        Rectangle {
-                            width: Tokens.size-control-md;
-                            height: Tokens.size-control-md;
-                        sub-menu := Menu {
-                            accessible-name: "Subtitles";
-                            align-end: true;
-                            items: Player.subtitle-tracks;
-                            trigger << Button {
-                                width: Tokens.size-control-md;
-                                height: Tokens.size-control-md;
-                                icon: "captions";
-                                tooltip: "Subtitles";
-                                aria-label: "Subtitles";
-                                variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle;                                 active: Player.subtitle != "";
-                                disabled: !Player.has-video;
                             }
-                            selected(id) => { sub-menu.close(); Player.pick-subtitle(id); }
-                        }
-                        }
-                        Rectangle {
-                            width: Tokens.size-control-md;
-                            height: Tokens.size-control-md;
-                        sub-settings := Popover {
-                            width: Tokens.size-control-md;
-                            height: Tokens.size-control-md;
-                            aria-label: "Subtitle delay and size";
-                            side: PopoverSide.top;
-                            panel-width: 300px;
-                            trigger << Button {
+                            ToolDivider { }
+                            // Audio track: the shared Menu, the current track checked.
+                            Rectangle {
                                 width: Tokens.size-control-md;
                                 height: Tokens.size-control-md;
-                                icon: "lucide:settings";
-                                tooltip: "Subtitle delay and size";
+                            audio-menu := Menu {
+                                accessible-name: "Audio track";
+                                align-end: true;
+                                items: root.d.audio-tracks;
+                                trigger << Button {
+                                    width: Tokens.size-control-md;
+                                    height: Tokens.size-control-md;
+                                    icon: "languages";
+                                    tooltip: "Audio track";
+                                    aria-label: "Audio track";
+                                    variant: ButtonVariant.ghost;
+                                class: "text-white";
+                                    active-variant: ButtonActiveVariant.subtle; disabled: !(root.d.audio-tracks.length > 0);
+                                }
+                                selected(id) => { audio-menu.close(); Player.pick-audio(root.slot, id); }
+                            }
+                            }
+                            // Subtitles: the shared Menu of the tracks, and a Popover for the delay and size.
+                            Rectangle {
+                                width: Tokens.size-control-md;
+                                height: Tokens.size-control-md;
+                            sub-menu := Menu {
+                                accessible-name: "Subtitles";
+                                align-end: true;
+                                items: root.d.subtitle-tracks;
+                                trigger << Button {
+                                    width: Tokens.size-control-md;
+                                    height: Tokens.size-control-md;
+                                    icon: "captions";
+                                    tooltip: "Subtitles";
+                                    aria-label: "Subtitles";
+                                    variant: ButtonVariant.ghost;
+                                class: "text-white";
+                                    active-variant: ButtonActiveVariant.subtle; active: root.v.subtitle != "";
+                                    disabled: !root.d.has-video;
+                                }
+                                selected(id) => { sub-menu.close(); Player.pick-subtitle(root.slot, id); }
+                            }
+                            }
+                            Rectangle {
+                                width: Tokens.size-control-md;
+                                height: Tokens.size-control-md;
+                            sub-settings := Popover {
+                                width: Tokens.size-control-md;
+                                height: Tokens.size-control-md;
                                 aria-label: "Subtitle delay and size";
-                                variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle;                                 disabled: !Player.has-video;
+                                side: PopoverSide.top;
+                                panel-width: 300px;
+                                trigger << Button {
+                                    width: Tokens.size-control-md;
+                                    height: Tokens.size-control-md;
+                                    icon: "lucide:settings";
+                                    tooltip: "Subtitle delay and size";
+                                    aria-label: "Subtitle delay and size";
+                                    variant: ButtonVariant.ghost;
+                                class: "text-white";
+                                    active-variant: ButtonActiveVariant.subtle; disabled: !root.d.has-video;
+                                }
+                                SubtitleSettings { width: 100%; slot: root.slot; }
                             }
-                            SubtitleSettings { width: 100%; }
-                        }
-                        }
-                        ToolDivider { }
-                        Rectangle {
-                            width: Tokens.size-control-md;
-                            height: Tokens.size-control-md;
+                            }
+                            ToolDivider { }
+                            Rectangle {
+                                width: Tokens.size-control-md;
+                                height: Tokens.size-control-md;
+                                Tooltip {
+                                    body: root.d.loop-mode == 0 ? "Repeat: off" : root.d.loop-mode == 1 ? "Repeat: once" : "Repeat: forever";
+                                    placement: TooltipPlacement.bottom;
+                                    width: Tokens.size-control-md;
+                                    height: Tokens.size-control-md;
+                                    trigger << Button {
+                                        icon: "repeat";
+                                        tooltip: root.d.loop-mode == 0 ? "Repeat: off" : root.d.loop-mode == 1 ? "Repeat: once" : "Repeat: forever";
+                                        variant: ButtonVariant.ghost;
+                                class: "text-white";
+                                        active-variant: ButtonActiveVariant.subtle; active: root.d.loop-mode > 0;
+                                        click => { Player.toggle-loop(root.slot); }
+                                    }
+                                }
+                                if root.d.loop-mode == 1: Text { x: 21px; y: 2px; text: "1"; color: Tokens.accent-default; font-size: 10px; font-weight: 700; }
+                            }
                             Tooltip {
-                                body: Player.loop-mode == 0 ? "Repeat: off" : Player.loop-mode == 1 ? "Repeat: once" : "Repeat: forever";
+                                body: "Continue to the next file";
                                 placement: TooltipPlacement.bottom;
                                 width: Tokens.size-control-md;
                                 height: Tokens.size-control-md;
                                 trigger << Button {
-                                    icon: "repeat";
-                                    tooltip: Player.loop-mode == 0 ? "Repeat: off" : Player.loop-mode == 1 ? "Repeat: once" : "Repeat: forever";
+                                    icon: "skip-forward";
+                                    tooltip: "Continue to the next file";
                                     variant: ButtonVariant.ghost;
-                                    active-variant: ButtonActiveVariant.subtle;                                     active: Player.loop-mode > 0;
-                                    click => { Player.toggle-loop(); }
+                                class: "text-white";
+                                    active-variant: ButtonActiveVariant.subtle; active: root.d.auto-next;
+                                    disabled: !(root.d.playlist.length > 1);
+                                    click => { Player.toggle-auto-next(root.slot); }
                                 }
                             }
-                            if Player.loop-mode == 1: Text { x: 21px; y: 2px; text: "1"; color: Tokens.accent-default; font-size: 10px; font-weight: 700; }
+                            Tooltip {
+                                body: "Show the waveform";
+                                placement: TooltipPlacement.bottom;
+                                width: Tokens.size-control-md;
+                                height: Tokens.size-control-md;
+                                trigger << Button {
+                                    icon: "audio-lines";
+                                    tooltip: "Show the waveform";
+                                    variant: ButtonVariant.ghost;
+                                class: "text-white";
+                                    active-variant: ButtonActiveVariant.subtle; active: root.d.wave-seek;
+                                    disabled: !root.d.has-wave;
+                                    click => { Player.docs[root.slot].wave-seek = !root.d.wave-seek; }
+                                }
+                            }
                         }
-                        Tooltip {
-                            body: "Continue to the next file";
+                        if root.compact: more-pop := Popover {
+                            width: Tokens.size-control-md;
+                            height: Tokens.size-control-md;
+                            aria-label: "More";
+                            side: PopoverSide.top;
+                            align: PopoverAlign.end;
+                            panel-width: 380px;
+                            trigger << Button {
+                                width: parent.width;
+                                height: parent.height;
+                                icon: "ellipsis";
+                                tooltip: "More";
+                                aria-label: "More";
+                                variant: ButtonVariant.ghost;
+                                class: "text-white";
+                                active-variant: ButtonActiveVariant.subtle;
+                            }
+                            MorePanel { width: 100%; slot: root.slot; }
+                        }
+                        // The video alone on the whole screen. Its pane takes the focus first: full screen shows the focused pane.
+                        if root.d.has-video: Tooltip {
+                            body: WindowCtl.full-screen ? "Leave full screen (F)" : "Full screen (F)";
                             placement: TooltipPlacement.bottom;
                             width: Tokens.size-control-md;
                             height: Tokens.size-control-md;
                             trigger << Button {
-                                icon: "skip-forward";
-                                tooltip: "Continue to the next file";
+                                icon: WindowCtl.full-screen ? "minimize" : "maximize";
+                                tooltip: WindowCtl.full-screen ? "Leave full screen (F)" : "Full screen (F)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle;                                 active: Player.auto-next;
-                                disabled: !(Player.playlist.length > 1);
-                                click => { Player.toggle-auto-next(); }
+                                class: "text-white";
+                                active-variant: ButtonActiveVariant.subtle;
+                                click => {
+                                    MediaShell.pane-pressed("player", root.slot);
+                                    WindowCtl.toggle-full-screen();
+                                }
                             }
                         }
-                        Tooltip {
-                            body: "Show the waveform";
-                            placement: TooltipPlacement.bottom;
-                            width: Tokens.size-control-md;
-                            height: Tokens.size-control-md;
-                            trigger << Button {
-                                icon: "audio-lines";
-                                tooltip: "Show the waveform";
-                                variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle;                                 active: Player.wave-seek;
-                                disabled: !Player.has-wave;
-                                click => { Player.wave-seek = !Player.wave-seek; }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // The shared bottom bar: the Playlist and Details buttons on the left, then the file facts.
-            MediaStatusBar {
-                HorizontalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 6px;
-                    HorizontalLayout {
-                    height: 28px;
-                    spacing: 6px;
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; size: Size.sm;
-                        icon: "layers";
-                        aria-label: "Playlist"; tooltip: "Playlist";
-                        active: Player.playlist-on;
-                        disabled: !(Player.playlist.length > 1);
-                        click => { Player.toggle-playlist(); }}
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; size: Size.sm;
-                        icon: "info";
-                        aria-label: "Details (I)"; tooltip: "Details (I)";
-                        active: Player.show-info;
-                        click => { Player.toggle-info(); }}
-                    }
-                    Text {
-                        horizontal-stretch: 1;
-                        text: Player.meta-text;
-                        color: Tokens.text-muted;
-                        font-size: Type.caption.size;
-                        vertical-alignment: center;
-                        overflow: elide;
                     }
                 }
             }

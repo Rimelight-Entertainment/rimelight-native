@@ -1,26 +1,73 @@
-// Home: the same layout as the empty tabs (toolbar, the shared EmptyState with Open a file and Recent, status bar).
+// Home: open a file, start something new, and the recent files. The select over the list picks which type of file it shows.
+import { Empty } from "@rimelight_ui/components/empty.slint";
+import { EmptyVariant, ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { RecentList } from "@rimelight_shell/components/recent-list.slint";
 import { Brand } from "brand.slint";
-import { EmptyState } from "widgets.slint";
-import { ToolbarRow } from "@rimelight_ui/components/toolbar.slint";
-import { Shell } from "state.slint";
+import { MediaShell, TextDoc } from "state.slint";
 
 export component HomePage inherits Rectangle {
+    // The pane Home is in. It takes the focus before a button acts, so what the button opens opens there.
+    in property <int> pane;
     background: Tokens.surface-base;
 
-    VerticalLayout {
-        // The second toolbar row every other tab has (empty here), so the Recent list sits at the same height on all pages.
-        ToolbarRow { }
-        EmptyState {
-            vertical-stretch: 1;
-            icon: Brand.app-icon;
-            icon-full-colour: true;
-            title: "Open a file";
-            hint: "Drag and drop an image, audio, video, or text file to open it, or select below.";
-            recents: Shell.recents;
-            open => { Shell.open-file(); }
-            open-recent(i) => { Shell.open-recent(i); }
-            clear-recents => { Shell.clear-recents(""); }
+    ScrollView {
+        VerticalLayout {
+            padding-top: Tokens.space-8;
+            padding-bottom: Tokens.space-6;
+            alignment: start;
+            Empty {
+                variant: EmptyVariant.ghost;
+                title: "Open a file";
+                description: "Drag and drop an image, audio, video, or text file to open it, or select below.";
+                ui: { body: "max-w-2xl" };
+
+                leading << Image { source: Brand.app-icon; width: 56px; height: 56px; }
+
+                FlexboxLayout {
+                    width: min(640px, root.width - 2 * Tokens.space-6);
+                    alignment: center;
+                    spacing: Tokens.space-2;
+                    Button { label: "Open a file"; leading-icon: "folder-open"; click => { MediaShell.pane-focused(root.pane); MediaShell.open-file(); } }
+                    Button { label: "New canvas"; leading-icon: "brush"; variant: ButtonVariant.outline; click => { MediaShell.pane-focused(root.pane); MediaShell.new-canvas(1, "", "", false); } }
+                    Button { label: "New text file"; leading-icon: "file-plus"; variant: ButtonVariant.outline; click => { MediaShell.pane-focused(root.pane); TextDoc.new-doc(); } }
+                    Button { label: "Record the screen"; leading-icon: "rimelight:record"; variant: ButtonVariant.outline; disabled: MediaShell.recording; click => { MediaShell.record-screen("region"); } }
+                    Button { label: "Record your voice"; leading-icon: "mic"; variant: ButtonVariant.outline; click => { MediaShell.pane-focused(root.pane); MediaShell.go("voice"); } }
+                }
+                VerticalLayout {
+                    width: min(640px, root.width - 2 * Tokens.space-6);
+                    padding-top: Tokens.space-5;
+                    RecentList {
+                        recents: MediaShell.recents;
+                        empty-text: MediaShell.recents-kind == "all" ? "Files you open show up here." : "No recent files of this type.";
+                        file-kind-styles: {
+                            picture: { top-colour: Tokens.extension-file-kind-picture, bottom-colour: #0284C7, glyph: Icons.image, styled: true },
+                            video: { top-colour: Tokens.extension-file-kind-video, bottom-colour: #7C3AED, glyph: Icons.video, styled: true },
+                            music: { top-colour: Tokens.extension-file-kind-music, bottom-colour: #E11D48, glyph: Icons.music, styled: true },
+                            text: { top-colour: Tokens.extension-file-kind-text, bottom-colour: #16A34A, glyph: Icons.type, styled: true },
+                        };
+                        open-recent(i) => { MediaShell.pane-focused(root.pane); MediaShell.open-recent(i); }
+                        clear-recents => { MediaShell.clear-recents(); }
+                        Select {
+                            width: 128px;
+                            aria-label: "File type";
+                            items: [
+                                { value: "all", label: "All files" },
+                                { value: "image", label: "Images" },
+                                { value: "audio", label: "Audio" },
+                                { value: "video", label: "Videos" },
+                                { value: "text", label: "Text" },
+                            ];
+                            value: MediaShell.recents-kind;
+                            update-value(v) => { MediaShell.pick-recents-kind(v); }
+                        }
+                    }
+                }
+            }
         }
     }
 }

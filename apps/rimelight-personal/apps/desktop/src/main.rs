@@ -18,7 +18,7 @@
 use std::process::ExitCode;
 
 use rimelight_personal_core::InstanceConfig;
-use rimelight_personal_nav::parse;
+use personal_nav::SITE;
 use rimelight_personal_ui_slint::shell::{BackendStep, BackendUpdate, route_from_link};
 use rimelight_ui_kit::theme::Mode;
 
@@ -108,7 +108,7 @@ fn main() -> ExitCode {
             }
         }
     }
-    if parse(&route).is_none() {
+    if SITE.find(&route).is_none() {
         eprintln!("{TOOL}: --route {route:?} is not a known page");
         return ExitCode::from(2);
     }

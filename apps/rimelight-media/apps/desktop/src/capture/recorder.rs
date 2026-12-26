@@ -14,6 +14,7 @@ use ffmpeg_next as ff;
 use super::audio_in::{self, Capture};
 use super::camera;
 
+use rimelight_media::engine::export::open_video_encoder;
 use rimelight_platform::{ScreenGrabber, ScreenRect};
 
 /// A camera as the picture source: its latest frames at this size and frame rate.
@@ -231,50 +232,6 @@ fn audio_codec(path: &Path) -> AudioCodec {
             sample: planar,
         },
     }
-}
-
-fn open_video_encoder(
-    w: u32,
-    h: u32,
-    fps: i32,
-    global: bool,
-) -> Result<ff::encoder::Video, String> {
-    let mut last = String::from("no H.264 encoder");
-    for (name, pix) in [
-        ("h264_mf", ff::format::Pixel::NV12),
-        ("libopenh264", ff::format::Pixel::YUV420P),
-        ("mpeg4", ff::format::Pixel::YUV420P),
-    ] {
-        let Some(codec) = ff::encoder::find_by_name(name) else {
-            continue;
-        };
-        let ctx = ff::codec::context::Context::new_with_codec(codec);
-        let Ok(mut enc) = ctx.encoder().video() else {
-            continue;
-        };
-        enc.set_width(w);
-        enc.set_height(h);
-        enc.set_format(pix);
-        enc.set_time_base((1, fps));
-        enc.set_frame_rate(Some((fps, 1)));
-        // About 0.12 bits per pixel per frame: 1080p at 30 fps is about 7.5 Mbit/s.
-        enc.set_bit_rate(((f64::from(w) * f64::from(h) * f64::from(fps)) * 0.12) as usize);
-        enc.set_gop((fps * 2) as u32);
-        enc.set_max_b_frames(0);
-        if global {
-            enc.set_flags(ff::codec::flag::Flags::GLOBAL_HEADER);
-        }
-        let mut dict = ff::Dictionary::new();
-        if name == "h264_mf" {
-            dict.set("hw_encoding", "1");
-            dict.set("scenario", "display_remoting");
-        }
-        match enc.open_as_with(codec, dict) {
-            Ok(opened) => return Ok(opened),
-            Err(e) => last = format!("{name}: {e}"),
-        }
-    }
-    Err(format!("Could not start the video encoder ({last})"))
 }
 
 fn open_audio_encoder(global: bool, codec: &AudioCodec) -> Result<ff::encoder::Audio, String> {

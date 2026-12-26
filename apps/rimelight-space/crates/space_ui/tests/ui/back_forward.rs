@@ -41,8 +41,8 @@ fn home_pages() -> Vec<(String, &'static str)> {
     let mut pages: Vec<(String, &'static str)> = Vec::new();
     for page in pages_in(Area::Home).filter(|page| !page.has_params()) {
         let label = page.title.to_string();
-        if page.route != START && !pages.iter().any(|(seen, _)| *seen == label) {
-            pages.push((label, page.route));
+        if page.path != START && !pages.iter().any(|(seen, _)| *seen == label) {
+            pages.push((label, page.path));
         }
     }
     assert!(pages.len() >= 2, "Home has at least two other pages");

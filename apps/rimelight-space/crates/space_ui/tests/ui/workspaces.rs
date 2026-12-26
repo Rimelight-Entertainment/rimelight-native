@@ -59,7 +59,7 @@ fn chord(ui: &AppWindow, key: &str) {
 fn other_home_route() -> &'static str {
     pages_in(Area::Home)
         .filter(|page| !page.has_params())
-        .map(|page| page.route)
+        .map(|page| page.path)
         .find(|route| *route != START)
         .expect("Home has another page")
 }
@@ -123,8 +123,8 @@ pub fn workspace_strip_shortcuts_menu_and_empty_state() {
         "the + button is drawn in the strip"
     );
 
-    // The workspace strip is as tall as the sidebar context header (SidebarSize.header-height, 64 px), not the page-tab height.
-    // The strip's row is given that height (`workspace-height`), and the strip fills it.
+    // The workspace strip's row is as tall as the sidebar context header (SidebarSize.header-height, 64 px). The tabs in it
+    // are as tall as page tabs.
     assert_eq!(
         ui.global::<Shell>().get_workspace_height(),
         64.0,

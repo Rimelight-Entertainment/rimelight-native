@@ -3,11 +3,13 @@
 
 mod decks;
 mod guides;
+mod hero_builds;
 mod keymap;
 pub mod online;
 mod overlay;
 mod pages;
 pub mod shell;
 mod theme;
+pub mod updates;
 
 use companion_ui_slint as generated;

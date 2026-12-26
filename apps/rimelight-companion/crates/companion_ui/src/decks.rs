@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use companion_core::Language;
 use companion_core::decks::{Card, CardKind, CodeError, Deck, Rule, Shelf, order_of};
-use companion_core::nav::{Area, Route};
+use companion_nav::{Area, Route};
 use companion_core::online::address_in;
 use companion_core::pack::{Library, fold};
 use companion_core::store::Content;

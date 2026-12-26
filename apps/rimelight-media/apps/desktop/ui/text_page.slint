@@ -1,5 +1,6 @@
-// Text tab: an editor for plain text (Notepad's job), the Markdown preview beside it or alone, and the JSON tools with a
-// collapsible tree. Rust (src/textctl.rs) fills the status line, the preview blocks and the tree.
+// The text editor: plain text (Notepad's job), the Markdown preview beside it or alone, and the JSON tools with a collapsible
+// tree. Three parts, each for the file in one slot: TextTools (the toolbar), TextBody (the pane) and TextStatus (the bottom
+// bar). Rust (src/textctl.rs) fills the status line, the preview blocks and the tree.
 import { Input } from "@rimelight_ui/components/input.slint";
 import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { Select } from "@rimelight_ui/components/select.slint";
@@ -10,7 +11,7 @@ import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { WindowCtl } from "@rimelight_shell/window-frame.slint";
-import { MediaStatusBar, EmptyState } from "widgets.slint";
+import { MediaStatusBar } from "widgets.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
@@ -18,17 +19,34 @@ import { FieldGroupItem } from "@rimelight_design/generated/structs.slint";
 import { FieldGroupActiveVariant } from "@rimelight_design/generated/enums.slint";
 import { ToolDivider, ToolbarRow } from "@rimelight_ui/components/toolbar.slint";
 import { ActionRow } from "@rimelight_shell/components/action-row.slint";
-import { Shell, TextDoc, MdBlock, MdCell, JsonRow } from "state.slint";
+import { MediaShell, TextDoc, TextFile, TextLive, MdBlock, MdCell, JsonRow } from "state.slint";
 
 // The editor: a TextInput in a scroll view (wrapping, or scrolling sideways when wrap is off). The TextInput draws its own
 // text, caret and selection. Syntax colours are off for now (the colour layers are hidden).
-// It takes the focus when a new document is made (focus-serial changes) and when it is created.
+// It takes the focus when it is created, with the caret where it was last, and when Rust asks (focus-serial changes).
 component Editor inherits ScrollView {
-    in property <int> focus-serial;
+    in property <int> slot;
+    // Its pane has the focus.
+    in property <bool> focused;
+    property <TextFile> d: TextDoc.docs[root.slot];
+    property <TextLive> v: TextDoc.live[root.slot];
+    // The text in Rust's list, and the last selection it asked for. The editor writes its own edits to the list, so only a
+    // change made elsewhere (a load, an undo, a tool) comes back into it.
+    property <string> held: TextDoc.texts[root.slot];
+    changed held => { root.pull(); }
+    property <int> serial: root.d.sel-serial;
+    changed serial => {
+        root.pull();
+        input.set-selection-offsets(root.d.sel-start, root.d.sel-end);
+    }
+    function pull() {
+        if input.text != root.held { input.text = root.held; }
+    }
+    property <int> focus-serial: root.d.focus-serial;
     // Whether the lines wrap: the word-wrap switch, except for a code file (its colour layers need one line per line).
-    property <bool> wrapping: TextDoc.word-wrap && !TextDoc.code-file;
+    property <bool> wrapping: TextDoc.word-wrap && !root.d.code-file;
     // The face: code files are always mono; plain text uses the font chosen in the toolbar (0 Mono, 1 Sans, 2 Serif).
-    property <string> face: (TextDoc.code-file || TextDoc.text-font == 0) ? "Consolas" : (TextDoc.text-font == 1 ? "Segoe UI" : "Georgia");
+    property <string> face: (root.d.code-file || TextDoc.text-font == 0) ? "Consolas" : (TextDoc.text-font == 1 ? "Segoe UI" : "Georgia");
     // The height of one line, and of the text up to the caret (a hidden Text lays out caret-prefix as the editor does).
     property <length> line-h: probe.preferred-height;
     property <length> caret-bottom: input.y + measure.preferred-height;
@@ -36,7 +54,11 @@ component Editor inherits ScrollView {
     content-height: max(self.visible-height, input.preferred-height + 2 * Tokens.space-3);
 
     changed focus-serial => { input.focus(); }
-    init => { input.focus(); }
+    init => {
+        input.text = TextDoc.texts[root.slot];
+        input.set-selection-offsets(root.d.caret, root.d.caret);
+        if root.focused { input.focus(); }
+    }
     // Keeps the caret in view: scrolls down when it is under the bottom edge, up when it is above the top.
     changed caret-bottom => { root.reveal(); }
     function reveal() {
@@ -54,7 +76,7 @@ component Editor inherits ScrollView {
         x: Tokens.space-3;
         y: 0px;
         width: input.width;
-        text: TextDoc.caret-prefix;
+        text: root.v.caret-prefix;
         font-family: root.face;
         font-size: 14px;
         wrap: root.wrapping ? TextWrap.word-wrap : TextWrap.no-wrap;
@@ -63,19 +85,22 @@ component Editor inherits ScrollView {
 
     // The colour layers (highlight.rs): each kind's characters in its colour, in a monospace copy of the text. Hidden:
     // they would draw over the TextInput, which shows the text itself. Colour can come back later another way.
-    for layer[i] in TextDoc.hl-texts: Text {
+    for layer[i] in root.d.hl-texts: Text {
         x: Tokens.space-3;
         y: Tokens.space-3;
         text: layer;
         font-family: root.face;
         font-size: 14px;
-        color: TextDoc.hl-colours[i];
+        color: root.d.hl-colours[i];
         visible: false;
     }
 
     input := TextInput {
         // Tab and Shift+Tab stay in the text: the editor accepts them, so the app-wide key handler never sees them.
-        changed has-focus => { Shell.field-focus = self.has-focus; }
+        changed has-focus => {
+            MediaShell.field-focus = self.has-focus;
+            if self.has-focus { MediaShell.pane-pressed("text", root.slot); }
+        }
         // Tab inserts a tab character (the input would never see the key, since the handler accepts it). Shift+Tab does nothing.
         // The input fills the whole editor area (like Notepad): a click anywhere in the page puts the caret, and a click
         // below the last line goes to the end of the text.
@@ -89,23 +114,22 @@ component Editor inherits ScrollView {
         selection-background-color: Tokens.selection;
         wrap: root.wrapping ? TextWrap.word-wrap : TextWrap.no-wrap;
         single-line: false;
-        text <=> TextDoc.text;
-        // The selection the find tools ask for (applied again each time the serial changes).
-        property <int> serial: TextDoc.sel-serial;
-        changed serial => { self.set-selection-offsets(TextDoc.sel-start, TextDoc.sel-end); }
-        changed cursor-position-byte-offset => { TextDoc.caret-moved(self.cursor-position-byte-offset); }
-        edited => { TextDoc.edited(); }
+        changed cursor-position-byte-offset => { TextDoc.caret-moved(root.slot, self.cursor-position-byte-offset); }
+        edited => {
+            TextDoc.texts[root.slot] = self.text;
+            TextDoc.edited(root.slot);
+        }
         key-pressed(e) => {
-            // Tab and Backtab are the text box's own: they insert a tab. Every other key goes to the window's keymap (Shell.key),
-            // which answers the Text tab's shortcuts (save, find, undo and redo).
+            // Tab and Backtab are the text box's own: they insert a tab. Every other key goes to the window's keymap (MediaShell.key),
+            // which answers the text editor's shortcuts (save, find, undo and redo).
             if e.text == Key.Tab {
-                TextDoc.insert-tab(self.cursor-position-byte-offset, self.anchor-position-byte-offset);
+                TextDoc.insert-tab(root.slot, self.cursor-position-byte-offset, self.anchor-position-byte-offset);
                 return accept;
             }
             if e.text == Key.Backtab {
                 return accept;
             }
-            if Shell.key(e.text, e.modifiers.control, e.modifiers.shift, e.modifiers.alt, e.modifiers.meta) {
+            if MediaShell.key(e.text, e.modifiers.control, e.modifiers.shift, e.modifiers.alt, e.modifiers.meta) {
                 return accept;
             }
             reject
@@ -225,6 +249,8 @@ component MdLine inherits VerticalLayout {
 }
 
 component Preview inherits ScrollView {
+    in property <int> slot;
+    property <TextFile> d: TextDoc.docs[root.slot];
     content-width: self.visible-width;
     content-height: body.preferred-height;
     body := VerticalLayout {
@@ -232,12 +258,13 @@ component Preview inherits ScrollView {
         padding: Tokens.space-5;
         spacing: Tokens.space-3;
         alignment: start;
-        for b in TextDoc.md-blocks: MdLine { block: b; }
+        for b in root.d.md-blocks: MdLine { block: b; }
     }
 }
 
 // One row of the JSON tree. Containers fold when clicked.
 component JsonTreeRow inherits Rectangle {
+    in property <int> slot;
     in property <JsonRow> item;
     height: 24px;
     background: ta.has-hover ? Tokens.surface-hover : transparent;
@@ -261,123 +288,172 @@ component JsonTreeRow inherits Rectangle {
     }
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { if root.item.container { TextDoc.toggle-node(root.item.path); } }
+        clicked => { if root.item.container { TextDoc.toggle-node(root.slot, root.item.path); } }
     }
 }
 
 component JsonTree inherits ScrollView {
+    in property <int> slot;
+    property <TextFile> d: TextDoc.docs[root.slot];
     content-width: self.visible-width;
     content-height: body.preferred-height;
     body := VerticalLayout {
         width: root.visible-width;
         padding: Tokens.space-3;
         alignment: start;
-        if TextDoc.json-rows.length == 0: Text {
+        if root.d.json-rows.length == 0: Text {
             text: "Not valid JSON yet. Use Validate to find the error.";
             color: Tokens.text-muted;
             font-size: Type.body.size;
             wrap: word-wrap;
         }
-        for r in TextDoc.json-rows: JsonTreeRow { item: r; }
+        for r in root.d.json-rows: JsonTreeRow { slot: root.slot; item: r; }
     }
 }
 
-export component TextPage inherits Rectangle {
-    background: Tokens.surface-base;
-    // The file types, by index (TextDoc.kind).
+// The toolbar of the focused text file: file actions on the left (icons with tooltips), the views and the find and wrap
+// switches on the right, and the file type last.
+export component TextTools inherits ToolbarRow {
+    in property <int> slot;
+    property <TextFile> d: TextDoc.docs[root.slot];
+    // The file types, by index (TextFile.kind).
     property <[SelectItem]> kind-options: [
         { value: "0", label: "Plain text" }, { value: "1", label: "Markdown" }, { value: "2", label: "JSON" },
         { value: "3", label: "TOML" }, { value: "4", label: "YAML" }, { value: "5", label: "XML" },
         { value: "6", label: "CSV" }, { value: "7", label: "INI" }, { value: "8", label: "Log" },
     ];
-    property <string> find-text;
-    property <string> repl-text;
-    // Segment lists of the view and font switches (FieldGroup items, icon only). Each item's value is the index TextDoc
-    // holds as text (view 0, 1, 2; font 0, 1, 2); its icon, tooltip and accessible name come from the segment.
+    // Segment lists of the view and font switches (FieldGroup items, icon only). Each item's value is the index
+    // held as text (view 0, 1, 2; font 0, 1, 2); its icon, tooltip and accessible name come from the segment.
     property <[FieldGroupItem]> md-views: [
-        { value: "0", label: "", icon: "rimelight:md-editor", tooltip: "Editor only", aria-label: "Editor", disabled: !TextDoc.has-doc },
-        { value: "1", label: "", icon: "columns-2", tooltip: "Split: editor and preview", aria-label: "Split", disabled: !TextDoc.has-doc },
-        { value: "2", label: "", icon: "eye", tooltip: "Preview only", aria-label: "Preview", disabled: !TextDoc.has-doc },
+        { value: "0", label: "", icon: "rimelight:md-editor", tooltip: "Editor only", aria-label: "Editor", disabled: false },
+        { value: "1", label: "", icon: "columns-2", tooltip: "Split: editor and preview", aria-label: "Split", disabled: false },
+        { value: "2", label: "", icon: "eye", tooltip: "Preview only", aria-label: "Preview", disabled: false },
     ];
     property <[FieldGroupItem]> json-views: [
-        { value: "0", label: "", icon: "file-code", tooltip: "Editor: edit the JSON text", aria-label: "Editor", disabled: !TextDoc.has-doc },
-        { value: "1", label: "", icon: "list-tree", tooltip: "Tree: browse the JSON, folding its objects and arrays", aria-label: "Tree", disabled: !TextDoc.has-doc },
+        { value: "0", label: "", icon: "file-code", tooltip: "Editor: edit the JSON text", aria-label: "Editor", disabled: false },
+        { value: "1", label: "", icon: "list-tree", tooltip: "Tree: browse the JSON, folding its objects and arrays", aria-label: "Tree", disabled: false },
     ];
     property <[FieldGroupItem]> text-fonts: [
-        { value: "0", label: "", icon: "rimelight:type-mono", tooltip: "Monospace font", aria-label: "Mono", disabled: !TextDoc.has-doc },
-        { value: "1", label: "", icon: "rimelight:type-sans", tooltip: "Sans-serif font", aria-label: "Sans", disabled: !TextDoc.has-doc },
-        { value: "2", label: "", icon: "rimelight:type-serif", tooltip: "Serif font", aria-label: "Serif", disabled: !TextDoc.has-doc },
+        { value: "0", label: "", icon: "rimelight:type-mono", tooltip: "Monospace font", aria-label: "Mono", disabled: false },
+        { value: "1", label: "", icon: "rimelight:type-sans", tooltip: "Sans-serif font", aria-label: "Sans", disabled: false },
+        { value: "2", label: "", icon: "rimelight:type-serif", tooltip: "Serif font", aria-label: "Serif", disabled: false },
     ];
 
-    VerticalLayout {
-        // Main toolbar, as the picture page's: file actions on the left (icons with tooltips), the views and the
-        // find and wrap switches on the right, and the file type last.
-        // Always shown, as on every tab: with no document the file buttons are disabled.
-        ToolbarRow {
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "folder-open"; aria-label: "Open a file"; tooltip: "Open a file"; click => { Shell.open-file(); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "folder-search"; aria-label: "Show in folder"; tooltip: "Show in folder"; disabled: !(TextDoc.has-doc && TextDoc.file-name != ""); click => { TextDoc.open-folder(); } }
-            ToolDivider { }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "save"; aria-label: "Save (Ctrl+S)"; tooltip: "Save (Ctrl+S)"; disabled: !(TextDoc.has-doc && (TextDoc.dirty || TextDoc.file-name == "")); click => { TextDoc.save(); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "rimelight:save-as"; aria-label: "Save as (Ctrl+Shift+S)"; tooltip: "Save as (Ctrl+Shift+S)"; disabled: !(TextDoc.has-doc); click => { TextDoc.save-as(); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "share-2"; aria-label: "Share"; tooltip: "Share"; disabled: !(TextDoc.has-doc && TextDoc.file-name != ""); click => { TextDoc.share(); } }
-            ToolDivider { }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "undo-2"; aria-label: "Undo (Ctrl+Z)"; tooltip: "Undo (Ctrl+Z)"; disabled: !(TextDoc.has-doc && TextDoc.can-undo); click => { TextDoc.undo(); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "redo-2"; aria-label: "Redo (Ctrl+Y)"; tooltip: "Redo (Ctrl+Y)"; disabled: !(TextDoc.has-doc && TextDoc.can-redo); click => { TextDoc.redo(); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "x"; aria-label: "Discard changes"; tooltip: "Discard changes"; disabled: !(TextDoc.has-doc && TextDoc.dirty); click => { TextDoc.revert(); } }
-            Rectangle { horizontal-stretch: 1; }
-            // Markdown views, as JetBrains' editor and preview switch: editor only, split, preview only. The control's
-            // selection is TextDoc.view itself (two-way), so Rust's changes (a new file, a kind change) show too.
-            if TextDoc.markdown: FieldGroup {
-                items: root.md-views;
-                value: "\{TextDoc.view}";
-                active-variant: FieldGroupActiveVariant.subtle;
-                select(v) => { TextDoc.view = round(v.to-float()); }
-            }
-            // JSON views, as the Markdown ones: the text editor, or the collapsible tree.
-            if TextDoc.json: FieldGroup {
-                items: root.json-views;
-                value: "\{TextDoc.view}";
-                active-variant: FieldGroupActiveVariant.subtle;
-                select(v) => { TextDoc.view = round(v.to-float()); }
-            }
-            if TextDoc.markdown || TextDoc.json: ToolDivider { }
-            // The font of plain text (hidden for a code file, which is always mono). Saved as the font preference by set-text-font.
-            if !TextDoc.code-file: FieldGroup {
-                items: root.text-fonts;
-                value: "\{TextDoc.text-font}";
-                active-variant: FieldGroupActiveVariant.subtle;
-                select(v) => { TextDoc.set-text-font(round(v.to-float())); }
-            }
-            if !TextDoc.code-file: ToolDivider { }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "text-wrap"; aria-label: "Word wrap"; tooltip: "Word wrap"; active: TextDoc.word-wrap; disabled: !(TextDoc.has-doc); click => { TextDoc.word-wrap = !TextDoc.word-wrap; } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "search"; aria-label: "Find (Ctrl+F)"; tooltip: "Find (Ctrl+F)"; active: TextDoc.find-open; disabled: !(TextDoc.has-doc); click => { TextDoc.find-open = !TextDoc.find-open; } }
-            ToolDivider { }
-            // The file type: sets the mode now; Save as uses its extension by default. Changing it never renames a file.
-            Select {
-                items: root.kind-options;
-                value: "\{TextDoc.kind}";
-                disabled: !TextDoc.has-doc;
-                width: 128px;
-                aria-label: "File type";
-                update-value(v) => { TextDoc.set-kind(round(v.to-float())); }
-            }
-            if Shell.recording || TextDoc.has-doc: ToolDivider { }
-            if Shell.recording: Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "square-stop"; aria-label: "Stop recording"; tooltip: "Stop recording"; click => { Shell.stop-recording(); } }
-            // Closes the text back to the empty tab (shown only when a document is open).
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "x"; aria-label: "Close the text"; tooltip: "Close the text"; disabled: !(TextDoc.has-doc); click => { Shell.close-tab(); } }
-        }
+    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "folder-open"; aria-label: "Open a file"; tooltip: "Open a file"; click => { MediaShell.open-file(); } }
+    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "folder-search"; aria-label: "Show in folder"; tooltip: "Show in folder"; disabled: !(root.d.file-name != ""); click => { TextDoc.open-folder(root.slot); } }
+    ToolDivider { }
+    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "save"; aria-label: "Save (Ctrl+S)"; tooltip: "Save (Ctrl+S)"; disabled: !((root.d.dirty || root.d.file-name == "")); click => { TextDoc.save(root.slot); } }
+    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "rimelight:save-as"; aria-label: "Save as (Ctrl+Shift+S)"; tooltip: "Save as (Ctrl+Shift+S)"; click => { TextDoc.save-as(root.slot); } }
+    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "share-2"; aria-label: "Share"; tooltip: "Share"; disabled: !(root.d.file-name != ""); click => { TextDoc.share(root.slot); } }
+    ToolDivider { }
+    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "undo-2"; aria-label: "Undo (Ctrl+Z)"; tooltip: "Undo (Ctrl+Z)"; disabled: !(root.d.can-undo); click => { TextDoc.undo(root.slot); } }
+    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "redo-2"; aria-label: "Redo (Ctrl+Y)"; tooltip: "Redo (Ctrl+Y)"; disabled: !(root.d.can-redo); click => { TextDoc.redo(root.slot); } }
+    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "x"; aria-label: "Discard changes"; tooltip: "Discard changes"; disabled: !(root.d.dirty); click => { TextDoc.revert(root.slot); } }
+    ToolDivider { }
+    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "trash"; aria-label: "Delete"; tooltip: "Delete"; disabled: root.d.file-name == ""; click => { TextDoc.delete-current(root.slot); } }
+    Rectangle { horizontal-stretch: 1; }
+    // Markdown views, as JetBrains' editor and preview switch: editor only, split, preview only. The control
+    // shows the file's own view, so Rust's changes (a new file, a kind change) show too.
+    if root.d.markdown: FieldGroup {
+        items: root.md-views;
+        value: "\{root.d.view}";
+        active-variant: FieldGroupActiveVariant.subtle;
+        select(v) => { TextDoc.docs[root.slot].view = round(v.to-float()); }
+    }
+    // JSON views, as the Markdown ones: the text editor, or the collapsible tree.
+    if root.d.json: FieldGroup {
+        items: root.json-views;
+        value: "\{root.d.view}";
+        active-variant: FieldGroupActiveVariant.subtle;
+        select(v) => { TextDoc.docs[root.slot].view = round(v.to-float()); }
+    }
+    if root.d.markdown || root.d.json: ToolDivider { }
+    // The font of plain text (hidden for a code file, which is always mono). Saved as the font preference by set-text-font.
+    if !root.d.code-file: FieldGroup {
+        items: root.text-fonts;
+        value: "\{TextDoc.text-font}";
+        active-variant: FieldGroupActiveVariant.subtle;
+        select(v) => { TextDoc.set-text-font(round(v.to-float())); }
+    }
+    if !root.d.code-file: ToolDivider { }
+    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "text-wrap"; aria-label: "Word wrap"; tooltip: "Word wrap"; active: TextDoc.word-wrap; click => { TextDoc.word-wrap = !TextDoc.word-wrap; } }
+    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "search"; aria-label: "Find (Ctrl+F)"; tooltip: "Find (Ctrl+F)"; active: root.d.find-open; click => { TextDoc.docs[root.slot].find-open = !root.d.find-open; } }
+    ToolDivider { }
+    // The file type: sets the mode now; Save as uses its extension by default. Changing it never renames a file.
+    Select {
+        items: root.kind-options;
+        value: "\{root.d.kind}";
+        width: 128px;
+        aria-label: "File type";
+        update-value(v) => { TextDoc.set-kind(root.slot, round(v.to-float())); }
+    }
+    ToolDivider { }
+    if MediaShell.recording: Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "square-stop"; aria-label: "Stop recording"; tooltip: "Stop recording"; click => { MediaShell.stop-recording(); } }
+    // Closes the file and its tab.
+    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "x"; aria-label: "Close the text"; tooltip: "Close the text"; click => { MediaShell.close-tab(); } }
+}
 
+// The bottom bar of the focused text file: Details, then "Saved" or "Unsaved" (as wide as the longer one, so nothing shifts
+// on an edit), then "Ln 1, Col 1 | 0 characters | LF | UTF-8".
+export component TextStatus inherits MediaStatusBar {
+    in property <int> slot;
+    property <TextFile> d: TextDoc.docs[root.slot];
+    property <TextLive> v: TextDoc.live[root.slot];
+
+  // One row with no spacing, so the " | " after the saved state matches the separators inside the status text.
+  HorizontalLayout {
+    horizontal-stretch: 1;
+    // The Details button, bottom left, as on the picture tab (the same size and look).
+    HorizontalLayout {
+        height: 28px;
+        padding-right: 6px;
+        Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "info"; aria-label: "Details"; tooltip: "Details"; active: root.d.show-info; size: Size.sm; click => { TextDoc.toggle-info(root.slot); } }
+    }
+    Rectangle {
+        // As wide as the longest label, so the bar never shifts when the state changes.
+        width: widest.preferred-width;
+        widest := Text { text: "Unsaved"; font-size: Type.caption.size; opacity: 0; }
+        saved-state := Text {
+            x: 0; width: parent.width;
+            text: (root.d.dirty || root.d.file-name == "") ? "Unsaved" : "Saved";
+            color: (root.d.dirty || root.d.file-name == "") ? Tokens.status-warning : Tokens.text-muted;
+            font-size: Type.caption.size;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+    Text {
+        text: " | " + root.v.status;
+        color: Tokens.text-muted;
+        font-size: Type.caption.size;
+        vertical-alignment: center;
+        overflow: elide;
+        horizontal-stretch: 1;
+    }
+  }
+}
+
+// An open text file: the JSON tools, the find bar, the details, and the editor with the preview or the tree beside it.
+export component TextBody inherits Rectangle {
+    in property <int> slot;
+    in property <bool> focused;
+    property <TextFile> d: TextDoc.docs[root.slot];
+    background: Tokens.surface-base;
+    property <string> find-text;
+    property <string> repl-text;
+
+    VerticalLayout {
         // JSON tools, as an edit row under the toolbar: icons only, each with a tooltip that says what it does, and the
         // tool's message.
-        if TextDoc.has-doc && TextDoc.json: ActionRow {
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "indent-increase"; aria-label: "Format with 2-space indent"; tooltip: "Format with 2-space indent"; click => { TextDoc.format-json(2); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "rimelight:list-indent"; aria-label: "Format with 4-space indent"; tooltip: "Format with 4-space indent"; click => { TextDoc.format-json(4); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "minimize-2"; aria-label: "Minify: remove all spaces and line breaks"; tooltip: "Minify: remove all spaces and line breaks"; click => { TextDoc.minify-json(); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "check"; aria-label: "Validate: check the JSON and show where it fails"; tooltip: "Validate: check the JSON and show where it fails"; click => { TextDoc.validate-json(); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "arrow-down-a-z"; aria-label: "Sort keys A to Z at every level"; tooltip: "Sort keys A to Z at every level"; click => { TextDoc.sort-json(); } }
-            if TextDoc.message != "": ToolDivider { }
+        if root.d.json: ActionRow {
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "indent-increase"; aria-label: "Format with 2-space indent"; tooltip: "Format with 2-space indent"; click => { TextDoc.format-json(root.slot, 2); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "rimelight:list-indent"; aria-label: "Format with 4-space indent"; tooltip: "Format with 4-space indent"; click => { TextDoc.format-json(root.slot, 4); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "minimize-2"; aria-label: "Minify: remove all spaces and line breaks"; tooltip: "Minify: remove all spaces and line breaks"; click => { TextDoc.minify-json(root.slot); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "check"; aria-label: "Validate: check the JSON and show where it fails"; tooltip: "Validate: check the JSON and show where it fails"; click => { TextDoc.validate-json(root.slot); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "arrow-down-a-z"; aria-label: "Sort keys A to Z at every level"; tooltip: "Sort keys A to Z at every level"; click => { TextDoc.sort-json(root.slot); } }
+            if root.d.message != "": ToolDivider { }
             Text {
-                text: TextDoc.message;
+                text: root.d.message;
                 color: Tokens.text-muted;
                 font-size: Type.caption.size;
                 vertical-alignment: center;
@@ -388,13 +464,13 @@ export component TextPage inherits Rectangle {
 
         // The find bar (Ctrl+F): the Find and Replace fields, the count, previous and next, Replace and Replace all on
         // the left; the close button flush right.
-        if TextDoc.has-doc && TextDoc.find-open: ActionRow {
+        if root.d.find-open: ActionRow {
             Input {
                 placeholder: "Find";
                 width: 220px;
                 height: Tokens.size-control-md;
                 value <=> root.find-text;
-                submit(v) => { TextDoc.find-next(root.find-text); }
+                submit(v) => { TextDoc.find-next(root.slot, root.find-text); }
             }
             Input {
                 placeholder: "Replace with";
@@ -403,7 +479,7 @@ export component TextPage inherits Rectangle {
                 value <=> root.repl-text;
             }
             Text {
-                text: TextDoc.find-status;
+                text: root.d.find-status;
                 color: Tokens.text-muted;
                 font-size: Type.caption.size;
                 vertical-alignment: center;
@@ -411,35 +487,21 @@ export component TextPage inherits Rectangle {
                 min-width: 72px;
                 overflow: elide;
             }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "chevron-up"; aria-label: "Previous match"; tooltip: "Previous match"; click => { TextDoc.find-prev(root.find-text); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "chevron-down"; aria-label: "Next match"; tooltip: "Next match"; click => { TextDoc.find-next(root.find-text); } }
-            Button { label: "Replace"; variant: ButtonVariant.outline;  click => { TextDoc.replace-one(root.find-text, root.repl-text); }}
-            Button { label: "Replace all"; variant: ButtonVariant.outline;  click => { TextDoc.replace-all(root.find-text, root.repl-text); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "chevron-up"; aria-label: "Previous match"; tooltip: "Previous match"; click => { TextDoc.find-prev(root.slot, root.find-text); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "chevron-down"; aria-label: "Next match"; tooltip: "Next match"; click => { TextDoc.find-next(root.slot, root.find-text); } }
+            Button { label: "Replace"; variant: ButtonVariant.outline;  click => { TextDoc.replace-one(root.slot, root.find-text, root.repl-text); }}
+            Button { label: "Replace all"; variant: ButtonVariant.outline;  click => { TextDoc.replace-all(root.slot, root.find-text, root.repl-text); }}
             Rectangle { horizontal-stretch: 1; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "x"; aria-label: "Close the find bar"; tooltip: "Close the find bar"; click => { TextDoc.find-open = false; } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "x"; aria-label: "Close the find bar"; tooltip: "Close the find bar"; click => { TextDoc.docs[root.slot].find-open = false; } }
         }
 
         // The body: the editor, and the preview or tree beside it (or the preview alone).
         Rectangle {
             vertical-stretch: 1;
             background: Tokens.surface-base;
-            if !TextDoc.has-doc: EmptyState {
-                width: parent.width;
-                height: parent.height;
-                icon-kind: "text";
-                title: "Open a text file";
-                formats: ".bat, .cfg, .conf, .css, .csv, .env, .html, .ini, .js, .json, .log, .markdown, .md, .ps1, .rs, .sh, .text, .toml, .ts, .txt, .xml, .yaml, .yml";
-                new-text: "New text file";
-                new-icon: "lucide:file-plus";
-                recents: Shell.recents-text;
-                open => { Shell.open-file(); }
-                new-file => { TextDoc.new-doc(); }
-                open-recent(i) => { Shell.open-recent(i); }
-                clear-recents => { Shell.clear-recents("text"); }
-            }
-            if TextDoc.has-doc: HorizontalLayout {
+            HorizontalLayout {
                 // Details: on the far left of the body (hidden in full screen with the other bars).
-                if TextDoc.show-info && !WindowCtl.full-screen: Rectangle {
+                if root.d.show-info && !WindowCtl.full-screen: Rectangle {
                     width: 280px;
                     background: Tokens.surface-raised;
                     border-width: 1px;
@@ -449,56 +511,18 @@ export component TextPage inherits Rectangle {
                         spacing: Tokens.space-2;
                         alignment: start;
                         Text { text: "Details"; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: 600; }
-                        Text { text: TextDoc.info-name; color: Tokens.text-primary; font-size: Type.body.size; wrap: word-wrap; }
-                        Text { text: TextDoc.info-detail; color: Tokens.text-muted; font-size: Type.caption.size; wrap: word-wrap; }
+                        Text { text: root.d.info-name; color: Tokens.text-primary; font-size: Type.body.size; wrap: word-wrap; }
+                        Text { text: root.d.info-detail; color: Tokens.text-muted; font-size: Type.caption.size; wrap: word-wrap; }
                     }
                 }
-                if !(TextDoc.markdown && TextDoc.view == 2): Editor { focus-serial: TextDoc.focus-serial; }
-                if (TextDoc.markdown && TextDoc.view >= 1) || (TextDoc.json && TextDoc.view == 1): Rectangle {
+                if !(root.d.markdown && root.d.view == 2): Editor { slot: root.slot; focused: root.focused; }
+                if (root.d.markdown && root.d.view >= 1) || (root.d.json && root.d.view == 1): Rectangle {
                     width: 1px;
                     background: Tokens.border-subtle;
                 }
-                if TextDoc.markdown && TextDoc.view >= 1: Preview { }
-                if TextDoc.json && TextDoc.view == 1: JsonTree { }
+                if root.d.markdown && root.d.view >= 1: Preview { slot: root.slot; }
+                if root.d.json && root.d.view == 1: JsonTree { slot: root.slot; }
             }
-        }
-
-        // The status bar, as on every tab: "Ln 1, Col 1 | 0 characters | LF | UTF-8" (empty with no document).
-        // The saved state comes first, always shown (no layout shift on edit): "Saved" when clean, "Unsaved" when
-        // dirty or never saved. It is as wide as "Unsaved" and is followed by the same " | "
-        // separator as the rest.
-        MediaStatusBar {
-          // One row with no spacing, so the " | " after the saved state matches the separators inside the status text.
-          HorizontalLayout {
-            horizontal-stretch: 1;
-            // The Details button, bottom left, as on the picture tab (the same size and look).
-            if TextDoc.has-doc: HorizontalLayout {
-                height: 28px;
-                padding-right: 6px;
-                Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "info"; aria-label: "Details"; tooltip: "Details"; active: TextDoc.show-info; size: Size.sm; click => { TextDoc.toggle-info(); } }
-            }
-            if TextDoc.has-doc: Rectangle {
-                // As wide as the longest label, so the bar never shifts when the state changes.
-                width: widest.preferred-width;
-                widest := Text { text: "Unsaved"; font-size: Type.caption.size; opacity: 0; }
-                saved-state := Text {
-                    x: 0; width: parent.width;
-                    text: (TextDoc.dirty || TextDoc.file-name == "") ? "Unsaved" : "Saved";
-                    color: (TextDoc.dirty || TextDoc.file-name == "") ? Tokens.status-warning : Tokens.text-muted;
-                    font-size: Type.caption.size;
-                    vertical-alignment: center;
-                    horizontal-alignment: center;
-                }
-            }
-            Text {
-                text: TextDoc.has-doc ? " | " + TextDoc.status : TextDoc.status;
-                color: Tokens.text-muted;
-                font-size: Type.caption.size;
-                vertical-alignment: center;
-                overflow: elide;
-                horizontal-stretch: 1;
-            }
-          }
         }
     }
 }

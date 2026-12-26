@@ -1,4 +1,4 @@
-//! Syntax highlighting for the Text tab's editor, with syntect (its pure-Rust `fancy-regex` engine, so no C build) and the
+//! Syntax highlighting for the text editor, with syntect (its pure-Rust `fancy-regex` engine, so no C build) and the
 //! extra syntaxes and themes of two-face (TOML, TypeScript, PowerShell, INI and more). The text is coloured with the
 //! syntect theme that matches the app (dark or light), and the editor draws one layer per colour: that colour's characters
 //! in a monospace copy of the text, the other characters as spaces, so the editor's own text lines up with them (the

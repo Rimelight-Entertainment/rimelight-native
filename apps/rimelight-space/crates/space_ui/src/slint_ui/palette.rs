@@ -10,7 +10,7 @@
 
 use crate::slint_ui::CommandItem;
 use slint::{ModelRc, SharedString, VecModel};
-use space_nav::{format_route, pages};
+use space_nav::{SpacePage as _, format_route, pages};
 use space_page_kit::projects;
 
 pub use rimelight_shell::palette::{Entry, filter, step};
@@ -34,14 +34,14 @@ pub fn entries_for(project_key: &str) -> Vec<Entry> {
                 return None;
             }
             let route = if page.has_params() {
-                format_route(page.route, &[("key".to_string(), project_key.to_string())])
+                format_route(page.path, &[("key".to_string(), project_key.to_string())])
             } else {
-                page.route.to_string()
+                page.path.to_string()
             };
             Some(Entry {
                 title: page.title,
                 route,
-                aliases: page.aliases,
+                aliases: page.extra.aliases,
             })
         })
         .collect()

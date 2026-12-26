@@ -25,7 +25,7 @@ pub const AUDIO_EXTS: &[&str] = &[
     "mp3", "flac", "wav", "ogg", "oga", "opus", "m4a", "aac", "wma", "aiff", "aif", "mka",
 ];
 pub const SUBTITLE_EXTS: &[&str] = &["srt", "vtt", "ass", "ssa"];
-/// Plain text the Text tab edits (Notepad's job): notes, Markdown, JSON and config or log files.
+/// Plain text the text editor opens (Notepad's job): notes, Markdown, JSON and config or log files.
 pub const TEXT_EXTS: &[&str] = &[
     "txt", "md", "markdown", "json", "toml", "yaml", "yml", "ini", "cfg", "conf", "log", "csv",
     "xml", "env", "text", "rs", "js", "mjs", "cjs", "jsx", "ts", "tsx", "html", "css", "bat",

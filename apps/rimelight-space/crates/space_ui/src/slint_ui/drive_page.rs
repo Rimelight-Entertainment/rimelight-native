@@ -501,16 +501,16 @@ pub fn search_drives(query: &str, cap: usize, done: impl FnOnce(Vec<SearchHit>) 
 /// the project list does not have that project.
 pub fn assets_route_for_drive(drive_id: &str) -> Option<String> {
     if drive_id.starts_with("user:") {
-        return Some("/home/assets".to_owned());
+        return Some(space_nav::Route::HomeAssets.path());
     }
     if drive_id == "org:org" {
-        return Some("/company/assets".to_owned());
+        return Some(space_nav::Route::CompanyAssets.path());
     }
     let id = drive_id.strip_prefix("project:")?;
     let project = projects::list()
         .into_iter()
         .find(|project| project.id == id)?;
-    Some(format!("/p/{}/assets", project.key))
+    Some(space_nav::Route::ProjectAssets(project.key.to_string()).path())
 }
 
 /// Reveals `item` in drive `drive_id`, in its folder `folder`: the page opens that folder, then selects and inspects the item.

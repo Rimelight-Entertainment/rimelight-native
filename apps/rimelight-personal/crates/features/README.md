@@ -25,7 +25,7 @@ Also in the workspace:
 - root `Cargo.toml`: add the crate to `members`, and to `[workspace.dependencies]` as
   `rimelight_personal_feature_<page> = { path = "crates/features/<page>" }`.
 - `apps/desktop/Cargo.toml`: `rimelight_personal_feature_<page>.workspace = true` under `[dependencies]`.
-- `crates/rimelight_personal_nav/src/manifest.rs`: the route already exists; nothing to add there.
+- `crates/personal_nav/src/pages.rs`: the route already exists; nothing to add there.
 
 ## The markup (`ui/<page>.slint`)
 
@@ -103,7 +103,7 @@ One module per page, declared in `apps/desktop/src/pages/mod.rs`. It has three j
 - Controller and tests: `packages/tasks_ui/src/lib.rs`
 - Markup: `packages/tasks_ui/ui/todos.slint`
 - Glue and headless test: `apps/desktop/src/pages/todos.rs`
-- The egui file a page is ported from is named by `Page::ported_from` in `crates/rimelight_personal_nav/src/manifest.rs`.
+- The egui file a page is ported from is named by `Page::ported_from` in `crates/personal_nav/src/pages.rs`.
 
 ## Wiring into rimelight_personal_ui_slint (convention for every page, read before porting)
 

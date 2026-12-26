@@ -36,6 +36,13 @@ comment, and the audit list is at the top of each module.
 
 Android: `rimelight_platform::android::{open_url, intent_data, save_download}`, each taking the `AndroidApp`.
 
+## Casting (`cast`)
+
+The cast button is in every app's title bar (`WindowTools` in rimelight_shell). `wire_cast!(ui, CastCtl)` answers it: it finds the
+TVs and speakers on the network (DLNA), and shows the app's window on the picked one as a live picture (Windows; no sound, and a
+few seconds behind). An app that opens media passes a third argument, `Fn() -> Option<PathBuf>`: the open file is cast instead. Only
+the picked device is served.
+
 ## Native web views (`webview`)
 
 `webview::WebViews` shows a native web view over a rectangle of a Slint window, for web-only content blocks (decision

@@ -9,6 +9,8 @@
 //!
 //! `RIMELIGHT_COMPANION_SERVER` names another server than rimelight.com, for development. Its content is kept apart.
 //!
+//! An installed Windows copy looks for new versions while it runs (`update`).
+//!
 //! The log file is `%LOCALAPPDATA%\Rimelight Companion\desktop.log`.
 
 // Release builds are GUI apps: no console window. Debug builds keep the console for `cargo run` logs.
@@ -19,7 +21,12 @@ use std::process::ExitCode;
 use companion_ui::shell::{Start, is_route, route_from_link, run};
 use rimelight_ui_kit::theme::Mode;
 
+#[cfg(windows)]
+mod update;
+
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    update::init();
     set_log_file();
     // Windows shows the app's notices only for an id it knows.
     #[cfg(windows)]
@@ -29,8 +36,7 @@ fn main() -> ExitCode {
     ) {
         rimelight_platform::log_line(&format!("notices may not show: {reason}"));
     }
-    let started = read_arguments(std::env::args().skip(1))
-        .and_then(|start| run(start).map_err(|error| error.to_string()));
+    let started = read_arguments(std::env::args().skip(1)).and_then(open);
     match started {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -40,11 +46,31 @@ fn main() -> ExitCode {
     }
 }
 
+/// Runs the window until it closes, then installs a downloaded version.
+fn open(start: Start) -> Result<(), String> {
+    #[cfg(windows)]
+    let updates = update::installed();
+    #[cfg(windows)]
+    let start = Start {
+        updates: updates
+            .clone()
+            .map(|updates| updates as std::sync::Arc<dyn companion_ui::updates::Updates>),
+        ..start
+    };
+    run(start).map_err(|error| error.to_string())?;
+    #[cfg(windows)]
+    if let Some(updates) = updates {
+        updates.finish();
+    }
+    Ok(())
+}
+
 fn read_arguments(mut arguments: impl Iterator<Item = String>) -> Result<Start, String> {
     let mut start = Start {
         route: None,
         theme: None,
         version: env!("CARGO_PKG_VERSION"),
+        updates: None,
     };
     while let Some(argument) = arguments.next() {
         if let Some(route) = route_from_link(&argument) {

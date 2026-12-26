@@ -3,13 +3,17 @@
 //! [`parse`] finds the page whose pattern matches a concrete path and returns its parameters. [`format_route`] goes
 //! the other way: it fills a pattern from parameters. Parsing then formatting gives back the same path.
 
-use crate::manifest::pages;
-use crate::{Page, Template};
+use rimelight_shell::routes::match_path;
+
+use crate::pages;
+use crate::{Page, Route, SpacePage as _, Template};
 
 /// A concrete path that matched a page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Matched {
     pub page: &'static Page,
+    /// The typed address.
+    pub route: Route,
     /// Parameter names and values in pattern order.
     pub params: Vec<(String, String)>,
     /// The saved view id from `?view=<id>` (OQ7). Only a list route accepts it.
@@ -42,33 +46,28 @@ pub fn parse(path: &str) -> Option<Matched> {
         Some((path, query)) => (path, Some(parse_view(query)?)),
         None => (path, None),
     };
-    let parts = segments(path);
-    if parts.is_empty() {
-        return None;
-    }
+    let path = format!("/{}", path.trim_matches('/'));
     for page in pages() {
-        let pattern = segments(page.route);
-        if pattern.len() != parts.len() {
+        let Some(values) = match_path(page.path, &path) else {
+            continue;
+        };
+        if view.is_some() && page.template() != Template::List {
             continue;
         }
-        let mut params = Vec::new();
-        let mut ok = true;
-        for (pat, actual) in pattern.iter().zip(parts.iter()) {
-            match pat.strip_prefix(':') {
-                Some(name) => params.push((name.to_string(), (*actual).to_string())),
-                None if pat == actual => {}
-                None => {
-                    ok = false;
-                    break;
-                }
-            }
-        }
-        if ok {
-            if view.is_some() && page.template() != Template::List {
-                continue;
-            }
-            return Some(Matched { page, params, view });
-        }
+        let names = segments(page.path)
+            .into_iter()
+            .filter_map(|segment| segment.strip_prefix(':'));
+        let params = names
+            .zip(values)
+            .map(|(name, value)| (name.to_string(), value.to_string()))
+            .collect();
+        let route = Route::parse(&path)?;
+        return Some(Matched {
+            page,
+            route,
+            params,
+            view,
+        });
     }
     None
 }
@@ -102,7 +101,7 @@ pub fn format_view_route(pattern: &str, params: &[(String, String)], view: Optio
 
 /// The pattern of a page filled with the given parameters, for a page the palette or sidebar opens.
 pub fn fill(page: &Page, params: &[(String, String)]) -> String {
-    format_route(page.route, params)
+    format_route(page.path, params)
 }
 
 #[cfg(test)]
@@ -112,14 +111,14 @@ mod tests {
     #[test]
     fn parses_a_static_route() {
         let m = parse("/home/tasks").expect("matches");
-        assert_eq!(m.page.route, "/home/tasks");
+        assert_eq!(m.page.path, "/home/tasks");
         assert!(m.params.is_empty());
     }
 
     #[test]
     fn captures_parameters_in_order() {
         let m = parse("/p/grand-tale/issues/42").expect("matches");
-        assert_eq!(m.page.route, "/p/:key/issues/:id");
+        assert_eq!(m.page.path, "/p/:key/issues/:id");
         assert_eq!(
             m.params,
             vec![
@@ -132,7 +131,7 @@ mod tests {
     #[test]
     fn formats_back_to_the_same_path() {
         let m = parse("/mail").expect("matches");
-        assert_eq!(format_route(m.page.route, &m.params), "/mail");
+        assert_eq!(format_route(m.page.path, &m.params), "/mail");
     }
 
     #[test]
@@ -142,7 +141,7 @@ mod tests {
 
     #[test]
     fn trailing_slash_is_ignored() {
-        assert_eq!(parse("/finance/").expect("matches").page.route, "/finance");
+        assert_eq!(parse("/finance/").expect("matches").page.path, "/finance");
     }
 
     #[test]
@@ -153,10 +152,10 @@ mod tests {
     #[test]
     fn list_route_takes_a_view_and_round_trips() {
         let m = parse("/p/grand-tale/issues?view=mine").expect("matches");
-        assert_eq!(m.page.route, "/p/:key/issues");
+        assert_eq!(m.page.path, "/p/:key/issues");
         assert_eq!(m.view.as_deref(), Some("mine"));
         assert_eq!(
-            format_view_route(m.page.route, &m.params, m.view.as_deref()),
+            format_view_route(m.page.path, &m.params, m.view.as_deref()),
             "/p/grand-tale/issues?view=mine"
         );
     }
@@ -164,10 +163,10 @@ mod tests {
     #[test]
     fn view_on_a_parameter_list_route_round_trips() {
         let m = parse("/p/grand-tale/issues?view=open-bugs_2").expect("matches");
-        assert_eq!(m.page.route, "/p/:key/issues");
+        assert_eq!(m.page.path, "/p/:key/issues");
         assert_eq!(m.view.as_deref(), Some("open-bugs_2"));
         assert_eq!(
-            format_view_route(m.page.route, &m.params, m.view.as_deref()),
+            format_view_route(m.page.path, &m.params, m.view.as_deref()),
             "/p/grand-tale/issues?view=open-bugs_2"
         );
     }

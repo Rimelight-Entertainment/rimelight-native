@@ -11,12 +11,13 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, VecModel};
 
-use crate::app::{App, open_path, post, toast, with_app};
+use crate::app::{self, App, open_path, post, toast, with_app};
 use crate::archive::{self, ArchiveError};
 use crate::fileops::{self, BatchRule, PlannedRename, Undo};
 use crate::files::{self, Kind};
 use crate::prefs;
 use crate::ui;
+use media_nav::Route;
 use rimelight_ui_kit::toast::Tone;
 
 /// One row of the table: a file or folder on disk, or an entry inside the open archive.
@@ -115,13 +116,17 @@ fn files_global(app: &Rc<App>) -> ui::Files<'_> {
 
 pub fn wire(app: &Rc<App>) {
     let f = files_global(app);
-    f.on_navigate(|i| with_app(move |a| navigate(a, i as usize)));
+    f.on_navigate(|i| app::on_page(Route::Files, move |a| navigate(a, i as usize)));
     f.on_up(|| with_app(up));
     f.on_refresh(|| with_app(reload));
-    f.on_picked(|row, shift, ctrl| with_app(move |a| pick(a, row as usize, shift, ctrl)));
-    f.on_activated(|row| with_app(move |a| activate(a, row as usize)));
-    f.on_sort_requested(|col| with_app(move |a| sort_by(a, col)));
-    f.on_side_clicked(|id, shift, ctrl| with_app(move |a| side_clicked(a, &id, shift, ctrl)));
+    f.on_picked(|row, shift, ctrl| {
+        app::on_page(Route::Files, move |a| pick(a, row as usize, shift, ctrl))
+    });
+    f.on_activated(|row| app::on_page(Route::Files, move |a| activate(a, row as usize)));
+    f.on_sort_requested(|col| app::on_page(Route::Files, move |a| sort_by(a, col)));
+    f.on_side_clicked(|id, shift, ctrl| {
+        app::on_page(Route::Files, move |a| side_clicked(a, &id, shift, ctrl))
+    });
     f.on_side_expand(|ids| {
         let ids: Vec<String> = ids.iter().map(|id| id.to_string()).collect();
         with_app(move |a| side_expand(a, ids))
@@ -166,7 +171,7 @@ pub fn wire(app: &Rc<App>) {
     f.on_extract_to(|| with_app(extract_to));
 }
 
-/// Keys on the Files tab, as the keymap's `media.files` scope binds them: F2 rename, Delete to the Recycle Bin, Up and Down
+/// Keys on the Files tab, as the keymap's `media.files` scope binds them: F2 rename, Up and Down
 /// move, Enter opens, Backspace goes up, and Ctrl+C copy, Ctrl+X cut, Ctrl+V paste, Ctrl+Z undo (Cmd on macOS). A chord
 /// matches exactly, so Ctrl+Shift+C is not copy. Nothing happens while a dialog is open (its text fields take the keys).
 /// Returns true when the key was used.
@@ -177,7 +182,6 @@ pub fn on_key(app: &Rc<App>, chord: &rimelight_keymap::Chord) -> bool {
     let keymap = rimelight_keymap::current();
     match keymap.lookup(&[crate::keymap::FILES_SCOPE], chord) {
         Some("media.files.rename") => rename_start(app),
-        Some("media.files.delete") => delete_start(app),
         Some("media.files.up") => move_selection(app, false),
         Some("media.files.down") => move_selection(app, true),
         Some("media.files.open") => {

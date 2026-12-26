@@ -9,10 +9,11 @@ use std::time::Duration;
 
 use slint::{ComponentHandle as _, Rgba8Pixel, SharedPixelBuffer};
 
-use crate::app::{App, go, open_path, post, remember, toast, with_app};
+use crate::app::{App, on_page, open_path, post, remember, toast, with_app};
 use crate::capture::{camera, recorder};
-use crate::files::{self, Kind};
+use crate::files;
 use crate::ui;
+use media_nav::Route;
 use rimelight_ui_kit::toast::Tone;
 
 /// The timer choices in the page, in seconds (index 0 is off).
@@ -44,7 +45,7 @@ pub fn wire(app: &Rc<App>) {
     app.camera.borrow_mut().mirror = true;
     let cam = app.ui.global::<ui::Camera>();
     cam.set_mirror(true);
-    cam.on_shutter(|| with_app(shutter));
+    cam.on_shutter(|| on_page(Route::Camera, shutter));
     cam.on_set_device(|i| with_app(move |a| set_device(a, i.max(0) as usize)));
     cam.on_set_video(|on| with_app(move |a| set_video(a, on)));
     cam.on_set_timer(|i| with_app(move |a| set_timer(a, i.clamp(0, 3) as usize)));
@@ -65,8 +66,8 @@ pub fn wire(app: &Rc<App>) {
             a.ui.global::<ui::Camera>().set_mirror(on);
         })
     });
-    cam.on_open_last(|| with_app(open_last));
-    cam.on_check_again(|| with_app(enter));
+    cam.on_open_last(|| on_page(Route::Camera, open_last));
+    cam.on_check_again(|| on_page(Route::Camera, enter));
 }
 
 /// Called when the camera page opens: lists the cameras, opens the chosen one and starts the preview.
@@ -330,15 +331,9 @@ fn set_timer(app: &Rc<App>, index: usize) {
 /// The thumbnail's click: the capture opens in its own tab.
 fn open_last(app: &Rc<App>) {
     let path = app.camera.borrow().last_path.clone();
-    let Some(path) = path else { return };
-    let kind = files::kind_of(&path);
-    open_path(app, &path);
-    let page = if matches!(kind, Some(Kind::Video | Kind::Audio)) {
-        "video"
-    } else {
-        "image"
-    };
-    go(app, page);
+    if let Some(path) = path {
+        open_path(app, &path);
+    }
 }
 
 fn set_last(app: &Rc<App>, path: &std::path::Path, frame: &camera::Frame, mirror: bool) {

@@ -10,7 +10,9 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 
 use slint::Image;
-use space_nav::{Area, Page, Status, format_route, pages_in, parse, sections_in};
+use space_nav::{
+    Area, Page, Route, SpacePage as _, Status, format_route, headings_in, pages_in, parse,
+};
 
 use crate::slint_ui::{Icons, RailBadge, SidebarItem, SidebarItemKind, SidebarItemStatus};
 
@@ -32,7 +34,7 @@ pub struct Entry {
 }
 
 thread_local! {
-    /// The collapsed section headings, as (area title, section id). Every heading starts expanded.
+    /// The collapsed section headings, as (area title, section heading). Every heading starts expanded.
     static COLLAPSED: RefCell<HashSet<(&'static str, &'static str)>> = RefCell::new(HashSet::new());
 }
 
@@ -49,9 +51,9 @@ fn listed(page: &Page) -> bool {
 /// (IA 2.6, the Projects tree).
 pub fn listed_route(page: &Page) -> String {
     if page.has_params() {
-        format_route(page.route, &[("key".to_owned(), projects::current_key())])
+        format_route(page.path, &[("key".to_owned(), projects::current_key())])
     } else {
-        page.route.to_owned()
+        page.path.to_owned()
     }
 }
 
@@ -62,27 +64,27 @@ pub fn listed_route(page: &Page) -> String {
 pub fn sidebar_entries(area: Area) -> Vec<Entry> {
     let collapsed = COLLAPSED.with(|set| set.borrow().clone());
     let mut rows = Vec::new();
-    for section in sections_in(area) {
+    for section in headings_in(area) {
         let pages: Vec<&'static Page> = pages_in(area)
-            .filter(|page| page.section == section.id && listed(page))
+            .filter(|page| page.section == Some(section) && listed(page))
             .collect();
         if pages.is_empty() {
             continue;
         }
-        let open = !collapsed.contains(&(area.title(), section.id));
+        let open = !collapsed.contains(&(area.title(), section));
         // A collapsed heading shows the sum of its pages' counts (the rolled-up count, IA 2.0).
-        let rolled_up: u32 = pages.iter().map(|page| mock_count(page.route)).sum();
+        let rolled_up: u32 = pages.iter().map(|page| mock_count(page.path)).sum();
         rows.push(Entry {
             item: SidebarItem {
                 // The one heading style of the rail: uppercase, muted, collapsible.
-                label: section.title.to_uppercase().into(),
+                label: section.to_uppercase().into(),
                 kind: SidebarItemKind::Heading,
                 open,
                 count: rolled_up as i32,
                 ..Default::default()
             },
             route: None,
-            section: section.id,
+            section,
             live: false,
         });
         if !open {
@@ -95,11 +97,11 @@ pub fn sidebar_entries(area: Area) -> Vec<Entry> {
                     label: page.title.into(),
                     // The icon name is set by `sidebar_rows` from the page's Lucide name.
                     kind: SidebarItemKind::Page,
-                    count: mock_count(page.route) as i32,
+                    count: mock_count(page.path) as i32,
                     ..Default::default()
                 },
                 route: Some(route.clone()),
-                section: section.id,
+                section,
                 live: false,
             });
         }
@@ -111,16 +113,19 @@ pub fn sidebar_entries(area: Area) -> Vec<Entry> {
 /// with a number, but the record queries do not exist yet, so the values are fixed mock numbers. A page with no count in
 /// the IA has 0 (no badge).
 pub fn mock_count(route: &str) -> u32 {
+    let Some(route) = Route::parse(route) else {
+        return 0;
+    };
     match route {
-        "/people/time-off" => 3,
-        "/people/timesheets" => 5,
-        "/people/expenses" => 2,
-        "/people/recruiting/interviews" => 1,
-        "/finance/ledger/entries" => 14,
-        "/finance/banking/reconcile" => 9,
-        "/finance/receivables/invoices" => 4,
-        "/finance/payables/requests" => 2,
-        "/finance/payables/bills" => 6,
+        Route::PeopleTimeOff => 3,
+        Route::PeopleTimesheets => 5,
+        Route::PeopleExpenses => 2,
+        Route::PeopleRecruitingInterviews => 1,
+        Route::FinanceLedgerEntries => 14,
+        Route::FinanceBankingReconcile => 9,
+        Route::FinanceReceivablesInvoices => 4,
+        Route::FinancePayablesRequests => 2,
+        Route::FinancePayablesBills => 6,
         // The project pages with a number (IA 2.6): issues views, saved boards, backlog, the active sprint, reviews, and
         // assets by pipeline step.
         _ => 0,
@@ -154,7 +159,7 @@ pub fn sidebar_rows(area: Area) -> Vec<SidebarItem> {
                     .and_then(parse)
                     .map(|matched| matched.page)
             {
-                row.icon = page.icon().into();
+                row.icon = page.icon.into();
             }
             row
         })
@@ -437,18 +442,18 @@ mod tests {
         // Every route with a mock count is a sidebar row (no parameter, or only the project key), so the count is visible.
         for area in Area::ALL {
             for page in pages_in(area) {
-                if mock_count(page.route) > 0 {
+                if mock_count(page.path) > 0 {
                     assert!(
                         !page.has_params() || page.only_key_param(),
                         "{} has a parameter",
-                        page.route
+                        page.path
                     );
                 }
             }
         }
         let counted = space_nav::pages()
             .iter()
-            .filter(|page| mock_count(page.route) > 0)
+            .filter(|page| mock_count(page.path) > 0)
             .count();
         assert_eq!(
             counted, 9,

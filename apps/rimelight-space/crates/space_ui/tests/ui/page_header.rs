@@ -139,13 +139,13 @@ pub fn page_header_primary_action_slot_is_empty_until_a_page_has_one() {
 
     // A page that has an id: the label comes from the quick action item with that id.
     let mut page = pages()[0].clone();
-    page.primary_action = Some("new_task");
+    page.extra.primary_action = Some("new_task");
     assert_eq!(
         app_shell::primary_action_label(&page).as_deref(),
         Some("New Task"),
         "the label is the quick action item's label"
     );
-    page.primary_action = Some("no_such_dialog");
+    page.extra.primary_action = Some("no_such_dialog");
     assert_eq!(
         app_shell::primary_action_label(&page).as_deref(),
         Some("no_such_dialog"),

@@ -259,24 +259,36 @@ impl<X: Copy + PartialEq> SiteMap<X> {
                 .skip(index + 1)
                 .any(|other| other.path == path)
             {
-                problems.push(format!("{path} is declared twice"));
+                problems.push(format!(
+                    "Two pages use the address {path}. Each address can be used only once."
+                ));
             }
             if page
                 .area
                 .is_some_and(|area| self.area_index(area).is_none())
             {
-                problems.push(format!("{path} is in an unknown area"));
+                problems.push(format!(
+                    "The page {} ({path}) belongs to a rail button that does not exist.",
+                    page.title
+                ));
             }
             if page
                 .parent
                 .is_some_and(|parent| !self.pages.iter().any(|other| other.path == parent))
             {
-                problems.push(format!("{path} is under an unknown page"));
+                problems.push(format!(
+                    "The page {} ({path}) sits under a page that does not exist.",
+                    page.title
+                ));
             }
         }
         for area in self.areas {
-            if self.rows(area.id).next().is_none() {
-                problems.push(format!("the area {} has no side bar row", area.id));
+            // Pages that need a parameter count: the app opens such an area on a chosen item.
+            if !self.pages.iter().any(|page| page.area == Some(area.id)) {
+                problems.push(format!(
+                    "The {} rail button has no pages, so it would open nothing.",
+                    area.title
+                ));
             }
         }
         problems

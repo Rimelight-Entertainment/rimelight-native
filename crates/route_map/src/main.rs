@@ -57,7 +57,7 @@ fn from_table<X: Copy + PartialEq>(name: &'static str, site: SiteMap<X>) -> App 
             parent: page.parent.map(str::to_owned),
             // With no rail there is no side bar to be missing from.
             flag: (!site.areas.is_empty() && page.area.is_none() && page.parent.is_none())
-                .then_some("not in any side bar"),
+                .then_some("Not listed in any side bar"),
         })
         .collect();
     App {
@@ -160,7 +160,7 @@ fn website(repo: &Path) -> App {
         Ok(json) => json,
         Err(error) => {
             app.notes
-                .push(format!("{} could not be read: {error}", table.display()));
+                .push(format!("Could not read {}: {error}", table.display()));
             return app;
         }
     };
@@ -189,11 +189,11 @@ fn website(repo: &Path) -> App {
             let path = text(page, "path")?;
             let planned = page.get("planned").is_some();
             let flag = if planned {
-                Some("in the menu, not built yet")
+                Some("In the menu, not built yet")
             } else if !built.contains(&path) {
-                Some("no route file")
+                Some("No route file on the site")
             } else if !links.iter().any(|link| answers(&path, link)) && !path.contains(':') {
-                Some("not in the header or footer")
+                Some("Not in the header or footer")
             } else {
                 None
             };
@@ -210,14 +210,15 @@ fn website(repo: &Path) -> App {
 
     for path in &built {
         if !app.pages.iter().any(|page| &page.path == path) {
-            app.notes
-                .push(format!("{path} has a route file but is not in pages.json"));
+            app.notes.push(format!(
+                "{path} exists on the site but is missing from pages.json."
+            ));
         }
     }
     for link in links.iter().filter(|link| !link.starts_with("/api/")) {
         if !app.pages.iter().any(|page| answers(&page.path, link)) {
             app.notes.push(format!(
-                "the menu links to {link}, which is not in pages.json"
+                "The header or footer links to {link}, which is missing from pages.json."
             ));
         }
     }
@@ -322,13 +323,19 @@ fn main() -> ExitCode {
     // An app that was not built in (see the features) is left out.
     let apps: Vec<(&str, App)> = [
         #[cfg(feature = "space")]
-        ("space", from_table("Space", space_nav::SITE)),
+        ("space", from_table("Rimelight Space", space_nav::SITE)),
         #[cfg(feature = "personal")]
-        ("personal", from_table("Personal", personal_nav::SITE)),
+        (
+            "personal",
+            from_table("Rimelight Personal", personal_nav::SITE),
+        ),
         #[cfg(feature = "companion")]
-        ("companion", from_table("Companion", companion_nav::SITE)),
+        (
+            "companion",
+            from_table("Rimelight Companion", companion_nav::SITE),
+        ),
         #[cfg(feature = "media")]
-        ("media", from_table("Media", media_nav::SITE)),
+        ("media", from_table("Rimelight Media", media_nav::SITE)),
         (
             "website",
             website(&root.join("../rimelight/apps/rimelight.com")),

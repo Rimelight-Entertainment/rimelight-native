@@ -3,11 +3,9 @@
 // bar, and `WindowTools` the shell buttons an app can put in it. The shell window of app-shell.slint builds on it.
 import { Tokens, ThemeChoice } from "@rimelight_design/tokens.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { UiPalette, MenuItemKind, CheckState, ButtonVariant, PopoverAlign, PopoverMode } from "@rimelight_design/generated/enums.slint";
-import { MenuItem } from "@rimelight_design/generated/structs.slint";
+import { ButtonVariant, PopoverAlign, PopoverMode } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Ui } from "@rimelight_ui/ui.slint";
-import { Menu } from "@rimelight_ui/components/menu.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
 import { TooltipBounds, TooltipOverlay } from "@rimelight_ui/components/tooltip.slint";
@@ -162,49 +160,6 @@ export component WindowButtons inherits HorizontalLayout {
     }
 }
 
-// The Language button and its menu: one row per language, the current one checked.
-component LanguageMenu inherits Rectangle {
-    property <[string]> names: ["English", "Português"];
-    out property <bool> is-open: menu.menu-open;
-
-    width: Tokens.size-control-sm;
-    height: Tokens.size-control-sm;
-    property <bool> hovered;
-
-    BarTip {
-        text: "Language";
-        hovered: root.hovered && !menu.menu-open;
-    }
-
-    pure function choice(index: int) -> MenuItem {
-        return { id: "\{index}", kind: MenuItemKind.action, label: root.names[index], mark: UiPalette.none, color: UiPalette.none, checked: WindowCtl.language-index == index ? CheckState.checked : CheckState.unchecked };
-    }
-
-    public function close() { menu.close(); }
-    public function toggle() { menu.toggle(); }
-
-    menu := Menu {
-        accessible-name: "Language";
-        menu-width: 180px;
-        menu-max-width: 180px;
-        align-end: true;
-        trigger << StatusButton {
-            width: Tokens.size-control-sm;
-            height: Tokens.size-control-sm;
-            icon: "lucide:languages";
-            aria-label: "Language";
-            tooltip: "Language";
-            changed hovered => { root.hovered = self.hovered; }
-        }
-        items: [root.choice(0), root.choice(1)];
-        selected(id) => {
-            menu.close();
-            WindowCtl.language-index = id == "1" ? 1 : 0;
-            WindowCtl.language-picked(WindowCtl.language-index);
-        }
-    }
-}
-
 // The cast panel: the devices on the network, or the cast in progress.
 component CastPanel inherits VerticalLayout {
     spacing: Tokens.space-2;
@@ -298,19 +253,15 @@ component CastButton inherits Rectangle {
     }
 }
 
-// The shell's buttons for the title bar: Cast, Shortcuts, Language, Theme, Full screen and Pin. The window opens its shortcut
+// The shell's buttons for the title bar: Cast, Shortcuts, Full screen and Pin (theme and language are in Settings). The window opens its shortcut
 // list on `shortcuts-clicked`; the rest goes to `CastCtl` and `WindowCtl`. Cast is there only where the app can cast, and Pin where
 // it draws its own window.
 export component WindowTools inherits HorizontalLayout {
     callback shortcuts-clicked();
-    out property <bool> language-open: language.is-open;
 
     padding-top: (Tokens.component-toolbar-height - Tokens.size-control-sm) / 2;
     padding-bottom: self.padding-top;
     spacing: Tokens.space-1;
-
-    public function close-language() { language.close(); }
-    public function toggle-language() { language.toggle(); }
 
     if CastCtl.available : CastButton { }
 
@@ -326,19 +277,6 @@ export component WindowTools inherits HorizontalLayout {
                 shortcuts.focus-me();
                 root.shortcuts-clicked();
             }
-        }
-    }
-
-    language := LanguageMenu { }
-
-    BarTip {
-        text: WindowCtl.theme-label;
-        hovered: theme.hovered;
-        theme := StatusButton {
-            icon: WindowCtl.theme-icon;
-            aria-label: WindowCtl.theme-label;
-            tooltip: WindowCtl.theme-label;
-            click => { WindowCtl.theme-clicked(); }
         }
     }
 
@@ -420,8 +358,6 @@ export component TitleBar inherits Rectangle {
     end-group := HorizontalLayout {
         x: parent.width - self.width;
         width: self.preferred-width;
-        spacing: Tokens.space-2;
-
         @children
 
         WindowButtons { }

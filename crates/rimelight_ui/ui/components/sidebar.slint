@@ -71,14 +71,6 @@ export global SidebarModel {
     pure callback rows(items: [SidebarItem]) -> [SidebarRowInfo];
 }
 
-// The header's height from the theme (the default variant), so the app's tab row above the sidebar lines up with the header.
-export global SidebarSize {
-    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
-    out property <length> header-height: Ui.box("sidebar", "header", "collapsible=none layout=sidebar", "", rest, rest, Ui.env).height > 0px
-        ? Ui.box("sidebar", "header", "collapsible=none layout=sidebar", "", rest, rest, Ui.env).height
-        : Tokens.size-sidebar-row-height * 2;
-}
-
 // The variant name of each enum axis, for the theme resolver.
 global SidebarNames {
     public pure function collapsible-name(c: SidebarCollapsible) -> string {
@@ -740,8 +732,8 @@ export component Sidebar inherits Rectangle {
     property <UiTextStyle> logo-text: Ui.text("sidebar", "logoText", root.variant, "", root.rest, root.rest, Ui.env);
     property <BoxStyle> collapse-style: Ui.box("sidebar", "toggleButton", root.variant, "", root.rest, root.rest, Ui.env);
 
-    // The header's height: the theme's, else two rows.
-    property <length> header-height: header-style.height > 0px ? header-style.height : Tokens.size-sidebar-row-height * 2;
+    // The header's height: the theme's, else two rows. The shell sets its tab row's.
+    in property <length> header-height: header-style.height > 0px ? header-style.height : Tokens.size-sidebar-row-height * 2;
     property <length> row-height: Tokens.size-sidebar-row-height;
 
     // The rows that show, computed in Rust from `items`.

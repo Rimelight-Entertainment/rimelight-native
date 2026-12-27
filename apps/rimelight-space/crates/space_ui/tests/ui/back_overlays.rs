@@ -213,20 +213,6 @@ pub fn back_closes_status_bar_jobs_popover() {
     });
 }
 
-pub fn back_closes_status_bar_language_popover() {
-    let (app, route) = with_history();
-    let ui = &app.ui;
-    ui.invoke_test_click_language();
-    slint::platform::update_timers_and_animations();
-    assert!(
-        ui.get_shell_probe().language_open,
-        "the Language menu is open"
-    );
-    assert_back_closes_without_history(&app, route, "the Language menu", |ui| {
-        !ui.get_shell_probe().language_open
-    });
-}
-
 pub fn back_closes_rename_dialog() {
     let (app, route) = with_history();
     let ui = &app.ui;

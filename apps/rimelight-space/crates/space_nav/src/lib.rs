@@ -807,13 +807,7 @@ mod tests {
 
     #[test]
     fn the_table_is_sound() {
-        // Every Projects page needs the project's key, so the shared table counts no side bar row there.
-        let problems: Vec<String> = SITE
-            .problems()
-            .into_iter()
-            .filter(|problem| problem != "the area projects has no side bar row")
-            .collect();
-        assert_eq!(problems, Vec::<String>::new());
+        assert_eq!(SITE.problems(), Vec::<String>::new());
         assert!(
             pages()
                 .iter()

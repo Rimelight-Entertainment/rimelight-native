@@ -324,13 +324,13 @@ export component AppWindow inherits ShellWindow {
         close-clicked => { root.backend-close-clicked(); }
     }
 
-    // Sign-in screen (the same SignInScreen as Rimelight Space): the last children, so it covers the whole window, sidebar
+    // Sign-in screen (the same SignInScreen as Rimelight Space): the last children, so it covers the window under the title bar, sidebar
     // included, until there is a session. Its pointer area takes every click while it is shown.
     sign-in := SignInScreen {
         x: 0px;
-        y: 0px;
+        y: root.bar-height;
         width: root.width;
-        height: root.height;
+        height: root.height - root.bar-height;
         visible: Session.phase != SessionPhase.signed-in;
         phase: Session.phase;
         error-text: Session.error;

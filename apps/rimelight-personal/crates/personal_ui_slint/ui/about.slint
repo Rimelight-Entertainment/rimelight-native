@@ -110,9 +110,12 @@ export component BackendUpdateOverlay inherits Rectangle {
         }
 
         ModalFooter {
-            Button { label: @tr("Cancel"); variant: ButtonVariant.outline; click => {
-                root.cancel-clicked();
-            }}
+            if root.stage != 4 : Button {
+                label: @tr("Cancel");
+                variant: ButtonVariant.outline;
+                color: UiPalette.error;
+                click => { root.cancel-clicked(); }}
+            Rectangle { horizontal-stretch: 1; }
             if (root.stage == 0 || root.stage == 3 || root.stage == 5) && !root.mandatory : Button {
                 label: @tr("Later");
                 variant: ButtonVariant.outline;

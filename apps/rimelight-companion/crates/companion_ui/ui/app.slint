@@ -8,8 +8,7 @@ import { Ui } from "@rimelight_ui/ui.slint";
 import { SidebarItem, SidebarItemStatus, SidebarItemLeading } from "@rimelight_ui/components/sidebar.slint";
 import { RailItem } from "@rimelight_design/generated/structs.slint";
 import { ShellWindow, ShellTile, TileArea, ShellZoom, ShellClock, SettingsModal, Shell } from "@rimelight_shell/app-shell.slint";
-import { StatusBar, StatusClock } from "@rimelight_shell/components/status-bar.slint";
-import { Icons } from "@rimelight_design/generated/icons.slint";
+import { StatusBar } from "@rimelight_shell/components/status-bar.slint";
 import { ToastItem, CommandItem } from "@rimelight_design/generated/structs.slint";
 import { TabStripItem } from "@rimelight_ui/components/tabs.slint";
 import { MenuNav, MenuRow } from "@rimelight_ui/components/menu.slint";
@@ -94,27 +93,11 @@ export component AppWindow inherits ShellWindow {
         }
     }
 
-    // The status bar, along the bottom of the window: the version of the game's content, then the shared parts.
+    // The status bar, along the bottom of the window: the shared parts.
     StatusBar {
         visible: !Shell.phone;
         y: root.height - self.height;
         width: root.width;
-
-        HorizontalLayout {
-            padding-left: Tokens.space-2;
-            spacing: Tokens.space-2;
-            VerticalLayout {
-                alignment: center;
-                Image {
-                    width: Tokens.icon-small;
-                    height: Tokens.icon-small;
-                    source: Icons.icon-for(Companion.status-icon);
-                    colorize: Tokens.text-primary;
-                }
-            }
-            // The look of the bar's texts.
-            StatusClock { text: Companion.status; }
-        }
 
         Rectangle { horizontal-stretch: 1; }
 

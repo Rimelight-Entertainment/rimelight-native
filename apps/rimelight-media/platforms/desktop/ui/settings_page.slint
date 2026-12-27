@@ -11,6 +11,8 @@ import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
 import { KeyboardShortcutsSettings } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
 import { TooltipPlacement, Size } from "@rimelight_design/generated/enums.slint";
 import { Settings } from "state.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { WindowCtl } from "@rimelight_shell/window-frame.slint";
 
 component FolderRow inherits HorizontalLayout {
     in property <string> label;
@@ -44,6 +46,19 @@ export component SettingsContent inherits VerticalLayout {
                     ];
                     value: "\{Settings.theme}";
                     select(v) => { Settings.theme = round(v.to-float()); Settings.changed(); }
+                }
+                Text { text: "Language"; color: Tokens.text-primary; font-size: Type.body.size; font-weight: 600; }
+                Select {
+                    aria-label: "Language";
+                    items: [
+                        { value: "0", label: "English" },
+                        { value: "1", label: "Português" },
+                    ];
+                    value: "\{WindowCtl.language-index}";
+                    update-value(value) => {
+                        WindowCtl.language-index = value == "1" ? 1 : 0;
+                        WindowCtl.language-picked(WindowCtl.language-index);
+                    }
                 }
             }
 

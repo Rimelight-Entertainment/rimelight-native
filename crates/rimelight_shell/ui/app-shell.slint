@@ -848,6 +848,8 @@ export component TileArea inherits Rectangle {
 
 // The rows of the active area, with the project switcher when it has one. The desktop's sidebar and the phone's drawer.
 component ShellSidebar inherits Sidebar {
+    // As tall as the tab row beside it.
+    header-height: Tokens.component-toolbar-height;
     switcher: Shell.sidebar-switcher;
     projects: Shell.project-choices;
     project-key: Shell.project-key;
@@ -1022,7 +1024,6 @@ export struct ShellProbe {
     shortcuts-open: bool,
     about-open: bool,
     settings-open: bool,
-    language-open: bool,
     profile-open: bool,
     project-switcher-open: bool,
     avatar-initials: string,
@@ -1155,7 +1156,6 @@ export component ShellWindow inherits FrameWindow {
             account.toggle-profile();
         }
     }
-    public function toggle-language() { tools.toggle-language(); }
     public function open-project-switcher() { desk-sidebar.test-open-switcher(); }
     public function pick-quick-item(id: string) { quick-button.test-pick-item(id); }
     public function tap-quick-action() { quick-button.test-tap(); }
@@ -1171,7 +1171,6 @@ export component ShellWindow inherits FrameWindow {
         if (phone-account.profile-open) { phone-account.close-profile(); return true; }
         if (account.notifications-open) { account.close-notifications(); return true; }
         if (phone-account.notifications-open) { phone-account.close-notifications(); return true; }
-        if (tools.language-open) { tools.close-language(); return true; }
         if (quick-button.close-menu()) { return true; }
         if (desk-sidebar.close-switcher()) { return true; }
         if (phone-sidebar.close-switcher()) { return true; }
@@ -1742,8 +1741,6 @@ export component ShellWindow inherits FrameWindow {
 
             menu << VerticalLayout {
                 alignment: center;
-                visible: !root.shell-hidden && !root.shell-blocked;
-                width: self.visible ? self.preferred-width : 0px;
 
                 app-menu := AppMenu {
                     about-clicked => {
@@ -1773,8 +1770,6 @@ export component ShellWindow inherits FrameWindow {
             }
 
             HorizontalLayout {
-                spacing: Tokens.space-1;
-
                 if Shell.show-switcher && root.bar-full : WorkspaceSwitcher {
                     clicked => { workspace-sheet.show(); }
                 }
@@ -1810,7 +1805,6 @@ export component ShellWindow inherits FrameWindow {
         shortcuts-open: shortcuts.open,
         about-open: about-modal.is-open,
         settings-open: Shell.settings-open,
-        language-open: tools.language-open,
         profile-open: account.profile-open || phone-account.profile-open,
         project-switcher-open: desk-sidebar.switcher-open,
         avatar-initials: account.avatar-initials,

@@ -90,10 +90,6 @@ const TESTS: &[(&str, fn())] = &[
         back_overlays::back_closes_status_bar_jobs_popover,
     ),
     (
-        "back_overlays::back_closes_status_bar_language_popover",
-        back_overlays::back_closes_status_bar_language_popover,
-    ),
-    (
         "back_overlays::back_closes_rename_dialog",
         back_overlays::back_closes_rename_dialog,
     ),

@@ -77,44 +77,7 @@ pub fn show_again(ui: &AppWindow) {
 
 pub fn set_language(ui: &AppWindow, language: Language) {
     SHOWN.with(|shown| shown.borrow_mut().language = language);
-    let state = ui.global::<Companion>().get_state();
-    show_state(ui, state, true);
     show_again(ui);
-}
-
-/// Sets the state of the content, and says it in the status bar.
-fn show_state(ui: &AppWindow, state: ContentState, fresh: bool) {
-    let say = |english: &str, portuguese: &str| language().pick(english, portuguese).to_owned();
-    let version = content().map(|c| c.library.version.clone());
-    let (text, icon) = match (state, version) {
-        (ContentState::Ready, Some(version)) if fresh => (
-            say("Version {}, up to date", "Versão {}, atualizada").replace("{}", &version),
-            "circle-check",
-        ),
-        (ContentState::Ready, Some(version)) => (
-            say("Version {}, no connection", "Versão {}, sem conexão").replace("{}", &version),
-            "server-off",
-        ),
-        (ContentState::Closed, _) => (
-            say(
-                "The database isn't open yet",
-                "O banco de dados ainda não abriu",
-            ),
-            "lock",
-        ),
-        (ContentState::Missing, _) => (say("No connection", "Sem conexão"), "server-off"),
-        _ => (
-            say(
-                "Getting the game's content…",
-                "Baixando o conteúdo do jogo…",
-            ),
-            "download",
-        ),
-    };
-    let global = ui.global::<Companion>();
-    global.set_state(state);
-    global.set_status(text.into());
-    global.set_status_icon(icon.into());
 }
 
 /// Shows the kept content at once, then looks for a newer one now and every ten minutes. `arrived` runs after new content is
@@ -133,7 +96,7 @@ pub fn start(ui: &AppWindow, store: Store, arrived: impl Fn() + 'static) {
         shown.store = Some(store.clone());
         shown.wake = Some(wake);
     });
-    show_state(ui, state, true);
+    ui.global::<Companion>().set_state(state);
     wire(ui);
 
     thread_local! {
@@ -174,15 +137,17 @@ fn take(ui: &AppWindow, update: Update) -> bool {
                 shown.content = Some(Rc::new(*content));
                 shown.pictures.clear();
             });
-            show_state(ui, ContentState::Ready, true);
+            ui.global::<Companion>().set_state(ContentState::Ready);
             show_again(ui);
             return true;
         }
-        Update::Same => show_state(ui, ContentState::Ready, true),
+        Update::Same => ui.global::<Companion>().set_state(ContentState::Ready),
         // What was public before stays readable.
-        Update::Closed | Update::Failed(_) if had => show_state(ui, ContentState::Ready, false),
-        Update::Closed => show_state(ui, ContentState::Closed, false),
-        Update::Failed(_) => show_state(ui, ContentState::Missing, false),
+        Update::Closed | Update::Failed(_) if had => {
+            ui.global::<Companion>().set_state(ContentState::Ready)
+        }
+        Update::Closed => ui.global::<Companion>().set_state(ContentState::Closed),
+        Update::Failed(_) => ui.global::<Companion>().set_state(ContentState::Missing),
     }
     false
 }

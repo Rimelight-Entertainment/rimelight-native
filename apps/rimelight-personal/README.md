@@ -2,7 +2,7 @@
 
 ## Overview
 
-**Rimelight Personal** is a native multiplatform personal productivity suite and life management system built in Rust and Slint, bringing every private-life domain into a single high-performance native binary.
+**Rimelight Personal** is a native multiplatform personal productivity suite and life management system, built in Rust and Slint.
 
 ## Features
 
@@ -11,7 +11,7 @@
 - **:**
 - **:**
 
-## Local Development
+## Development
 
 ### Repository Structure
 

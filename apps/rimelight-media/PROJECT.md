@@ -2,8 +2,6 @@
 
 ## 1. Vision & Scope
 
-**Rimelight Media** is a native file utility and media player built in Rust and Slint. It combines viewing, playing, markup, editing, screen capture, camera capture, and text editing into a single high-performance native binary.
-
 ### 1.1 Key Pillars
 
 1. **Native Multiplatform Performance:** Built in Rust and Slint, compiling to high-performance native desktop clients (Windows, macOS, Linux).
@@ -33,6 +31,8 @@
 ### 1.5 Out of Scope
 
 - Mobile Releases
+- Replacing the OS Shell & Task Bar
+- Task Manager
 
 ## 2. Features
 
@@ -84,8 +84,8 @@
 | | `Ctrl + O` / `Ctrl + N` | Open file / New canvas |
 | | `Ctrl + W` / `Ctrl + Shift + T` | Close the tab / Reopen the last closed tab |
 | | `Tab` / `Shift + Tab` | Next / Previous tab |
-| | `F11` | Toggle Fullscreen |
-| | `F12` | Pin window on top / unpin |
+| **Global** | `F11` | Toggle fullscreen |
+| **Global** | `F12` | Pin window on top / unpin |
 | **Pictures** | `Left` / `Right` | Previous / Next picture |
 | | `+` / `-` / `0` / `1` | Zoom in / out / fit / 100% |
 | | `R` / `C` / `M` / `I` | Rotate / Crop / Markup / Details panel |
@@ -131,14 +131,8 @@
 |---|---|---|
 | Q1 |  |  |
 
-### TODO
+### 3.4 TODO
 
 1. Search
 2. Disk Cleaner
 3. Recycle Bin
-
-### Out of Scope
-
-1. Shell
-2. Task Bar
-3. Task Manager

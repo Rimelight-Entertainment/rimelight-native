@@ -461,6 +461,40 @@ pub struct RoleMembers {
     pub members: Vec<PersonSummary>,
 }
 
+/// Location kinds (Company > Locations): a company office, a site, or a remote hub.
+pub const LOCATION_OFFICE: &str = "office";
+pub const LOCATION_SITE: &str = "site";
+pub const LOCATION_REMOTE_HUB: &str = "remote_hub";
+/// The only location kinds the API accepts.
+pub const LOCATION_KINDS: &[&str] = &[LOCATION_OFFICE, LOCATION_SITE, LOCATION_REMOTE_HUB];
+
+/// A company location: an office, site or remote hub. Every signed-in person can read them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Location {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub address: String,
+    pub city: String,
+    pub country: String,
+    pub timezone: String,
+    pub note: String,
+}
+
+/// Body of location create (name and kind required) and update. Absent fields keep their value;
+/// an empty string clears a text field.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocationInput {
+    pub name: Option<String>,
+    pub kind: Option<String>,
+    pub address: Option<String>,
+    pub city: Option<String>,
+    pub country: Option<String>,
+    pub timezone: Option<String>,
+    pub note: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -535,38 +569,4 @@ mod tests {
             member_count: 3,
         });
     }
-}
-
-/// Location kinds (Company > Locations): a company office, a site, or a remote hub.
-pub const LOCATION_OFFICE: &str = "office";
-pub const LOCATION_SITE: &str = "site";
-pub const LOCATION_REMOTE_HUB: &str = "remote_hub";
-/// The only location kinds the API accepts.
-pub const LOCATION_KINDS: &[&str] = &[LOCATION_OFFICE, LOCATION_SITE, LOCATION_REMOTE_HUB];
-
-/// A company location: an office, site or remote hub. Every signed-in person can read them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Location {
-    pub id: String,
-    pub name: String,
-    pub kind: String,
-    pub address: String,
-    pub city: String,
-    pub country: String,
-    pub timezone: String,
-    pub note: String,
-}
-
-/// Body of location create (name and kind required) and update. Absent fields keep their value;
-/// an empty string clears a text field.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct LocationInput {
-    pub name: Option<String>,
-    pub kind: Option<String>,
-    pub address: Option<String>,
-    pub city: Option<String>,
-    pub country: Option<String>,
-    pub timezone: Option<String>,
-    pub note: Option<String>,
 }

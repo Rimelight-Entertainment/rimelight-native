@@ -2,7 +2,7 @@
 
 ## Overview
 
-**Rimelight Media** is a native file utility and media player built in Rust and Slint. It combines viewing, playing, markup, editing, screen capture, camera capture, and text editing into a single high-performance native binary.
+**Rimelight Media** is a native file utility and media player built in Rust and Slint.
 
 ## Features
 
@@ -11,7 +11,7 @@
 - **:**
 - **:**
 
-## Local Development
+## Development
 
 ### Repository Structure
 

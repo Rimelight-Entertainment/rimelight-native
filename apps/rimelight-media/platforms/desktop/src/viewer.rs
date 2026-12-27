@@ -394,6 +394,7 @@ impl ViewRow<'_> {
         set set_info_name info_name: SharedString;
         set set_info_detail info_detail: SharedString;
         get get_mode mode: SharedString;
+        set set_mode mode: SharedString;
         set set_crop_aspect crop_aspect: f32;
         set set_canvas canvas: bool;
         set set_canvas_transparent canvas_transparent: bool;
@@ -2926,11 +2927,13 @@ fn sync_thumbs(app: &Pic) {
         let slot = app.slot;
         std::thread::spawn(move || {
             for (i, p) in folder.into_iter().enumerate() {
-                let Some(pic) = rimelight_picture::thumbnail_within(&p, 240, 176) else {
+                let Some(thumb) = rimelight_picture::thumbnail_within(&p, 240, 176) else {
                     continue;
                 };
                 let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
-                    &pic.rgba, pic.w, pic.h,
+                    &thumb.rgba,
+                    thumb.w,
+                    thumb.h,
                 );
                 let keep_going = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
                 let flag = std::sync::Arc::clone(&keep_going);

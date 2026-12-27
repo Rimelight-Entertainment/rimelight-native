@@ -1354,9 +1354,7 @@ fn switch_project(ui: &AppWindow, tabs: &Tabs, key: &str) {
     }
     let route = tabs.active_route();
     let moved = route.as_deref().and_then(parse).and_then(|matched| {
-        if matched.route.project_key().is_none() {
-            return None;
-        }
+        matched.route.project_key()?;
         let params: Vec<(String, String)> = matched
             .params
             .iter()

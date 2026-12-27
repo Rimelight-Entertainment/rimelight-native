@@ -426,6 +426,45 @@ pub struct RankIssue {
     pub before: Option<String>,
 }
 
+/// An issue area: an admin-created name an issue can carry (its tags). `GET /v1/areas` lists them by name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Area {
+    /// The colour that shows the area, as `#RRGGBB`.
+    #[serde(default = "default_colour")]
+    pub color: String,
+    pub id: String,
+    pub name: String,
+}
+
+/// Body of `POST /v1/admin/areas` (the `admin` role). Names are unique without regard to case.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateArea {
+    pub name: String,
+    /// The colour as `#RRGGBB`. Absent keeps the server default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+}
+
+/// The colour an area or issue type has until an admin picks one.
+fn default_colour() -> String {
+    "#1659C4".to_owned()
+}
+
+/// An issue type and its colour, from `GET /v1/issue-types`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IssueType {
+    pub name: String,
+    pub color: String,
+}
+
+/// Body of `PATCH /v1/admin/areas/{id}` and `PATCH /v1/admin/issue-types/{name}`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetColour {
+    pub color: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -600,43 +639,4 @@ mod tests {
             next_cursor: Some("50".to_string()),
         });
     }
-}
-
-/// An issue area: an admin-created name an issue can carry (its tags). `GET /v1/areas` lists them by name.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Area {
-    /// The colour that shows the area, as `#RRGGBB`.
-    #[serde(default = "default_colour")]
-    pub color: String,
-    pub id: String,
-    pub name: String,
-}
-
-/// Body of `POST /v1/admin/areas` (the `admin` role). Names are unique without regard to case.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct CreateArea {
-    pub name: String,
-    /// The colour as `#RRGGBB`. Absent keeps the server default.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub color: Option<String>,
-}
-
-/// The colour an area or issue type has until an admin picks one.
-fn default_colour() -> String {
-    "#1659C4".to_owned()
-}
-
-/// An issue type and its colour, from `GET /v1/issue-types`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct IssueType {
-    pub name: String,
-    pub color: String,
-}
-
-/// Body of `PATCH /v1/admin/areas/{id}` and `PATCH /v1/admin/issue-types/{name}`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SetColour {
-    pub color: String,
 }

@@ -2,24 +2,18 @@
 
 ## 1. Vision & Scope
 
-**Rimelight Companion** is the players' app for Grand Tale: the game's database, builds, guides, patch notes and overlays. It is free, has no ads, and everything in it stays free.
-
-The agreed design is section 13 of [Space's PROJECT.md](../rimelight-space/PROJECT.md), with every screen on the canvas "Rimelight Companion" (names and numbers there are invented).
-
 ### 1.1 Key Pillars
 
-1. **Works without a connection:** the app downloads the public content once per release and searches it itself.
-2. **No account needed to read:** following, publishing and "what changed for me" need the player's Rimelight account.
-3. **Plan before playing:** a build shows everything there is to pick and to calculate.
-4. **Never acts for the player:** sending a build to the game sets goals there. It never spends or changes anything.
-5. **Shared Rimelight Design:** the same frame as Space, with colour from the game's art.
+1. **Native Multiplatform Performance:** Built in Rust and Slint, compiling to high-performance native desktop clients (Windows, macOS, Linux) and mobile (Android, iOS), alongside a WebAssembly target.
+2.
+3.
+4. **Shared Rimelight Design Tokens:** Maintains visual consistency with the Rimelight ecosystem.
 
 ### 1.2 Technical Architecture
 
 - **Language:** Rust 2024
 - **GUI:** Slint
-- **Content:** the public pack (`GET /v1/game/grand-tale/pack`, with its ETag), its releases and pictures
-- **Backend:** rimelight.com (Cloudflare)
+- **API:** Hono
 - **Installer & Updater:** Velopack
 
 | Crate | Purpose |
@@ -34,21 +28,20 @@ The website's pages for decks and guides are Solid. Their few rules (counting, s
 
 ### 1.3 Target Platforms
 
-- **Desktop:** Windows
+- **Desktop:**
+  - **Windows:**
+  - **MacOS:**
+  - **Linux:**
 
 ### 1.4 Target Languages
 
 - English (`en`)
 - Brazilian Portuguese (`pt-BR`)
 
-A content text that isn't in the player's language is shown in English.
-
 ### 1.5 Out of Scope
 
-- Comments, tier lists, version comparisons and email summaries
-- Showing anything about other players in an overlay
-- Server status
-- Mobile releases
+- Mobile Releases
+- Offline Support
 
 ## 2. Features
 
@@ -114,21 +107,21 @@ Players follow a build or an author. A copy belongs to the player and knows its 
 
 The staff's introduction and the generated changes, each marked as a buff, a nerf or a change. Notifications appear in the app, from Windows and over the game, and the player chooses per kind and place.
 
-### 2.7 Overlays
+### 2.1.7 Overlays
 
-Separate windows over the game, which has to run in borderless mode. In this order:
+Separate windows over the game, which has to run in borderless mode.
 
-1. **Quick lookup:** anything in the database. It opens on the screen the pointer is on, works without a connection, and closes with `Escape`, the shortcut or a click in the game.
-2. **Build tracker:** the next step of the build sent to the game.
-3. **Price checker:** vendor and crafting prices, and market prices once there is a market.
-4. **Match overlay:** only the player's own numbers. In Tale C it counts only the player's own deck.
+- **Quick lookup:** anything in the database.
+- **Build tracker:** the next step of the build sent to the game.
+- **Price checker:** vendor and crafting prices, and market prices once there is a market.
+- **Match overlay:** only the player's own numbers. In Tale C it counts only the player's own deck.
 
-### 2.8 Keyboard Shortcuts
-
-The player can change them in Settings.
+### 2.2 Keyboard Shortcuts
 
 | Context | Shortcut | Action |
 |---|---|---|
+| **Global** | `F11` | Toggle fullscreen |
+| **Global** | `F12` | Pin window on top / unpin |
 | Every program | `Alt+Space` | Quick lookup |
 | Window | `Ctrl+K` | Command palette |
 | Window | `?` | List of shortcuts |
@@ -136,8 +129,6 @@ The player can change them in Settings.
 | Window | `Ctrl+Alt+T` / `Ctrl+Alt+W` | New / close workspace |
 | Window | `Alt+Left` / `Alt+Right` | Back / forward |
 | Window | `Ctrl+=` / `Ctrl+-` | Zoom |
-| Window | `F11` | Fullscreen |
-| Window | `F12` | Pin on top |
 
 ## 3. Status
 
@@ -183,9 +174,9 @@ Live database migrations, in this order: `20261225175952_player_builds`, `202612
 
 ### 3.4 Open Questions
 
-| # | Question |
-|---|---|
-| Q1 | Is `rimelight.com/b/<code>` the address of a shared build? |
-| Q2 | Are the five tags of a build the right ones? |
-| Q3 | Who moderates? Admins do now. |
-| Q4 | Is there a minimum age to publish? |
+| # | Question | Notes |
+|---|---|---|
+| Q1 |  |  |
+
+## 3.4 TODO
+-

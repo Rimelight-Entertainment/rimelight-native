@@ -9,14 +9,15 @@ const USAGE: &str = "\
 usage: cargo xtask <command>
 
 commands:
-  dev             run an app in dev: space | media | personal | companion | gallery (see `cargo xtask dev`)
+  dev             run an app in dev: space | media | personal | companion (see `cargo xtask dev`)
   gate quick      cargo fmt --check, clippy -D warnings
   gate test       gate quick, then cargo test --workspace (lib, bins, tests, one thread), then doc tests
   gate targets    cargo check for installed targets: host, wasm32, android (cargo-ndk)
   ffmpeg          fetch the pinned FFmpeg build the apps link against into ffmpeg/current (Windows, once per machine)
   test            cargo nextest run --workspace; args after `--` go to nextest (see `cargo xtask test`)
   pack            build and package an app: space | media | personal (see `cargo xtask pack`)
-  routes [app]    draw the pages of one app (or all) as a graph and open it";
+  routes [app]    draw the pages of one app (or all) as a graph and open it
+  gallery         open the component gallery with live preview";
 
 const TEST_USAGE: &str = "\
 usage: cargo xtask test [--doc] [--exclude <crate>]... [-- <cargo-nextest-run-args...>]
@@ -30,6 +31,7 @@ fn main() -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
         ["dev", rest @ ..] => dev::run(rest),
+        ["gallery", rest @ ..] => dev::gallery(rest),
         ["gate", rest @ ..] => gate::run(rest),
         ["ffmpeg", rest @ ..] => ffmpeg::run(rest),
         ["test", rest @ ..] => run_test(rest),

@@ -1,7 +1,7 @@
 name: Release Rimelight Media
 
 # Pushing a version tag such as media-v0.3.0 builds the Windows installer and update package and publishes them as a GitHub release.
-# The tag version (without `media-v`) must equal `version` in apps/rimelight-media/apps/desktop/Cargo.toml.
+# The tag version (without `media-v`) must equal `version` in apps/rimelight-media/platforms/desktop/Cargo.toml.
 
 on:
   push:
@@ -46,7 +46,7 @@ jobs:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          out=apps/rimelight-media/apps/desktop/releases
+          out=apps/rimelight-media/platforms/desktop/releases
           dest="s3://rimelight-dot-com/media/releases/win"
           endpoint="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
           aws s3 sync "$out" "$dest" --endpoint-url "$endpoint" --exclude "*" --include "*.nupkg"
@@ -59,6 +59,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          gh release create "$GITHUB_REF_NAME" apps/rimelight-media/apps/desktop/releases/RimelightMedia-win-Setup.exe \
+          gh release create "$GITHUB_REF_NAME" apps/rimelight-media/platforms/desktop/releases/RimelightMedia-win-Setup.exe \
             --repo "$GITHUB_REPOSITORY" --title "Rimelight Media $GITHUB_REF_NAME" --generate-notes || \
-          gh release upload "$GITHUB_REF_NAME" apps/rimelight-media/apps/desktop/releases/RimelightMedia-win-Setup.exe --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$GITHUB_REF_NAME" apps/rimelight-media/platforms/desktop/releases/RimelightMedia-win-Setup.exe --repo "$GITHUB_REPOSITORY" --clobber

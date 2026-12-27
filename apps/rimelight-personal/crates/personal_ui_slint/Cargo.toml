@@ -1,0 +1,101 @@
+[package]
+name = "personal_ui_slint"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# unstable-winit-030: the window's winit events, for the OS file drops (src/platform.rs, native only).
+slint = { workspace = true, features = ["unstable-winit-030"] }
+rimelight_ui_kit.workspace = true
+rimelight_platform.workspace = true
+rimelight_picture.workspace = true
+rimelight_media = { workspace = true, features = ["slint"] }
+personal_nav.workspace = true
+# The keyboard shortcuts (crates/rimelight_keymap): the window keys are matched there (`rimelight_shell::shell_glue!`).
+rimelight_keymap.workspace = true
+personal_core.workspace = true
+# The shared Canvas (crates/canvas_ui): the editor, its list and pop-out window, on the Space client (space_client) that the
+# canvas live socket and the page data use. Personal builds its own DataSource (space_page_kit) for them.
+canvas_ui.workspace = true
+space_client.workspace = true
+space_proto.workspace = true
+space_page_kit.workspace = true
+# The shared shell models (tabs, history, tile groups, workspaces) and the status bar clock (the same line Rimelight Space uses).
+rimelight_shell.workspace = true
+rimelight_sound.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# The shared Mail page (crates/mail_ui): the controller, the transport trait and the markup.
+mail_ui.workspace = true
+drive_ui.workspace = true
+# The shared audit log (crates/audit_ui) and the Admin page's asset tags (drive_ui::admin). Admin is src/pages/admin.rs.
+audit_ui.workspace = true
+tasks_ui.workspace = true
+# The shared Notes and Notebooks pages (crates/notebook_ui): the controllers, the transport trait and the markup.
+notebook_ui.workspace = true
+# Ids for new drafts (the mail page's new_id callback).
+uuid = { version = "1", features = ["v4"] }
+serde_json.workspace = true
+# Image header sizes for the attachment preview (src/pages/mail_preview.rs). The workspace entry has no decoders; those come from rimelight_picture.
+image.workspace = true
+# The HTTP transport of the Tasks page (src/pages/todos.rs), with the same signed requests as the other personal calls.
+ehttp.workspace = true
+personal_overview.workspace = true
+personal_habits.workspace = true
+personal_music.workspace = true
+personal_watchlist.workspace = true
+personal_projects.workspace = true
+personal_finances.workspace = true
+personal_housing.workspace = true
+personal_health.workspace = true
+personal_storage.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# The clipboard (platform.rs copy_text) and opening a URL or file in the system (open_url), native only.
+arboard = "3.7.0"
+open = "5.4.5"
+# The mail page's live socket (src/pages/inbox.rs): the WebSocket crate, the runtime and the TLS provider with the same pins
+# as Rimelight Space's canvas live client (space_client).
+tokio = { version = "1", features = ["rt", "net", "time", "sync", "macros"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# The mail page's file input, file reader and download link (src/pages/inbox.rs).
+wasm-bindgen = "0.2"
+js-sys = "0.3"
+# Draft ids on the web draw their randomness from the browser crypto API.
+uuid = { version = "1", features = ["v4", "js"] }
+# Opening an attachment's link in a new browser tab (src/pages/music.rs, web build only).
+web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "HtmlInputElement", "HtmlAnchorElement", "File", "FileList", "FileReader", "Blob", "Url", "Event", "WebSocket", "MessageEvent"] }
+
+[build-dependencies]
+slint-build.workspace = true
+# build.rs maps the library paths: the design tokens, the shared components and shell, and every feature page's markup.
+rimelight_design.workspace = true
+rimelight_ui.workspace = true
+rimelight_shell.workspace = true
+personal_overview.workspace = true
+personal_habits.workspace = true
+personal_music.workspace = true
+personal_watchlist.workspace = true
+personal_projects.workspace = true
+personal_finances.workspace = true
+personal_housing.workspace = true
+personal_health.workspace = true
+personal_storage.workspace = true
+mail_ui.workspace = true
+drive_ui.workspace = true
+audit_ui.workspace = true
+tasks_ui.workspace = true
+# The shared Notes and Notebooks pages (crates/notebook_ui): the controllers, the transport trait and the markup.
+notebook_ui.workspace = true
+
+[dev-dependencies]
+i-slint-backend-testing.workspace = true

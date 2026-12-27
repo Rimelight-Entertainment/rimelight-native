@@ -6,7 +6,7 @@
 //! so its outcome is known at once.
 //!
 //! Web: Slint's `copy()` only works inside a browser copy event, so it does nothing from a menu pick. The web app registers
-//! its own writer (`apps/web`, a `navigator.clipboard.writeText` call). The browser answers later, from a promise, so the
+//! its own writer (`platforms/web`, a `navigator.clipboard.writeText` call). The browser answers later, from a promise, so the
 //! writer takes a completion callback and calls it with `true` (written) or `false` (refused). A writer is registered once per
 //! thread, before the window is built.
 

@@ -1,0 +1,169 @@
+// Company > Teams > one team (SP.3d). The team's header (name, department, lead) and its members. The data comes from
+// crates/area_company/src/team.rs, which sets the window's `team-*` properties. The page reports `opened` with its route from its
+// `init` and when the route changes. The lead and each member open their profile.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Avatar } from "@rimelight_ui/components/avatar.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
+import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
+import { PageState } from "@rimelight_ui/components/page-state.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Link } from "@rimelight_ui/components/link.slint";
+import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
+
+// The team as the page shows it. Empty strings mean "not set". `members` counts the people in the team.
+export struct TeamView {
+    id: string,
+    name: string,
+    department: string,
+    lead-id: string,
+    lead-name: string,
+    lead-initials: string,
+    lead-avatar: image,
+    members: int,
+}
+
+export component TeamPage inherits Rectangle {
+    in property <PageLoadState> state: PageLoadState.loading;
+    in property <string> error;
+    // The route this page shows. The window sets it to the tab's route.
+    in property <string> route;
+    in property <TeamView> view;
+    in property <[TableColumn]> member-columns;
+    in property <[TableDataRow]> member-rows;
+
+    callback opened(string);
+    callback retry();
+    callback open-person(string);
+    // The team's content (docs, wiki, blog: CMS.6). The window opens the team route's /docs page.
+    callback open-content();
+
+    init => {
+        root.opened(root.route);
+    }
+    changed route => {
+        root.opened(root.route);
+    }
+
+    VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        padding: Tokens.space-4;
+        spacing: Tokens.space-3;
+
+        if root.state != PageLoadState.loaded : PageState {
+            state: root.state;
+            icon: "users";
+            empty-title: "No team";
+            empty-description: "This team has no details yet.";
+            error-description: "This team could not be loaded.";
+            error-details: root.error;
+            retry => {
+                root.retry();
+            }
+        }
+
+        if root.state == PageLoadState.loaded : ScrollArea {
+            aria-label: "Team";
+
+            VerticalLayout {
+                spacing: Tokens.space-4;
+                alignment: start;
+
+                VerticalLayout {
+                    spacing: Tokens.space-2;
+
+                    Text {
+                        text: root.view.name;
+                        color: Tokens.text-primary;
+                        overflow: elide;
+                        font-family: Type.heading.family;
+                        font-size: Type.heading.size;
+                        font-weight: Type.heading.weight;
+                    }
+                    Text {
+                        text: root.view.department != "" ? root.view.department : "No department";
+                        color: Tokens.text-muted;
+                        font-family: Type.body.family;
+                        font-size: Type.body.size;
+                        font-weight: Type.body.weight;
+                    }
+                    Button {
+                        label: "Content";
+                        click => { root.open-content(); }}
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: Tokens.space-3;
+
+                        Text {
+                            text: "Lead";
+                            color: Tokens.text-muted;
+                            vertical-alignment: center;
+                            font-family: Type.caption.family;
+                            font-size: Type.caption.size;
+                            font-weight: Type.caption.weight;
+                        }
+                        if root.view.lead-id != "" : HorizontalLayout {
+                            spacing: Tokens.space-2;
+                            alignment: start;
+
+                            Avatar {
+                                alt: root.view.lead-name;
+                                text: root.view.lead-initials;
+                                src: root.view.lead-avatar;
+                                size: Size.sm;
+                            }
+                            Link {
+                                label: root.view.lead-name;
+                                aria-label: "Open " + root.view.lead-name;
+                                click => { root.open-person(root.view.lead-id); }
+                            }
+                        }
+                        if root.view.lead-id == "" : Text {
+                            text: "No lead yet";
+                            color: Tokens.text-muted;
+                            vertical-alignment: center;
+                            font-family: Type.body.family;
+                            font-size: Type.body.size;
+                            font-weight: Type.body.weight;
+                        }
+                    }
+                    Text {
+                        text: "\{root.view.members} members";
+                        color: Tokens.text-muted;
+                        font-family: Type.caption.family;
+                        font-size: Type.caption.size;
+                        font-weight: Type.caption.weight;
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: Tokens.space-1;
+                    alignment: start;
+
+                    if root.member-rows.length == 0 : Text {
+                        text: "No one is in this team yet.";
+                        color: Tokens.text-muted;
+                        font-family: Type.body.family;
+                        font-size: Type.body.size;
+                        font-weight: Type.body.weight;
+                    }
+
+                    // The members, one row each. A press opens the person.
+                    Table {
+                        min-height: 120px;
+                        vertical-stretch: 1;
+                        caption: "Members";
+                        columns: root.member-columns;
+                        data: root.member-rows;
+                        select(id, shift, ctrl) => {
+                            root.open-person(id);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

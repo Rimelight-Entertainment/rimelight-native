@@ -1,0 +1,166 @@
+// Project settings (route /p/:key/settings). Project admins edit the name, key, description and icon; anyone else sees the
+// values read-only. The markup holds no logic: crates/area_management/src/settings.rs fills the `ProjectSettingsState` global,
+// answers its callbacks and sends the changes.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { Textarea } from "@rimelight_ui/components/textarea.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
+import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
+import { PageState } from "@rimelight_ui/components/page-state.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
+import { Avatar } from "@rimelight_ui/components/avatar.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
+
+// The settings page's state. `can-edit` is true for a project admin or a global admin.
+export global ProjectSettingsState {
+    in-out property <PageLoadState> state: PageLoadState.loading;
+    in-out property <string> error;
+    in-out property <string> action-error;
+    in-out property <string> name;
+    in-out property <string> key;
+    in-out property <string> description;
+    in-out property <bool> can-edit;
+    in-out property <bool> has-image;
+    in-out property <image> image;
+    in-out property <string> initials;
+    in-out property <bool> saving;
+
+    callback opened();
+    callback retry();
+    callback save();
+    callback pick-icon();
+}
+
+export component ProjectSettingsPage inherits Rectangle {
+    init => {
+        ProjectSettingsState.opened();
+    }
+
+    VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        padding: Tokens.space-4;
+        spacing: Tokens.space-3;
+
+        if ProjectSettingsState.state == PageLoadState.loaded && !ProjectSettingsState.can-edit : Text {
+            text: "Only the project's admins can change these settings. You can see them here.";
+            color: Tokens.text-muted;
+            wrap: word-wrap;
+            font-family: Type.caption.family;
+            font-size: Type.caption.size;
+            font-weight: Type.caption.weight;
+        }
+
+        if ProjectSettingsState.action-error != "" : Banner {
+            Text {
+                text: ProjectSettingsState.action-error;
+                wrap: word-wrap;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+                font-weight: Type.body.weight;
+            }
+            color: UiPalette.error;
+            title: "Could not save the settings";
+        }
+
+        if ProjectSettingsState.state != PageLoadState.loaded : PageState {
+            vertical-stretch: 1;
+            state: ProjectSettingsState.state;
+            icon: "settings";
+            empty-title: "No settings";
+            empty-description: "This project has no settings to show.";
+            error-description: "The project settings could not be loaded.";
+            error-details: ProjectSettingsState.error;
+            retry => {
+                ProjectSettingsState.retry();
+            }
+        }
+
+        if ProjectSettingsState.state == PageLoadState.loaded : ScrollArea {
+            aria-label: "Project settings";
+
+            VerticalLayout {
+                spacing: Tokens.space-4;
+                alignment: start;
+
+                FormField {
+                    label: "Icon";
+                    HorizontalLayout {
+                        spacing: Tokens.space-3;
+                        alignment: start;
+
+                        if ProjectSettingsState.has-image : Image {
+                            width: 56px;
+                            height: 56px;
+                            source: ProjectSettingsState.image;
+                            image-fit: contain;
+                            accessible-label: "Project icon";
+                        }
+                        if !ProjectSettingsState.has-image : Avatar {
+                            alt: ProjectSettingsState.name;
+                            text: ProjectSettingsState.initials;
+                            size: Size.lg;
+                        }
+                        Button {
+                            label: "Change icon";
+                            aria-label: "Change project icon";
+                            disabled: !(ProjectSettingsState.can-edit && !ProjectSettingsState.saving);
+                            click => {
+                                ProjectSettingsState.pick-icon();
+                            }}
+                    }
+                }
+                FormField {
+                    label: "Key";
+                    Input {
+                        value <=> ProjectSettingsState.key;
+                        placeholder: "EMB";
+                        aria-label: "Key";
+                        disabled: !(ProjectSettingsState.can-edit);
+                    }
+                }
+
+                FormField {
+                    label: "Name";
+                    Input {
+                        value <=> ProjectSettingsState.name;
+                        placeholder: "Project name";
+                        aria-label: "Name";
+                        disabled: !(ProjectSettingsState.can-edit);
+                    }
+                }
+
+                FormField {
+                    label: "Description";
+                    Textarea {
+                        auto-grow: true;
+                        value <=> ProjectSettingsState.description;
+                        placeholder: "Describe the project";
+                        aria-label: "Description";
+                        max-rows: 10;
+                        disabled: !(ProjectSettingsState.can-edit);
+                    }
+                }
+
+
+                HorizontalLayout {
+                    alignment: end;
+                    Button {
+                        label: "Save changes";
+                        color: UiPalette.primary;
+                        aria-label: "Save changes";
+                        disabled: !(ProjectSettingsState.can-edit && !ProjectSettingsState.saving);
+                        loading: ProjectSettingsState.saving;
+                        click => {
+                            ProjectSettingsState.save();
+                        }}
+                }
+            }
+        }
+    }
+}

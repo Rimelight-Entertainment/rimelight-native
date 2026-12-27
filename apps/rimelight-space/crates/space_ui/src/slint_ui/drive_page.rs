@@ -1,4 +1,4 @@
-//! Assets (`/home/assets`, `/p/:key/assets`, `/company/assets`): the shared drive page (`packages/drive_ui`) wired to Space.
+//! Assets (`/home/assets`, `/p/:key/assets`, `/company/assets`): the shared drive page (`crates/drive_ui`) wired to Space.
 //!
 //! The page's logic is [`DriveController`], one per drive, and the upload queue ([`UploadQueue`]). This module is the window
 //! side. It maps the controller's [`DriveView`] and the queue's [`UploadView`] onto the `AssetsState` global
@@ -2106,7 +2106,7 @@ fn push_admin(ui: &AppWindow) {
     push_audit(ui, &admin.audit.view());
 }
 
-// The audit page's window glue (Admin > Security > Audit log). The page's Slint glue is `audit_panel_glue!` (packages/audit_ui),
+// The audit page's window glue (Admin > Security > Audit log). The page's Slint glue is `audit_panel_glue!` (crates/audit_ui),
 // shared with Personal. This app reaches the controller through `admin_act`, which runs on the UI thread.
 
 /// Runs `f` with the audit controller, when the admin services are up (UI thread).

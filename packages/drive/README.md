@@ -2,7 +2,7 @@
 
 Shared Cloudflare Workers drive (file storage) module for Rimelight Space and Rimelight Personal, built like
 `@rimelight/mail`: a Durable Object per drive holds the metadata, R2 holds the bytes, and each app implements a
-`DriveHost` for identity, permissions, limits and audit. The Slint browser UI is the separate crate `packages/drive_ui`.
+`DriveHost` for identity, permissions, limits and audit. The Slint browser UI is the separate crate `crates/drive_ui`.
 
 ## Drives (scopes)
 

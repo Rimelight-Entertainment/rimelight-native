@@ -2,7 +2,7 @@ use std::path::Path;
 use std::process::{Command, ExitCode};
 
 const USAGE: &str = "\
-usage: cargo xtask dev <space|media|personal|companion|gallery> [cargo-run-args...]
+usage: cargo xtask dev <space|media|personal|companion> [cargo-run-args...]
 
 apps:
   Every app runs with Slint live preview (.slint edits reload in the running app without a rebuild), built in
@@ -11,7 +11,6 @@ apps:
   space       run rimelight-space in dev
   media       run rimelight-media in dev
   companion   run rimelight-companion in dev
-  gallery     run the component gallery in dev
   personal    build the Worker bundle into target/dev/debug/worker, then run rimelight-personal in dev";
 
 pub fn run(args: &[&str]) -> ExitCode {
@@ -24,7 +23,6 @@ pub fn run(args: &[&str]) -> ExitCode {
         "space" => "space_desktop",
         "media" => "media_desktop",
         "companion" => "companion_desktop",
-        "gallery" => "rimelight_gallery",
         "personal" => {
             if let Err(err) = prepare_personal_worker() {
                 eprintln!("FAILED: {err}");
@@ -37,7 +35,16 @@ pub fn run(args: &[&str]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    launch(package, rest)
+}
 
+/// `cargo xtask gallery`: the component gallery. Its flags (`--story`, `--theme`, ...) are passed on to it.
+pub fn gallery(args: &[&str]) -> ExitCode {
+    let args: Vec<&str> = std::iter::once("--").chain(args.iter().copied()).collect();
+    launch("rimelight_gallery", &args)
+}
+
+fn launch(package: &str, args: &[&str]) -> ExitCode {
     // Live preview: slint-build generates a thin wrapper that loads the .slint files through the interpreter at
     // runtime and reloads them on save, instead of compiling the generated Rust. A markup edit needs no rebuild.
     // The interpreter reads the experimental features from the environment, not from slint-project.json, so the
@@ -55,7 +62,7 @@ pub fn run(args: &[&str]) -> ExitCode {
         .arg("slint/live-preview")
         .arg("--target-dir")
         .arg(dev_target_dir())
-        .args(rest);
+        .args(args);
     println!("==> running {package}");
     match cmd.status() {
         Ok(status) if status.success() => ExitCode::SUCCESS,

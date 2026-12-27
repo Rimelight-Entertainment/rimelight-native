@@ -1,119 +1,95 @@
 [workspace]
 resolver = "3"
 members = [
-    # Apps
-    "apps/rimelight-media/apps/*",
-    "apps/rimelight-media/crates/*",
-    "apps/rimelight-space/apps/*",
-    "apps/rimelight-space/areas/*",
-    "apps/rimelight-space/backend/*",
-    "apps/rimelight-space/crates/*",
     "xtask",
-    "apps/rimelight-personal/apps/*",
-    "apps/rimelight-personal/crates/core",
-    "apps/rimelight-personal/crates/personal_nav",
-    "apps/rimelight-personal/crates/rimelight_personal_ui_slint",
-    "apps/rimelight-personal/crates/features/*",
-    "apps/rimelight-companion/apps/*",
-    "apps/rimelight-companion/crates/*",
-
-    # Packages
-    "packages/ui/*",
-    "packages/media/rimelight_media",
-    "packages/media/rimelight_picture",
-    "packages/media/rimelight_sound",
-    "packages/rimelight_content",
-    "packages/rimelight_editor",
-    "packages/rimelight_keymap",
-    "packages/mail_ui",
-    "packages/drive_ui",
-    "packages/audit_ui",
-    "packages/tasks_ui",
-    "packages/notebook_ui",
-    "packages/rimelight_platform",
-    "packages/route_map",
-    "packages/rimelight_update",
-    "packages/rimelight_update_slint",
-    "packages/rimelight_build",
-    "packages/gallery",
-    "packages/game_content",
-    "packages/gtc",
-    "packages/canvas_ui",
-    "packages/canvas_model",
-    "packages/ui_check",
+    "apps/*/platforms/*",
+    "apps/*/crates/*",
+    "crates/*",
 ]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.100.0"
+rust-version = "1.101.0"
 license = "MIT"
 publish = false
 repository = "https://github.com/Rimelight-Entertainment/rimelight-native"
 
 [workspace.dependencies]
+# Third party
+ehttp = "0.7.3"
+i-slint-backend-testing = "=1.19.1"
+image = { version = "0.25", default-features = false, features = ["png"] }
+rimelight_design = { git = "https://github.com/Rimelight-Entertainment/rimelight.git", rev = "641c9c01e6154653b1c9f0da1179e704abc63790" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
 slint = "=1.19.1"
 slint-build = "=1.19.1"
 slint-interpreter = "=1.19.1"
-i-slint-backend-testing = "=1.19.1"
-image = { version = "0.25", default-features = false, features = ["png"] }
-ehttp = "0.7.3"
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
 
-# Shared packages
-rimelight_design = { git = "https://github.com/Rimelight-Entertainment/rimelight.git", rev = "641c9c01e6154653b1c9f0da1179e704abc63790" }
-rimelight_content       = { path = "packages/rimelight_content" }
-rimelight_editor        = { path = "packages/rimelight_editor" }
-rimelight_keymap        = { path = "packages/rimelight_keymap" }
-mail_ui                 = { path = "packages/mail_ui" }
-audit_ui                = { path = "packages/audit_ui" }
-drive_ui                = { path = "packages/drive_ui" }
-tasks_ui                = { path = "packages/tasks_ui" }
-notebook_ui             = { path = "packages/notebook_ui" }
-rimelight_media         = { path = "packages/media/rimelight_media" }
-rimelight_picture       = { path = "packages/media/rimelight_picture" }
-rimelight_platform      = { path = "packages/rimelight_platform" }
-rimelight_shell         = { path = "packages/ui/rimelight_shell" }
-rimelight_sound         = { path = "packages/media/rimelight_sound" }
-rimelight_ui            = { path = "packages/ui/rimelight_ui" }
-rimelight_ui_kit        = { path = "packages/ui/rimelight_ui_kit" }
-rimelight_update        = { path = "packages/rimelight_update" }
-rimelight_update_slint  = { path = "packages/rimelight_update_slint" }
-rimelight_build         = { path = "packages/rimelight_build" }
-game_content            = { path = "packages/game_content" }
-rimelight_gallery       = { path = "packages/gallery" }
+# Shared
+audit_ui                = { path = "crates/audit_ui" }
+canvas_model            = { path = "crates/canvas_model" }
+canvas_ui               = { path = "crates/canvas_ui" }
+drive_ui                = { path = "crates/drive_ui" }
+game_content            = { path = "crates/game_content" }
+mail_ui                 = { path = "crates/mail_ui" }
+notebook_ui             = { path = "crates/notebook_ui" }
+rimelight_build         = { path = "crates/rimelight_build" }
+rimelight_content       = { path = "crates/rimelight_content" }
+rimelight_editor        = { path = "crates/rimelight_editor" }
+rimelight_gallery       = { path = "crates/gallery" }
+rimelight_keymap        = { path = "crates/rimelight_keymap" }
+rimelight_media         = { path = "crates/rimelight_media" }
+rimelight_picture       = { path = "crates/rimelight_picture" }
+rimelight_platform      = { path = "crates/rimelight_platform" }
+rimelight_shell         = { path = "crates/rimelight_shell" }
+rimelight_sound         = { path = "crates/rimelight_sound" }
+rimelight_ui            = { path = "crates/rimelight_ui" }
+rimelight_ui_kit        = { path = "crates/rimelight_ui_kit" }
+rimelight_ui_test_slint = { path = "crates/rimelight_ui_test_slint" }
+rimelight_update        = { path = "crates/rimelight_update" }
+rimelight_update_slint  = { path = "crates/rimelight_update_slint" }
+tasks_ui                = { path = "crates/tasks_ui" }
 
-# Rimelight Space
-canvas_ui          = { path = "packages/canvas_ui" }
-canvas_model       = { path = "packages/canvas_model" }
-space_client       = { path = "apps/rimelight-space/crates/space_client" }
-space_nav          = { path = "apps/rimelight-space/crates/space_nav" }
-space_ui           = { path = "apps/rimelight-space/crates/space_ui" }
+# Space
+space_area_admin      = { path = "apps/rimelight-space/crates/area_admin" }
+space_area_company    = { path = "apps/rimelight-space/crates/area_company" }
+space_area_content    = { path = "apps/rimelight-space/crates/area_content" }
+space_area_home       = { path = "apps/rimelight-space/crates/area_home" }
+space_area_management = { path = "apps/rimelight-space/crates/area_management" }
+space_area_projects   = { path = "apps/rimelight-space/crates/area_projects" }
+space_client          = { path = "apps/rimelight-space/crates/space_client" }
+space_nav             = { path = "apps/rimelight-space/crates/space_nav" }
+space_page_kit        = { path = "apps/rimelight-space/crates/space_page_kit" }
+space_proto           = { path = "apps/rimelight-space/crates/space_proto" }
+space_ui              = { path = "apps/rimelight-space/crates/space_ui" }
+space_ui_slint        = { path = "apps/rimelight-space/crates/space_ui_slint" }
+space_ui_test_slint   = { path = "apps/rimelight-space/crates/space_ui_test_slint" }
 
-# Rimelight Media
-media_nav          = { path = "apps/rimelight-media/crates/media_nav" }
+# Media
+media_nav = { path = "apps/rimelight-media/crates/media_nav" }
 
-# Rimelight Companion
-companion_core     = { path = "apps/rimelight-companion/crates/companion_core" }
-companion_nav      = { path = "apps/rimelight-companion/crates/companion_nav" }
-companion_ui       = { path = "apps/rimelight-companion/crates/companion_ui" }
+# Companion
+companion_core          = { path = "apps/rimelight-companion/crates/companion_core" }
+companion_nav           = { path = "apps/rimelight-companion/crates/companion_nav" }
 companion_overlay_slint = { path = "apps/rimelight-companion/crates/companion_overlay_slint" }
-companion_ui_slint = { path = "apps/rimelight-companion/crates/companion_ui_slint" }
+companion_ui            = { path = "apps/rimelight-companion/crates/companion_ui" }
+companion_ui_slint      = { path = "apps/rimelight-companion/crates/companion_ui_slint" }
 
-# Rimelight Personal
-rimelight_personal_core              = { path = "apps/rimelight-personal/crates/core" }
-personal_nav               = { path = "apps/rimelight-personal/crates/personal_nav" }
-rimelight_personal_ui_slint          = { path = "apps/rimelight-personal/crates/rimelight_personal_ui_slint" }
-rimelight_personal_feature_overview  = { path = "apps/rimelight-personal/crates/features/overview" }
-rimelight_personal_feature_habits    = { path = "apps/rimelight-personal/crates/features/habits" }
-rimelight_personal_feature_watchlist = { path = "apps/rimelight-personal/crates/features/watchlist" }
-rimelight_personal_feature_music     = { path = "apps/rimelight-personal/crates/features/music" }
-rimelight_personal_feature_projects  = { path = "apps/rimelight-personal/crates/features/projects" }
-rimelight_personal_feature_finances  = { path = "apps/rimelight-personal/crates/features/finances" }
-rimelight_personal_feature_housing   = { path = "apps/rimelight-personal/crates/features/housing" }
-rimelight_personal_feature_health    = { path = "apps/rimelight-personal/crates/features/health" }
-rimelight_personal_feature_storage   = { path = "apps/rimelight-personal/crates/features/storage" }
+# Personal
+personal_core      = { path = "apps/rimelight-personal/crates/personal_core" }
+personal_finances  = { path = "apps/rimelight-personal/crates/feature_finances" }
+personal_habits    = { path = "apps/rimelight-personal/crates/feature_habits" }
+personal_health    = { path = "apps/rimelight-personal/crates/feature_health" }
+personal_housing   = { path = "apps/rimelight-personal/crates/feature_housing" }
+personal_music     = { path = "apps/rimelight-personal/crates/feature_music" }
+personal_nav       = { path = "apps/rimelight-personal/crates/personal_nav" }
+personal_overview  = { path = "apps/rimelight-personal/crates/feature_overview" }
+personal_projects  = { path = "apps/rimelight-personal/crates/feature_projects" }
+personal_storage   = { path = "apps/rimelight-personal/crates/feature_storage" }
+personal_ui_slint  = { path = "apps/rimelight-personal/crates/personal_ui_slint" }
+personal_watchlist = { path = "apps/rimelight-personal/crates/feature_watchlist" }
 
 [workspace.metadata.ffmpeg]
 release = "ffmpeg-n9.0.2-r1-repack"
@@ -121,11 +97,7 @@ asset = "rimelight-ffmpeg-n9.0.2-r1-repack-win64-lgpl-shared.zip"
 sha256 = "68cb8ecea2b43ef215163b0cd780701656d5343acdf7b2143f4b503b6f5a99fb"
 
 [workspace.lints.rust]
-future_incompatible = { level = "deny", priority = -1 }
 unsafe_code = "deny"
-
-[workspace.lints.clippy]
-all = { level = "warn", priority = -1 }
 
 [patch.crates-io]
 ffmpeg-sys-next = { path = "vendor/ffmpeg-sys-next" }
@@ -134,7 +106,6 @@ ffmpeg-sys-next = { path = "vendor/ffmpeg-sys-next" }
 debug = "line-tables-only"
 
 [profile.dev.package."*"]
-opt-level = 1
 debug = false
 
 [profile.dev.build-override]

@@ -36,9 +36,9 @@ jobs:
         run: |
           $tag = "${{ github.ref_name }}" -replace '^personal-v', ''
           # Personal has its own version in its desktop crate's Cargo.toml.
-          $cargo = Get-Content apps/rimelight-personal/apps/desktop/Cargo.toml -Raw
+          $cargo = Get-Content apps/rimelight-personal/platforms/desktop/Cargo.toml -Raw
           if ($cargo -notmatch "(?m)^version\s*=\s*`"$([regex]::Escape($tag))`"") {
-            throw "the tag $tag does not match the version in apps/rimelight-personal/apps/desktop/Cargo.toml"
+            throw "the tag $tag does not match the version in apps/rimelight-personal/platforms/desktop/Cargo.toml"
           }
       - name: Fetch FFmpeg (the app loads its DLLs for Storage previews)
         run: cargo xtask ffmpeg

@@ -14,7 +14,7 @@ apps/
   rimelight-space/      ← Space: company ERP workstation (people, projects, CMS, canvases)
   rimelight-personal/   ← Personal: todos, notes, notebooks, habits, finances, health… (focus is a floating widget)
   rimelight-companion/  ← Companion: the player's app for Grand Tale (database, search, patch notes)
-packages/
+crates/                 ← Rust shared between the products
   canvas_ui/            ← Canvas page, pop-out and lists (Slint markup + glue)
   canvas_model/         ← Canvas data model
   tasks_ui/             ← Todos page (shared by Space and Personal)
@@ -31,6 +31,8 @@ packages/
   rimelight_editor/     ← Block editor controller + markup
   gallery/              ← Component story gallery runner
   ui_check/             ← Slint compile-check harness
+packages/               ← TypeScript only: the audit, drive and mail backend modules
+samples/                ← Media files the decoder tests read
 vendor/
   ffmpeg-sys-next/      ← FFmpeg bindings (checked in; no clang/headers needed)
 xtask/
@@ -38,7 +40,7 @@ xtask/
 
 ### Prerequisites
 
-- **Rust:** `v1.100.1`
+- **Rust:** `v1.101.0`
 
 Turn on the repo's pre-commit hook once per clone. It runs `cargo fmt --check` and clippy (`-D warnings`) on staged Rust and Slint changes:
 

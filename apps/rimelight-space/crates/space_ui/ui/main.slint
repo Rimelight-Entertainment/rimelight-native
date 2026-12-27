@@ -38,8 +38,7 @@ export { Icons } from "@rimelight_design/generated/icons.slint";
 export { IconOption } from "@rimelight_design/generated/icons.slint";
 // AboutModal is not exported here: Slint generates Rust code only for exported Windows. The shell reaches it
 // through `import { AboutModal } from "@rimelight_shell/about.slint";` in its own markup.
-// The component gallery now lives in rimelight-rs (`rimelight_gallery`, apps/gallery). It is not compiled here. Space's
-// own stories are in `ui/stories/` (stories.txt and stories.slint), which `space_gallery` passes to the shared gallery.
+// The component gallery is crates/gallery (`cargo xtask gallery`). It is not compiled here.
 // Select (S6): the Rust side wires the SelectNav search callbacks of every window that uses Select (rimelight-rs `crates/rimelight_ui_kit/src/select.rs`, wired by `glue::select`).
 export { SelectNav } from "@rimelight_ui/components/select.slint";
 export { SelectItem } from "@rimelight_design/generated/structs.slint";
@@ -57,7 +56,7 @@ export { JobItem } from "@rimelight_shell/components/status-bar.slint";
 export { ConnectionState } from "@rimelight_shell/components/connection-state.slint";
 // Sign-in screen (SA.4): the phase enum the shell and the desktop session driver set (src/slint_ui/session.rs).
 export { SessionPhase } from "@rimelight_shell/components/sign-in-screen.slint";
-// Page data (SP.3b): the load state every API-backed page sets, and Company > Employees' row struct (crates/areas/company/src/employees.rs).
+// Page data (SP.3b): the load state every API-backed page sets, and Company > Employees' row struct (crates/area_company/src/employees.rs).
 export { EmployeeRow, EmployeesTable } from "@space_area_company/employees.slint";
 // Projects > Issues (S1.3): the issue list's row struct (src/pages/projects/issues.rs).
 
@@ -67,14 +66,14 @@ export { OverviewCountRow, OverviewAreaRow } from "@space_area_projects/overview
 // Projects > New issue (S1.5c): the similar issue row (src/pages/projects/new_issue.rs).
 // Projects > Issue (S1.3, part 3): the issue page's view, its rows and its comment row (src/pages/projects/issue.rs).
 export { IssueDetailView, IssueRef, LinkRow, CommentRow } from "@space_area_projects/issue.slint";
-// Profile (SP.3c): the profile's view and form structs (crates/areas/company/src/profile.rs).
+// Profile (SP.3c): the profile's view and form structs (crates/area_company/src/profile.rs).
 export { PersonLink, ProfileView, ProfileDraft } from "@space_area_company/profile.slint";
 // Company > Teams (SP.3d): the team row and org chart row structs, the team's view, and the department rows and view.
 export { TeamRow, TeamsTable } from "@space_area_company/teams.slint";
 export { TeamView } from "@space_area_company/team.slint";
 export { DeptView, DeptsTable } from "@space_area_company/departments.slint";
 export { LocationsState } from "@space_area_company/locations.slint";
-// Canvas (CV.6, decision 0045): the canvas page's view struct, guide and palette, and its state (packages/canvas_ui/), and the
+// Canvas (CV.6, decision 0045): the canvas page's view struct, guide and palette, and its state (crates/canvas_ui/), and the
 // canvases list's row struct and state.
 export { CanvasItemView, CanvasGuide, CanvasPalette, CanvasState, CanvasMenuPanel, CanvasMenuRow } from "@canvas_ui/canvas.slint";
 export { CanvasPeer, CanvasPeerBox, CanvasHierarchyRow, CanvasAssetRow, CanvasWindowItem, CanvasVideoControl } from "@canvas_ui/canvas-types.slint";
@@ -90,13 +89,13 @@ export { AdminRolesState } from "@space_area_admin/roles.slint";
 export { AreaRow, TypeRow, AdminTypesTagsState } from "@space_area_admin/types-tags.slint";
 // Admin > Mail domains and routing (`/admin/mail`): the inbox and alias rows, the team checkboxes and the state.
 export { AdminMailTeamPick, AdminMailState } from "@space_area_admin/mail.slint";
-// Home > Mail (`/mail`): the shared Mail page (packages/mail_ui). Its rows and state are wired by `wire_mail!` (space_area_home).
+// Home > Mail (`/mail`): the shared Mail page (crates/mail_ui). Its rows and state are wired by `wire_mail!` (space_area_home).
 export { MailState, MailInboxRow, MailFolderRow, MailThreadRow, MailAttachmentRow, MailMessageRow, MailComposeData, MailLabelRow, MailContactRow, MailInviteData, MailEventDraft } from "@mail_ui/mail.slint";
 // Assets (`/home/assets`, `/p/:key/assets`, `/company/assets`): the shared drive page's state (drive-page.slint) and the row
-// structs and enum it fills (packages/drive_ui). Its window glue is src/slint_ui/drive_page.rs.
+// structs and enum it fills (crates/drive_ui). Its window glue is src/slint_ui/drive_page.rs.
 export { AssetsState } from "drive-page.slint";
 // Admin pages (Admin > Security > Audit log; Admin > Content > Asset tags, Asset roles, Asset access): their state and the rows
-// the shared drive admin editors and the audit log take (packages/drive_ui/ui/admin.slint, packages/audit_ui/ui/audit.slint).
+// the shared drive admin editors and the audit log take (crates/drive_ui/ui/admin.slint, crates/audit_ui/ui/audit.slint).
 // Their window glue is wire_admin in src/slint_ui/drive_page.rs.
 export { AdminPagesState } from "drive-page.slint";
 export { DriveTagItem, DriveRoleItem, DrivePermissionItem, DriveAssignmentItem } from "@drive_ui/admin.slint";
@@ -104,7 +103,7 @@ export { AuditPanel, AuditRowItem, AuditEventItem, AuditBucketItem, AuditRetenti
 export { DrivePendingKind, DriveFolderItem, DriveFileItem, DriveCrumb, DriveTagOption, DriveRefItem, DriveUploadItem, DriveTargetOption, TransfersState } from "@drive_ui/drive.slint";
 // Home > Tasks (`/home/tasks`): the Tasks page state and row structs. Its window glue is `wire_tasks!` (space_ui_slint).
 export { TodosState, TodoRow, TodoTab } from "@tasks_ui/todos.slint";
-// Home > Notebook (`/home/notebook`, `/home/notebook/:id`): the shared Notes and Notebooks pages (packages/notebook_ui). Their
+// Home > Notebook (`/home/notebook`, `/home/notebook/:id`): the shared Notes and Notebooks pages (crates/notebook_ui). Their
 // state, row structs and the Notebook tab state are wired by `wire_notes!` and `wire_notebooks!` (space_ui_slint).
 export { NotesState, NoteCard } from "@notebook_ui/notes.slint";
 export { NotebooksState, NotebookEntryRow, NotebookRouteState } from "@notebook_ui/notebooks.slint";
@@ -123,7 +122,7 @@ export { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated
 export { ColorHex } from "@rimelight_ui/components/color-picker.slint";
 // Action components (S3) are not exported here: Slint generates Rust only for exported Windows.
 // Feature markup imports them from "ui/components/*.slint"; the S3 tests import them into their own test window.
-// App shell (S9.4): the window apps/desktop opens. Its Rust side is src/slint_ui/app_shell.rs.
+// App shell (S9.4): the window platforms/desktop opens. Its Rust side is src/slint_ui/app_shell.rs.
 export { AppWindow } from "app.slint";
 // The shell's state and the window's (app_shell.rs fills them and answers their callbacks).
 export { Shell, ShellProbe, TileGroup, TileHandle, NotificationRow } from "@rimelight_shell/app-shell.slint";

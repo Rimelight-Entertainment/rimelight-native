@@ -8,8 +8,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use companion_core::Language;
-use companion_nav::{Area, Route, selected_row, side_bar};
 use companion_core::store::{SERVER, SERVER_ENV, Settings, Store as ContentStore};
+use companion_nav::{Area, Route, selected_row, side_bar};
 use rimelight_shell::desk::{PageHeader, SAVE_DELAY};
 use rimelight_shell::routes::{self, Routes};
 use rimelight_shell::tabs::action;

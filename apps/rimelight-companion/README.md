@@ -99,7 +99,7 @@ The two window crates have no tests. Compiling the main window takes most of the
 
 Windows only, packed with Velopack. To release:
 
-1. Raise `version` in `apps/desktop/Cargo.toml`.
+1. Raise `version` in `platforms/desktop/Cargo.toml`.
 2. Push the tag `companion-v<version>`.
 
 `release-companion.yml` packs it (`cargo xtask pack companion`), uploads it to `companion/releases/win`, and attaches the installer to a GitHub release. Installed copies look for a new version at the start, every half hour, and from About.

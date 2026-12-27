@@ -3,8 +3,8 @@
 
 use std::cell::RefCell;
 
-use companion_nav::{Route, kind_icon};
 use companion_core::pack::{Page, markdown};
+use companion_nav::{Route, kind_icon};
 use companion_overlay_slint::{Lookup, LookupFact, LookupPage, LookupRow, LookupWindow};
 use global_hotkey::hotkey::HotKey;
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};

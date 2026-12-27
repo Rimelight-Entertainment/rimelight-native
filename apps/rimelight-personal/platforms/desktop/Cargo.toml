@@ -1,0 +1,44 @@
+[package]
+name = "personal_desktop"
+version = "0.1.17"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "personal_desktop"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+# The app shell (Slint, sign-in, feature pages) and the route manifest for the --route check.
+personal_ui_slint.workspace = true
+personal_nav.workspace = true
+personal_core.workspace = true
+rimelight_ui_kit.workspace = true
+# The canvas (crates/canvas_ui): its pop-out window's platform hooks, installed in src/main.rs.
+canvas_ui.workspace = true
+
+# The canvas pop-out window (CV.12, src/popout.rs): winit window calls and the click-through hotkey (Ctrl+Alt+Shift+M). Desktop
+# targets only, as Rimelight Space's desktop app. rimelight_platform draws the windows' own frames, and has the log file.
+[target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
+slint = { workspace = true, features = ["unstable-winit-030"] }
+global-hotkey = "0.7"
+rimelight_platform.workspace = true
+
+# Windows only: the installed-copy update gate (rimelight_update), and the shared update window (rimelight_update_slint).
+# The same pins as rimelight-space's desktop app.
+[target.'cfg(windows)'.dependencies]
+rimelight_update.workspace = true
+rimelight_update_slint.workspace = true
+slint.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
+rimelight_design.workspace = true
+rimelight_ui.workspace = true
+rimelight_shell.workspace = true
+rimelight_build.workspace = true

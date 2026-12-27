@@ -6,11 +6,9 @@ use std::rc::Rc;
 
 use companion_core::Language;
 use companion_core::decks::Shelf;
-use companion_core::hero_builds::{
-    Ability, BASICS, Category, Crusade, Hero, HeroBuild, Slot,
-};
-use companion_nav::Route;
+use companion_core::hero_builds::{Ability, BASICS, Category, Crusade, Hero, HeroBuild, Slot};
 use companion_core::store::Content;
+use companion_nav::Route;
 use rimelight_ui_kit::toast::{Tone, announce};
 use slint::{ComponentHandle as _, SharedString};
 
@@ -153,7 +151,9 @@ pub fn start(ui: &AppWindow, folder: &Path, renamed: impl Fn() + 'static) {
         let slot = usize::try_from(slot).unwrap_or_default();
         let category = usize::try_from(category).ok();
         if let Some(category) = category.and_then(|c| Category::ALL.get(c)) {
-            set(&route, &|build| build.set_modifier(slot, *category, &modifier));
+            set(&route, &|build| {
+                build.set_modifier(slot, *category, &modifier)
+            });
         }
     });
 
@@ -315,7 +315,11 @@ fn picks(crusade: &Crusade, language: Language, hero: &Hero, build: &HeroBuild) 
         })
         .collect();
     let ultimate = language.pick("Ultimate ability", "Habilidade suprema");
-    out.push(view(ultimate.to_owned(), Slot::Ultimate, build.ultimate.as_ref()));
+    out.push(view(
+        ultimate.to_owned(),
+        Slot::Ultimate,
+        build.ultimate.as_ref(),
+    ));
     let taler = language.pick("Taler ability", "Habilidade Taler");
     out.push(view(taler.to_owned(), Slot::Taler, build.taler.as_ref()));
     out

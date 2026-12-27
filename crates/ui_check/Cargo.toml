@@ -1,0 +1,27 @@
+[package]
+name = "rimelight_ui_check"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Compile check for the rimelight_ui component library and the rimelight_shell markup. Not shipped."
+
+# An app crate: the only crate that compiles Slint for rimelight_ui (AGENTS.md, layering 1). It is a library so the
+# headless test can reach CheckWindow.
+[lints]
+workspace = true
+
+[dependencies]
+slint.workspace = true
+# The utility rule calls the resolver's own classifier (ui::check_token), so it cannot drift from the resolver.
+rimelight_ui_kit.workspace = true
+
+# build.rs runs on the host and reads the library folders, so the markup libraries are build dependencies.
+[build-dependencies]
+slint-build.workspace = true
+rimelight_ui.workspace = true
+rimelight_shell.workspace = true
+rimelight_design.workspace = true
+
+[dev-dependencies]
+i-slint-backend-testing = { workspace = true, features = ["renderer-software"] }

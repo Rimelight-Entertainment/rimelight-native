@@ -11,7 +11,7 @@ Only this crate depends on `slint`. Feature code, `apps/` and the other crates i
 - `ui/` Slint markup. `ui/main.slint` is the entry point and exports the shared tokens and the Rust-facing structs. `ui/components/` holds the Space-only components (shell, app pieces, see Components below). The shared components, icons and typography come from `@rimelight_ui` (rimelight-rs).
 - `src/theme.rs`, `src/motion.rs`, `src/icon.rs`: theme modes, motion and icon rules, plain Rust.
 - `src/slint_ui/`: the Slint side in Rust: `glue.rs` wires the shared rules of `rimelight_ui_kit` (toast, select, menu, color, theme) to the generated types, the shell models (rail, sidebar, tabs, split, palette), and the app shell.
-- `tests/`: Slint interaction tests. The component gallery is the shared `rimelight_gallery` (rimelight-rs `apps/gallery`); Space's own stories and the whole-shell capture run in `apps/gallery` as `space_gallery` (see `apps/gallery/README.md`).
+- `tests/`: Slint interaction tests. The component gallery is the shared `rimelight_gallery` (`cargo xtask gallery`).
 
 ## Tokens and themes
 
@@ -36,7 +36,7 @@ Space keeps these pieces until ST2.4 and ST2.5 move them (the shell, the app glu
 - Shell, in rimelight-rs `crates/rimelight_shell` since ST2.5a (`@rimelight_shell/components/...`): `rail`, `sidebar`, `tab-bar`, `split-pane`, `status-bar`, `command-palette`, `more-drawer`, `quick-action`, `connection-state`, `shortcuts-dialog`, and `about.slint`.
 - Still in Space (`ui/components/`): `issue-card`, `kanban-board`, `kanban-column`. The account menu and sign-in screen moved to `rimelight_shell` (ST2.5b). In `ui/`: `app.slint` and `main.slint`.
 - Space's own work surfaces (`ui/components/`): `issue-card`, `kanban-board` and `kanban-column`.
-- Area pages live in the `areas/*` crates (`space_area_*`). Space's app stories for the shared gallery are in `ui/stories/` (`stories.txt` and `stories.slint`, the `AppStories` component). The gallery window and the design system's stories are in rimelight-rs, not here.
+- Area pages live in the `crates/area_*` crates (`space_area_*`).
 
 The tests of the shared components moved to rimelight-rs in ST2.7: `crates/rimelight_ui/tests/ui/` (26 modules, with their markup in `tests/ui/markup/`). The decision table is `rimelight-rs/docs/st2.7-tests.md`. The tests that remain in `tests/ui/` cover Space's own surfaces, and their markup is in `tests/ui/markup/` (`profile`, `more_drawer`, `rail_badge`, `shell_1` to `shell_3`, `shell_chrome`, `sign_in`, `status_bar`, `date_b6`).
 

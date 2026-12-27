@@ -34,7 +34,7 @@ pub mod session_driver;
 // Chat sidebar tree (SF.4 scaffold): the Teams-style rows of the Chat area, mock data and collapse state.
 pub mod chat_sidebar;
 
-// App shell (S9.4): the window apps/desktop opens, its pages and wiring (src/slint_ui/app_shell.rs).
+// App shell (S9.4): the window platforms/desktop opens, its pages and wiring (src/slint_ui/app_shell.rs).
 pub mod app_shell;
 
 // Attachment previews for Home > Mail (src/slint_ui/attachment_preview.rs). Desktop only: the player is not on web or Android.
@@ -46,7 +46,7 @@ pub mod workspace;
 
 // Back and forward history of one page tab (planned feature A): the route rules over the shared History (src/slint_ui/history.rs).
 pub mod history;
-// Assets: the shared drive page (packages/drive_ui) for Home > Personal, a project and Company > Information (src/slint_ui/drive_page.rs).
+// Assets: the shared drive page (crates/drive_ui) for Home > Personal, a project and Company > Information (src/slint_ui/drive_page.rs).
 pub mod drive_page;
 
 // Space routes for the shared shell models (ST2.5b): the rail areas, Home and the page titles (src/slint_ui/routes.rs).

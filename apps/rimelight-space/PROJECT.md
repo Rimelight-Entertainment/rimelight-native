@@ -821,7 +821,7 @@ These must be added together to `MAPPING.md`, both registries, both mappings, fi
 | `apps/rimelight-companion/crates/companion_core` | The public pack, its cache on disk, search, patch notes, and later builds, share codes and planner logic. No Slint, FFmpeg or app crate |
 | `apps/rimelight-companion/crates/companion_ui` | The pages of the window and their glue |
 | `apps/rimelight-companion/crates/companion_ui_slint` | Compiles that window, apart from the rest, so that a change in the glue doesn't build it again. Its translations are here |
-| `apps/rimelight-companion/apps/desktop` | The Windows app, a thin entry |
+| `apps/rimelight-companion/platforms/desktop` | The Windows app, a thin entry |
 
 - The website's pages are Solid (D6). The formulas of the game (stats, needed by the Crusade planner) come from the same core as WebAssembly, in an npm package `@rimelight/game-core`, built and published from a local command. The few rules of decks and guides (counting, share codes, taking over changes, text to blocks) are written again in TypeScript in the website's `src/content/decks.ts` and `guides.ts`, since they are small and need no exact maths. One share code is fixed in the tests of both, so the two can't drift apart.
 - **The public pack is all the app needs to show the game.** Besides the values, it has every public page as the wiki shows it, in each language. The app downloads it once per release (`GET /v1/game/<title>/pack`, with its ETag), keeps it on disk, and searches it itself. It works without a connection from then on, except for pictures it hasn't shown before.
@@ -1149,7 +1149,7 @@ Still to do, with the cutover of P1 and P4: apply `20261224172906_game_emergency
 
 The website and the Windows app launch together (D6), after step 5.
 
-**Installer and updates (Windows).** Packed with Velopack and served from the site's bucket, like the other apps. To release one, raise `version` in `apps/rimelight-companion/apps/desktop/Cargo.toml` and push the tag `companion-v<version>`: `release-companion.yml` packs it (`cargo xtask pack companion`), uploads it to `companion/releases/win`, and attaches the installer to a GitHub release. The installed app reads `rimelight.com/v1/apps/companion/releases/win`. It opens at once, because it has to work without a connection, and looks for a new version at the start, every half hour, and from About. A notice offers to restart; otherwise the version is installed when the app closes. `RIMELIGHT_COMPANION_UPDATE_URL` names another feed, to try a release.
+**Installer and updates (Windows).** Packed with Velopack and served from the site's bucket, like the other apps. To release one, raise `version` in `apps/rimelight-companion/platforms/desktop/Cargo.toml` and push the tag `companion-v<version>`: `release-companion.yml` packs it (`cargo xtask pack companion`), uploads it to `companion/releases/win`, and attaches the installer to a GitHub release. The installed app reads `rimelight.com/v1/apps/companion/releases/win`. It opens at once, because it has to work without a connection, and looks for a new version at the start, every half hour, and from About. A notice offers to restart; otherwise the version is installed when the app closes. `RIMELIGHT_COMPANION_UPDATE_URL` names another feed, to try a release.
 
 Until the live database is back, the app has nothing public to read there. To run it against the local copy, set `RIMELIGHT_COMPANION_SERVER` to its address, then `cargo xtask dev companion`.
 

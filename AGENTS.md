@@ -14,13 +14,14 @@ cargo run -p rimelight_gallery   # Design system component gallery
 
 ## Layout
 
-- `apps/` — Desktop/web/mobile applications (`rimelight-media`, `rimelight-space`, `rimelight-personal`, `rimelight-companion`)
-- `packages/` — Shared Rust/Slint libraries (`rimelight_ui`, `rimelight_media`, `rimelight_platform`, etc.)
+- `apps/` — One folder per product (`rimelight-media`, `rimelight-space`, `rimelight-personal`, `rimelight-companion`): programs in its `apps/`, its own code in its `crates/`
+- `crates/` — Shared Rust/Slint libraries (`rimelight_ui`, `rimelight_media`, `rimelight_platform`, etc.)
+- `packages/` — Shared TypeScript modules (`audit`, `drive`, `mail`)
 - `vendor/` — Vendored third-party crates (`ffmpeg-sys-next` with checked-in bindings)
 
 ## Scrolling
 
-- Use the shared `ScrollView` from `@rimelight_ui/components/scroll-area.slint` for every scroll area, never `ScrollView` from `std-widgets.slint` (its platform scrollbar breaks the one style; `packages/ui_check` enforces this).
+- Use the shared `ScrollView` from `@rimelight_ui/components/scroll-area.slint` for every scroll area, never `ScrollView` from `std-widgets.slint` (its platform scrollbar breaks the one style; `crates/ui_check` enforces this).
 
 ## Slint layout rules (recurring mistakes)
 
@@ -28,7 +29,7 @@ cargo run -p rimelight_gallery   # Design system component gallery
 - Don't use `width: parent.width` or `horizontal-stretch: 1` on a control that should hug its content (pickers, triggers, buttons). Fill only when the design asks for it.
 - A `HorizontalLayout` aligns children to their top edge. Don't mix labelled children (`Field` with a label) with unlabelled ones (a button) in one row. For repeated rows of inputs, put the labels once in a header row, give every cell the same height, and leave the cells unlabelled. Never label a control twice (a `Field` label plus the control's own `text`).
 - Don't size or position things inside a layout with `width: parent.width`. In a layout that creates binding loops; let the layout size the child.
-- Before hand-building a list, row actions, a form or a picker, look in `packages/ui/rimelight_ui/ui/components/` and at an app screen that already does it. Lists of records use `Table` (with `row-menu: true` for the ⋮ actions column; see `apps/rimelight-space/areas/content/ui/home.slint`), not hand-made `HorizontalLayout` rows with buttons. Forms in dialogs use `Dialog` and `Field`.
+- Before hand-building a list, row actions, a form or a picker, look in `crates/rimelight_ui/ui/components/` and at an app screen that already does it. Lists of records use `Table` (with `row-menu: true` for the ⋮ actions column; see `apps/rimelight-space/areas/content/ui/home.slint`), not hand-made `HorizontalLayout` rows with buttons. Forms in dialogs use `Dialog` and `Field`.
 - Slint has no forward references: a component must be defined above its first use in the same file.
 - A component can't handle a global's callback (`Global.cb => {}` inside a component is a parse error). Mirror a global property into a local one and use `changed`.
 - A property read from another component must be `in`, `out` or `in-out`.

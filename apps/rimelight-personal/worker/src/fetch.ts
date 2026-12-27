@@ -32,7 +32,7 @@ async function runJob(name: string, job: () => Promise<unknown>): Promise<void> 
 }
 
 /**
- * The one cron, every 15 minutes (`cloudflare.config.ts`, `wrangler.bundle.jsonc` and `crates/core/src/provision.rs`): the
+ * The one cron, every 15 minutes (`cloudflare.config.ts`, `wrangler.bundle.jsonc` and `crates/personal_core/src/provision.rs`): the
  * free plan allows 5 per account. Notifications run on every tick. At 03:00 UTC the trash clean-up and the mail sweep run
  * too, and at 03:30 the audit jobs (retention, archive, exports and alerts). Scheduled mail is sent by each inbox's alarm;
  * the sweep only catches a draft whose alarm was lost.

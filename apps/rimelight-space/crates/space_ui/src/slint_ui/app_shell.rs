@@ -1,4 +1,4 @@
-//! App shell wiring (S9.4; PLAN 6.1). The window `apps/desktop` opens: rail and sidebar from the
+//! App shell wiring (S9.4; PLAN 6.1). The window `platforms/desktop` opens: rail and sidebar from the
 //! `space_nav` manifest, a placeholder page per route, the shell screens (About, Report Issue, Settings), the command
 //! palette (Ctrl+K), the theme switch, the toast stack and the status bar. The markup is `ui/app.slint`; this module
 //! fills its models and answers its callbacks.

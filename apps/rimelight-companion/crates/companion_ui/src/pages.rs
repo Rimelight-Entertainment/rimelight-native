@@ -9,10 +9,10 @@ use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use companion_core::Language;
-use companion_nav::{Area, Route, kind_icon, side_bar};
 use companion_core::notes::{Change, Kind, Notes, Release, Verdict};
 use companion_core::pack::{Block, Library, Page, markdown, plain};
 use companion_core::store::{Content, Store, Update};
+use companion_nav::{Area, Route, kind_icon, side_bar};
 use slint::{ComponentHandle as _, Image, ModelRc, SharedString, StyledText, VecModel};
 
 use crate::generated::{

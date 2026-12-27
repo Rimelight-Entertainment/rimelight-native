@@ -1,0 +1,365 @@
+// The Habits page (ported from crates/app/src/habits.rs and the web HabitsTracker). It draws only.
+// Data comes in through the properties; every user action goes out through a `*-requested` callback. The Rust
+// controller (src/lib.rs of this crate) holds the state, and platforms/desktop/src/pages/habits.rs wires the two.
+// The text of each category's "New habit" field is kept here, in the repeated category row.
+// No colour, size, font or duration literal here: everything comes from Tokens, Type and the rimelight_ui components.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
+import { Empty } from "@rimelight_ui/components/empty.slint";
+import { Spinner } from "@rimelight_ui/components/spinner.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
+import { Confirm } from "@rimelight_ui/components/modal.slint";
+import { Heatmap } from "@rimelight_ui/components/heatmap.slint";
+import { HeatmapWeek } from "@rimelight_design/generated/structs.slint";
+
+// One year tab. `label` is the year as text.
+export struct HabitYearTab {
+    year: int,
+    label: string,
+    selected: bool,
+}
+
+// The day cell and the week row are the shared heatmap's structs. The names the Rust glue (src/pages/habits.rs) builds are
+// kept as aliases below.
+export { HeatmapDay, HeatmapWeek } from "@rimelight_design/generated/structs.slint";
+
+// One habit. The calendar line shows the streak badge (when current-streak > 0) and month-percent; the streaks view
+// shows the year figures, the two streaks and the year grid (`year-weeks`).
+export struct HabitRow {
+    id: string,
+    name: string,
+    weeks: [HeatmapWeek],
+    current-streak: int,
+    best-streak: int,
+    month-percent: int,
+    year-completed: int,
+    year-percent: int,
+    year-weeks: [HeatmapWeek],
+}
+
+export struct HabitCategoryRow {
+    id: string,
+    name: string,
+    habits: [HabitRow],
+}
+
+export component HabitsPage inherits VerticalLayout {
+    // Data in.
+    in property <[HabitYearTab]> years;
+    // The month list. Each value is the month number, 1 to 12.
+    in property <[SelectItem]> month-options;
+    // The selected month's number, as text.
+    in property <string> month;
+    // False when no year exists yet.
+    in property <bool> has-year;
+    // The selected year, as text (the streaks view's "in <year>" line).
+    in property <string> year-label;
+    // True in the streaks view, false in the calendar view.
+    in property <bool> streaks-mode;
+    in property <[HabitCategoryRow]> categories;
+    in property <bool> loading;
+    // Empty means no error.
+    in property <string> error;
+    // The category whose delete is waiting for confirmation. Empty means none.
+    in property <string> pending-delete;
+    // The year and category fields. Rust clears each one after the page accepts its input.
+    in-out property <string> new-year;
+    in-out property <string> new-category;
+
+    // Actions out.
+    callback year-requested(int);
+    callback month-requested(string);
+    callback streaks-mode-requested(bool);
+    callback add-year-requested(string);
+    callback add-category-requested(string);
+    callback delete-category-requested(string);
+    callback confirm-delete-category-requested();
+    callback cancel-delete-category-requested();
+    callback add-habit-requested(string, string);
+    callback delete-habit-requested(string, string);
+    callback toggle-day-requested(string, string, string);
+    callback dismiss-error-requested();
+
+    spacing: Tokens.space-3;
+
+    if root.loading : HorizontalLayout {
+        spacing: Tokens.space-2;
+        alignment: start;
+
+        Spinner {
+            size: Size.sm;
+        }
+        Text {
+            text: @tr("Loading…");
+            color: Tokens.text-muted;
+            font-family: Type.body.family;
+            font-size: Type.body.size;
+            font-weight: Type.body.weight;
+        }
+    }
+
+    if root.error != "" : Banner {
+        color: UiPalette.error;
+        title: @tr("Something went wrong");
+        dismissible: true;
+        dismiss => { root.dismiss-error-requested(); }
+        Text {
+            text: root.error;
+            wrap: word-wrap;
+        }
+    }
+
+    // The year tabs, then the field that adds a year.
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+        alignment: start;
+
+        for year in root.years : Button {
+            label: year.label;
+            variant: year.selected ? ButtonVariant.solid : ButtonVariant.outline; 
+            color: year.selected ? UiPalette.primary : UiPalette.neutral;
+            click => { root.year-requested(year.year); }}
+    }
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+
+        Input {
+            horizontal-stretch: 0;
+            placeholder: @tr("Year");
+            aria-label: @tr("Year");
+            value <=> root.new-year;
+        }
+        Button {
+            label: @tr("Add year");
+            click => { root.add-year-requested(root.new-year); }}
+    }
+
+    // The view toggle: the calendar, or the streaks and the 52-week grid.
+    if root.has-year : HorizontalLayout {
+        spacing: Tokens.space-2;
+        alignment: start;
+
+        Button {
+            label: @tr("Calendar");
+            variant: root.streaks-mode ? ButtonVariant.outline : ButtonVariant.solid; 
+            color: root.streaks-mode ? UiPalette.neutral : UiPalette.primary;
+            click => { root.streaks-mode-requested(false); }}
+        Button {
+            label: @tr("Streaks & heatmap");
+            variant: root.streaks-mode ? ButtonVariant.solid : ButtonVariant.outline; 
+            color: root.streaks-mode ? UiPalette.primary : UiPalette.neutral;
+            click => { root.streaks-mode-requested(true); }}
+    }
+
+    if !root.has-year : Empty {
+        title: @tr("No years yet.");
+        description: @tr("Add one to start tracking.");
+    }
+
+    // The month picker is for the calendar view only, as on the web.
+    if root.has-year && !root.streaks-mode : HorizontalLayout {
+        spacing: Tokens.space-2;
+        alignment: start;
+
+        Select {
+            value: root.month;
+            items: root.month-options;
+            aria-label: @tr("Month");
+            update-value(value) => { root.month-requested(value); }
+        }
+    }
+
+    // Builtin Flickable (not std-widgets' ScrollView, which feature markup cannot import): it scrolls when the
+    // categories overflow the height, as the Todos list does.
+    if root.has-year : Flickable {
+        vertical-stretch: 1;
+        content-height: list.preferred-height;
+
+        list := VerticalLayout {
+            width: parent.width;
+            spacing: Tokens.space-4;
+            alignment: start;
+
+            for cat in root.categories : VerticalLayout {
+                spacing: Tokens.space-2;
+                // The "New habit" text of this category.
+                property <string> habit-draft;
+
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    alignment: start;
+
+                    Text {
+                        text: cat.name + " (" + cat.habits.length + ")";
+                        color: Tokens.text-primary;
+                        font-family: Type.body-strong.family;
+                        font-size: Type.body-strong.size;
+                        font-weight: Type.body-strong.weight;
+                    }
+                    Button {
+                        label: @tr("Delete category");
+                        aria-label: @tr("Delete category {}", cat.name);
+                        variant: ButtonVariant.ghost;
+                        size: Size.sm;
+                        click => { root.delete-category-requested(cat.id); }}
+                }
+
+                for habit in cat.habits : VerticalLayout {
+                    spacing: Tokens.space-1;
+
+                    HorizontalLayout {
+                        spacing: Tokens.space-2;
+                        alignment: start;
+
+                        Text {
+                            text: habit.name;
+                            vertical-alignment: center;
+                            color: Tokens.text-primary;
+                            font-family: Type.body.family;
+                            font-size: Type.body.size;
+                            font-weight: Type.body.weight;
+                        }
+                        // The streak badge (calendar view, when the current streak is above zero).
+                        if !root.streaks-mode && habit.current-streak > 0 : Text {
+                            text: @tr("{}d", habit.current-streak);
+                            vertical-alignment: center;
+                            accessible-role: text;
+                            accessible-label: @tr("Current streak: {} days", habit.current-streak);
+                            color: Tokens.text-primary;
+                            font-family: Type.caption.family;
+                            font-size: Type.caption.size;
+                            font-weight: Type.body-strong.weight;
+                        }
+                        if !root.streaks-mode : Text {
+                            text: habit.month-percent + "%";
+                            vertical-alignment: center;
+                            color: Tokens.text-muted;
+                            font-family: Type.caption.family;
+                            font-size: Type.caption.size;
+                            font-weight: Type.caption.weight;
+                        }
+                        Button {
+                            label: @tr("Delete");
+                            aria-label: @tr("Delete {}", habit.name);
+                            variant: ButtonVariant.ghost;
+                            size: Size.sm;
+                            click => { root.delete-habit-requested(cat.id, habit.id); }}
+                    }
+
+                    // Calendar view: the month's day cells.
+                    if !root.streaks-mode : VerticalLayout {
+                        spacing: Tokens.space-1;
+
+                        for week in habit.weeks : HorizontalLayout {
+                            spacing: Tokens.space-1;
+                            alignment: start;
+
+                            for day in week.days : Button {
+                                label: day.label;
+                                aria-label: day.date;
+                                variant: day.done ? ButtonVariant.solid : ButtonVariant.outline; 
+                                color: day.done ? UiPalette.primary : UiPalette.neutral;
+                                size: Size.sm;
+                                click => { root.toggle-day-requested(cat.id, habit.id, day.date); }}
+                        }
+                    }
+
+                    // Streaks view: the streaks, the year totals and the 52-week grid.
+                    if root.streaks-mode : VerticalLayout {
+                        spacing: Tokens.space-2;
+
+                        Text {
+                            text: @tr("{} days completed in {} ({}% of year)", habit.year-completed, root.year-label, habit.year-percent);
+                            color: Tokens.text-muted;
+                            font-family: Type.caption.family;
+                            font-size: Type.caption.size;
+                            font-weight: Type.caption.weight;
+                        }
+                        HorizontalLayout {
+                            spacing: Tokens.space-2;
+                            alignment: start;
+
+                            Text {
+                                text: @tr("Current streak: {} days", habit.current-streak);
+                                color: Tokens.text-primary;
+                                font-family: Type.body-strong.family;
+                                font-size: Type.body-strong.size;
+                                font-weight: Type.body-strong.weight;
+                            }
+                            Text {
+                                text: @tr("Best streak: {} days", habit.best-streak);
+                                color: Tokens.text-primary;
+                                font-family: Type.body-strong.family;
+                                font-size: Type.body-strong.size;
+                                font-weight: Type.body-strong.weight;
+                            }
+                        }
+                        Heatmap {
+                            weeks: habit.year-weeks;
+                            picked(date) => { root.toggle-day-requested(cat.id, habit.id, date); }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+
+                    Input {
+                        placeholder: @tr("New habit");
+                        aria-label: @tr("New habit in {}", cat.name);
+                        value <=> habit-draft;
+                    }
+                    Button {
+                        label: @tr("Add habit");
+                        color: UiPalette.primary;
+                        // The draft is cleared on any non-blank click. The controller refuses a whitespace-only name.
+                        click => {
+                            if (habit-draft != "") {
+                                root.add-habit-requested(cat.id, habit-draft);
+                                habit-draft = "";
+                            }
+                        }}
+                }
+            }
+
+            if root.has-year : HorizontalLayout {
+                spacing: Tokens.space-2;
+
+                Input {
+                    placeholder: @tr("New category");
+                    aria-label: @tr("New category");
+                    value <=> root.new-category;
+                }
+                Button {
+                    label: @tr("Add category");
+                    color: UiPalette.primary;
+                    click => { root.add-category-requested(root.new-category); }}
+            }
+        }
+    }
+
+    // Category delete confirmation (the web's confirm: "Are you sure you want to delete this category and all its habits?").
+    confirm-dialog := Confirm {
+        title: @tr("Delete category");
+        description: @tr("Are you sure you want to delete this category and all its habits?");
+        action-label: @tr("Delete");
+        color: UiPalette.error;
+        confirm => { root.confirm-delete-category-requested(); }
+        cancel => { root.cancel-delete-category-requested(); }
+    }
+
+    changed pending-delete => {
+        if (root.pending-delete != "") {
+            confirm-dialog.show();
+        } else {
+            confirm-dialog.close();
+        }
+    }
+}

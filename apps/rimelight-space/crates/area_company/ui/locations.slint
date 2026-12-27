@@ -1,0 +1,280 @@
+// Company > Locations. The company's offices, sites and remote hubs as a table (name, kind, city, country, timezone). Everyone
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
+// can read the list. Admins also see New and can open a row to edit it, in a form dialog over the page; Delete there asks for
+// a confirmation first. The data and actions come from crates/area_company/src/locations.rs through the `LocationsState` global.
+// The page reports `opened` from its `init`, so the list loads whenever its route becomes active.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
+import { PageState } from "@rimelight_ui/components/page-state.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
+import { Modal, ModalHeader, ModalBody } from "@rimelight_ui/components/modal.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
+
+// The locations page's state, set by crates/area_company/src/locations.rs. `can-manage` is true for an admin: only then do New, the
+// row's edit and the form work. `selected` is
+// the id of the location in the form (empty for a new one). `form-open` shows the form dialog; the page and Rust set it, and
+// the dialog clears it when it closes. `confirming` shows the delete confirmation inside the form.
+export global LocationsState {
+    in-out property <PageLoadState> state: PageLoadState.loading;
+    in-out property <string> error;
+    in-out property <bool> can-manage: false;
+    in-out property <[TableColumn]> table-columns;
+    in-out property <[TableDataRow]> table-rows;
+    in-out property <string> selected;
+    in-out property <string> form-title;
+    in-out property <bool> form-open: false;
+    in-out property <bool> confirming: false;
+    in-out property <string> name;
+    in-out property <string> kind;
+    in-out property <[SelectItem]> kind-options;
+    in-out property <string> address;
+    in-out property <string> city;
+    in-out property <string> country;
+    in-out property <string> timezone;
+    in-out property <string> note;
+    in-out property <string> form-error;
+
+    callback opened();
+    callback retry();
+    callback pick(string);
+    callback new-item();
+    callback save();
+    callback delete-item();
+}
+
+export component LocationsPage inherits Rectangle {
+    // The window the form dialog covers (its popup is clipped to it). The shell passes its size.
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
+
+    vertical-stretch: 1;
+    init => {
+        LocationsState.opened();
+    }
+
+    // The dialog follows `form-open`. Cancel, Escape and the close control clear it here; Rust clears it after a save or delete.
+    property <bool> form-shown: LocationsState.form-open;
+    changed form-shown => {
+        LocationsState.confirming = false;
+        if (root.form-shown) {
+            dlg.show();
+        } else {
+            dlg.close();
+        }
+    }
+
+    VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        padding: Tokens.space-4;
+        spacing: Tokens.space-3;
+
+        // The title row, with New at its right end for an admin.
+        HorizontalLayout {
+            spacing: Tokens.space-2;
+            alignment: start;
+
+            Text {
+                horizontal-stretch: 1;
+                text: "Locations";
+                color: Tokens.text-primary;
+                vertical-alignment: center;
+                font-family: Type.subheading.family;
+                font-size: Type.subheading.size;
+                font-weight: Type.subheading.weight;
+            }
+            if LocationsState.can-manage && (LocationsState.state == PageLoadState.loaded || LocationsState.state == PageLoadState.empty) : Button {
+                label: "New";
+                aria-label: "New location";
+                leading-icon: "plus";
+                click => {
+                    LocationsState.new-item();
+                }}
+        }
+
+        if LocationsState.state == PageLoadState.loading || LocationsState.state == PageLoadState.error : PageState {
+            vertical-stretch: 1;
+            state: LocationsState.state;
+            icon: "building-complex";
+            empty-title: "No locations yet";
+            empty-description: "Locations appear here once they are added.";
+            error-description: "Locations could not be loaded.";
+            error-details: LocationsState.error;
+            retry => {
+                LocationsState.retry();
+            }
+        }
+
+        if LocationsState.state == PageLoadState.loaded || LocationsState.state == PageLoadState.empty : VerticalLayout {
+            vertical-stretch: 1;
+            spacing: Tokens.space-2;
+
+            if LocationsState.state == PageLoadState.empty : Text {
+                text: "No locations yet.";
+                color: Tokens.text-muted;
+                wrap: word-wrap;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+                font-weight: Type.body.weight;
+            }
+
+            // The wrapper takes the leftover height, and the table fills it. A pick opens the form for an admin only.
+            Rectangle {
+                vertical-stretch: 1;
+                clip: true;
+
+                Table {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    caption: "Locations";
+                    columns: LocationsState.table-columns;
+                    data: LocationsState.table-rows;
+                    select(id, shift, ctrl) => {
+                        if LocationsState.can-manage {
+                            LocationsState.pick(id);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Zero-sized in the page. The popup it opens covers the window (see the dialog header).
+    dlg := Modal {
+        x: 0px;
+        y: 0px;
+        aria-label: "Close form";
+        host-width: root.host-width;
+        host-height: root.host-height;
+        closed => {
+            LocationsState.form-open = false;
+        }
+
+        ModalHeader {
+            title: LocationsState.form-title;
+        }
+
+        ModalBody {
+        VerticalLayout {
+            spacing: Tokens.space-3;
+            alignment: start;
+
+            if LocationsState.form-error != "" : Banner {
+                Text {
+                    text: LocationsState.form-error;
+                    wrap: word-wrap;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    font-weight: Type.body.weight;
+                }
+                color: UiPalette.error;
+                title: "Could not save";
+            }
+            FormField {
+                label: "Name";
+                required: true;
+                Input {
+                    value <=> LocationsState.name;
+                    aria-label: "Name";
+                }
+            }
+            FormField {
+                label: "Kind";
+                required: true;
+                Select {
+                    placeholder: "Select an option";
+                    value <=> LocationsState.kind;
+                    items: LocationsState.kind-options;
+                    aria-label: "Kind";
+                }
+            }
+            FormField {
+                label: "Address";
+                Input {
+                    value <=> LocationsState.address;
+                    aria-label: "Address";
+                }
+            }
+            FormField {
+                label: "City";
+                Input {
+                    value <=> LocationsState.city;
+                    aria-label: "City";
+                }
+            }
+            FormField {
+                label: "Country";
+                Input {
+                    value <=> LocationsState.country;
+                    aria-label: "Country";
+                }
+            }
+            FormField {
+                label: "Timezone (for example Europe/London)";
+                Input {
+                    value <=> LocationsState.timezone;
+                    aria-label: "Timezone";
+                }
+            }
+            FormField {
+                label: "Note";
+                Input {
+                    value <=> LocationsState.note;
+                    aria-label: "Note";
+                }
+            }
+            if LocationsState.confirming : Banner {
+                Text {
+                    text: "This cannot be undone.";
+                    wrap: word-wrap;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    font-weight: Type.body.weight;
+                }
+                color: UiPalette.error;
+                title: "Delete this location?";
+            }
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                alignment: start;
+                Button {
+                    label: LocationsState.selected == "" ? "Create" : "Save";
+                    color: UiPalette.primary;
+                    aria-label: LocationsState.selected == "" ? "Create" : "Save changes";
+                    click => {
+                        LocationsState.save();
+                    }}
+                if LocationsState.selected != "" && !LocationsState.confirming : Button {
+                    label: "Delete";
+                    aria-label: "Delete location";
+                    color: UiPalette.error;
+                    click => {
+                        LocationsState.confirming = true;
+                    }}
+                if LocationsState.selected != "" && LocationsState.confirming : Button {
+                    label: "Confirm delete";
+                    aria-label: "Confirm delete";
+                    color: UiPalette.error;
+                    click => {
+                        LocationsState.delete-item();
+                    }}
+                if LocationsState.confirming : Button {
+                    label: "Keep";
+                    aria-label: "Keep location";
+                    click => {
+                        LocationsState.confirming = false;
+                    }}
+            }
+        }
+        }
+    }
+}

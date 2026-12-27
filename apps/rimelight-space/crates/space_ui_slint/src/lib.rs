@@ -64,12 +64,12 @@ space_area_admin::wire_admin!(
     AdminMailState,
 );
 
-// Home > Tasks window glue (`/home/tasks`): the shared Tasks page (`packages/tasks_ui`). `tasks_glue::TodosPage` is built per session by
+// Home > Tasks window glue (`/home/tasks`): the shared Tasks page (`crates/tasks_ui`). `tasks_glue::TodosPage` is built per session by
 // space_ui's app shell.
 tasks_ui::wire_tasks!(AppWindow, TodosState, TodoRow, TodoTab);
 
 // Home > Notebook window glue (`/home/notebook`, `/home/notebook/:id`): the shared Notes and Notebooks pages
-// (`packages/notebook_ui`). `notes_glue::NotesPage` and `notebooks_glue::NotebooksPage` are built per session by space_ui's app shell.
+// (`crates/notebook_ui`). `notes_glue::NotesPage` and `notebooks_glue::NotebooksPage` are built per session by space_ui's app shell.
 notebook_ui::wire_notes!(AppWindow, NotesState, NoteCard);
 notebook_ui::wire_notebooks!(
     AppWindow,
@@ -80,7 +80,7 @@ notebook_ui::wire_notebooks!(
     TableDataRow
 );
 
-// Home > Mail window glue (`/mail`): the shared Mail page's rows, state and events (`packages/mail_ui`, through space_area_home).
+// Home > Mail window glue (`/mail`): the shared Mail page's rows, state and events (`crates/mail_ui`, through space_area_home).
 space_area_home::wire_mail!(
     AppWindow,
     MailState,

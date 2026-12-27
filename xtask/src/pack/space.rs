@@ -19,7 +19,7 @@ const TITLE: &str = "Rimelight Space";
 const AUTHORS: &str = "Rimelight Entertainment";
 const CHANNEL: &str = "win";
 const MAIN_EXE: &str = "space_desktop.exe";
-/// Where the installed copies read the feed (apps/desktop/src/update.rs). `pack` downloads the previous releases from here
+/// Where the installed copies read the feed (platforms/desktop/src/update.rs). `pack` downloads the previous releases from here
 /// so `vpk` can build delta packages.
 const FEED_URL: &str = "https://rimelight.com/v1/releases/win";
 
@@ -92,7 +92,7 @@ fn parse(args: &[&str]) -> Result<Options, String> {
 fn app_version() -> Result<String, String> {
     // Space's own version, in its desktop crate's manifest (not the shared workspace version).
     let manifest =
-        crate::ffmpeg::workspace_root().join("apps/rimelight-space/apps/desktop/Cargo.toml");
+        crate::ffmpeg::workspace_root().join("apps/rimelight-space/platforms/desktop/Cargo.toml");
     let text =
         fs::read_to_string(&manifest).map_err(|e| format!("read {}: {e}", manifest.display()))?;
     version_from_manifest(&text, "[package]")

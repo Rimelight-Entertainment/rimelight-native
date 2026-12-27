@@ -57,7 +57,7 @@
 * **Module Shortcuts:** Fast-action widgets for active fasting timers, workout logs, habits, and pinned notes.
 
 #### 2.1.2 Todos (`/todos`)
-* **Code:** `packages/tasks_ui` (shared with Space).
+* **Code:** `crates/tasks_ui` (shared with Space).
 * **Task Management:** Full task creation with title, priority (low, medium, high, urgent), categories, and scheduled due dates.
 * **Filter Views:** Dedicated views for Today, Upcoming, Completed, and Categorized tasks.
 * **Batch Operations:** Multi-select toolbar supporting batch completion and deletion.
@@ -84,7 +84,7 @@
 * **Audio Player:** Album drop zone, playlist queue, local audio playback, and metadata tags.
 
 #### 2.1.8 Notebooks (`/notebooks`)
-* **Code:** `packages/notebook_ui`.
+* **Code:** `crates/notebook_ui`.
 * **Hierarchical Documentation:** Structured multi-page notebooks divided into volumes and chapters for deep writing.
 
 #### 2.1.9 Projects (`/projects`)
@@ -120,7 +120,7 @@
 > **Current Milestone:** Open-source, self-hosted restructure (decided 2026-11-24), alongside the remaining feature porting.  
 > **Target Alignment:** Mirrors the modules defined in PROJECT.md. PROJECT.md, README.md and AGENTS.md still describe the idantity.me backend and get rewritten in step R1.6.  
 > **Status:** Plan drafted, nothing started. Build rule applies: every step below is written without building; one build and test pass runs at the end of each batch (AGENTS.md).  
-> **Discrepancy (Projects):** Personal's Projects is only Kanban boards (`/projects`, `crates/features/projects`). Space projects have project pages with Overview, Issues, Canvases, Assets, Timeline, Metrics (Goals and OKRs, Workload and capacity, Reports) and Documents (Wiki, Blog, Docs, Legal collections with per-collection page types, nesting for Wiki/Docs, active/archived/trashed). Personal should later mirror Space's project structure; the Documents collections are deliberately not ported yet (owner decision 2026-12-06).
+> **Discrepancy (Projects):** Personal's Projects is only Kanban boards (`/projects`, `crates/feature_projects`). Space projects have project pages with Overview, Issues, Canvases, Assets, Timeline, Metrics (Goals and OKRs, Workload and capacity, Reports) and Documents (Wiki, Blog, Docs, Legal collections with per-collection page types, nesting for Wiki/Docs, active/archived/trashed). Personal should later mirror Space's project structure; the Documents collections are deliberately not ported yet (owner decision 2026-12-06).
 
 ### 3.3 Open questions
 

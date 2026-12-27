@@ -49,12 +49,12 @@ import { AdminTypesTagsPage } from "@space_area_admin/types-tags.slint";
 import { AdminMailPage } from "@space_area_admin/mail.slint";
 // Home > Mail (`/mail`): the shared Mail page. Its dialogs are placed once, at the window root (see MailDialogs).
 import { MailRoute, MailDialogs } from "@mail_ui/mail.slint";
-// Home > Tasks (`/home/tasks`): the shared Tasks page (packages/tasks_ui). Its state is wired by `wire_tasks!` (space_ui_slint).
+// Home > Tasks (`/home/tasks`): the shared Tasks page (crates/tasks_ui). Its state is wired by `wire_tasks!` (space_ui_slint).
 import { TasksRoute, QuickTodoModal } from "@tasks_ui/todos.slint";
-// Home > Notebook (`/home/notebook`, `/home/notebook/:id`): the shared Notes and Notebooks page (packages/notebook_ui).
+// Home > Notebook (`/home/notebook`, `/home/notebook/:id`): the shared Notes and Notebooks page (crates/notebook_ui).
 import { NotebookRoute } from "@notebook_ui/notebooks.slint";
 import { FocusState, FocusOverlay } from "focus.slint";
-// Assets (`/home/assets`, `/p/:key/assets`, `/company/assets`): the shared drive page (packages/drive_ui). Its state is wired by
+// Assets (`/home/assets`, `/p/:key/assets`, `/company/assets`): the shared drive page (crates/drive_ui). Its state is wired by
 // drive_page.rs (space_ui); the dialogs are placed once at the window root.
 import { AssetsPage, AssetsDialogs, AdminAssetTagsPage, AdminAssetRolesPage, AdminAssetAccessPage } from "drive-page.slint";
 import { AuditAdminPage } from "@audit_ui/audit.slint";
@@ -98,7 +98,7 @@ export component AppWindow inherits ShellWindow {
     in property <string> empty-title: "Wireframe coming in a later step";
     in property <string> empty-description: "This page is a placeholder. The real content and data come with its phase.";
 
-    // Company > Employees (SP.3b): its data, set by crates/areas/company/src/employees.rs. Its events come back as the callbacks below.
+    // Company > Employees (SP.3b): its data, set by crates/area_company/src/employees.rs. Its events come back as the callbacks below.
     in-out property <PageLoadState> employees-state: PageLoadState.loading;
     in-out property <string> employees-error;
     in-out property <bool> employees-has-more;
@@ -312,7 +312,7 @@ export component AppWindow inherits ShellWindow {
     // The project switcher's list is loaded again (the session driver, and the first sign-in). Set by src/slint_ui/projects.rs.
     callback projects-refresh();
 
-    // Profile (SP.3c): one profile at a time, set by crates/areas/company/src/profile.rs. The page's events come back as the callbacks.
+    // Profile (SP.3c): one profile at a time, set by crates/area_company/src/profile.rs. The page's events come back as the callbacks.
     in-out property <PageLoadState> profile-state: PageLoadState.loading;
     in-out property <string> profile-error;
     in-out property <ProfileView> profile-view;
@@ -333,7 +333,7 @@ export component AppWindow inherits ShellWindow {
     callback profile-open-person(string);
     callback profile-change-photo();
 
-    // Company > Teams (SP.3d): the team list and the org chart, set by crates/areas/company/src/teams.rs. Its events come back as the callbacks.
+    // Company > Teams (SP.3d): the team list and the org chart, set by crates/area_company/src/teams.rs. Its events come back as the callbacks.
     in-out property <PageLoadState> teams-state: PageLoadState.loading;
     in-out property <string> teams-error;
     in-out property <[TreeItem]> teams-org-items;
@@ -348,7 +348,7 @@ export component AppWindow inherits ShellWindow {
     callback teams-open-team(string);
     callback teams-open-person(string);
 
-    // Company > Teams > one team (SP.3d): set by crates/areas/company/src/team.rs. Its route is `/company/teams/{id}`.
+    // Company > Teams > one team (SP.3d): set by crates/area_company/src/team.rs. Its route is `/company/teams/{id}`.
     in-out property <PageLoadState> team-state: PageLoadState.loading;
     in-out property <string> team-error;
     in-out property <TeamView> team-view;
@@ -365,7 +365,7 @@ export component AppWindow inherits ShellWindow {
     callback team-retry();
     callback team-open-person(string);
 
-    // Company > Departments (SP.3d): the department tree and the selected department, set by crates/areas/company/src/departments.rs.
+    // Company > Departments (SP.3d): the department tree and the selected department, set by crates/area_company/src/departments.rs.
     in-out property <PageLoadState> dept-state: PageLoadState.loading;
     in-out property <string> dept-error;
     in-out property <DeptView> dept-view;

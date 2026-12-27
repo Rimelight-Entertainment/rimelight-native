@@ -17,7 +17,7 @@ const USAGE: &str = "\
 usage: cargo xtask pack companion [--version <x.y.z>]
        cargo xtask pack companion vpk-version
 
-  --version     must equal the version in apps/rimelight-companion/apps/desktop/Cargo.toml (the default)
+  --version     must equal the version in apps/rimelight-companion/platforms/desktop/Cargo.toml (the default)
   vpk-version   print the Velopack CLI version the release workflow must install";
 
 pub fn run(args: &[&str]) -> ExitCode {
@@ -49,10 +49,10 @@ fn pack(expected: Option<&str>) -> Result<(), String> {
     let app = ffmpeg::workspace_root()
         .join("apps")
         .join("rimelight-companion");
-    let version = cargo_version(&app.join("apps").join("desktop"))?;
+    let version = cargo_version(&app.join("platforms").join("desktop"))?;
     if let Some(expected) = expected.filter(|expected| *expected != version) {
         return Err(format!(
-            "version {expected} doesn't match apps/rimelight-companion/apps/desktop/Cargo.toml ({version}); bump it first"
+            "version {expected} doesn't match apps/rimelight-companion/platforms/desktop/Cargo.toml ({version}); bump it first"
         ));
     }
     let ffmpeg_dir = ffmpeg::ensure()?;

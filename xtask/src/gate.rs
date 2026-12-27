@@ -21,10 +21,10 @@ const ANDROID_TARGET: &str = "aarch64-linux-android";
 /// The windows whose Slint the gate compiles: the directory with the build.rs and slint-project.json of each.
 const SLINT_APPS: [&str; 5] = [
     "apps/rimelight-space/crates/space_ui_slint",
-    "apps/rimelight-personal/crates/rimelight_personal_ui_slint",
+    "apps/rimelight-personal/crates/personal_ui_slint",
     "apps/rimelight-companion/crates/companion_ui_slint",
     "apps/rimelight-companion/crates/companion_overlay_slint",
-    "apps/rimelight-media/apps/desktop",
+    "apps/rimelight-media/platforms/desktop",
 ];
 
 /// What every `--workspace` step selects. Video is Windows-only for now (decision 0046: FFmpeg bindings are checked in for
@@ -312,7 +312,7 @@ fn strip_comments(text: &str) -> String {
 /// The library map of an app's build.rs, as `(library name, directory)`. Three shapes are read: a crate's `UI_DIR` with
 /// its name (`"name".to_owned(), PathBuf::from(crate::UI_DIR)`, or the tuple `("name", crate::UI_DIR)`), and a path under
 /// the app's manifest (`"name".to_owned(), PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("rel")`). Personal's feature
-/// pages are registered as `rimelight_personal_feature_<page>`, so that prefix is added to them here.
+/// pages are registered as `personal_<page>`, so that prefix is added to them here.
 fn library_paths(
     build: &str,
     crates: &BTreeMap<String, PathBuf>,
@@ -358,10 +358,8 @@ fn library_paths(
         let start = at - crate_name.len();
         let Some(name) = nearest(start) else { continue };
         // Personal's feature pages are registered by their page name (`("focus", ...)`), and build.rs adds the prefix.
-        let name = if crate_name.starts_with("rimelight_personal_feature_")
-            && !name.starts_with("rimelight_personal_feature_")
-        {
-            format!("rimelight_personal_feature_{name}")
+        let name = if crate_name.starts_with("personal_") && !name.starts_with("personal_") {
+            format!("personal_{name}")
         } else {
             name.to_string()
         };

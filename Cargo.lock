@@ -6235,16 +6235,34 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
+name = "personal_core"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "crypto_box",
+ "ehttp",
+ "getrandom 0.3.4",
+ "jiff",
+ "js-sys",
+ "keyring",
+ "open",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "web-sys",
+]
+
+[[package]]
 name = "personal_desktop"
 version = "0.1.17"
 dependencies = [
  "canvas_ui",
  "global-hotkey",
+ "personal_core",
  "personal_nav",
+ "personal_ui_slint",
  "rimelight_build",
  "rimelight_design",
- "rimelight_personal_core",
- "rimelight_personal_ui_slint",
  "rimelight_platform",
  "rimelight_shell",
  "rimelight_ui",
@@ -6256,10 +6274,144 @@ dependencies = [
 ]
 
 [[package]]
+name = "personal_finances"
+version = "0.1.0"
+dependencies = [
+ "personal_core",
+]
+
+[[package]]
+name = "personal_habits"
+version = "0.1.0"
+dependencies = [
+ "personal_core",
+]
+
+[[package]]
+name = "personal_health"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "js-sys",
+ "personal_core",
+ "rimelight_platform",
+ "rimelight_sound",
+ "web-time",
+]
+
+[[package]]
+name = "personal_housing"
+version = "0.1.0"
+dependencies = [
+ "personal_core",
+]
+
+[[package]]
+name = "personal_music"
+version = "0.1.0"
+dependencies = [
+ "drive_ui",
+ "personal_core",
+ "rimelight_platform",
+ "rimelight_sound",
+ "serde_json",
+]
+
+[[package]]
 name = "personal_nav"
 version = "0.1.0"
 dependencies = [
  "rimelight_shell",
+]
+
+[[package]]
+name = "personal_overview"
+version = "0.1.0"
+dependencies = [
+ "notebook_ui",
+ "personal_core",
+]
+
+[[package]]
+name = "personal_projects"
+version = "0.1.0"
+dependencies = [
+ "ehttp",
+ "personal_core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "personal_storage"
+version = "0.1.0"
+dependencies = [
+ "audit_ui",
+ "drive_ui",
+ "personal_core",
+ "rimelight_picture",
+ "serde_json",
+]
+
+[[package]]
+name = "personal_ui_slint"
+version = "0.1.0"
+dependencies = [
+ "arboard",
+ "audit_ui",
+ "canvas_ui",
+ "chrono",
+ "drive_ui",
+ "ehttp",
+ "futures-util",
+ "i-slint-backend-testing",
+ "image",
+ "js-sys",
+ "mail_ui",
+ "notebook_ui",
+ "open",
+ "personal_core",
+ "personal_finances",
+ "personal_habits",
+ "personal_health",
+ "personal_housing",
+ "personal_music",
+ "personal_nav",
+ "personal_overview",
+ "personal_projects",
+ "personal_storage",
+ "personal_watchlist",
+ "rimelight_design",
+ "rimelight_keymap",
+ "rimelight_media",
+ "rimelight_picture",
+ "rimelight_platform",
+ "rimelight_shell",
+ "rimelight_sound",
+ "rimelight_ui",
+ "rimelight_ui_kit",
+ "rustls",
+ "serde_json",
+ "slint",
+ "slint-build",
+ "space_client",
+ "space_page_kit",
+ "space_proto",
+ "tasks_ui",
+ "tokio",
+ "tokio-tungstenite",
+ "uuid",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "personal_watchlist"
+version = "0.1.0"
+dependencies = [
+ "personal_core",
+ "rimelight_platform",
+ "rimelight_ui_kit",
 ]
 
 [[package]]
@@ -7173,8 +7325,8 @@ dependencies = [
 name = "rimelight-personal-web"
 version = "0.1.0"
 dependencies = [
- "rimelight_personal_core",
- "rimelight_personal_ui_slint",
+ "personal_core",
+ "personal_ui_slint",
  "rimelight_ui_kit",
  "wasm-bindgen",
 ]
@@ -7270,158 +7422,6 @@ dependencies = [
  "cpal",
  "ffmpeg-next",
  "slint",
-]
-
-[[package]]
-name = "rimelight_personal_core"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "crypto_box",
- "ehttp",
- "getrandom 0.3.4",
- "jiff",
- "js-sys",
- "keyring",
- "open",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "web-sys",
-]
-
-[[package]]
-name = "rimelight_personal_feature_finances"
-version = "0.1.0"
-dependencies = [
- "rimelight_personal_core",
-]
-
-[[package]]
-name = "rimelight_personal_feature_habits"
-version = "0.1.0"
-dependencies = [
- "rimelight_personal_core",
-]
-
-[[package]]
-name = "rimelight_personal_feature_health"
-version = "0.1.0"
-dependencies = [
- "jiff",
- "js-sys",
- "rimelight_personal_core",
- "rimelight_platform",
- "rimelight_sound",
- "web-time",
-]
-
-[[package]]
-name = "rimelight_personal_feature_housing"
-version = "0.1.0"
-dependencies = [
- "rimelight_personal_core",
-]
-
-[[package]]
-name = "rimelight_personal_feature_music"
-version = "0.1.0"
-dependencies = [
- "drive_ui",
- "rimelight_personal_core",
- "rimelight_platform",
- "rimelight_sound",
- "serde_json",
-]
-
-[[package]]
-name = "rimelight_personal_feature_overview"
-version = "0.1.0"
-dependencies = [
- "notebook_ui",
- "rimelight_personal_core",
-]
-
-[[package]]
-name = "rimelight_personal_feature_projects"
-version = "0.1.0"
-dependencies = [
- "ehttp",
- "rimelight_personal_core",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "rimelight_personal_feature_storage"
-version = "0.1.0"
-dependencies = [
- "audit_ui",
- "drive_ui",
- "rimelight_personal_core",
- "rimelight_picture",
- "serde_json",
-]
-
-[[package]]
-name = "rimelight_personal_feature_watchlist"
-version = "0.1.0"
-dependencies = [
- "rimelight_personal_core",
- "rimelight_platform",
- "rimelight_ui_kit",
-]
-
-[[package]]
-name = "rimelight_personal_ui_slint"
-version = "0.1.0"
-dependencies = [
- "arboard",
- "audit_ui",
- "canvas_ui",
- "chrono",
- "drive_ui",
- "ehttp",
- "futures-util",
- "i-slint-backend-testing",
- "image",
- "js-sys",
- "mail_ui",
- "notebook_ui",
- "open",
- "personal_nav",
- "rimelight_design",
- "rimelight_keymap",
- "rimelight_media",
- "rimelight_personal_core",
- "rimelight_personal_feature_finances",
- "rimelight_personal_feature_habits",
- "rimelight_personal_feature_health",
- "rimelight_personal_feature_housing",
- "rimelight_personal_feature_music",
- "rimelight_personal_feature_overview",
- "rimelight_personal_feature_projects",
- "rimelight_personal_feature_storage",
- "rimelight_personal_feature_watchlist",
- "rimelight_picture",
- "rimelight_platform",
- "rimelight_shell",
- "rimelight_sound",
- "rimelight_ui",
- "rimelight_ui_kit",
- "rustls",
- "serde_json",
- "slint",
- "slint-build",
- "space_client",
- "space_page_kit",
- "space_proto",
- "tasks_ui",
- "tokio",
- "tokio-tungstenite",
- "uuid",
- "wasm-bindgen",
- "web-sys",
 ]
 
 [[package]]
@@ -8590,13 +8590,6 @@ dependencies = [
 [[package]]
 name = "space_fixtures"
 version = "0.1.0"
-
-[[package]]
-name = "space_gallery"
-version = "0.1.0"
-dependencies = [
- "rimelight_gallery",
-]
 
 [[package]]
 name = "space_i18n"

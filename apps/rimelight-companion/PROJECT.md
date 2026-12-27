@@ -28,7 +28,7 @@ The agreed design is section 13 of [Space's PROJECT.md](../rimelight-space/PROJE
 | `crates/companion_ui` | The pages of the window and their glue |
 | `crates/companion_ui_slint` | Compiles the main window, and holds its translations |
 | `crates/companion_overlay_slint` | Compiles the windows over the game |
-| `apps/desktop` | The Windows app, a thin entry |
+| `platforms/desktop` | The Windows app, a thin entry |
 
 The website's pages for decks and guides are Solid. Their few rules (counting, share codes, taking over changes, text to blocks) are written again in TypeScript in the website's `src/content/`, and one share code is fixed in the tests of both, so the two can't drift apart. The Grand Crusade stat formulas will come from the shared core as WebAssembly.
 

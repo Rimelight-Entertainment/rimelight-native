@@ -1,0 +1,3360 @@
+// Action component stories (S3): Button, FieldGroup, and Link, with every variant,
+import { ListRow, FieldGroupItem } from "@rimelight_design/generated/structs.slint";
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+import { ButtonVariant, FieldGroupVariant, ActionButtonVariant, SlideoverSide } from "@rimelight_design/generated/enums.slint";
+// size and state, in the light and dark themes. The gallery (gallery.slint) shows one at a time, in the order of the Rust
+// registry (crates/gallery/src/registry.rs). The forced states (hover, pressed, focus) are set by the story, not by input, so a
+// capture shows them without a pointer.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
+import { Link } from "@rimelight_ui/components/link.slint";
+import { Chip } from "@rimelight_ui/components/chip.slint";
+import { Badge } from "@rimelight_ui/components/badge.slint";
+import { Kbd } from "@rimelight_ui/components/kbd.slint";
+import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
+import { Popover, PopoverTrigger } from "@rimelight_ui/components/popover.slint";
+import { Menu, ContextMenu } from "@rimelight_ui/components/menu.slint";
+import { MenuItem } from "@rimelight_design/generated/structs.slint";
+import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { InputType as InputKind, SwitchLabelPosition } from "@rimelight_design/generated/enums.slint";
+import { Search } from "@rimelight_ui/components/search.slint";
+import { Textarea } from "@rimelight_ui/components/textarea.slint";
+import { InputNumber } from "@rimelight_ui/components/input-number.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
+import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
+import { RadioGroup } from "@rimelight_ui/components/radio-group.slint";
+import { RadioGroupOrientation, DeltaTrend, Presence, AccordionType, PageLoadState, SlideoverSide, ChartType } from "@rimelight_design/generated/enums.slint";
+import { HeatmapWeek, ChartDataPoint, RadarSeries } from "@rimelight_design/generated/structs.slint";
+import { Switch } from "@rimelight_ui/components/switch.slint";
+import { Slider } from "@rimelight_ui/components/slider.slint";
+import { ColorPicker, ColorField, ColorMath } from "@rimelight_ui/components/color-picker.slint";
+import { ToolbarRow, ToolDivider } from "@rimelight_ui/components/toolbar.slint";
+import { ActionRow } from "@rimelight_shell/components/action-row.slint";
+import { Heatmap } from "@rimelight_ui/components/heatmap.slint";
+import { Tile, FileKindTile } from "@rimelight_ui/components/tile.slint";
+import { RecentList } from "@rimelight_shell/components/recent-list.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
+import { InputMenu } from "@rimelight_ui/components/input-menu.slint";
+import { Chart, ProgressRing, RadarChart, ChartPalette } from "@rimelight_ui/components/chart.slint";
+import { Avatar } from "@rimelight_ui/components/avatar.slint";
+import { DescriptionList, DescriptionItem } from "@rimelight_ui/components/description-list.slint";
+import { Stat } from "@rimelight_ui/components/stat.slint";
+import { Timeline } from "@rimelight_ui/components/timeline.slint";
+import { ActivityFeed } from "@rimelight_ui/components/activity-feed.slint";
+import { List } from "@rimelight_ui/components/list.slint";
+import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
+import { TableAggregation } from "@rimelight_design/generated/enums.slint";
+import { Separator } from "@rimelight_ui/components/separator.slint";
+import { Skeleton } from "@rimelight_ui/components/skeleton.slint";
+import { Spinner } from "@rimelight_ui/components/spinner.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
+import { Progress } from "@rimelight_ui/components/progress.slint";
+import { Empty } from "@rimelight_ui/components/empty.slint";
+import { Error } from "@rimelight_ui/components/error.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
+import { Slideover } from "@rimelight_ui/components/slideover.slint";
+import { ImageViewer, ImageViewerItem } from "@rimelight_ui/components/image-viewer.slint";
+import { AttachmentGrid, AttachmentItem } from "@rimelight_ui/components/attachment-tile.slint";
+import { Toaster } from "@rimelight_ui/components/toaster.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
+import { Card, CardVariant } from "@rimelight_ui/components/card.slint";
+import { Section } from "@rimelight_ui/components/section.slint";
+import { StatusDot } from "@rimelight_ui/components/status-dot.slint";
+import { PresenceDot } from "@rimelight_ui/components/presence-dot.slint";
+import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
+import { Tabs, TabItem } from "@rimelight_ui/components/content-tabs.slint";
+import { Accordion } from "@rimelight_ui/components/accordion.slint";
+import { Stepper } from "@rimelight_ui/components/stepper.slint";
+import { Pagination } from "@rimelight_ui/components/pagination.slint";
+import { Toolbar } from "@rimelight_ui/components/toolbar.slint";
+import { FilterBar } from "@rimelight_ui/components/filter-bar.slint";
+import { Tree } from "@rimelight_ui/components/tree.slint";
+import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
+import { Splitter } from "@rimelight_ui/components/splitter.slint";
+import { PageState } from "@rimelight_ui/components/page-state.slint";
+import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
+import { TimePicker } from "@rimelight_ui/components/time-picker.slint";
+import { CalendarGrid, CalendarGridDay } from "@rimelight_ui/components/calendar-grid.slint";
+import { ViewSwitcher } from "@rimelight_ui/components/view-switcher.slint";
+import { ListPage } from "@rimelight_shell/templates/list-page.slint";
+import { BoardPage } from "@rimelight_shell/templates/board-page.slint";
+import { DetailPage } from "@rimelight_shell/templates/detail-page.slint";
+
+component StoryHeading inherits Text {
+    color: Tokens.text-primary;
+    font-family: Type.heading.family;
+    font-size: Type.heading.size;
+    font-weight: Type.heading.weight;
+    wrap: word-wrap;
+}
+
+// A caption on the left and its controls on the right, on one line.
+component CaptionRow inherits HorizontalLayout {
+    in property <string> caption;
+    spacing: Tokens.space-4;
+    alignment: start;
+    Text {
+        width: 140px;
+        text: root.caption;
+        color: Tokens.text-muted;
+        font-family: Type.caption.family;
+        font-size: Type.caption.size;
+        font-weight: Type.caption.weight;
+        wrap: word-wrap;
+        vertical-alignment: center;
+    }
+    @children
+}
+
+// A section caption above its rows.
+component SectionCaption inherits Text {
+    color: Tokens.text-muted;
+    font-family: Type.caption.family;
+    font-size: Type.caption.size;
+    font-weight: Type.caption.weight;
+}
+
+// FieldGroup (folds ButtonGroup and SegmentedControl, D9). `value` is the selected item.
+// 0 the groups (two, three and primary segments, a disabled segment) and the labelled view switch; 1 the view switch with
+// icons only; 2 the view switch disabled.
+export component FieldGroupStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    property <[FieldGroupItem]> two-segments: [{ value: "day", label: "Day" }, { value: "week", label: "Week" }];
+    property <[FieldGroupItem]> three-segments: [
+        { value: "day", label: "Day" },
+        { value: "week", label: "Week" },
+        { value: "month", label: "Month" },
+    ];
+    property <[FieldGroupItem]> disabled-segments: [
+        { value: "day", label: "Day" },
+        { value: "week", label: "Week", disabled: true },
+        { value: "month", label: "Month" },
+    ];
+    property <[FieldGroupItem]> yes-no-segments: [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }];
+    property <string> table: root.pt ? "Tabela" : "Table";
+    property <string> board: root.pt ? "Quadro" : "Board";
+    property <string> calendar: root.pt ? "Calendario" : "Calendar";
+    property <[FieldGroupItem]> views: [
+        { value: "table", label: root.table, icon: "table-properties", tooltip: root.table },
+        { value: "board", label: root.board, icon: "kanban", tooltip: root.board },
+        { value: "calendar", label: root.calendar, icon: "calendar", tooltip: root.calendar },
+    ];
+    property <[FieldGroupItem]> icon-views: [
+        { value: "table", icon: "table-properties", tooltip: root.table, aria-label: root.table },
+        { value: "board", icon: "kanban", tooltip: root.board, aria-label: root.board },
+        { value: "calendar", icon: "calendar", tooltip: root.calendar, aria-label: root.calendar },
+    ];
+    property <[FieldGroupItem]> disabled-views: [
+        { value: "table", icon: "table-properties", tooltip: root.table, aria-label: root.table, disabled: true },
+        { value: "board", icon: "kanban", tooltip: root.board, aria-label: root.board, disabled: true },
+        { value: "calendar", icon: "calendar", tooltip: root.calendar, aria-label: root.calendar, disabled: true },
+    ];
+
+    StoryHeading { text: root.pt ? "Grupo de campos" : "FieldGroup"; }
+
+    if root.variant == 0 : CaptionRow {
+        caption: "two";
+        FieldGroup {
+            items: root.two-segments;
+            value: "day";
+        }
+    }
+    if root.variant == 0 : CaptionRow {
+        caption: "three";
+        FieldGroup {
+            items: root.three-segments;
+            value: "week";
+        }
+    }
+    if root.variant == 0 : CaptionRow {
+        caption: "disabled segment";
+        FieldGroup {
+            items: root.disabled-segments;
+            value: "day";
+        }
+    }
+    if root.variant == 0 : CaptionRow {
+        caption: "primary";
+        FieldGroup {
+            size: Size.lg;
+            variant: FieldGroupVariant.solid;
+            items: root.yes-no-segments;
+            value: "yes";
+        }
+    }
+    if root.variant == 0 : CaptionRow {
+        caption: root.pt ? "Com rotulos" : "With labels";
+        FieldGroup {
+            items: root.views;
+            value: "table";
+        }
+    }
+    if root.variant == 1 : CaptionRow {
+        caption: root.pt ? "So icones" : "Icons only";
+        FieldGroup {
+            items: root.icon-views;
+            value: "board";
+        }
+    }
+    if root.variant == 2 : CaptionRow {
+        caption: root.pt ? "Desativado" : "Disabled";
+        FieldGroup {
+            items: root.disabled-views;
+            value: "calendar";
+        }
+    }
+}
+
+// Error (S4): with retry and details, and without either.
+export component ErrorStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: root.pt ? "Estado de erro" : "Error state"; }
+
+    SectionCaption { text: root.pt ? "Com nova tentativa e detalhes" : "With retry and details"; }
+    Rectangle {
+        border-width: 1px;
+        border-color: Tokens.border-subtle;
+        border-radius: Tokens.radius-surface;
+        background: Tokens.surface-raised;
+        Error {
+            width: 360px;
+            icon: "triangle-alert";
+            title: root.pt ? "NÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â£o foi possÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â­vel carregar os projetos" : "Could not load projects";
+            description: root.pt ? "Verifique a conexÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â£o e tente de novo." : "Check your connection and try again.";
+            actions: [{ label: root.pt ? "Tentar de novo" : "Try again", color: UiPalette.primary, variant: ActionButtonVariant.solid, value: "retry" }];
+            details: "HTTP 503 from /api/projects";
+        }
+    }
+
+    SectionCaption { text: root.pt ? "Sem nova tentativa" : "Without retry"; }
+    Rectangle {
+        border-width: 1px;
+        border-color: Tokens.border-subtle;
+        border-radius: Tokens.radius-surface;
+        background: Tokens.surface-raised;
+        Error {
+            width: 360px;
+            icon: "circle-x";
+            title: root.pt ? "Algo deu errado" : "Something went wrong";
+            description: root.pt ? "Volte mais tarde." : "Please come back later.";
+        }
+    }
+}
+
+// A caption above its control, stacked, so a row fits a 390 px phone (no fixed caption column).
+component StackedRow inherits VerticalLayout {
+    in property <string> caption;
+    spacing: Tokens.space-2;
+    Text {
+        text: root.caption;
+        color: Tokens.text-muted;
+        font-family: Type.caption.family;
+        font-size: Type.caption.size;
+        font-weight: Type.caption.weight;
+    }
+    @children
+}
+// Input (S5): every size, the icons, the suffix slot, clear and password, every state, and the sample text. Each field is at
+// most 280 px wide and every row stacks, so the story fits a 390 px phone. The hover and focus frames are not shown: the new
+// Input has no forced state (the pointer and the keyboard focus set them).
+export component InputStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: root.pt ? "Campo de texto" : "Input"; }
+
+    SectionCaption { text: root.pt ? "Tamanhos" : "Sizes"; }
+    StackedRow { caption: "sm (28 px)";
+        Input { max-width: 280px; placeholder: "28 px"; size: Size.sm; aria-label: "Small"; }
+    }
+    StackedRow { caption: "md (34 px)";
+        Input { max-width: 280px; placeholder: "34 px"; size: Size.md; aria-label: "Medium"; }
+    }
+    StackedRow { caption: "lg (40 px)";
+        Input { max-width: 280px; placeholder: "40 px"; size: Size.lg; aria-label: "Large"; }
+    }
+
+    SectionCaption { text: root.pt ? "Estados" : "States"; }
+    StackedRow { caption: "default";
+        Input { max-width: 280px; placeholder: "Name"; aria-label: "Name default"; }
+    }
+    StackedRow { caption: "with text";
+        Input { max-width: 280px; value: "Ada"; aria-label: "Name text"; }
+    }
+    StackedRow { caption: "disabled";
+        Input { max-width: 280px; value: "Ada"; disabled: true; aria-label: "Name disabled"; }
+    }
+    StackedRow { caption: "read-only";
+        Input { max-width: 280px; value: "Ada"; readonly: true; aria-label: "Name read-only"; }
+    }
+    StackedRow { caption: "invalid";
+        Input { max-width: 280px; value: "ada@"; invalid: true; aria-label: "Email invalid"; }
+    }
+
+    SectionCaption { text: root.pt ? "Icones, sufixo, limpar e senha" : "Icons, addon, clear and password"; }
+    StackedRow { caption: "leading icon";
+        Input { max-width: 280px; placeholder: "Email"; leading-icon: "mail"; aria-label: "Email"; }
+    }
+    StackedRow { caption: "addon";
+        Input { max-width: 280px; value: "example"; aria-label: "Domain";
+            trailing << Text { text: ".dev"; color: Tokens.text-muted; }
+        }
+    }
+    StackedRow { caption: "clearable";
+        Input { max-width: 280px; value: "Ada Lovelace"; clearable: true; aria-label: "Name clearable"; }
+    }
+    StackedRow { caption: "password";
+        Input { max-width: 280px; value: "secret"; type: InputKind.password; aria-label: "Password"; }
+    }
+}
+
+// Search (S5): the trigger. It opens the search dialog, whose results the caller supplies.
+export component SearchStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: root.pt ? "Campo de busca" : "Search"; }
+
+    SectionCaption { text: root.pt ? "Estados" : "States"; }
+    CaptionRow {
+        caption: "trigger";
+        Search { }
+    }
+}
+
+// Textarea (S5): sizes by rows, an auto-grown field, and the states. The hover and focus frames are not shown: the new
+// Textarea has no forced state.
+export component TextareaStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: root.pt ? "Area de texto" : "Textarea"; }
+
+    SectionCaption { text: root.pt ? "Estados" : "States"; }
+    CaptionRow {
+        caption: "rows 3";
+        Textarea { placeholder: "Notes"; rows: 3; aria-label: "Notes"; }
+    }
+    CaptionRow {
+        caption: "auto-grow";
+        Textarea { value: "one\ntwo\nthree\nfour"; rows: 2; max-rows: 6; auto-grow: true; aria-label: "Grown"; }
+    }
+    CaptionRow {
+        caption: "submit on enter";
+        Textarea { placeholder: "Message"; rows: 2; aria-label: "Message"; submit-on-enter: true; }
+    }
+    CaptionRow {
+        caption: "disabled";
+        Textarea { value: "Draft"; rows: 2; disabled: true; aria-label: "Disabled"; }
+    }
+    CaptionRow {
+        caption: "read-only";
+        Textarea { value: "Draft"; rows: 2; readonly: true; aria-label: "Read only"; }
+    }
+    CaptionRow {
+        caption: "invalid";
+        Textarea { value: "Draft"; rows: 2; invalid: true; aria-label: "Invalid"; }
+    }
+}
+// InputNumber (S5): sizes, the value at its ends, the empty field, disabled and invalid.
+export component InputNumberStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: root.pt ? "Campo numerico" : "InputNumber"; }
+
+    SectionCaption { text: root.pt ? "Tamanhos" : "Sizes"; }
+    CaptionRow {
+        caption: "sm, md, lg";
+        InputNumber { value: 3; text: "3"; size: Size.sm; aria-label: "Small"; }
+        InputNumber { value: 3; text: "3"; size: Size.md; aria-label: "Medium"; }
+        InputNumber { value: 3; text: "3"; size: Size.lg; aria-label: "Large"; }
+    }
+
+    SectionCaption { text: root.pt ? "Estados" : "States"; }
+    CaptionRow {
+        caption: "default";
+        InputNumber { value: 5; text: "5"; min: 0; max: 10; aria-label: "Default"; }
+    }
+    CaptionRow {
+        caption: "at maximum";
+        InputNumber { value: 10; text: "10"; min: 0; max: 10; aria-label: "Maximum"; }
+    }
+    CaptionRow {
+        caption: "hover";
+        InputNumber { value: 5; text: "5"; aria-label: "Hover"; }
+    }
+    CaptionRow {
+        caption: "focus";
+        InputNumber { value: 5; text: "5"; aria-label: "Focus"; }
+    }
+    CaptionRow {
+        caption: "disabled";
+        InputNumber { value: 5; text: "5"; disabled: true; aria-label: "Disabled"; }
+    }
+    CaptionRow {
+        caption: "invalid";
+        InputNumber { value: 50; text: "50"; invalid: true; aria-label: "Invalid"; }
+    }
+}
+// FormField (S5): a field with a description, a required field, an error, and a complete small form (name, email, notes,
+// quantity, and a Save button) that stacks at phone width. The form is a VerticalLayout: FormField has no form parent.
+export component FieldStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: root.pt ? "Campo e formulario" : "FormField"; }
+
+    SectionCaption { text: root.pt ? "Estados" : "States"; }
+    VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        FormField { label: "Name"; required: true;
+            Input { placeholder: "Full name"; aria-label: "Name"; }
+        }
+        FormField { label: "Email"; description: "We never share it.";
+            Input { placeholder: "you@example.com"; leading-icon: "mail"; aria-label: "Email help"; }
+        }
+        fld3 := FormField { label: "Email"; error: "Enter a valid email address.";
+            Input { value: "ada@"; invalid: fld3.invalid; aria-label: "Email error"; }
+        }
+    }
+
+    SectionCaption { text: root.pt ? "Formulario completo" : "Complete form"; }
+    VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        FormField { label: "Name"; required: true;
+            Input { value: "Ada Lovelace"; aria-label: "Full name"; }
+        }
+        FormField { label: "Email"; required: true; description: "Used for invoices.";
+            Input { placeholder: "you@example.com"; leading-icon: "mail"; aria-label: "Work email"; }
+        }
+        FormField { label: "Notes";
+            Textarea { placeholder: "Anything else"; rows: 3; aria-label: "Notes"; }
+        }
+        FormField { label: "Quantity";
+            InputNumber { value: 2; text: "2"; min: 0; max: 10; aria-label: "Quantity"; }
+        }
+        Button { label: "Save"; variant: ButtonVariant.solid;}
+    }
+}
+
+// Choice controls (S5): Checkbox, RadioGroup, Switch and Slider, each in its states and in a FormField. The focus frame is
+// not shown: the new Checkbox has no forced state.
+export component CheckboxStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: root.pt ? "Caixa de selecao" : "Checkbox"; }
+
+    SectionCaption { text: root.pt ? "Tamanhos e estados" : "Sizes and states"; }
+    CaptionRow {
+        caption: "md";
+        Checkbox { label: "Unchecked"; aria-label: "Unchecked md"; }
+        Checkbox { label: "Checked"; checked: CheckState.checked; aria-label: "Checked md"; }
+        Checkbox { label: "Mixed"; checked: CheckState.indeterminate; aria-label: "Mixed md"; }
+    }
+    CaptionRow {
+        caption: "sm";
+        Checkbox { label: "Unchecked"; size: Size.sm; aria-label: "Unchecked sm"; }
+        Checkbox { label: "Checked"; size: Size.sm; checked: CheckState.checked; aria-label: "Checked sm"; }
+        Checkbox { label: "Mixed"; size: Size.sm; checked: CheckState.indeterminate; aria-label: "Mixed sm"; }
+    }
+    CaptionRow {
+        caption: "disabled";
+        Checkbox { label: "Unchecked"; disabled: true; aria-label: "Disabled unchecked"; }
+        Checkbox { label: "Checked"; disabled: true; checked: CheckState.checked; aria-label: "Disabled checked"; }
+        Checkbox { label: "Mixed"; disabled: true; checked: CheckState.indeterminate; aria-label: "Disabled mixed"; }
+    }
+    CaptionRow {
+        caption: "invalid";
+        Checkbox { label: "Accept terms"; invalid: true; aria-label: "Invalid"; }
+    }
+
+    SectionCaption { text: root.pt ? "Em um campo" : "In a field"; }
+    VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        FormField { label: "Newsletter"; description: "One email a month.";
+            Checkbox { label: "Send me the newsletter"; aria-label: "Newsletter"; }
+        }
+        fld2 := FormField { label: "Terms"; error: "You must accept the terms.";
+            Checkbox { label: "I accept the terms"; invalid: fld2.invalid; aria-label: "Terms"; }
+        }
+    }
+}
+
+export component RadioGroupStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: root.pt ? "Grupo de opcoes" : "RadioGroup"; }
+
+    SectionCaption { text: root.pt ? "Vertical e horizontal" : "Vertical and horizontal"; }
+    CaptionRow {
+        caption: "vertical";
+        RadioGroup {
+            value: "beta";
+            aria-label: "Vertical";
+            items: [
+                { value: "alpha", label: "Alpha", disabled: false },
+                { value: "beta", label: "Beta", disabled: false },
+                { value: "gamma", label: "Gamma (disabled)", disabled: true },
+            ];
+        }
+    }
+    CaptionRow {
+        caption: "horizontal";
+        RadioGroup {
+            value: "alpha";
+            orientation: RadioGroupOrientation.horizontal;
+            aria-label: "Horizontal";
+            items: [
+                { value: "alpha", label: "Alpha", disabled: false },
+                { value: "beta", label: "Beta", disabled: false },
+                { value: "gamma", label: "Gamma", disabled: false },
+            ];
+        }
+    }
+
+    SectionCaption { text: root.pt ? "Estados" : "States"; }
+    CaptionRow {
+        caption: "none selected";
+        RadioGroup {
+            value: "";
+            aria-label: "None";
+            items: [
+                { value: "one", label: "One", disabled: false },
+                { value: "two", label: "Two", disabled: false },
+            ];
+        }
+    }
+    CaptionRow {
+        caption: "disabled";
+        RadioGroup {
+            value: "one";
+            disabled: true;
+            aria-label: "Disabled";
+            items: [
+                { value: "one", label: "One", disabled: false },
+                { value: "two", label: "Two", disabled: false },
+            ];
+        }
+    }
+    CaptionRow {
+        caption: "invalid";
+        RadioGroup {
+            value: "";
+            invalid: true;
+            aria-label: "Invalid";
+            items: [
+                { value: "one", label: "One", disabled: false },
+                { value: "two", label: "Two", disabled: false },
+            ];
+        }
+    }
+    CaptionRow {
+        caption: "focus";
+        RadioGroup {
+            value: "two";
+
+            aria-label: "Focus";
+            items: [
+                { value: "one", label: "One", disabled: false },
+                { value: "two", label: "Two", disabled: false },
+            ];
+        }
+    }
+
+    SectionCaption { text: root.pt ? "Em um campo" : "In a field"; }
+    VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        FormField { label: "Plan"; description: "You can change it later.";
+            RadioGroup {
+                value: "free";
+                aria-label: "Plan";
+                items: [
+                    { value: "free", label: "Free", disabled: false },
+                    { value: "pro", label: "Pro", disabled: false },
+                ];
+            }
+        }
+        fld4 := FormField { label: "Plan"; error: "Choose a plan.";
+            RadioGroup {
+                value: "";
+                invalid: fld4.invalid;
+                aria-label: "Plan error";
+                items: [
+                    { value: "free", label: "Free", disabled: false },
+                    { value: "pro", label: "Pro", disabled: false },
+                ];
+            }
+        }
+    }
+}
+
+export component SwitchStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: root.pt ? "Chave" : "Switch"; }
+
+    SectionCaption { text: root.pt ? "Tamanhos e lados do rotulo" : "Sizes and label position"; }
+    CaptionRow {
+        caption: "md, label end";
+        Switch { label: "Off"; aria-label: "Off md"; }
+        Switch { label: "On"; checked: true; aria-label: "On md"; }
+    }
+    CaptionRow {
+        caption: "md, label start";
+        Switch { label: "Off"; label-position: SwitchLabelPosition.start; aria-label: "Off left"; }
+        Switch { label: "On"; checked: true; label-position: SwitchLabelPosition.start; aria-label: "On left"; }
+    }
+    CaptionRow {
+        caption: "sm";
+        Switch { label: "Off"; size: Size.sm; aria-label: "Off sm"; }
+        Switch { label: "On"; size: Size.sm; checked: true; aria-label: "On sm"; }
+    }
+
+    SectionCaption { text: root.pt ? "Estados" : "States"; }
+    CaptionRow {
+        caption: "disabled";
+        Switch { label: "Off"; disabled: true; aria-label: "Disabled off"; }
+        Switch { label: "On"; disabled: true; checked: true; aria-label: "Disabled on"; }
+    }
+
+    SectionCaption { text: root.pt ? "Com linha de detalhe" : "With a description"; }
+    CaptionRow {
+        caption: "description, label end";
+        Switch { label: "Close to tray"; description: "Keep running in the system tray when the window is closed."; checked: true; aria-label: "Detail right"; }
+    }
+    CaptionRow {
+        caption: "description, label start";
+        Switch { label: "Start with Windows"; description: "Launch in the tray when you sign in."; label-position: SwitchLabelPosition.start; aria-label: "Detail left"; }
+    }
+    CaptionRow {
+        caption: "settings row (label start, switch at the right edge)";
+        Switch { label: "Start with Windows"; description: "Launch in the tray when you sign in."; label-position: SwitchLabelPosition.start; width: 360px; }
+    }
+
+    SectionCaption { text: root.pt ? "Em um campo" : "In a field"; }
+    VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        FormField { label: "Notifications"; description: "Email me when something changes.";
+            Switch { label: "Email updates"; aria-label: "Email"; }
+        }
+    }
+}
+
+export component SliderStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: root.pt ? "Controle deslizante" : "Slider"; }
+
+    SectionCaption { text: root.pt ? "Faixa e valor" : "Range and value"; }
+    CaptionRow {
+        caption: "0 to 100, step 10";
+        Slider { value: 40; min: 0; max: 100; step: 10; show-value: true; aria-label: "Volume"; }
+    }
+    CaptionRow {
+        caption: "step 1";
+        Slider { value: 7; min: 0; max: 10; step: 1; show-value: true; aria-label: "Stars"; }
+    }
+    CaptionRow {
+        caption: "range 20 to 70";
+        Slider { value: 40; min: 0; max: 100; step: 10; show-range: true; range-start: 20; range-end: 70; aria-label: "Range"; }
+    }
+
+    SectionCaption { text: root.pt ? "Palco escuro" : "Dark stage"; }
+    CaptionRow {
+        caption: "on-stage, controlled, trim range";
+        Rectangle {
+            width: 300px;
+            height: 40px;
+            background: #1B1B1F;
+            border-radius: 6px;
+            Slider {
+                x: 12px;
+                width: parent.width - 24px;
+                height: 24px;
+                y: (parent.height - self.height) / 2;
+                value: 0.4;
+                min: 0;
+                max: 1;
+                step: 0;
+                on-stage: true;
+                controlled: true;
+                show-range: true;
+                range-start: 0.2;
+                range-end: 0.7;
+                aria-label: "Trim";
+            }
+        }
+    }
+
+    SectionCaption { text: root.pt ? "Estados" : "States"; }
+    CaptionRow {
+        caption: "disabled";
+        Slider { value: 30; min: 0; max: 100; step: 10; disabled: true; aria-label: "Disabled"; }
+    }
+    CaptionRow {
+        caption: "focus";
+        Slider { value: 60; min: 0; max: 100; step: 10; aria-label: "Focus"; }
+    }
+
+    SectionCaption { text: root.pt ? "Em um campo" : "In a field"; }
+    VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        FormField { label: "Volume"; description: "Between 0 and 100.";
+            Slider { value: 50; min: 0; max: 100; step: 5; show-value: true; aria-label: "Field volume"; }
+        }
+    }
+}
+
+// Select (S6): the default story has every size, state, the icons, clearable and a Field. The open variants show the menu:
+// "open" with a highlight that differs from the chosen row (groups and a disabled option are in the menu), and "flip" with
+// the trigger at the bottom edge of the story, so the menu opens upward. The variant is set by the gallery.
+export component SelectStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    // 0 default, 1 open, 2 flip (see the registry in crates/gallery/src/registry.rs).
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    property <[SelectItem]> fruit: [
+        { value: "apple", label: "Apple", disabled: false, group: "Pome" },
+        { value: "apricot", label: "Apricot", disabled: true, group: "Stone" },
+        { value: "banana", label: "Banana", disabled: false, group: "Tropical" },
+        { value: "blueberry", label: "Blueberry", disabled: false, group: "Berries" },
+        { value: "cherry", label: "Cherry", disabled: true, group: "Stone" },
+    ];
+    property <[SelectItem]> contacts: [
+        { value: "mail", label: "Email", icon: "mail", disabled: false, group: "" },
+        { value: "calendar", label: "Calendar", icon: "calendar", disabled: false, group: "" },
+        { value: "users", label: "Team", icon: "users", disabled: true, group: "" },
+    ];
+
+    if root.variant == 0 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        StoryHeading { text: root.pt ? "Seleção" : "Select"; }
+
+        // Two columns, so every state is inside one frame (a capture does not scroll). Each Select is at most 280 px wide.
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            // Two 160 px columns and this gap fit a 390 px phone frame (342 px of content).
+            spacing: Tokens.space-4;
+            VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: Tokens.space-6;
+            alignment: start;
+
+        SectionCaption { text: root.pt ? "Tamanhos" : "Sizes"; }
+        StackedRow { caption: "sm (28 px)";
+            Select { max-width: 280px; size: Size.sm; value: "banana"; items: root.fruit; aria-label: "Small"; }
+        }
+        StackedRow { caption: "md (34 px)";
+            Select { max-width: 280px; size: Size.md; value: "banana"; items: root.fruit; aria-label: "Medium"; }
+        }
+        StackedRow { caption: "lg (40 px)";
+            Select { max-width: 280px; size: Size.lg; value: "banana"; items: root.fruit; aria-label: "Large"; }
+        }
+
+        SectionCaption { text: root.pt ? "Estados" : "States"; }
+        StackedRow { caption: "placeholder";
+            Select { max-width: 280px; placeholder: "Pick a fruit"; items: root.fruit; aria-label: "Fruit placeholder"; }
+        }
+        StackedRow { caption: "hover";
+            Select { max-width: 280px; value: "banana"; items: root.fruit; aria-label: "Fruit hover"; }
+        }
+        StackedRow { caption: "focus";
+            Select { max-width: 280px; value: "banana"; items: root.fruit; aria-label: "Fruit focus"; }
+        }
+            }
+            VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: Tokens.space-6;
+            alignment: start;
+
+        StackedRow { caption: "disabled";
+            Select { max-width: 280px; value: "banana"; items: root.fruit; disabled: true; aria-label: "Fruit disabled"; }
+        }
+        StackedRow { caption: "invalid";
+            Select { max-width: 280px; placeholder: "Pick a fruit"; items: root.fruit; invalid: true; aria-label: "Fruit invalid"; }
+        }
+
+        SectionCaption { text: root.pt ? "Icones, limpar e campo" : "Icons, clear and field"; }
+        StackedRow { caption: "leading icons";
+            Select { max-width: 280px; value: "calendar"; items: root.contacts; aria-label: "Contact"; }
+        }
+        StackedRow { caption: "clearable";
+            Select { max-width: 280px; value: "blueberry"; items: root.fruit; clearable: true; aria-label: "Fruit clearable"; }
+        }
+        StackedRow { caption: "in a field";
+            FormField { label: root.pt ? "Fruta" : "Fruit"; description: root.pt ? "Escolha uma." : "Choose one.";
+                Select { max-width: 280px; placeholder: "Pick a fruit"; items: root.fruit; aria-label: "Field fruit"; }
+            }
+        }
+        StackedRow { caption: "in a field, error";
+            fld := FormField { label: root.pt ? "Fruta" : "Fruit"; error: root.pt ? "Escolha uma fruta." : "Choose a fruit.";
+                Select { max-width: 280px; placeholder: "Pick a fruit"; items: root.fruit; invalid: fld.invalid; aria-label: "Field fruit error"; }
+            }
+        }
+            }
+        }
+    }
+
+    // The menu is open, the highlight is on Banana and the chosen row is Apple. Groups and a disabled row are in the menu.
+    if root.variant == 1 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        StoryHeading { text: root.pt ? "Seleção aberta" : "Select open"; }
+        SectionCaption { text: root.pt ? "Destaque diferente da escolha" : "Highlight differs from the chosen row"; }
+        Select { max-width: 280px; value: "apple"; items: root.fruit; aria-label: "Fruit open"; }
+    }
+
+    // The trigger sits at the bottom edge of the story: there is no room below, so the menu opens upward.
+    if root.variant == 2 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        StoryHeading { text: root.pt ? "Seleção no fim da tela" : "Select at the bottom edge"; }
+        Rectangle { height: 240px; }
+        SectionCaption { text: root.pt ? "Abre para cima" : "Opens upward: no room below"; }
+        Select { max-width: 280px; value: "banana"; items: root.fruit;
+            bottom-limit: root.absolute-position.y + root.height; aria-label: "Fruit flip"; }
+    }
+}
+
+// InputMenu (S6): the default states, then the open menu (filter empty), the filtered menu (the filter has "e"), and the
+// no-results line (the filter has "kiwi", and the caller's words are shown). The filter is typed text in the captures.
+export component InputMenuStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    // 0 default, 1 open, 2 filtered, 3 no results (see the registry in crates/gallery/src/registry.rs).
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    property <[SelectItem]> fruit: [
+        { value: "apple", label: "Apple", disabled: false, group: "Pome" },
+        { value: "apricot", label: "Apricot", disabled: true, group: "Stone" },
+        { value: "banana", label: "Banana", disabled: false, group: "Tropical" },
+        { value: "blueberry", label: "Blueberry", disabled: false, group: "Berries" },
+        { value: "cherry", label: "Cherry", disabled: true, group: "Stone" },
+    ];
+
+    if root.variant == 0 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        StoryHeading { text: "InputMenu"; }
+
+        // Two columns, so every state is inside one frame (a capture does not scroll).
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            // Two 160 px columns and this gap fit a 390 px phone frame (342 px of content).
+            spacing: Tokens.space-4;
+            VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: Tokens.space-6;
+            alignment: start;
+
+        SectionCaption { text: root.pt ? "Tamanhos" : "Sizes"; }
+        StackedRow { caption: "sm (28 px)";
+            InputMenu { max-width: 280px; size: Size.sm; value: "banana"; items: root.fruit; aria-label: "Small"; }
+        }
+        StackedRow { caption: "md (34 px)";
+            InputMenu { max-width: 280px; size: Size.md; value: "banana"; items: root.fruit; aria-label: "Medium"; }
+        }
+        StackedRow { caption: "lg (40 px)";
+            InputMenu { max-width: 280px; size: Size.lg; value: "banana"; items: root.fruit; aria-label: "Large"; }
+        }
+
+        SectionCaption { text: root.pt ? "Estados" : "States"; }
+        StackedRow { caption: "placeholder";
+            InputMenu { max-width: 280px; placeholder: "Pick a fruit"; items: root.fruit; aria-label: "Fruit placeholder"; }
+        }
+        StackedRow { caption: "hover";
+            InputMenu { max-width: 280px; value: "banana"; items: root.fruit; aria-label: "Fruit hover"; }
+        }
+        StackedRow { caption: "focus";
+            InputMenu { max-width: 280px; value: "banana"; items: root.fruit; aria-label: "Fruit focus"; }
+        }
+            }
+            VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: Tokens.space-6;
+            alignment: start;
+
+        StackedRow { caption: "disabled";
+            InputMenu { max-width: 280px; value: "banana"; items: root.fruit; disabled: true; aria-label: "Fruit disabled"; }
+        }
+        StackedRow { caption: "invalid";
+            InputMenu { max-width: 280px; placeholder: "Pick a fruit"; items: root.fruit; invalid: true; aria-label: "Fruit invalid"; }
+        }
+        StackedRow { caption: "in a field";
+            FormField { label: root.pt ? "Fruta" : "Fruit"; description: root.pt ? "Digite para filtrar." : "Type to filter.";
+                InputMenu { max-width: 280px; placeholder: "Pick a fruit"; items: root.fruit; aria-label: "Field fruit"; }
+            }
+        }
+            }
+        }
+    }
+
+    // The menu is open with an empty filter; the highlight is on Banana, the chosen row is Apple.
+    if root.variant == 1 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        StoryHeading { text: root.pt ? "InputMenu aberto" : "InputMenu open"; }
+        SectionCaption { text: root.pt ? "Filtro vazio, destaque diferente da escolha" : "Empty filter, highlight differs from the chosen row"; }
+        InputMenu { max-width: 280px; value: "apple"; items: root.fruit;
+            filter-placeholder: root.pt ? "Buscar" : "Search"; aria-label: "Fruit open"; }
+    }
+
+    // The filter has "e": Apple, Blueberry and the disabled Cherry match.
+    if root.variant == 2 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        StoryHeading { text: root.pt ? "InputMenu filtrado" : "InputMenu filtered"; }
+        SectionCaption { text: root.pt ? "Filtro com e" : "Filter has e"; }
+        InputMenu { max-width: 280px; value: "banana"; items: root.fruit;
+            filter-placeholder: root.pt ? "Buscar" : "Search"; aria-label: "Fruit filtered"; }
+    }
+
+    // The filter has "kiwi", which no option matches: the caller's no-results words are shown.
+    if root.variant == 3 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        StoryHeading { text: root.pt ? "InputMenu sem resultado" : "InputMenu no results"; }
+        SectionCaption { text: root.pt ? "Filtro sem correspondencia" : "Filter with no match"; }
+        InputMenu { max-width: 280px; value: "banana"; items: root.fruit;
+            filter-placeholder: root.pt ? "Buscar" : "Search";
+            no-results-text: root.pt ? "Nenhuma fruta encontrada." : "No fruit matches."; aria-label: "Fruit none"; }
+    }
+}
+
+
+// Popover (S7): a trigger Button and the panel (Popover, @children). 0 default: the trigger with the panel closed. 1 open:
+// the panel is open below the trigger, with an Input and two Buttons. 2 flip: the trigger sits at the bottom edge of the
+// story, so the panel opens upward (the bottom-limit is the trigger's bottom edge). See the registry in crates/gallery/src/registry.rs.
+component PopoverDemo inherits Rectangle {
+    in property <bool> pt: false;
+    // Each change opens the panel (the gallery opens it after the first layout, see AfterRender::OpenPopover).
+    in property <int> open-tick: 0;
+    changed open-tick => {
+        pop.show();
+    }
+    // True when the trigger is at the bottom edge of the window: the panel opens upward.
+    in property <bool> flip: false;
+    property <string> name: "";
+
+    height: Tokens.size-control-md;
+    width: 160px;
+
+    pop := Popover {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        aria-label: root.pt ? "Renomear" : "Rename";
+        panel-width: 280px;
+
+        trigger << Button {
+            width: parent.width;
+            label: root.pt ? "Renomear" : "Rename";
+            variant: ButtonVariant.outline;
+                    }
+
+        VerticalLayout {
+            spacing: Tokens.space-3;
+            Input {
+                value: root.name;
+                placeholder: root.pt ? "Nome" : "Name";
+                aria-label: root.pt ? "Nome" : "Name";
+            }
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                alignment: end;
+                Button { label: root.pt ? "Cancelar" : "Cancel"; variant: ButtonVariant.outline;  }
+                Button { label: root.pt ? "Salvar" : "Save"; variant: ButtonVariant.solid;}
+            }
+        }
+    }
+}
+
+export component PopoverStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> open-tick: 0;
+    // 0 default, 1 open, 2 flip (see the registry in crates/gallery/src/registry.rs).
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Popover"; }
+
+    if root.variant == 0 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        SectionCaption { text: root.pt ? "Fechado" : "Closed"; }
+        PopoverDemo { pt: root.pt; }
+    }
+
+    // The panel is open below the trigger: an Input and two Buttons inside it.
+    if root.variant == 1 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        SectionCaption { text: root.pt ? "Aberto abaixo do gatilho" : "Open below the trigger"; }
+        PopoverDemo { pt: root.pt; open-tick: root.open-tick; }
+    }
+
+    // The trigger sits at the bottom edge: there is no room below, so the panel opens upward.
+    if root.variant == 2 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        SectionCaption { text: root.pt ? "Abre para cima: sem espaco abaixo" : "Opens upward: no room below"; }
+        Rectangle { height: 220px; }
+        PopoverDemo { pt: root.pt; open-tick: root.open-tick; }
+    }
+}
+
+// Menu (S7): a Button trigger and the Menu. 0 default: the trigger with the menu closed. 1 open: every kind of row (icon,
+// shortcut, checked, disabled, danger, separator, heading, a submenu). 2 submenu: the same menu with the "More" submenu
+// expanded. The open variants open after the first layout (AfterRender::OpenPopover, see crates/gallery/src/registry.rs).
+component MenuDemo inherits Rectangle {
+    in property <bool> pt: false;
+    // Each change opens the menu (the gallery opens it after the first layout).
+    in property <int> open-tick: 0;
+    // 0: the submenu is closed. 2: the "More" submenu is expanded.
+    in property <int> variant: 0;
+
+    property <[MenuItem]> items: [
+        { id: "undo", kind: MenuItemKind.action, label: "Undo", icon: "", mark: UiPalette.none, shortcut: "Ctrl+Z", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: true, slot: "", parent: "", href: "", target: "" },
+        { id: "new", kind: MenuItemKind.action, label: "New file", icon: "lucide:plus", mark: UiPalette.none, shortcut: "Ctrl+N", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "sep1", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "h-view", kind: MenuItemKind.group, label: "View", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "wrap", kind: MenuItemKind.action, label: "Word wrap", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.checked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "minimap", kind: MenuItemKind.action, label: "Minimap", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "hidden", kind: MenuItemKind.action, label: "Hidden files", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: true, slot: "", parent: "", href: "", target: "" },
+        { id: "sep2", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "more", kind: MenuItemKind.action, label: "More", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "duplicate", kind: MenuItemKind.action, label: "Duplicate", icon: "", mark: UiPalette.none, shortcut: "Ctrl+D", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "more", href: "", target: "" },
+        { id: "export", kind: MenuItemKind.action, label: "Export", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "more", href: "", target: "" },
+        { id: "print", kind: MenuItemKind.action, label: "Print", icon: "", mark: UiPalette.none, shortcut: "Ctrl+P", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: true, slot: "", parent: "more", href: "", target: "" },
+        { id: "delete", kind: MenuItemKind.action, label: "Delete", icon: "", mark: UiPalette.none, shortcut: "Del", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+    ];
+
+    changed open-tick => {
+        menu.open();
+    }
+
+    width: 240px;
+    height: Tokens.size-control-md;
+
+    menu := Menu {
+        accessible-name: root.pt ? "Ações" : "Actions";
+        menu-width: 240px;
+        items: root.items;
+
+        trigger << Button {
+            label: root.pt ? "Ações" : "Actions";
+            variant: ButtonVariant.outline;
+                    }
+    }
+}
+
+export component MenuStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> open-tick: 0;
+    // 0 default, 1 open, 2 submenu (see the registry in crates/gallery/src/registry.rs).
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Menu"; }
+
+    if root.variant == 0 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        SectionCaption { text: root.pt ? "Fechado" : "Closed"; }
+        MenuDemo { pt: root.pt; }
+    }
+
+    if root.variant == 1 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        SectionCaption { text: root.pt ? "Aberto: ícone, atalho, marcado, desabilitado, perigo, separador, cabeçalho, submenu" : "Open: icon, shortcut, checked, disabled, danger, separator, heading, submenu"; }
+        MenuDemo { pt: root.pt; open-tick: root.open-tick; }
+    }
+
+    if root.variant == 2 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        SectionCaption { text: root.pt ? "Submenu aberto" : "Submenu open"; }
+        MenuDemo { pt: root.pt; open-tick: root.open-tick; variant: 2; }
+    }
+}
+
+// ContextMenu (S7): a target area that opens the menu on a right press at the pointer, or on the Menu key and Shift+F10.
+// Its menu is opened after the first layout by open-tick, at (40, 40) inside the target.
+component ContextMenuDemo inherits Rectangle {
+    in property <bool> pt: false;
+    in property <int> open-tick: 0;
+    // The window the menu is kept inside (its size, as the other demos' host-width).
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
+
+    property <[MenuItem]> items: [
+        { id: "cut", kind: MenuItemKind.action, label: "Cut", icon: "", mark: UiPalette.none, shortcut: "Ctrl+X", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "copy", kind: MenuItemKind.action, label: "Copy", icon: "", mark: UiPalette.none, shortcut: "Ctrl+C", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "paste", kind: MenuItemKind.action, label: "Paste", icon: "", mark: UiPalette.none, shortcut: "Ctrl+V", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: true, slot: "", parent: "", href: "", target: "" },
+        { id: "sep1", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "pin", kind: MenuItemKind.action, label: "Pin to top", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.checked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "sep2", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "delete", kind: MenuItemKind.action, label: "Delete", icon: "", mark: UiPalette.none, shortcut: "Del", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+    ];
+
+    changed open-tick => {
+        cm.open-at(40px, 40px);
+    }
+
+    width: 320px;
+    height: 200px;
+
+    cm := ContextMenu {
+        width: parent.width;
+        height: parent.height;
+        aria-label: root.pt ? "Arquivo" : "File";
+        menu-width: 220px;
+        items: root.items;
+
+        trigger << PopoverTrigger {
+            width: parent.width;
+            height: parent.height;
+            background: Tokens.surface-raised;
+            border-color: Tokens.border-subtle;
+            border-width: 1px;
+            border-radius: Tokens.radius-surface;
+
+            Text {
+                text: root.pt ? "Clique com o botão direito" : "Right-click here, or press the Menu key";
+                color: Tokens.text-muted;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+                font-weight: Type.body.weight;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+export component ContextMenuStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> open-tick: 0;
+    // 0 default, 1 open (see the registry in crates/gallery/src/registry.rs).
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "ContextMenu"; }
+
+    if root.variant == 0 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        SectionCaption { text: root.pt ? "Fechado" : "Closed"; }
+        ContextMenuDemo { pt: root.pt; }
+    }
+
+    if root.variant == 1 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        SectionCaption { text: root.pt ? "Aberto no ponteiro" : "Open at the pointer"; }
+        ContextMenuDemo { pt: root.pt; open-tick: root.open-tick; }
+    }
+}
+
+// Modal (S8): a trigger Button and the Modal, which covers the window when open. Each open variant opens after the
+// first layout (AfterRender::OpenPopover). The trigger takes focus before the dialog opens (the caller contract).
+component DialogDemo inherits Rectangle {
+    in property <bool> pt: false;
+    in property <int> open-tick: 0;
+    in property <bool> dismissible: true;
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
+    property <string> name: "";
+
+    height: Tokens.size-control-md;
+    width: 160px;
+
+    changed open-tick => {
+        trig.focus-me();
+        dlg.show();
+    }
+
+    trig := Button {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        label: root.pt ? "Abrir" : "Open";
+        variant: ButtonVariant.outline;
+                click => {
+            trig.focus-me();
+            dlg.show();
+        }}
+
+    dlg := Modal {
+        dismissible: root.dismissible;
+        host-width: root.host-width;
+        host-height: root.host-height;
+
+        ModalHeader {
+            title: root.pt ? "Renomear projeto" : "Rename project";
+            description: root.pt ? "O nome aparece na lista de projetos." : "The name shows in the project list.";
+        }
+
+        ModalBody {
+            VerticalLayout {
+                spacing: Tokens.space-3;
+                Input {
+                    value: root.name;
+                    placeholder: root.pt ? "Nome" : "Name";
+                    aria-label: root.pt ? "Nome" : "Name";
+                }
+                Input {
+                    value: root.name;
+                    placeholder: root.pt ? "Descricao" : "Description";
+                    aria-label: root.pt ? "Descricao" : "Description";
+                }
+            }
+        }
+
+        ModalFooter {
+            Button {
+                label: root.pt ? "Cancelar" : "Cancel";
+                variant: ButtonVariant.outline;
+                click => {
+                    dlg.close();
+                }}
+            Button {
+                label: root.pt ? "Salvar" : "Save";
+                variant: ButtonVariant.solid;
+                click => {
+                    dlg.close();
+                }}
+        }
+    }
+}
+
+// Confirm (S8): a destructive confirmation. The confirm action is drawn as a danger button.
+component ConfirmDemo inherits Rectangle {
+    in property <bool> pt: false;
+    in property <int> open-tick: 0;
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
+
+    height: Tokens.size-control-md;
+    width: 160px;
+
+    changed open-tick => {
+        trig.focus-me();
+        dlg.show();
+    }
+
+    trig := Button {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        label: root.pt ? "Excluir" : "Delete";
+        variant: ButtonVariant.outline;
+                click => {
+            trig.focus-me();
+            dlg.show();
+        }}
+
+    dlg := Confirm {
+        title: root.pt ? "Excluir arquivo?" : "Delete file?";
+        description: root.pt ? "O arquivo sera removido. Esta acao nao pode ser desfeita." : "The file will be removed. This cannot be undone.";
+        action-label: root.pt ? "Excluir" : "Delete";
+        cancel-label: root.pt ? "Cancelar" : "Cancel";
+        color: UiPalette.error;
+        host-width: root.host-width;
+        host-height: root.host-height;
+    }
+}
+
+export component DialogStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> open-tick: 0;
+    // 0 open, 1 confirm-danger, 2 not-dismissible (see the registry in crates/gallery/src/registry.rs).
+    in property <int> variant: 0;
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Dialog"; }
+
+    if root.variant == 0 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        SectionCaption { text: root.pt ? "Aberto" : "Open"; }
+        DialogDemo { pt: root.pt; open-tick: root.open-tick; host-width: root.host-width; host-height: root.host-height; }
+    }
+
+    if root.variant == 1 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        SectionCaption { text: root.pt ? "Confirmar perigo" : "Confirm danger"; }
+        ConfirmDemo { pt: root.pt; open-tick: root.open-tick; host-width: root.host-width; host-height: root.host-height; }
+    }
+
+    if root.variant == 2 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        SectionCaption { text: root.pt ? "Nao fecha por fora" : "Not dismissible"; }
+        DialogDemo { pt: root.pt; open-tick: root.open-tick; dismissible: false; host-width: root.host-width; host-height: root.host-height; }
+    }
+}
+
+// Slideover (S8): a trigger Button and the Slideover, which covers the window when open and slides in from its edge.
+component SlideoverDemo inherits Rectangle {
+    in property <bool> pt: false;
+    in property <int> open-tick: 0;
+    in property <SlideoverSide> side: SlideoverSide.right;
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
+
+    height: Tokens.size-control-md;
+    width: 160px;
+
+    changed open-tick => {
+        trig.focus-me();
+        sh.show();
+    }
+
+    trig := Button {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        label: root.pt ? "Abrir" : "Open";
+        variant: ButtonVariant.outline;
+                click => {
+            trig.focus-me();
+            sh.show();
+        }}
+
+    sh := Slideover {
+        title: root.pt ? "Detalhes" : "Details";
+        description: root.pt ? "Edite os dados do item." : "Edit the item's details.";
+        side: root.side;
+        host-width: root.host-width;
+        host-height: root.host-height;
+        actions: [
+            { text: root.pt ? "Cancelar" : "Cancel", variant: ButtonVariant.outline },
+            { text: root.pt ? "Salvar" : "Save", variant: ButtonVariant.solid },
+        ];
+
+        action-clicked(index) => {
+            sh.close();
+        }
+
+        VerticalLayout {
+            spacing: Tokens.space-3;
+            Input {
+                placeholder: root.pt ? "Nome" : "Name";
+                aria-label: root.pt ? "Nome" : "Name";
+            }
+            Input {
+                placeholder: root.pt ? "Descricao" : "Description";
+                aria-label: root.pt ? "Descricao" : "Description";
+            }
+        }
+    }
+}
+
+export component SlideoverStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> open-tick: 0;
+    // 0 right, 1 left, 2 bottom (see the registry in crates/gallery/src/registry.rs).
+    in property <int> variant: 0;
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Slideover"; }
+
+    if root.variant == 0 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        SectionCaption { text: "Right"; }
+        SlideoverDemo { pt: root.pt; open-tick: root.open-tick; side: SlideoverSide.right; host-width: root.host-width; host-height: root.host-height; }
+    }
+
+    if root.variant == 1 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        SectionCaption { text: "Left"; }
+        SlideoverDemo { pt: root.pt; open-tick: root.open-tick; side: SlideoverSide.left; host-width: root.host-width; host-height: root.host-height; }
+    }
+
+    if root.variant == 2 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        SectionCaption { text: "Bottom"; }
+        SlideoverDemo { pt: root.pt; open-tick: root.open-tick; side: SlideoverSide.bottom; host-width: root.host-width; host-height: root.host-height; }
+    }
+}
+
+// Toast (S8): the stack, drawn inline. A story has no countdown (the Rust queue owns it), so the toasts stay until closed.
+export component ToastStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    // No icon: each toast draws its tone's icon (an empty image).
+
+    StoryHeading { text: "Toast"; }
+
+    if root.variant == 0 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        SectionCaption { text: "Every tone"; }
+        Toaster {
+            toasts: [
+                { id: "1", color: UiPalette.neutral, duration: 0, dismissible: true, title: "Sync started", description: "", action-label: "", aria-label: "Dismiss sync", icon: "" },
+                { id: "2", color: UiPalette.success, duration: 0, dismissible: true, title: "Saved", description: "Your changes are in.", action-label: "", aria-label: "Dismiss saved", icon: "" },
+                { id: "3", color: UiPalette.warning, duration: 0, dismissible: true, title: "Storage almost full", description: "About 90 percent of your quota is used.", action-label: "", aria-label: "Dismiss storage", icon: "" },
+                { id: "4", color: UiPalette.error, duration: 0, dismissible: true, title: "Upload failed", description: "The file was not saved.", action-label: "", aria-label: "Dismiss upload", icon: "" },
+                { id: "5", color: UiPalette.info, duration: 0, dismissible: true, title: "New version available", description: "", action-label: "", aria-label: "Dismiss update", icon: "" },
+            ];
+            aria-label: "Notifications";
+        }
+    }
+
+    if root.variant == 1 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        SectionCaption { text: "Stack of three, newest first; danger has an action"; }
+        Toaster {
+            toasts: [
+                { id: "1", color: UiPalette.error, duration: 0, dismissible: true, title: "Upload failed", description: "The file was not saved.", action-label: "Retry", aria-label: "Dismiss upload", icon: "" },
+                { id: "2", color: UiPalette.warning, duration: 0, dismissible: true, title: "Storage almost full", description: "", action-label: "Manage storage", aria-label: "Dismiss storage", icon: "" },
+                { id: "3", color: UiPalette.success, duration: 0, dismissible: true, title: "Saved", description: "Your changes are in.", action-label: "", aria-label: "Dismiss saved", icon: "" },
+            ];
+            aria-label: "Notifications";
+        }
+    }
+}
+
+// Banner (S8): an inline bar in the page flow. Every colour; with and without a body, actions and dismiss; short messages.
+export component BannerStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Banner"; }
+
+    if root.variant == 0 : VerticalLayout {
+        spacing: Tokens.space-3;
+        alignment: start;
+
+        SectionCaption { text: "Every colour"; }
+        Banner { color: UiPalette.neutral; title: "Scheduled maintenance on Friday";
+            Text { text: "The sync service pauses for about ten minutes."; wrap: word-wrap; }
+        }
+        Banner { color: UiPalette.success; title: "Export finished";
+            Text { text: "The file is in your downloads folder."; wrap: word-wrap; }
+        }
+        Banner { color: UiPalette.warning; title: "Storage almost full";
+            Text { text: "About 90 percent of your quota is used."; wrap: word-wrap; }
+        }
+        Banner { color: UiPalette.error; title: "Upload failed";
+            Text { text: "The file was not saved."; wrap: word-wrap; }
+        }
+        Banner { color: UiPalette.info; title: "New version available";
+            Text { text: "Restart the app to update."; wrap: word-wrap; }
+        }
+    }
+
+    if root.variant == 1 : VerticalLayout {
+        spacing: Tokens.space-3;
+        alignment: start;
+
+        SectionCaption { text: "With and without a body, actions and dismiss"; }
+        Banner { color: UiPalette.error; title: "Upload failed"; dismissible: true;
+            actions: [{ label: "Retry", icon: "", color: UiPalette.error, variant: ActionButtonVariant.outline, href: "", value: "retry" }];
+            Text { text: "The file was not saved."; wrap: word-wrap; }
+        }
+        Banner { color: UiPalette.warning; title: "Storage almost full";
+            actions: [{ label: "Manage storage", icon: "", color: UiPalette.warning, variant: ActionButtonVariant.outline, href: "", value: "manage" }];
+        }
+        Banner { color: UiPalette.info; title: "Sync paused"; dismissible: true;
+            Text { text: "Changes wait on this device."; wrap: word-wrap; }
+        }
+        Banner { color: UiPalette.success; title: "Saved"; }
+    }
+
+    if root.variant == 2 : VerticalLayout {
+        spacing: Tokens.space-2;
+        alignment: start;
+
+        SectionCaption { text: "Title only, every colour"; }
+        Banner { color: UiPalette.neutral; title: "Neutral";
+            actions: [{ label: "Open", icon: "", color: UiPalette.neutral, variant: ActionButtonVariant.outline, href: "", value: "open" }];
+        }
+        Banner { color: UiPalette.success; title: "Success"; }
+        Banner { color: UiPalette.warning; title: "Warning"; dismissible: true; }
+        Banner { color: UiPalette.error; title: "Danger";
+            actions: [{ label: "Retry", icon: "", color: UiPalette.error, variant: ActionButtonVariant.outline, href: "", value: "retry" }];
+        }
+        Banner { color: UiPalette.info; title: "Info"; }
+    }
+}
+
+// Card (P0.17 batch 1): soft and outline variants, with and without a title.
+export component CardStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Card"; }
+
+    HorizontalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        Card { width: 260px; title: "Raised with title";
+            Text { text: "Body text inside the card."; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; wrap: word-wrap; }
+        }
+        Card { width: 260px; variant: CardVariant.outline; title: "Outline with title";
+            Text { text: "An outlined card."; color: Tokens.text-muted; font-family: Type.body.family; font-size: Type.body.size; wrap: word-wrap; }
+        }
+        Card { width: 260px;
+            Text { text: "Raised, no title."; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; }
+        }
+    }
+}
+
+// Section (P0.17 batch 1): a heading with and without a description, with children.
+export component SectionStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Section"; }
+
+    Section {
+        width: 360px;
+        title: "Notifications";
+        description: "Choose what reaches you and when.";
+        Text { text: "Child content sits below the description."; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; }
+    }
+    Section {
+        width: 360px;
+        title: "Without a description";
+        Text { text: "Child content only."; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; }
+    }
+}
+
+// StatusDot (P0.17 batch 1): every tone with a label, and every tone as a bare dot with an accessible name.
+export component StatusDotStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-4;
+    alignment: start;
+
+    StoryHeading { text: "Status dot"; }
+
+    CaptionRow { caption: "With label";
+        StatusDot { tone: UiPalette.neutral; label: "Not started"; }
+        StatusDot { tone: UiPalette.primary; label: "In progress"; }
+        StatusDot { tone: UiPalette.success; label: "Synced"; }
+        StatusDot { tone: UiPalette.warning; label: "Behind"; }
+        StatusDot { tone: UiPalette.error; label: "Failed"; }
+        StatusDot { tone: UiPalette.info; label: "Queued"; }
+    }
+    CaptionRow { caption: "Bare dot";
+        StatusDot { tone: UiPalette.success; accessible-name: "Synced"; }
+        StatusDot { tone: UiPalette.warning; accessible-name: "Behind"; }
+        StatusDot { tone: UiPalette.error; accessible-name: "Failed"; }
+    }
+}
+
+// PresenceDot (P0.17 batch 1): each presence state with its name beside the dot.
+export component PresenceDotStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-4;
+    alignment: start;
+
+    StoryHeading { text: "Presence dot"; }
+
+    CaptionRow { caption: "States";
+        HorizontalLayout { spacing: Tokens.space-2; alignment: start;
+            VerticalLayout { alignment: center; PresenceDot { presence: Presence.online; accessible-name: "Online"; } }
+            Text { text: "Online"; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; }
+        }
+        HorizontalLayout { spacing: Tokens.space-2; alignment: start;
+            VerticalLayout { alignment: center; PresenceDot { presence: Presence.away; accessible-name: "Away"; } }
+            Text { text: "Away"; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; }
+        }
+        HorizontalLayout { spacing: Tokens.space-2; alignment: start;
+            VerticalLayout { alignment: center; PresenceDot { presence: Presence.busy; accessible-name: "Busy"; } }
+            Text { text: "Busy"; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; }
+        }
+        HorizontalLayout { spacing: Tokens.space-2; alignment: start;
+            VerticalLayout { alignment: center; PresenceDot { presence: Presence.offline; accessible-name: "Offline"; } }
+            Text { text: "Offline"; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; }
+        }
+    }
+}
+
+// Breadcrumb (P0.17 batch 1): a short trail, a long trail collapsed to an ellipsis, and a single item.
+export component BreadcrumbStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-4;
+    alignment: start;
+
+    StoryHeading { text: "Breadcrumb"; }
+
+    CaptionRow { caption: "Short";
+        Breadcrumb { items: [
+            {label: "Projects", icon: "", avatar: "", class: "", href: "", active: false, disabled: false, aria-label: ""},
+            {label: "Rimelight", icon: "", avatar: "", class: "", href: "", active: false, disabled: false, aria-label: ""},
+            {label: "Launch plan", icon: "", avatar: "", class: "", href: "", active: false, disabled: false, aria-label: ""},
+        ]; }
+    }
+    CaptionRow { caption: "Collapsed";
+        Breadcrumb { items: [
+            {label: "Projects", icon: "", avatar: "", class: "", href: "", active: false, disabled: false, aria-label: ""},
+            {label: "Rimelight", icon: "", avatar: "", class: "", href: "", active: false, disabled: false, aria-label: ""},
+            {label: "Design", icon: "", avatar: "", class: "", href: "", active: false, disabled: false, aria-label: ""},
+            {label: "Components", icon: "", avatar: "", class: "", href: "", active: false, disabled: false, aria-label: ""},
+            {label: "Breadcrumb", icon: "", avatar: "", class: "", href: "", active: false, disabled: false, aria-label: ""},
+        ]; max-visible: 3; }
+    }
+    CaptionRow { caption: "Single";
+        Breadcrumb { items: [
+            {label: "Home", icon: "", avatar: "", class: "", href: "", active: false, disabled: false, aria-label: ""},
+        ]; }
+    }
+}
+
+// Tabs (P0.17 batch 2): content tabs with an underline on the active tab. The panel below shows the active tab's text.
+export component TabsStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-4;
+    alignment: start;
+
+    StoryHeading { text: "Tabs"; }
+
+    CaptionRow { caption: "Three tabs";
+        Tabs {
+            width: 360px;
+            accessible-name: "Project views";
+            items: [
+                { value: "0", label: "Overview", icon: "", badge: "", content: "", disabled: false },
+                { value: "1", label: "Activity", icon: "", badge: "", content: "", disabled: false },
+                { value: "2", label: "Settings", icon: "", badge: "", content: "", disabled: false },
+            ];
+        }
+    }
+    CaptionRow { caption: "Panel";
+        Text { text: "The overview of the project: status, owner and the next milestone."; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; wrap: word-wrap; width: 360px; }
+    }
+}
+
+// Accordion (P0.17 batch 2): single mode with the first item open, and multiple mode with two items open.
+export component AccordionStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Accordion"; }
+
+    property <[string]> single-open: ["shipping"];
+    property <[string]> multiple-open: ["billing"];
+
+    CaptionRow { caption: "Single";
+        Accordion {
+            width: 360px;
+            type: AccordionType.single;
+            items: [
+                { value: "shipping", label: "Shipping", icon: "", trailing-icon: "", content: "Orders leave the warehouse within two working days.", disabled: false, class: "" },
+                { value: "returns", label: "Returns", icon: "", trailing-icon: "", content: "Returns are accepted for thirty days after delivery.", disabled: false, class: "" },
+                { value: "support", label: "Support", icon: "", trailing-icon: "", content: "Write to the support desk and expect an answer the same day.", disabled: false, class: "" }
+            ];
+            value: root.single-open;
+            update-value(v) => { root.single-open = v; }
+        }
+    }
+    CaptionRow { caption: "Multiple";
+        Accordion {
+            width: 360px;
+            type: AccordionType.multiple;
+            items: [
+                { value: "billing", label: "Billing", icon: "", trailing-icon: "", content: "Invoices are sent on the first day of each month.", disabled: false, class: "" },
+                { value: "security", label: "Security", icon: "", trailing-icon: "", content: "Two-factor sign-in is required for every account.", disabled: false, class: "" }
+            ];
+            value: root.multiple-open;
+            update-value(v) => { root.multiple-open = v; }
+        }
+    }
+}
+
+// Stepper (P0.17 batch 2): a four-step process at the second step, so one step is done, one current and two upcoming.
+export component StepperStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Stepper"; }
+
+    CaptionRow { caption: "Second step";
+        Stepper {
+            width: 560px;
+            value: "profile";
+            items: [{ value: "account", title: "Account", description: "", icon: "", content: "", disabled: false }, { value: "profile", title: "Profile", description: "", icon: "", content: "", disabled: false }, { value: "team", title: "Team", description: "", icon: "", content: "", disabled: false }, { value: "review", title: "Review", description: "", icon: "", content: "", disabled: false }];
+        }
+    }
+    CaptionRow { caption: "Last step";
+        Stepper {
+            width: 560px;
+            value: "review";
+            items: [{ value: "account", title: "Account", description: "", icon: "", content: "", disabled: false }, { value: "profile", title: "Profile", description: "", icon: "", content: "", disabled: false }, { value: "team", title: "Team", description: "", icon: "", content: "", disabled: false }, { value: "review", title: "Review", description: "", icon: "", content: "", disabled: false }];
+        }
+    }
+}
+
+// Pagination (P0.17 batch 2): a short run with every page, and a long run with ellipses on both sides.
+export component PaginationStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Pagination"; }
+
+    CaptionRow { caption: "Five pages";
+        Pagination { total-pages: 5; page: 2; }
+    }
+    CaptionRow { caption: "Twelve, middle";
+        Pagination { total-pages: 12; page: 6; }
+    }
+    CaptionRow { caption: "Twelve, first";
+        Pagination { total-pages: 12; page: 1; }
+    }
+}
+
+// Toolbar (P0.17 batch 3): three buttons, a separator, two more with one disabled. Item 0 holds the focus ring in the capture.
+export component ToolbarStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Toolbar"; }
+
+    CaptionRow { caption: "Groups";
+        Toolbar {
+            width: 360px;
+            accessible-name: "Document";
+            items: [
+                { label: "Add", icon: Icons.plus, enabled: true, separator: false },
+                { label: "Delete", icon: Icons.minus, enabled: true, separator: false },
+                { label: "", icon: Icons.plus, enabled: true, separator: true },
+                { label: "Find", icon: Icons.search, enabled: true, separator: false },
+                { label: "Hide", icon: Icons.eye-off, enabled: false, separator: false },
+                { label: "Check", icon: Icons.check, enabled: true, separator: false }
+            ];
+        }
+    }
+}
+
+// FilterBar (P0.17 batch 3): a search field with text, two active filters and "Clear all".
+export component FilterBarStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Filter bar"; }
+
+    CaptionRow { caption: "Two filters";
+        FilterBar {
+            query: "launch";
+            chips: [
+                { key: "owner", label: "Owner: Ana" },
+                { key: "status", label: "Open" }
+            ];
+        }
+    }
+    CaptionRow { caption: "No filters";
+        FilterBar { query: ""; chips: []; }
+    }
+}
+
+// Tree (P0.17 batch 3): a project tree with the first branch open, a collapsed branch, and the focus on row 1.
+export component TreeStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Tree"; }
+
+    property <[string]> expanded: ["projects"];
+    property <string> selected: "design";
+
+    CaptionRow { caption: "Expanded and collapsed";
+        Tree {
+            width: 280px;
+            height: 150px;
+            accessible-name: "Project files";
+            value: root.selected;
+            expanded: root.expanded;
+            update-expanded(ids) => { root.expanded = ids; }
+            update-value(id) => { root.selected = id; }
+            items: [
+                { id: "projects", label: "Projects", icon: "folder", disabled: false, kind: "node", current: false, action: false, tile: "", avatar: false, avatar-text: "", avatar-src: "", avatar-image: @image-url(""), has-children: false, detail: "", depth: 0 },
+                { id: "design", label: "Design", icon: "folder", disabled: false, kind: "node", current: false, action: false, tile: "", avatar: false, avatar-text: "", avatar-src: "", avatar-image: @image-url(""), has-children: false, detail: "", depth: 1 },
+                { id: "build", label: "Build", icon: "folder", disabled: false, kind: "node", current: false, action: false, tile: "", avatar: false, avatar-text: "", avatar-src: "", avatar-image: @image-url(""), has-children: false, detail: "", depth: 1 },
+                { id: "archive", label: "Archive", icon: "folder", disabled: false, kind: "node", current: false, action: false, tile: "", avatar: false, avatar-text: "", avatar-src: "", avatar-image: @image-url(""), has-children: false, detail: "", depth: 0 }
+            ];
+        }
+    }
+}
+
+// ScrollArea (P0.17 batch 3): a 160 px area over twelve lines of text, with the scrollbar at the top.
+export component ScrollAreaStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Scroll area"; }
+
+    CaptionRow { caption: "Twelve lines";
+        ScrollArea {
+            width: 240px;
+            height: 160px;
+            VerticalLayout {
+                width: parent.width;
+                spacing: Tokens.space-1;
+                for n in 12 : Text {
+                    text: "Line \{n + 1} of the scrolling region";
+                    color: Tokens.text-primary;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    font-weight: Type.body.weight;
+                }
+            }
+        }
+    }
+}
+
+// Splitter (P0.17 batch 3): a panel with its handle on the right edge, at its default width.
+export component SplitterStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Resizable panel"; }
+
+    CaptionRow { caption: "Handle on the right";
+        Splitter {
+            width: 480px;
+            height: 120px;
+            panels: [
+                { id: "panel", min: "120px", max: "", resizable: true, collapsible: false, collapsible-min: "", collapsed: false },
+                { id: "main", min: "", max: "", resizable: true, collapsible: false, collapsible-min: "", collapsed: false },
+            ];
+            value: ["240px", ""];
+            aria-label: "Resizable panel";
+
+            content << Rectangle {
+                Text {
+                    x: Tokens.space-4;
+                    y: Tokens.space-4;
+                    text: "Panel contents";
+                    color: Tokens.text-primary;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    font-weight: Type.body.weight;
+                }
+            }
+        }
+    }
+}
+
+// DescriptionList: terms with text values, then values that are a Button, chips and a link.
+export component DescriptionListStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Description list"; }
+
+    CaptionRow { caption: "Terms and values";
+        DescriptionList {
+            width: 320px;
+            DescriptionItem {
+                term: "Owner";
+                Text { text: "Ana Ruiz"; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; }
+            }
+            DescriptionItem {
+                term: "Status";
+                Text { text: "Open"; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; }
+            }
+            DescriptionItem {
+                term: "Due";
+                Text { text: "14 Nov 2026"; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; }
+            }
+            DescriptionItem {
+                term: "Project";
+                Text { text: "Rimelight Space"; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; }
+            }
+        }
+    }
+    CaptionRow { caption: "Custom values";
+        DescriptionList {
+            width: 320px;
+            DescriptionItem {
+                term: "Assignee";
+                Button { label: "Ana Ruiz"; variant: ButtonVariant.link; size: Size.sm; }
+            }
+            DescriptionItem {
+                term: "Labels";
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    Chip { label: "ui"; }
+                    Chip { label: "beta"; color: UiPalette.primary; }
+                }
+            }
+            DescriptionItem {
+                term: "Link";
+                Link { label: "Open in Space"; href: "#"; }
+            }
+        }
+    }
+}
+
+// Stat (P0.17 batch 4): an up, a down and a flat delta, each with a caption on the first.
+export component StatStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Stat"; }
+
+    CaptionRow { caption: "Up";
+        Stat { width: 160px; label: "Open issues"; value: "128"; delta: "+12 %"; trend: DeltaTrend.up; caption: "Since last week"; }
+    }
+    CaptionRow { caption: "Down";
+        Stat { width: 160px; label: "Median wait"; value: "3.2 d"; delta: "-0.8 d"; trend: DeltaTrend.down; }
+    }
+    CaptionRow { caption: "Flat";
+        Stat { width: 160px; label: "Members"; value: "42"; delta: "0"; trend: DeltaTrend.flat; }
+    }
+}
+
+// Timeline (P0.17 batch 4): three events with a tone each, the last with no body.
+export component TimelineStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Timeline"; }
+
+    CaptionRow { caption: "Three events";
+        Timeline {
+            width: 360px;
+            items: [
+                { value: "build", date: "11 Nov, 09:40", title: "Build passed", description: "Release candidate 3 built.", icon: "" },
+                { value: "review", date: "10 Nov, 17:05", title: "Review requested", description: "Waiting on design sign-off.", icon: "" },
+                { value: "created", date: "9 Nov, 08:12", title: "Project created", description: "", icon: "" },
+            ];
+        }
+    }
+}
+
+// ActivityFeed (P0.17 batch 4): three rows, with the "Load more" button shown.
+export component ActivityFeedStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Activity feed"; }
+
+    CaptionRow { caption: "With load more";
+        ActivityFeed {
+            width: 360px;
+            has-more: true;
+            items: [
+                { actor: "Ana Ruiz", initials: "AR", action: "moved DOC-12 to Done", when: "2 min ago" },
+                { actor: "Sam Okafor", initials: "SO", action: "commented on DOC-9", when: "1 h ago" },
+                { actor: "Lin Chen", initials: "LC", action: "created DOC-14", when: "Yesterday" },
+            ];
+        }
+    }
+}
+
+// List (P0.17 batch 5). The rows come from the caller; the gallery passes 10,000 generated labels.
+export component ListStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    in property <[ListRow]> rows;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "List"; }
+
+    CaptionRow { caption: "10,000 rows";
+        List { width: 320px; height: 240px; rows: root.rows; accessible-name: "Entries"; }
+    }
+}
+
+// Table (P0.17 batch 5). The columns and rows come from the caller; the gallery passes 10,000 generated rows. The story
+// shows the rows unsorted and with no selection: sorting, selection and resizing are wired by the caller.
+export component TableStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    in property <[TableColumn]> columns;
+    in property <[TableDataRow]> rows;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Table"; }
+
+    CaptionRow { caption: "10,000 rows";
+        Table { width: 640px; height: 320px; columns: root.columns; data: root.rows; caption: "Items"; }
+    }
+}
+
+// ImageViewer (new): a trigger Button and the viewer, which covers the window when open. The sample pictures are the
+// avatar sample. `open-tick` opens the viewer after the first layout (AfterRender::OpenPopover).
+component ImageViewerDemo inherits Rectangle {
+    in property <bool> pt: false;
+    in property <int> open-tick: 0;
+    in property <bool> single: false;
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
+
+    height: Tokens.size-control-md;
+    width: 160px;
+
+    changed open-tick => {
+        trig.focus-me();
+        viewer.open();
+    }
+
+    trig := Button {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        label: root.pt ? "Abrir" : "Open";
+        variant: ButtonVariant.outline;
+                click => {
+            trig.focus-me();
+            viewer.open();
+        }}
+
+    viewer := ImageViewer {
+        images: root.single
+            ? [{ image: @image-url("../assets/stories/avatar-sample.svg"), title: "avatar.svg" }]
+            : [
+                { image: @image-url("../assets/stories/avatar-sample.svg"), title: "avatar.svg" },
+                { image: @image-url("../assets/stories/avatar-sample.svg"), title: "avatar-2.svg" },
+                { image: @image-url("../assets/stories/avatar-sample.svg"), title: "avatar-3.svg" },
+            ];
+        host-width: root.host-width;
+        host-height: root.host-height;
+    }
+}
+
+// ImageViewer (new). 0 open (three images: arrows and "n of m"), 1 single (one image: no arrows, no counter).
+export component ImageViewerStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> open-tick: 0;
+    // 0 open, 1 single (see the registry in crates/gallery/src/registry.rs).
+    in property <int> variant: 0;
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "ImageViewer"; }
+
+    if root.variant == 0 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        SectionCaption { text: root.pt ? "Varias imagens" : "Several images"; }
+        ImageViewerDemo { pt: root.pt; open-tick: root.open-tick; host-width: root.host-width; host-height: root.host-height; }
+    }
+
+    if root.variant == 1 : VerticalLayout {
+        spacing: Tokens.space-6;
+        alignment: start;
+
+        SectionCaption { text: root.pt ? "Uma imagem" : "One image"; }
+        ImageViewerDemo { pt: root.pt; open-tick: root.open-tick; single: true; host-width: root.host-width; host-height: root.host-height; }
+    }
+}
+
+// AttachmentGrid (new): image attachments show a thumbnail, other files a file icon, name and size.
+export component AttachmentGridStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "AttachmentGrid"; }
+
+    CaptionRow { caption: root.pt ? "Imagens e arquivos" : "Images and files";
+        AttachmentGrid {
+            width: 520px;
+            items: [
+                { name: "screenshot.png", size: "240 KB", is-image: true, thumbnail: @image-url("../assets/stories/avatar-sample.svg"), changeable: true },
+                { name: "build-log.txt", size: "12 KB", is-image: false, changeable: true },
+                { name: "plan.pdf", size: "1.4 MB", is-image: false, changeable: false },
+            ];
+        }
+    }
+}
+
+export component ColorPickerStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    property <string> field-colour: "#1659C4";
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: root.pt ? "Selector de cor" : "ColorPicker"; }
+
+    SectionCaption { text: root.pt ? "Selector" : "Picker"; }
+    CaptionRow {
+        caption: "square, hue, notations";
+        ColorPicker { value: "#1659C4"; aria-label: "Colour"; }
+    }
+
+    SectionCaption { text: root.pt ? "Campo" : "Field"; }
+    CaptionRow {
+        caption: "opens a popover";
+        ColorField { width: 220px; value <=> root.field-colour; aria-label: "Area colour"; }
+    }
+}
+
+// ActionRow (WS4 ST4.2): the edit row under a toolbar, with the children on the left and Cancel and Apply flush right.
+export component ActionRowStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: root.pt ? "Linha de ações" : "ActionRow"; }
+
+    CaptionRow { caption: "Cancel and Apply";
+        ActionRow {
+            width: 480px;
+            show-confirm: true;
+            Button { label: "Rotate"; variant: ButtonVariant.ghost;}
+        }
+    }
+    CaptionRow { caption: "No buttons";
+        ActionRow {
+            width: 480px;
+            Text { text: root.pt ? "Recorte" : "Crop"; color: Tokens.text-muted; font-size: Type.body.size; vertical-alignment: center; }
+        }
+    }
+}
+
+// Tile and FileKindTile (WS4 ST4.2): the launch tile with a keyboard hint, and the four file-kind tiles.
+export component TileStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Tile"; }
+
+    CaptionRow { caption: "Launch tiles";
+        HorizontalLayout {
+            spacing: Tokens.space-3;
+            Tile { width: 220px; icon: Icons.folder-open; title: "Open a file"; detail: "Pick a picture, video, song or text file."; keys: "Ctrl+O"; }
+            Tile { width: 220px; icon: Icons.image; title: "Pictures"; detail: "View and edit."; }
+        }
+    }
+    CaptionRow { caption: "File kinds";
+        HorizontalLayout {
+            spacing: Tokens.space-3;
+            FileKindTile { kind: "picture"; tile-size: 56px; }
+            FileKindTile { kind: "video"; tile-size: 56px; }
+            FileKindTile { kind: "music"; tile-size: 56px; }
+            FileKindTile { kind: "text"; tile-size: 56px; }
+        }
+    }
+}
+
+// RecentList (WS4 ST4.2): the header (the caller's title and Clear), the rows (one per file kind) and the empty line.
+export component RecentListStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Recent list"; }
+
+    CaptionRow { caption: "Three files";
+        RecentList {
+            width: 420px;
+            recents: [
+                { name: "holiday.png", detail: "Pictures", kind: "image", index: 0 },
+                { name: "song.mp3", detail: "Music", kind: "audio", index: 1 },
+                { name: "notes.txt", detail: "Documents", kind: "text", index: 2 }
+            ];
+            Text { text: "Recent"; color: Tokens.text-primary; font-size: Type.subheading.size; vertical-alignment: center; }
+        }
+    }
+    CaptionRow { caption: "Empty";
+        RecentList { width: 420px; recents: []; Text { text: "Recent"; color: Tokens.text-primary; font-size: Type.subheading.size; vertical-alignment: center; } }
+    }
+    CaptionRow { caption: "Custom file-kind tiles";
+        RecentList {
+            width: 420px;
+            file-kind-styles: {
+                picture: { top-colour: #7DD3FC, bottom-colour: #0284C7, glyph: Icons.image, styled: true },
+                video: { top-colour: #C4B5FD, bottom-colour: #7C3AED, glyph: Icons.video, styled: true },
+                music: { top-colour: #FDA4AF, bottom-colour: #E11D48, glyph: Icons.music, styled: true },
+                text: { top-colour: #86EFAC, bottom-colour: #16A34A, glyph: Icons.file-text, styled: true },
+            };
+            recents: [
+                { name: "holiday.png", detail: "Pictures", kind: "image", index: 0 },
+                { name: "song.mp3", detail: "Music", kind: "audio", index: 1 },
+                { name: "notes.txt", detail: "Documents", kind: "text", index: 2 }
+            ];
+            Text { text: "Recent"; color: Tokens.text-primary; font-size: Type.subheading.size; vertical-alignment: center; }
+        }
+    }
+}
+
+// The ListPage sample: three columns and four people. Each column and row is a full record of TableColumn and TableDataRow.
+global ListPageSample {
+    out property <[TableColumn]> columns: [
+        { id: "name", header: "Name", field: "name", width: 220px, sortable: true, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "team", header: "Team", field: "team", width: 180px, sortable: true, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+        { id: "status", header: "Status", field: "status", width: 120px, sortable: false, align: "", min-width: 0px, max-width: 0px, hideable: false, pinnable: false, aggregation: TableAggregation.none, footer: "", header-class: "", cell-class: "" },
+    ];
+    out property <[TableDataRow]> rows: [
+        { id: "ada", cells: ["Ada Lovelace", "Design", "Active"], disabled: false, icon: "", depth: 0, expandable: false, expanded: false, drop-target: false, class: "", actions: [], spans: [] },
+        { id: "brook", cells: ["Brook Hale", "Platform", "Away"], disabled: false, icon: "", depth: 0, expandable: false, expanded: false, drop-target: false, class: "", actions: [], spans: [] },
+        { id: "chen", cells: ["Chen Wu", "Support", "Active"], disabled: false, icon: "", depth: 0, expandable: false, expanded: false, drop-target: false, class: "", actions: [], spans: [] },
+        { id: "dara", cells: ["Dara Okafor", "Growth", "Active"], disabled: false, icon: "", depth: 0, expandable: false, expanded: false, drop-target: false, class: "", actions: [], spans: [] },
+    ];
+}
+
+// ListPage (ST5.4, T-LIST): the header with its action, the search box, the bulk bar and the table, in the six variants of
+// the story: loaded, loading, empty, error, two rows selected, per-row actions (variant 5) and no heading (variant 6).
+export component ListPageStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "List page"; }
+
+    CaptionRow { caption: "Records";
+        Rectangle {
+            width: 640px;
+            height: 360px;
+            border-width: 1px;
+            border-color: Tokens.border-subtle;
+            border-radius: Tokens.radius-surface;
+            background: Tokens.surface-base;
+            clip: true;
+
+            ListPage {
+                // Variant 6: no title and no action, so the header row is left out and the page starts at the search box.
+                title: root.variant == 6 ? "" : "Employees";
+                state: root.variant == 1 ? PageLoadState.loading
+                    : root.variant == 2 ? PageLoadState.empty
+                    : root.variant == 3 ? PageLoadState.error
+                    : PageLoadState.loaded;
+                error: root.variant == 3 ? "The server did not answer." : "";
+                empty-description: "Try another name, team or title.";
+                action-label: root.variant == 6 ? "" : "New person";
+                search-placeholder: "Search people";
+                bulk-label: "Remove";
+                selected-count: root.variant == 4 ? 2 : 0;
+                columns: ListPageSample.columns;
+                rows: ListPageSample.rows;
+                sort-column: "name";
+                // Variant 5: per-row actions at the end of each row (the rows are then drawn as a list, see the template).
+                row-actions: root.variant == 5 ? [
+                    { id: "edit", label: "Edit", icon: "pencil", danger: false },
+                    { id: "remove", label: "Remove", icon: "trash", danger: true },
+                ] : [];
+            }
+        }
+    }
+}
+
+// BoardPage (ST5.4, T-BOARD): columns of cards with an Add card button in each. The story does not drag (its column-at answers
+// -1), so the variants show the page's states: default, empty, error, a refused move, rich cards (4) and a drop target (5).
+export component BoardPageStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Board page"; }
+
+    CaptionRow { caption: "Columns";
+        Rectangle {
+            width: 880px;
+            height: 380px;
+            border-width: 1px;
+            border-color: Tokens.border-subtle;
+            border-radius: Tokens.radius-surface;
+            background: Tokens.surface-base;
+            clip: true;
+
+            // Variants 4 and 5: rich cards (badge, kind, priority, estimate, assignee, chips, the "Move to" button); 5 also
+            // outlines the second column as the drop target, as a drag over it does.
+            if root.variant >= 4 : BoardPage {
+                title: "Issues";
+                state: PageLoadState.loaded;
+                column-width: 260px;
+                add-label: "";
+                empty-column-label: "No issues";
+                drop-column: root.variant == 5 ? 1 : -1;
+                board: [
+                    { name: "To do", cards: [
+                        { key: "RL-12", title: "Board drag ghost", detail: "", badge: "RL-12", kind: "Task", priority: "High", meta: "3 pts", assignee: "AL",
+                          chips: [{ text: "Space", color: #3b82f6 }, { text: "UI", color: #a855f7 }] },
+                        { key: "RL-14", title: "Move to popover", detail: "Lists the other columns.", badge: "RL-14", kind: "Bug", priority: "Low", meta: "", assignee: "",
+                          chips: [{ text: "Shell", color: Colors.transparent }] },
+                    ] },
+                    { name: "In progress", cards: [
+                        { key: "RL-9", title: "Edge auto-scroll", detail: "", badge: "RL-9", kind: "Task", priority: "Medium", meta: "5 pts", assignee: "BH", chips: [] },
+                    ] },
+                    { name: "Done", cards: [] },
+                ];
+                column-at(px, column-px, gap-px, count) => {
+                    return -1;
+                }
+            }
+            if root.variant < 4 : BoardPage {
+                title: "Pipeline";
+                state: root.variant == 1 ? PageLoadState.empty
+                    : root.variant == 2 ? PageLoadState.error
+                    : PageLoadState.loaded;
+                error: "The pipeline could not be loaded.";
+                empty-description: "Add a candidate to start the pipeline.";
+                move-error: root.variant == 3 ? "The card could not be moved. Try again." : "";
+                column-width: 240px;
+                board: [
+                    { name: "Applied", cards: [
+                        { key: "P-1", title: "Phone screen", detail: "Ada Lovelace" },
+                        { key: "P-2", title: "Take-home", detail: "Brook Hale" },
+                    ] },
+                    { name: "Interview", cards: [
+                        { key: "P-3", title: "Panel", detail: "Chen Wu" },
+                    ] },
+                    { name: "Offer", cards: [] },
+                ];
+                // The story has no drop target: the page's drag needs the app's column rule (board::drop_column).
+                column-at(px, column-px, gap-px, count) => {
+                    return -1;
+                }
+            }
+        }
+    }
+}
+
+// DetailPage (ST5.4, T-DETAIL): the header with Back and an action, the tabs, sections in the body and the side panel. The
+// variants are default, loading, not found (empty) and error.
+export component DetailPageStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: "Detail page"; }
+
+    CaptionRow { caption: "Record";
+        Rectangle {
+            width: 860px;
+            height: 420px;
+            border-width: 1px;
+            border-color: Tokens.border-subtle;
+            border-radius: Tokens.radius-surface;
+            background: Tokens.surface-base;
+            clip: true;
+
+            DetailPage {
+                title: "Ada Lovelace";
+                subtitle: "Design lead, Design team";
+                action-label: "Edit";
+                state: root.variant == 1 ? PageLoadState.loading
+                    : root.variant == 2 ? PageLoadState.empty
+                    : root.variant == 3 ? PageLoadState.error
+                    : PageLoadState.loaded;
+                error: "The server returned an error.";
+                empty-description: "This person does not exist, or you cannot see them.";
+                tabs: [{ value: "0", label: "Overview", icon: "", badge: "", content: "", disabled: false }, { value: "1", label: "Activity", icon: "", badge: "", content: "", disabled: false }, { value: "2", label: "Files", icon: "", badge: "", content: "", disabled: false }];
+                active-tab: "0";
+                side-items: [
+                    { term: "Email", value: "ada@example.com" },
+                    { term: "Team", value: "Design" },
+                    { term: "Start date", value: "2024-03-01" },
+                ];
+                wide: true;
+
+                Section {
+                    title: "About";
+                    description: "Leads the design system and the review of the component library.";
+                }
+                Section {
+                    title: "Recent work";
+                    description: "Three reviews this week.";
+                }
+            }
+        }
+    }
+}
+
+// The month of November 2026 as the calendar grid draws it: six weeks from Monday 26 October, with 15 November as today.
+// The caller owns the cells in an app (see src/slint_ui/calendar.rs); the stories pass fixed ones.
+global CalendarSample {
+    out property <[CalendarGridDay]> plain: [
+        { day: 26, in-month: false, today: false, selected: false, in-range: false },
+        { day: 27, in-month: false, today: false, selected: false, in-range: false },
+        { day: 28, in-month: false, today: false, selected: false, in-range: false },
+        { day: 29, in-month: false, today: false, selected: false, in-range: false },
+        { day: 30, in-month: false, today: false, selected: false, in-range: false },
+        { day: 31, in-month: false, today: false, selected: false, in-range: false },
+        { day: 1, in-month: true, today: false, selected: false, in-range: false },
+        { day: 2, in-month: true, today: false, selected: false, in-range: false },
+        { day: 3, in-month: true, today: false, selected: false, in-range: false },
+        { day: 4, in-month: true, today: false, selected: false, in-range: false },
+        { day: 5, in-month: true, today: false, selected: false, in-range: false },
+        { day: 6, in-month: true, today: false, selected: false, in-range: false },
+        { day: 7, in-month: true, today: false, selected: false, in-range: false },
+        { day: 8, in-month: true, today: false, selected: false, in-range: false },
+        { day: 9, in-month: true, today: false, selected: false, in-range: false },
+        { day: 10, in-month: true, today: false, selected: false, in-range: false },
+        { day: 11, in-month: true, today: false, selected: false, in-range: false },
+        { day: 12, in-month: true, today: false, selected: false, in-range: false },
+        { day: 13, in-month: true, today: false, selected: false, in-range: false },
+        { day: 14, in-month: true, today: false, selected: false, in-range: false },
+        { day: 15, in-month: true, today: true, selected: false, in-range: false },
+        { day: 16, in-month: true, today: false, selected: false, in-range: false },
+        { day: 17, in-month: true, today: false, selected: false, in-range: false },
+        { day: 18, in-month: true, today: false, selected: false, in-range: false },
+        { day: 19, in-month: true, today: false, selected: false, in-range: false },
+        { day: 20, in-month: true, today: false, selected: false, in-range: false },
+        { day: 21, in-month: true, today: false, selected: false, in-range: false },
+        { day: 22, in-month: true, today: false, selected: false, in-range: false },
+        { day: 23, in-month: true, today: false, selected: false, in-range: false },
+        { day: 24, in-month: true, today: false, selected: false, in-range: false },
+        { day: 25, in-month: true, today: false, selected: false, in-range: false },
+        { day: 26, in-month: true, today: false, selected: false, in-range: false },
+        { day: 27, in-month: true, today: false, selected: false, in-range: false },
+        { day: 28, in-month: true, today: false, selected: false, in-range: false },
+        { day: 29, in-month: true, today: false, selected: false, in-range: false },
+        { day: 30, in-month: true, today: false, selected: false, in-range: false },
+        { day: 1, in-month: false, today: false, selected: false, in-range: false },
+        { day: 2, in-month: false, today: false, selected: false, in-range: false },
+        { day: 3, in-month: false, today: false, selected: false, in-range: false },
+        { day: 4, in-month: false, today: false, selected: false, in-range: false },
+        { day: 5, in-month: false, today: false, selected: false, in-range: false },
+        { day: 6, in-month: false, today: false, selected: false, in-range: false },
+    ];
+    out property <[CalendarGridDay]> picked: [
+        { day: 26, in-month: false, today: false, selected: false, in-range: false },
+        { day: 27, in-month: false, today: false, selected: false, in-range: false },
+        { day: 28, in-month: false, today: false, selected: false, in-range: false },
+        { day: 29, in-month: false, today: false, selected: false, in-range: false },
+        { day: 30, in-month: false, today: false, selected: false, in-range: false },
+        { day: 31, in-month: false, today: false, selected: false, in-range: false },
+        { day: 1, in-month: true, today: false, selected: false, in-range: false },
+        { day: 2, in-month: true, today: false, selected: false, in-range: false },
+        { day: 3, in-month: true, today: false, selected: false, in-range: false },
+        { day: 4, in-month: true, today: false, selected: false, in-range: false },
+        { day: 5, in-month: true, today: false, selected: false, in-range: false },
+        { day: 6, in-month: true, today: false, selected: false, in-range: false },
+        { day: 7, in-month: true, today: false, selected: false, in-range: false },
+        { day: 8, in-month: true, today: false, selected: false, in-range: false },
+        { day: 9, in-month: true, today: false, selected: false, in-range: false },
+        { day: 10, in-month: true, today: false, selected: false, in-range: false },
+        { day: 11, in-month: true, today: false, selected: false, in-range: false },
+        { day: 12, in-month: true, today: false, selected: false, in-range: false },
+        { day: 13, in-month: true, today: false, selected: false, in-range: false },
+        { day: 14, in-month: true, today: false, selected: false, in-range: false },
+        { day: 15, in-month: true, today: true, selected: false, in-range: false },
+        { day: 16, in-month: true, today: false, selected: false, in-range: false },
+        { day: 17, in-month: true, today: false, selected: false, in-range: false },
+        { day: 18, in-month: true, today: false, selected: true, in-range: false },
+        { day: 19, in-month: true, today: false, selected: false, in-range: false },
+        { day: 20, in-month: true, today: false, selected: false, in-range: false },
+        { day: 21, in-month: true, today: false, selected: false, in-range: false },
+        { day: 22, in-month: true, today: false, selected: false, in-range: false },
+        { day: 23, in-month: true, today: false, selected: false, in-range: false },
+        { day: 24, in-month: true, today: false, selected: false, in-range: false },
+        { day: 25, in-month: true, today: false, selected: false, in-range: false },
+        { day: 26, in-month: true, today: false, selected: false, in-range: false },
+        { day: 27, in-month: true, today: false, selected: false, in-range: false },
+        { day: 28, in-month: true, today: false, selected: false, in-range: false },
+        { day: 29, in-month: true, today: false, selected: false, in-range: false },
+        { day: 30, in-month: true, today: false, selected: false, in-range: false },
+        { day: 1, in-month: false, today: false, selected: false, in-range: false },
+        { day: 2, in-month: false, today: false, selected: false, in-range: false },
+        { day: 3, in-month: false, today: false, selected: false, in-range: false },
+        { day: 4, in-month: false, today: false, selected: false, in-range: false },
+        { day: 5, in-month: false, today: false, selected: false, in-range: false },
+        { day: 6, in-month: false, today: false, selected: false, in-range: false },
+    ];
+    out property <[CalendarGridDay]> ranged: [
+        { day: 26, in-month: false, today: false, selected: false, in-range: false },
+        { day: 27, in-month: false, today: false, selected: false, in-range: false },
+        { day: 28, in-month: false, today: false, selected: false, in-range: false },
+        { day: 29, in-month: false, today: false, selected: false, in-range: false },
+        { day: 30, in-month: false, today: false, selected: false, in-range: false },
+        { day: 31, in-month: false, today: false, selected: false, in-range: false },
+        { day: 1, in-month: true, today: false, selected: false, in-range: false },
+        { day: 2, in-month: true, today: false, selected: false, in-range: false },
+        { day: 3, in-month: true, today: false, selected: false, in-range: false },
+        { day: 4, in-month: true, today: false, selected: false, in-range: false },
+        { day: 5, in-month: true, today: false, selected: false, in-range: false },
+        { day: 6, in-month: true, today: false, selected: false, in-range: false },
+        { day: 7, in-month: true, today: false, selected: false, in-range: false },
+        { day: 8, in-month: true, today: false, selected: false, in-range: false },
+        { day: 9, in-month: true, today: false, selected: false, in-range: false },
+        { day: 10, in-month: true, today: false, selected: true, in-range: false },
+        { day: 11, in-month: true, today: false, selected: false, in-range: true },
+        { day: 12, in-month: true, today: false, selected: false, in-range: true },
+        { day: 13, in-month: true, today: false, selected: false, in-range: true },
+        { day: 14, in-month: true, today: false, selected: false, in-range: true },
+        { day: 15, in-month: true, today: true, selected: false, in-range: true },
+        { day: 16, in-month: true, today: false, selected: false, in-range: true },
+        { day: 17, in-month: true, today: false, selected: false, in-range: true },
+        { day: 18, in-month: true, today: false, selected: false, in-range: true },
+        { day: 19, in-month: true, today: false, selected: false, in-range: true },
+        { day: 20, in-month: true, today: false, selected: true, in-range: false },
+        { day: 21, in-month: true, today: false, selected: false, in-range: false },
+        { day: 22, in-month: true, today: false, selected: false, in-range: false },
+        { day: 23, in-month: true, today: false, selected: false, in-range: false },
+        { day: 24, in-month: true, today: false, selected: false, in-range: false },
+        { day: 25, in-month: true, today: false, selected: false, in-range: false },
+        { day: 26, in-month: true, today: false, selected: false, in-range: false },
+        { day: 27, in-month: true, today: false, selected: false, in-range: false },
+        { day: 28, in-month: true, today: false, selected: false, in-range: false },
+        { day: 29, in-month: true, today: false, selected: false, in-range: false },
+        { day: 30, in-month: true, today: false, selected: false, in-range: false },
+        { day: 1, in-month: false, today: false, selected: false, in-range: false },
+        { day: 2, in-month: false, today: false, selected: false, in-range: false },
+        { day: 3, in-month: false, today: false, selected: false, in-range: false },
+        { day: 4, in-month: false, today: false, selected: false, in-range: false },
+        { day: 5, in-month: false, today: false, selected: false, in-range: false },
+        { day: 6, in-month: false, today: false, selected: false, in-range: false },
+    ];
+}
+
+// DatePicker (P0.17 batch 6): the trigger Button with the date the caller formatted, or the placeholder. The popover grid
+// opens from the trigger. 0 default (placeholder), 1 filled, 2 disabled.
+export component DatePickerStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: root.pt ? "Seletor de data" : "DatePicker"; }
+
+    if root.variant == 0 : CaptionRow { caption: root.pt ? "Sem data" : "No date";
+        DatePicker {
+            width: 240px;
+            placeholder: root.pt ? "Escolha uma data" : "Pick a date";
+            aria-label: root.pt ? "Data" : "Date";
+            days: CalendarSample.plain;
+            weekday-labels: root.pt ? ["seg", "ter", "qua", "qui", "sex", "sab", "dom"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+            title: root.pt ? "Novembro 2026" : "November 2026";
+        }
+    }
+    if root.variant == 1 : CaptionRow { caption: root.pt ? "Com data" : "With a date";
+        DatePicker {
+            width: 240px;
+            text: root.pt ? "18 nov 2026" : "18 Nov 2026";
+            aria-label: root.pt ? "Data" : "Date";
+            days: CalendarSample.picked;
+            weekday-labels: root.pt ? ["seg", "ter", "qua", "qui", "sex", "sab", "dom"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+            title: root.pt ? "Novembro 2026" : "November 2026";
+        }
+    }
+    if root.variant == 2 : CaptionRow { caption: root.pt ? "Desativado" : "Disabled";
+        DatePicker {
+            width: 240px;
+            text: root.pt ? "18 nov 2026" : "18 Nov 2026";
+            aria-label: root.pt ? "Data" : "Date";
+            enabled: false;
+            days: CalendarSample.picked;
+            weekday-labels: root.pt ? ["seg", "ter", "qua", "qui", "sex", "sab", "dom"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+            title: root.pt ? "Novembro 2026" : "November 2026";
+        }
+    }
+}
+
+// TimePicker (P0.17 batch 6): an hour and a minute. 0 default (09:00), 1 filled (14:30), 2 disabled.
+export component TimePickerStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: root.pt ? "Seletor de hora" : "TimePicker"; }
+
+    if root.variant == 0 : CaptionRow { caption: root.pt ? "Padrao" : "Default";
+        TimePicker { accessible-name: root.pt ? "Hora" : "Time"; }
+    }
+    if root.variant == 1 : CaptionRow { caption: root.pt ? "Preenchido" : "Filled";
+        TimePicker { hour: 14; minute: 30; accessible-name: root.pt ? "Hora" : "Time"; }
+    }
+    if root.variant == 2 : CaptionRow { caption: root.pt ? "Desativado" : "Disabled";
+        TimePicker { hour: 14; minute: 30; enabled: false; accessible-name: root.pt ? "Hora" : "Time"; }
+    }
+}
+
+// Calendar (CalendarGrid, P0.17 batch 6): one month. 0 default (today only), 1 selected day, 2 selected range.
+export component CalendarStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: root.pt ? "Calendario" : "Calendar"; }
+
+    if root.variant == 0 : CaptionRow { caption: root.pt ? "Hoje" : "Today";
+        CalendarGrid {
+            width: 320px;
+            height: 304px;
+            days: CalendarSample.plain;
+            weekday-labels: root.pt ? ["seg", "ter", "qua", "qui", "sex", "sab", "dom"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+            title: root.pt ? "Novembro 2026" : "November 2026";
+            accessible-name: root.pt ? "Calendario" : "Calendar";
+            previous-label: root.pt ? "Mes anterior" : "Previous month";
+            next-label: root.pt ? "Proximo mes" : "Next month";
+            focus-index: 20;
+        }
+    }
+    if root.variant == 1 : CaptionRow { caption: root.pt ? "Dia escolhido" : "Selected day";
+        CalendarGrid {
+            width: 320px;
+            height: 304px;
+            days: CalendarSample.picked;
+            weekday-labels: root.pt ? ["seg", "ter", "qua", "qui", "sex", "sab", "dom"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+            title: root.pt ? "Novembro 2026" : "November 2026";
+            accessible-name: root.pt ? "Calendario" : "Calendar";
+            previous-label: root.pt ? "Mes anterior" : "Previous month";
+            next-label: root.pt ? "Proximo mes" : "Next month";
+            focus-index: 23;
+        }
+    }
+    if root.variant == 2 : CaptionRow { caption: root.pt ? "Periodo" : "Range";
+        CalendarGrid {
+            width: 320px;
+            height: 304px;
+            days: CalendarSample.ranged;
+            weekday-labels: root.pt ? ["seg", "ter", "qua", "qui", "sex", "sab", "dom"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+            title: root.pt ? "Novembro 2026" : "November 2026";
+            accessible-name: root.pt ? "Calendario" : "Calendar";
+            previous-label: root.pt ? "Mes anterior" : "Previous month";
+            next-label: root.pt ? "Proximo mes" : "Next month";
+            focus-index: 15;
+        }
+    }
+}
+
+// ColorField (S5): a hex text field beside a swatch, which opens a ColorPicker and the presets. 0 default, 1 with presets.
+export component ColorFieldStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    property <string> field-colour: ColorMath.color-to-hex(Tokens.ramp-primary-500);
+    property <string> preset-colour: ColorMath.color-to-hex(Tokens.ramp-success-500);
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: root.pt ? "Campo de cor" : "ColorField"; }
+
+    if root.variant == 0 : CaptionRow { caption: root.pt ? "Padrao" : "Default";
+        ColorField { width: 220px; value <=> root.field-colour; aria-label: root.pt ? "Cor da area" : "Area colour"; }
+    }
+    if root.variant == 1 : CaptionRow { caption: root.pt ? "Com predefinidas" : "With presets";
+        ColorField {
+            width: 220px;
+            value <=> root.preset-colour;
+            presets: [
+                ColorMath.color-to-hex(Tokens.ramp-primary-500),
+                ColorMath.color-to-hex(Tokens.ramp-success-500),
+                ColorMath.color-to-hex(Tokens.ramp-error-500),
+                ColorMath.color-to-hex(Tokens.ramp-ideation-500)];
+            aria-label: root.pt ? "Cor da area" : "Area colour";
+        }
+    }
+}
+
+// FileTile (FileKindTile and the attachment tile): 0 default (the four file kinds), 1 sizes, 2 attachments.
+export component FileTileStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: root.pt ? "Bloco de arquivo" : "FileTile"; }
+
+    if root.variant == 0 : CaptionRow { caption: root.pt ? "Tipos de arquivo" : "File kinds";
+        HorizontalLayout {
+            spacing: Tokens.space-3;
+            alignment: start;
+            FileKindTile { kind: "picture"; tile-size: Tokens.size-control-xl; }
+            FileKindTile { kind: "video"; tile-size: Tokens.size-control-xl; }
+            FileKindTile { kind: "music"; tile-size: Tokens.size-control-xl; }
+            FileKindTile { kind: "text"; tile-size: Tokens.size-control-xl; }
+        }
+    }
+    if root.variant == 1 : CaptionRow { caption: root.pt ? "Tamanhos" : "Sizes";
+        HorizontalLayout {
+            spacing: Tokens.space-3;
+            alignment: start;
+            FileKindTile { kind: "picture"; tile-size: Tokens.icon-medium; }
+            FileKindTile { kind: "picture"; tile-size: Tokens.size-control-lg; }
+            FileKindTile { kind: "picture"; tile-size: Tokens.size-control-xl; }
+        }
+    }
+    if root.variant == 2 : CaptionRow { caption: root.pt ? "Anexos" : "Attachments";
+        AttachmentGrid {
+            width: 520px;
+            items: [
+                { name: "screenshot.png", size: "240 KB", is-image: true, thumbnail: @image-url("../assets/stories/avatar-sample.svg"), changeable: false },
+                { name: "build-log.txt", size: "12 KB", is-image: false, changeable: false },
+            ];
+        }
+    }
+}
+
+// PageState (SP.3b): what a page shows in place of its data. 0 default (loading), 1 empty, 2 error.
+export component PageStateStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: root.pt ? "Estado da pagina" : "PageState"; }
+
+    Rectangle {
+        height: 320px * Tokens.text-factor;
+        border-radius: Tokens.radius-control;
+        border-width: 1px;
+        border-color: Tokens.border-subtle;
+        clip: true;
+
+        PageState {
+            width: parent.width;
+            height: parent.height;
+            alignment: center;
+            state: root.variant == 1 ? PageLoadState.empty : (root.variant == 2 ? PageLoadState.error : PageLoadState.loading);
+            icon: "folder-open";
+            loading-text: root.pt ? "Carregando..." : "Loading...";
+            empty-title: root.pt ? "Nada aqui ainda" : "Nothing here yet";
+            empty-description: root.pt ? "Os itens criados aparecem aqui." : "Items you create show up here.";
+            error-title: root.pt ? "Nao foi possivel carregar" : "Could not load";
+            error-description: root.pt ? "Verifique a conexao e tente de novo." : "Check your connection and try again.";
+            error-details: "HTTP 503";
+            retry-label: root.pt ? "Tentar de novo" : "Try again";
+        }
+    }
+}
+
+// ViewSwitcher: the dropdown that picks a view of a page. 0 default (Table on show), 1 board on show, 2 three views.
+export component ViewSwitcherStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: root.pt ? "Alternador de visao" : "ViewSwitcher"; }
+
+    if root.variant == 0 : CaptionRow { caption: root.pt ? "Tabela" : "Table";
+        ViewSwitcher {
+            width: 180px;
+            accessible-name: root.pt ? "Visao" : "View";
+            options: [
+                { label: root.pt ? "Tabela" : "Table", icon: "table-properties" },
+                { label: root.pt ? "Quadro" : "Board", icon: "kanban" },
+            ];
+        }
+    }
+    if root.variant == 1 : CaptionRow { caption: root.pt ? "Quadro" : "Board";
+        ViewSwitcher {
+            width: 180px;
+            active: 1;
+            accessible-name: root.pt ? "Visao" : "View";
+            options: [
+                { label: root.pt ? "Tabela" : "Table", icon: "table-properties" },
+                { label: root.pt ? "Quadro" : "Board", icon: "kanban" },
+            ];
+        }
+    }
+    if root.variant == 2 : CaptionRow { caption: root.pt ? "Tres visoes" : "Three views";
+        ViewSwitcher {
+            width: 180px;
+            active: 2;
+            accessible-name: root.pt ? "Visao" : "View";
+            options: [
+                { label: root.pt ? "Tabela" : "Table", icon: "table-properties" },
+                { label: root.pt ? "Quadro" : "Board", icon: "kanban" },
+                { label: root.pt ? "Calendario" : "Calendar", icon: "calendar" },
+            ];
+        }
+    }
+}
+
+// Charts: a fixed sample model drawn as every chart kind. 0 all kinds, 1 line, 2 bar, 3 donut, 4 empty (no data).
+export component ChartStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    property <[ChartDataPoint]> pts: [
+        { label: "Mon", value: 20, color: "" },
+        { label: "Tue", value: 45, color: "" },
+        { label: "Wed", value: 35, color: "" },
+        { label: "Thu", value: 70, color: "" },
+        { label: "Fri", value: 55, color: "" },
+    ];
+    property <[ChartDataPoint]> parts: [
+        { label: "A", value: 50, color: "" },
+        { label: "B", value: 30, color: "" },
+        { label: "C", value: 20, color: "" },
+    ];
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: root.pt ? "Graficos" : "Chart"; }
+
+    if root.variant == 0 || root.variant == 1 : CaptionRow { caption: root.pt ? "Linha" : "Line";
+        Chart {
+            type: ChartType.line;
+            width: 320px;
+            height: 180px;
+            data: root.pts;
+            unit: "%";
+            accessible-name: root.pt ? "Grafico de linha" : "Line chart";
+        }
+    }
+    if root.variant == 0 || root.variant == 2 : CaptionRow { caption: root.pt ? "Barras" : "Bar";
+        Chart {
+            type: ChartType.bar;
+            width: 320px;
+            height: 180px;
+            data: root.pts;
+            unit: "%";
+            colour: ChartPalette.series[1];
+            accessible-name: root.pt ? "Grafico de barras" : "Bar chart";
+        }
+    }
+    if root.variant == 0 || root.variant == 3 : CaptionRow { caption: root.pt ? "Rosca" : "Donut";
+        Chart {
+            type: ChartType.donut;
+            width: 160px;
+            height: 160px;
+            data: root.parts;
+            accessible-name: root.pt ? "Grafico de rosca" : "Donut chart";
+        }
+    }
+    if root.variant == 4 : CaptionRow { caption: root.pt ? "Linha vazia" : "Line, no data";
+        Chart {
+            type: ChartType.line;
+            width: 320px;
+            height: 140px;
+            data: [];
+            empty-text: root.pt ? "Sem dados" : "No data yet";
+            accessible-name: root.pt ? "Grafico de linha" : "Line chart";
+        }
+    }
+    if root.variant == 4 : CaptionRow { caption: root.pt ? "Barras vazio" : "Bar, no data";
+        Chart {
+            type: ChartType.bar;
+            width: 320px;
+            height: 140px;
+            data: [];
+            empty-text: root.pt ? "Sem dados" : "No data yet";
+            accessible-name: root.pt ? "Grafico de barras" : "Bar chart";
+        }
+    }
+    if root.variant == 4 : CaptionRow { caption: root.pt ? "Rosca vazia" : "Donut, no data";
+        Chart {
+            type: ChartType.donut;
+            width: 120px;
+            height: 120px;
+            data: [];
+            empty-text: root.pt ? "Sem dados" : "No data yet";
+            accessible-name: root.pt ? "Grafico de rosca" : "Donut chart";
+        }
+    }
+}
+
+// Progress ring: 0 default (60 %, centre label), 1 partial (25 %, no label), 2 full, 3 empty.
+export component ProgressRingStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: root.pt ? "Anel de progresso" : "ProgressRing"; }
+
+    if root.variant == 0 : CaptionRow { caption: root.pt ? "Com rotulo" : "With centre label";
+        ProgressRing {
+            width: 96px;
+            height: 96px;
+            value: 0.6;
+            centre-text: "60 %";
+            accessible-name: root.pt ? "Progresso 60 por cento" : "Progress 60 percent";
+        }
+    }
+    if root.variant == 0 : CaptionRow { caption: root.pt ? "Sem rotulo" : "No label";
+        ProgressRing {
+            width: 96px;
+            height: 96px;
+            value: 0.6;
+            colour: ChartPalette.series[1];
+            accessible-name: root.pt ? "Progresso 60 por cento" : "Progress 60 percent";
+        }
+    }
+    if root.variant == 1 : CaptionRow { caption: root.pt ? "Parcial" : "Partial";
+        ProgressRing {
+            width: 96px;
+            height: 96px;
+            value: 0.25;
+            centre-text: "25 %";
+            colour: ChartPalette.series[2];
+            accessible-name: root.pt ? "Progresso 25 por cento" : "Progress 25 percent";
+        }
+    }
+    if root.variant == 2 : CaptionRow { caption: root.pt ? "Completo" : "Full";
+        ProgressRing {
+            width: 96px;
+            height: 96px;
+            value: 1;
+            centre-text: "100 %";
+            colour: ChartPalette.series[1];
+            accessible-name: root.pt ? "Progresso 100 por cento" : "Progress 100 percent";
+        }
+    }
+    if root.variant == 3 : CaptionRow { caption: root.pt ? "Vazio" : "Empty";
+        ProgressRing {
+            width: 96px;
+            height: 96px;
+            value: 0;
+            centre-text: "0 %";
+            accessible-name: root.pt ? "Progresso 0 por cento" : "Progress 0 percent";
+        }
+    }
+}
+
+// Radar chart: 0 all (a pentagon and a hexagon), 1 pentagon (one series, values beside the labels), 2 hexagon (two
+// series, legend and hover), 3 empty (no series).
+export component RadarChartStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    property <[string]> five: ["Offense", "Utility", "Defense", "Mobility", "Support"];
+    property <[string]> six: ["Offense", "Utility", "Defense", "Mobility", "Support", "Control"];
+    property <[RadarSeries]> solo: [
+        { name: "Build", values: [5, 3, 2, 4, 1], colour: ChartPalette.series[0] },
+    ];
+    property <[RadarSeries]> duo: [
+        { name: "Now", values: [4, 3, 5, 2, 3, 4], colour: ChartPalette.series[0] },
+        { name: "Goal", values: [5, 4, 4, 4, 2, 5], colour: ChartPalette.series[2] },
+    ];
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: root.pt ? "Radar" : "Radar chart"; }
+
+    if root.variant == 0 || root.variant == 1 : CaptionRow { caption: root.pt ? "Pentagono" : "Pentagon";
+        RadarChart {
+            width: 300px;
+            height: 260px;
+            axes: root.five;
+            steps: 5;
+            series: root.solo;
+            accessible-name: root.pt ? "Grafico radar" : "Radar chart";
+        }
+    }
+    if root.variant == 0 || root.variant == 2 : CaptionRow { caption: root.pt ? "Hexagono" : "Hexagon";
+        RadarChart {
+            width: 300px;
+            height: 300px;
+            axes: root.six;
+            steps: 5;
+            series: root.duo;
+            accessible-name: root.pt ? "Grafico radar" : "Radar chart";
+        }
+    }
+    if root.variant == 3 : CaptionRow { caption: root.pt ? "Vazio" : "No data";
+        RadarChart {
+            width: 240px;
+            height: 200px;
+            axes: root.five;
+            series: [];
+            empty-text: root.pt ? "Sem dados" : "No data yet";
+            accessible-name: root.pt ? "Grafico radar" : "Radar chart";
+        }
+    }
+}
+
+// Heatmap: a month of day cells, with the done days filled. 0 default (four weeks), 1 empty (no day done).
+export component HeatmapStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    property <[HeatmapWeek]> weeks: [
+        { days: [
+            { date: "2026-12-01", label: "1", done: true }, { date: "2026-12-02", label: "2", done: true },
+            { date: "2026-12-03", label: "3", done: false }, { date: "2026-12-04", label: "4", done: true },
+            { date: "2026-12-05", label: "5", done: true }, { date: "2026-12-06", label: "6", done: false },
+            { date: "2026-12-07", label: "7", done: true } ] },
+        { days: [
+            { date: "2026-12-08", label: "8", done: false }, { date: "2026-12-09", label: "9", done: true },
+            { date: "2026-12-10", label: "10", done: true }, { date: "2026-12-11", label: "11", done: true },
+            { date: "2026-12-12", label: "12", done: false }, { date: "2026-12-13", label: "13", done: false },
+            { date: "2026-12-14", label: "14", done: true } ] },
+        { days: [
+            { date: "2026-12-15", label: "15", done: true }, { date: "2026-12-16", label: "16", done: true },
+            { date: "2026-12-17", label: "17", done: false }, { date: "2026-12-18", label: "18", done: true },
+            { date: "2026-12-19", label: "19", done: true }, { date: "2026-12-20", label: "20", done: true },
+            { date: "2026-12-21", label: "21", done: false } ] },
+    ];
+    property <[HeatmapWeek]> none: [
+        { days: [
+            { date: "2026-12-01", label: "1", done: false }, { date: "2026-12-02", label: "2", done: false },
+            { date: "2026-12-03", label: "3", done: false }, { date: "2026-12-04", label: "4", done: false },
+            { date: "2026-12-05", label: "5", done: false }, { date: "2026-12-06", label: "6", done: false },
+            { date: "2026-12-07", label: "7", done: false } ] },
+    ];
+
+    StoryHeading { text: "Heatmap"; }
+
+    if root.variant == 0 : CaptionRow { caption: root.pt ? "Dias feitos" : "Done days";
+        Heatmap { weeks: root.weeks; }
+    }
+    if root.variant == 1 : CaptionRow { caption: root.pt ? "Nenhum dia" : "No day done";
+        Heatmap { weeks: root.none; }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// API page: the same generated text the web gallery shows under every component (design crate `API_JSON`).
+
+export struct ApiRowData {
+    name: string,
+    note: string,
+    kind: string,
+    fallback: string,
+    text: string,
+}
+
+export struct ThemeVariantData {
+    name: string,
+    values: [ApiRowData],
+}
+
+export struct ThemeData {
+    slots: [string],
+    base: [ApiRowData],
+    variants: [ThemeVariantData],
+    compound: [ApiRowData],
+    defaults: [ApiRowData],
+}
+
+export struct ApiPageData {
+    name: string,
+    description: string,
+    props: [ApiRowData],
+    slots: [ApiRowData],
+    events: [ApiRowData],
+    controlled: [string],
+    parts: [string],
+    tsx: string,
+    slintcode: string,
+    theme: ThemeData,
+}
+
+component ApiLine inherits Text {
+    color: Tokens.text-primary;
+    font-family: Type.body.family;
+    font-size: Type.body.size;
+    font-weight: Type.body.weight;
+    wrap: word-wrap;
+}
+
+component ApiCode inherits Text {
+    color: Tokens.text-primary;
+    font-family: Type.code.family;
+    font-size: Type.caption.size;
+    font-weight: Type.code.weight;
+    wrap: word-wrap;
+}
+
+component ApiTitle inherits Text {
+    color: Tokens.text-primary;
+    font-family: Type.subheading.family;
+    font-size: Type.subheading.size;
+    font-weight: Type.subheading.weight;
+}
+
+component ApiRows inherits VerticalLayout {
+    in property <string> title;
+    in property <[ApiRowData]> rows;
+    in property <bool> show-kind: false;
+    in property <bool> show-default: false;
+    spacing: Tokens.space-2;
+    alignment: start;
+
+    if root.rows.length > 0 : ApiTitle { text: root.title; }
+    for row in root.rows : HorizontalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        VerticalLayout {
+            width: 180px;
+            alignment: start;
+            ApiCode { text: row.name; }
+            if row.note != "" : SectionCaption { text: row.note; }
+        }
+        if root.show-kind : ApiCode { width: 220px; text: row.kind; }
+        if root.show-default : ApiCode { width: 100px; text: row.fallback; }
+        ApiLine { horizontal-stretch: 1; text: row.text; }
+    }
+}
+
+export component ApiPageView inherits VerticalLayout {
+    in property <ApiPageData> page;
+    spacing: Tokens.space-4;
+    alignment: start;
+
+    Rectangle { height: 1px; background: Tokens.border-subtle; }
+    ApiTitle { text: root.page.name; }
+    ApiLine { text: root.page.description; }
+    if root.page.props.length == 0 : SectionCaption { text: "No props."; }
+    ApiRows { title: "Props"; rows: root.page.props; show-kind: true; show-default: true; }
+    ApiRows { title: "Slots"; rows: root.page.slots; }
+    ApiRows { title: "Events"; rows: root.page.events; show-kind: true; }
+    if root.page.controlled.length > 0 : ApiTitle { text: "Controlled"; }
+    for line in root.page.controlled : ApiLine { text: line; }
+    if root.page.parts.length > 0 : ApiTitle { text: "Parts"; }
+    for part in root.page.parts : ApiCode { text: part; }
+    if root.page.tsx != "" : ApiTitle { text: "Usage (Solid)"; }
+    if root.page.tsx != "" : ApiCode { text: root.page.tsx; }
+    if root.page.slintcode != "" : ApiTitle { text: "Usage (Slint)"; }
+    if root.page.slintcode != "" : ApiCode { text: root.page.slintcode; }
+
+    ApiTitle { text: "Theme"; }
+    if root.page.theme.slots.length == 0 : SectionCaption { text: "No theme."; }
+    for slot in root.page.theme.slots : ApiCode { text: slot; }
+    ApiRows { title: "Base classes"; rows: root.page.theme.base; }
+    for variant in root.page.theme.variants : ApiRows { title: variant.name; rows: variant.values; show-kind: true; }
+    ApiRows { title: "Compound variants"; rows: root.page.theme.compound; show-kind: true; }
+    ApiRows { title: "Defaults"; rows: root.page.theme.defaults; }
+}
+
+// ---------------------------------------------------------------------------
+// Coverage page: the same table as the web gallery's Coverage route. The rows, the summary and the columns come from the
+// design crate's `coverage` list (`API_JSON`); Rust filters them (crates/gallery/src/harness.rs).
+
+export struct CoverageRowData {
+    name: string,
+    category: string,
+    // One mark per column of `CoverageView.columns`: a check when present, a cross when missing, empty when it does not apply.
+    marks: [string],
+    // The registry index of the component's page.
+    story: int,
+}
+
+export struct CoverageCardData {
+    label: string,
+    value: int,
+}
+
+component CoverageText inherits Text {
+    color: Tokens.text-primary;
+    font-family: Type.body.family;
+    font-size: Type.body.size;
+    font-weight: Type.body.weight;
+    wrap: word-wrap;
+}
+
+component CoverageHead inherits Text {
+    wrap: word-wrap;
+    color: Tokens.text-primary;
+    font-family: Type.caption.family;
+    font-size: Type.caption.size;
+    font-weight: 700;
+}
+
+component CoverageMark inherits Text {
+    width: 68px;
+    horizontal-alignment: center;
+    color: Tokens.text-primary;
+    font-family: Type.body.family;
+    font-size: Type.body.size;
+    font-weight: Type.body.weight;
+}
+
+export component CoverageView inherits VerticalLayout {
+    in property <[CoverageCardData]> summary;
+    // The mark columns, after Component and Category.
+    in property <[string]> columns;
+    in property <[CoverageRowData]> rows;
+    in property <int> shown;
+    // The items of the filter select, and the chosen one.
+    in property <[SelectItem]> filters;
+    in property <string> filter;
+    callback filter-changed(string);
+    callback query-changed(string);
+    callback open(int);
+    spacing: Tokens.space-4;
+    alignment: start;
+
+    Text {
+        text: "Coverage";
+        color: Tokens.text-primary;
+        font-family: Type.heading.family;
+        font-size: Type.heading.size;
+        font-weight: Type.heading.weight;
+    }
+    CoverageText {
+        text: "Every component in the spec: whether its route, file and story exist on Web and on Slint, and which sections its page has. A check is present, a cross is missing and blank does not apply. Open a row for its page.";
+    }
+    HorizontalLayout {
+        spacing: Tokens.space-3;
+        alignment: start;
+        for card in root.summary : VerticalLayout {
+            min-width: 140px;
+            padding: Tokens.space-3;
+            Text {
+                text: "\{card.value}";
+                color: Tokens.text-primary;
+                font-family: Type.subheading.family;
+                font-size: Type.subheading.size;
+                font-weight: Type.subheading.weight;
+            }
+            SectionCaption { text: card.label; }
+        }
+    }
+    HorizontalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        VerticalLayout {
+            spacing: Tokens.space-1;
+            CoverageHead { text: "Show"; }
+            Select {
+                width: 220px;
+                aria-label: "Show";
+                value: root.filter;
+                items: root.filters;
+                update-value(v) => { root.filter-changed(v); }
+            }
+        }
+        VerticalLayout {
+            spacing: Tokens.space-1;
+            CoverageHead { text: "Search"; }
+            Input {
+                width: 220px;
+                aria-label: "Search";
+                placeholder: "Component or category";
+                update-value(v) => { root.query-changed(v); }
+            }
+        }
+        VerticalLayout {
+            alignment: end;
+            SectionCaption { text: "\{root.shown} shown"; }
+        }
+    }
+    Rectangle { height: 1px; background: Tokens.border-subtle; }
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+        VerticalLayout { horizontal-stretch: 1; min-width: 150px; CoverageHead { text: "Component"; } }
+        CoverageHead { width: 100px; text: "Category"; }
+        for column in root.columns : CoverageHead { width: 68px; horizontal-alignment: center; text: column; }
+    }
+    Rectangle { height: 1px; background: Tokens.border-subtle; }
+    for row in root.rows : HorizontalLayout {
+        spacing: Tokens.space-2;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 150px;
+            alignment: start;
+            Link { label: row.name; click => { root.open(row.story); } }
+        }
+        CoverageText { width: 100px; text: row.category; }
+        for mark in row.marks : CoverageMark { text: mark; }
+    }
+}

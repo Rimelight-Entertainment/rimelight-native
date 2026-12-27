@@ -1,0 +1,136 @@
+// The About dialog is shared (crates/rimelight_shell/ui/about.slint). This file keeps the backend update prompt.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
+
+// The backend update, offered after sign-in when the backend is not the one this app ships with (src/shell.rs runs it).
+// Stages: 0 prompt, 1 busy (`step`: 0 signing in, 1 checking, 2 updating), 2 confirm the deletions, 3 failed, 4 done,
+// 5 cancelled. A mandatory update (`mandatory`) has no Later. The prompt is a shared Modal with no dismiss: a scrim click
+// and Escape do nothing, and its buttons are the only exits. The shell creates it while the prompt is open, so it opens
+// itself on creation.
+export component BackendUpdateOverlay inherits Rectangle {
+    in property <int> stage: 0;
+    in property <bool> mandatory: false;
+    in property <int> step: 0;
+    // The reason a failed update gives, and the deletions to confirm (one per line). Both come from Rust.
+    in property <string> detail: "";
+    in property <string> deletions: "";
+    callback update-clicked();
+    callback retry-clicked();
+    callback later-clicked();
+    callback delete-clicked();
+    callback cancel-clicked();
+    callback close-clicked();
+
+    // Zero-sized in the page. The popup the modal opens covers the window.
+    width: 0px;
+    height: 0px;
+
+    init => {
+        dlg.show();
+    }
+
+    dlg := Modal {
+        dismissible: false;
+        aria-label: @tr("Update the backend");
+
+        ModalHeader {
+            title: @tr("Update the backend");
+        }
+
+        ModalBody {
+            VerticalLayout {
+                spacing: Tokens.space-2;
+
+                if root.stage == 5 : Text {
+                    text: @tr("Nothing was changed.");
+                    color: Tokens.text-primary;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    wrap: word-wrap;
+                }
+                if root.stage == 0 || root.stage == 5 : Text {
+                    text: @tr("Your backend is not the one this app ships with. Your data and settings are kept. A browser window opens for one Cloudflare sign-in: use the account the backend was set up in.");
+                    color: Tokens.text-muted;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    wrap: word-wrap;
+                }
+                if root.stage == 1 : Text {
+                    text: root.step == 0
+                        ? @tr("Signing in to Cloudflare in your browser...")
+                        : root.step == 1
+                            ? @tr("Checking the backend...")
+                            : @tr("Updating the backend. This takes a minute.");
+                    color: Tokens.text-primary;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    wrap: word-wrap;
+                }
+                if root.stage == 2 : Text {
+                    text: @tr("The update deletes these. This cannot be undone.");
+                    color: Tokens.text-primary;
+                    font-family: Type.body-strong.family;
+                    font-size: Type.body-strong.size;
+                    font-weight: Type.body-strong.weight;
+                    wrap: word-wrap;
+                }
+                if root.stage == 2 : Text {
+                    text: root.deletions;
+                    color: Tokens.text-primary;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    wrap: word-wrap;
+                }
+                if root.stage == 3 : Text {
+                    text: @tr("The backend could not be updated.");
+                    color: Tokens.text-primary;
+                    font-family: Type.body-strong.family;
+                    font-size: Type.body-strong.size;
+                    font-weight: Type.body-strong.weight;
+                    wrap: word-wrap;
+                }
+                if root.stage == 3 && root.detail != "" : Text {
+                    text: root.detail;
+                    color: Tokens.text-muted;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    wrap: word-wrap;
+                }
+                if root.stage == 4 : Text {
+                    text: @tr("The backend is up to date.");
+                    color: Tokens.text-primary;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        ModalFooter {
+            Button { label: @tr("Cancel"); variant: ButtonVariant.outline; click => {
+                root.cancel-clicked();
+            }}
+            if (root.stage == 0 || root.stage == 3 || root.stage == 5) && !root.mandatory : Button {
+                label: @tr("Later");
+                variant: ButtonVariant.outline;
+                click => { root.later-clicked(); }}
+            if root.stage == 0 || root.stage == 5 : Button {
+                label: @tr("Update backend");
+                color: UiPalette.primary;
+                click => { root.update-clicked(); }}
+            if root.stage == 3 : Button {
+                label: @tr("Try again");
+                click => { root.retry-clicked(); }}
+            if root.stage == 2 : Button {
+                label: @tr("Delete and update");
+                color: UiPalette.error;
+                click => { root.delete-clicked(); }}
+            if root.stage == 4 : Button {
+                label: @tr("Close");
+                click => { root.close-clicked(); }}
+        }
+    }
+}

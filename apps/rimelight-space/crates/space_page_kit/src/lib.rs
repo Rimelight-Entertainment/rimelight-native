@@ -1,4 +1,4 @@
-//! Plain-Rust page rules shared by Space's area crates (`areas/*`), and the macros an area's window glue
+//! Plain-Rust page rules shared by Space's area crates (`crates/area_*`), and the macros an area's window glue
 //! expands. Nothing in this crate names a type generated from Slint markup: the window-typed parts are generic over
 //! `slint::ComponentHandle`, and the generated row and state types are named by the macros an app expands
 //! (`table_glue!`, `load_glue!`, `picker_glue!`) in its own crate, where those types are in scope.

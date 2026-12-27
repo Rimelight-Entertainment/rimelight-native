@@ -1,0 +1,193 @@
+// Home > Dashboard (S2) at `/home`. The cards that have a backend today: "Assigned to me" (the caller's open issues across
+// projects) and "Recent canvases" (the personal canvases, newest update first). The calendar, unread, timer and approvals
+// cards come with their own slices.
+//
+// Each card has its own load state (`HomeState`): loading, empty, error with Try again, or its rows. One failing never blanks
+// the other. The data is set by crates/area_home/src/dashboard.rs. A row opens its route (`HomeState.open`), and the canvases
+// card's View all opens the canvases list.
+//
+// Layout. The cards sit in a GridLayout that fills the page width: two columns from the phone breakpoint, one column below it.
+// The page reports `opened` from its `init`, so both cards load whenever the route becomes active.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Card } from "@rimelight_ui/components/card.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
+import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
+import { PageState } from "@rimelight_ui/components/page-state.slint";
+
+// The dashboard's state, set by crates/area_home/src/dashboard.rs. `assigned-count` is the number in the Assigned card's header
+// (`12`, or `50+` when the server has more than one request returns). Its events come back as the callbacks.
+export global HomeState {
+    in-out property <PageLoadState> assigned-state: PageLoadState.loading;
+    in-out property <string> assigned-error;
+    in-out property <string> assigned-count;
+    // The Assigned card and the Recent canvases card as table rows (each row's id is the route the row opens).
+    in-out property <[TableColumn]> assigned-columns;
+    in-out property <[TableDataRow]> assigned-rows;
+    in-out property <PageLoadState> canvases-state: PageLoadState.loading;
+    in-out property <string> canvases-error;
+    in-out property <[TableColumn]> canvases-columns;
+    in-out property <[TableDataRow]> canvases-rows;
+    callback opened();
+    callback retry-assigned();
+    callback retry-canvases();
+    // A row: the route to show in the same page tab.
+    callback open(string);
+    // View all on the canvases card: the app opens the canvases list.
+    callback view-all-canvases();
+}
+
+export component HomePage inherits Rectangle {
+    // One column below the phone breakpoint, two columns above.
+    property <bool> narrow: root.width < Tokens.size-phone-breakpoint;
+
+    init => {
+        HomeState.opened();
+    }
+
+    ScrollArea {
+        width: parent.width;
+        height: parent.height;
+        aria-label: "Dashboard";
+
+        VerticalLayout {
+            padding: Tokens.space-4;
+
+            GridLayout {
+                spacing: Tokens.space-3;
+
+                // Assigned to me: the caller's open issues across projects.
+                Card {
+                    row: 0;
+                    col: 0;
+                    horizontal-stretch: 1;
+
+                    VerticalLayout {
+                        spacing: Tokens.space-1;
+
+                        HorizontalLayout {
+                            height: Tokens.size-control-md;
+                            spacing: Tokens.space-2;
+
+                            Text {
+                                text: "Assigned to me";
+                                color: Tokens.text-primary;
+                                vertical-alignment: center;
+                                font-family: Type.subheading.family;
+                                font-size: Type.subheading.size;
+                                font-weight: Type.subheading.weight;
+                            }
+                            if HomeState.assigned-state == PageLoadState.loaded : Text {
+                                text: HomeState.assigned-count + " open";
+                                color: Tokens.text-muted;
+                                vertical-alignment: center;
+                                font-family: Type.caption.family;
+                                font-size: Type.caption.size;
+                                font-weight: Type.caption.weight;
+                            }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                            }
+                        }
+
+                        if HomeState.assigned-state != PageLoadState.loaded : PageState {
+                            state: HomeState.assigned-state;
+                            icon: "list-checks";
+                            loading-text: "Loading your issues...";
+                            empty-title: "Nothing assigned to you";
+                            empty-description: "Open issues assigned to you show up here.";
+                            error-description: "Your issues could not be loaded.";
+                            error-details: HomeState.assigned-error;
+                            retry => {
+                                HomeState.retry-assigned();
+                            }
+                        }
+
+                        if HomeState.assigned-state == PageLoadState.loaded : VerticalLayout {
+                            spacing: Tokens.space-1;
+
+                            // A press (or Enter) opens the issue in the same page tab.
+                            Table {
+                                min-height: 120px;
+                                vertical-stretch: 1;
+                                caption: "Assigned to me";
+                                columns: HomeState.assigned-columns;
+                                data: HomeState.assigned-rows;
+                                select(id, shift, ctrl) => {
+                                    HomeState.open(id);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Recent canvases: the personal canvases, newest update first. View all opens the list.
+                Card {
+                    row: root.narrow ? 1 : 0;
+                    col: root.narrow ? 0 : 1;
+                    horizontal-stretch: 1;
+
+                    VerticalLayout {
+                        spacing: Tokens.space-1;
+
+                        HorizontalLayout {
+                            height: Tokens.size-control-md;
+                            spacing: Tokens.space-2;
+
+                            Text {
+                                text: "Recent canvases";
+                                color: Tokens.text-primary;
+                                vertical-alignment: center;
+                                font-family: Type.subheading.family;
+                                font-size: Type.subheading.size;
+                                font-weight: Type.subheading.weight;
+                            }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                            }
+                            Button {
+                                label: "View all";
+                                aria-label: "View all canvases";
+                                variant: ButtonVariant.ghost;
+                                click => {
+                                    HomeState.view-all-canvases();
+                                }}
+                        }
+
+                        if HomeState.canvases-state != PageLoadState.loaded : PageState {
+                            state: HomeState.canvases-state;
+                            icon: "presentation";
+                            loading-text: "Loading canvases...";
+                            empty-title: "No canvases yet";
+                            empty-description: "Create a canvas to collect images and notes.";
+                            error-description: "Your canvases could not be loaded.";
+                            error-details: HomeState.canvases-error;
+                            retry => {
+                                HomeState.retry-canvases();
+                            }
+                        }
+
+                        if HomeState.canvases-state == PageLoadState.loaded : VerticalLayout {
+                            spacing: Tokens.space-1;
+
+                            // A press (or Enter) opens the canvas in the same page tab.
+                            Table {
+                                min-height: 120px;
+                                vertical-stretch: 1;
+                                caption: "Recent canvases";
+                                columns: HomeState.canvases-columns;
+                                data: HomeState.canvases-rows;
+                                select(id, shift, ctrl) => {
+                                    HomeState.open(id);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

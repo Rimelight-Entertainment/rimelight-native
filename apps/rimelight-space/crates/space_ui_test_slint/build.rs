@@ -102,7 +102,7 @@ fn compile(input: &Path, output: &Path, ui_crate: &Path) -> Vec<PathBuf> {
             (
                 "space_area_company".to_string(),
                 // By path, not through the crate: it links FFmpeg, whose DLLs a build script cannot load.
-                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../areas/company/ui"),
+                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../area_company/ui"),
             ),
         ]));
     let project = project_file(input, output);

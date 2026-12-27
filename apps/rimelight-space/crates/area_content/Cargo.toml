@@ -1,0 +1,44 @@
+[package]
+name = "space_area_content"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Rimelight Space content area (CMS.6): per-scope wiki, docs and blog trees, the page with the shared block editor (its images are drive files), collection admin and reviews. Plain logic here; the window glue is wire_content!."
+
+[lints]
+workspace = true
+
+[dependencies]
+slint = { workspace = true }
+serde_json = "1"
+# Game content: the types, records and checks (game.rs).
+game_content = { workspace = true }
+uuid = { version = "1", features = ["v4"] }
+space_client.workspace = true
+space_page_kit.workspace = true
+space_proto.workspace = true
+# The shared toast queue and select rules (rimelight-rs rimelight_ui_kit).
+rimelight_ui_kit = { workspace = true }
+# The shared block editor (rimelight-rs rimelight_editor): the controller, the view rows and the wire macro.
+rimelight_editor = { workspace = true }
+# The app keymap the editor reads its keys from (crates/rimelight_keymap): the page passes it to the controller.
+rimelight_keymap = { workspace = true }
+# The block and document model (rimelight-rs rimelight_content): EditorDoc, SyncSession, the registry.
+rimelight_content = { workspace = true }
+# The drive controller and upload queue behind the editor's drive file picker (rimelight-rs drive_ui).
+drive_ui = { workspace = true }
+
+# The native file dialog for the picker's upload (the same dialog the other areas use). Desktop only.
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))'.dependencies]
+rfd = "0.15"
+
+# The browser's and the phone's own picker, for the images of game content.
+[target.'cfg(any(target_arch = "wasm32", target_os = "android"))'.dependencies]
+rimelight_platform = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# Date.now() for presence timestamps on the web.
+js-sys = "0.3"
+# New ids for the items of a list come from the browser's crypto.
+uuid = { version = "1", features = ["v4", "js"] }

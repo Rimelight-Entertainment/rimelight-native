@@ -1,0 +1,190 @@
+// Company > Departments (SP.3d). The department tree with each head and member count, and the selected department's head and
+// teams below it. The data comes from crates/area_company/src/departments.rs, which sets the window's `dept-*` properties. The page
+// reports `opened` from its `init`, so the tree loads whenever its route becomes active.
+//
+// A row's arrow opens and closes it; selecting the row (anywhere else on it) shows the department below. A team opens its
+// detail page and the head opens their profile.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Avatar } from "@rimelight_ui/components/avatar.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
+import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
+import { PageLoadState } from "@rimelight_design/generated/enums.slint";
+import { PageState } from "@rimelight_ui/components/page-state.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Link } from "@rimelight_ui/components/link.slint";
+import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
+
+// The selected department: its head (empty id when none) and its teams. An empty `id` means nothing is selected.
+export struct DeptView {
+    id: string,
+    name: string,
+    head-id: string,
+    head-name: string,
+    head-initials: string,
+    head-avatar: image,
+    members: int,
+    team-columns: [TableColumn],
+    team-rows: [TableDataRow],
+    // Whether the department has child departments, and whether they are listed.
+    expandable: bool,
+    expanded: bool,
+}
+
+// The departments table's view model: its columns and its rows (each row's id is the department's id).
+export global DeptsTable {
+    in-out property <[TableColumn]> columns;
+    in-out property <[TableDataRow]> rows;
+}
+
+export component DepartmentsPage inherits Rectangle {
+    accessible-role: groupbox;
+    accessible-label: "Page body";
+    in property <PageLoadState> state: PageLoadState.loading;
+    in property <string> error;
+    in property <DeptView> view;
+
+    callback opened();
+    callback retry();
+    callback toggle(string);
+    callback select(string);
+    callback open-team(string);
+    callback open-person(string);
+    // The selected department's content (CMS.6): the window opens /company/departments/<id>/docs.
+    callback open-content(string);
+
+    init => {
+        root.opened();
+    }
+
+    VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        padding: Tokens.space-4;
+        spacing: Tokens.space-3;
+
+        if root.state != PageLoadState.loaded : PageState {
+            state: root.state;
+            icon: "building-complex";
+            empty-title: "No departments yet";
+            empty-description: "Departments appear here once they are set up.";
+            error-description: "Departments could not be loaded.";
+            error-details: root.error;
+            retry => {
+                root.retry();
+            }
+        }
+
+        // The departments as a table. A name is indented by its depth; "+" marks a closed department with children, "-" an open
+        // one. Expand or Collapse for the selected department is below the table.
+        if root.state == PageLoadState.loaded : Table {
+            vertical-stretch: 2;
+            caption: "Departments";
+            columns: DeptsTable.columns;
+            data: DeptsTable.rows;
+            select(id, shift, ctrl) => {
+                root.select(id);
+            }
+        }
+
+        // The selected department. Nothing is shown until a row is selected.
+        if root.state == PageLoadState.loaded && root.view.id == "" : Text {
+            text: "Select a department to see its head and teams.";
+            color: Tokens.text-muted;
+            font-family: Type.body.family;
+            font-size: Type.body.size;
+            font-weight: Type.body.weight;
+        }
+
+        if root.state == PageLoadState.loaded && root.view.id != "" : ScrollArea {
+            aria-label: "Selected department";
+
+            VerticalLayout {
+                spacing: Tokens.space-3;
+                alignment: start;
+
+                Text {
+                    text: root.view.name;
+                    color: Tokens.text-primary;
+                    overflow: elide;
+                    font-family: Type.subheading.family;
+                    font-size: Type.subheading.size;
+                    font-weight: Type.subheading.weight;
+                }
+                Button {
+                    label: "Content";
+                    click => { root.open-content(root.view.id); }}
+                Text {
+                    text: "\{root.view.members} people";
+                    color: Tokens.text-muted;
+                    font-family: Type.caption.family;
+                    font-size: Type.caption.size;
+                    font-weight: Type.caption.weight;
+                }
+
+                Text {
+                    text: "Head";
+                    color: Tokens.text-muted;
+                    font-family: Type.caption.family;
+                    font-size: Type.caption.size;
+                    font-weight: Type.caption.weight;
+                }
+                // The head: an avatar and a link to the person.
+                if root.view.head-id != "" : HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    alignment: start;
+
+                    Avatar {
+                        alt: root.view.head-name;
+                        text: root.view.head-initials;
+                        src: root.view.head-avatar;
+                        size: Size.sm;
+                    }
+                    Link {
+                        label: root.view.head-name;
+                        aria-label: "Open " + root.view.head-name;
+                        click => { root.open-person(root.view.head-id); }
+                    }
+                }
+                if root.view.expandable : Button {
+                    label: root.view.expanded ? "Collapse" : "Expand";
+                    click => {
+                        root.toggle(root.view.id);
+                    }}
+                if root.view.head-id == "" : Text {
+                    text: "No head set";
+                    color: Tokens.text-muted;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    font-weight: Type.body.weight;
+                }
+
+                Text {
+                    text: "Teams";
+                    color: Tokens.text-muted;
+                    font-family: Type.caption.family;
+                    font-size: Type.caption.size;
+                    font-weight: Type.caption.weight;
+                }
+                if root.view.team-rows.length == 0 : Text {
+                    text: "No teams in this department yet.";
+                    color: Tokens.text-muted;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    font-weight: Type.body.weight;
+                }
+                // The teams, one row each. A press opens the team.
+                Table {
+                    min-height: 96px;
+                    caption: "Teams";
+                    columns: root.view.team-columns;
+                    data: root.view.team-rows;
+                    select(id, shift, ctrl) => {
+                        root.open-team(id);
+                    }
+                }
+            }
+        }
+    }
+}

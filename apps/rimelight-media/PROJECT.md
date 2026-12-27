@@ -38,6 +38,17 @@
 
 ### 2.1 Features
 
+Home - Empty
+
+File Explorer
+
+- Capture Screen
+- Record Screen
+- Record Audio
+- Camera
+- Canvas
+- Text
+
 #### 2.1.1 Picture Workspace
 - **Format Support:** PNG, JPEG, WebP, SVG, GIF, BMP, ICO, HEIC/HEIF, AVIF, and Camera RAW (DNG, CR2/CR3, NEF, ARW, RAF, ORF, RW2).
 - **Viewing Modes:** Dynamic zoom/pan, folder browsing, multi-file selection side-by-side comparison grid.

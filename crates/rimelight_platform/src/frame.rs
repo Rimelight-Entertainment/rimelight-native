@@ -56,6 +56,25 @@ fn dress(window: &winit::window::Window, _area: ButtonArea) {
 #[cfg(target_os = "linux")]
 fn dress(_window: &winit::window::Window, _area: ButtonArea) {}
 
+/// Windows' shadow and round corners leave a thin gap round a full-screen window (winit insets the client area for the
+/// shadow), so both are off in full screen and back on leaving it.
+#[cfg(windows)]
+pub fn fit_full_screen(window: &slint::Window, on: bool) {
+    use winit::platform::windows::{CornerPreference, WindowExtWindows as _};
+    let _ = window.with_winit_window(|w| {
+        w.set_undecorated_shadow(!on);
+        w.set_corner_preference(if on {
+            CornerPreference::DoNotRound
+        } else {
+            CornerPreference::Round
+        });
+    });
+}
+
+/// Elsewhere full screen already covers the screen.
+#[cfg(not(windows))]
+pub fn fit_full_screen(_window: &slint::Window, _on: bool) {}
+
 /// Gives a window its own title bar: answers the `WindowCtl` global (`$ctl`) of the window `$ui`. Every compiled Slint module has
 /// its own `WindowCtl`, so each app, set-up window and update window calls this once, before it shows the window. The theme and the
 /// language are the app's to answer.
@@ -90,6 +109,7 @@ macro_rules! wire_frame {
         ctl.on_toggle_full_screen(move || {
             if let Some(ui) = weak.upgrade() {
                 let on = !ui.window().is_fullscreen();
+                $crate::frame::fit_full_screen(ui.window(), on);
                 ui.window().set_fullscreen(on);
                 ui.global::<$ctl>().set_full_screen(on);
             }
@@ -108,7 +128,10 @@ macro_rules! wire_frame {
             if let Some(ui) = weak.upgrade() {
                 let ctl = ui.global::<$ctl>();
                 ctl.set_maximized(ui.window().is_maximized());
-                ctl.set_full_screen(ui.window().is_fullscreen());
+                let full = ui.window().is_fullscreen();
+                ctl.set_full_screen(full);
+                // Some apps enter full screen themselves (a key, a video).
+                $crate::frame::fit_full_screen(ui.window(), full);
             }
         });
         let button = area.clone();

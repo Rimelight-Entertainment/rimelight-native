@@ -346,7 +346,7 @@ export component WindowTools inherits HorizontalLayout {
         text: WindowCtl.full-screen ? "Leave full screen (F11)" : "Full screen (F11)";
         hovered: full-screen.hovered;
         full-screen := StatusButton {
-            icon: WindowCtl.full-screen ? "lucide:minimize" : "lucide:maximize";
+            icon: WindowCtl.full-screen ? "lucide:minimize-2" : "lucide:maximize-2";
             aria-label: WindowCtl.full-screen ? "Leave full screen" : "Full screen";
             tooltip: self.aria-label;
             click => { WindowCtl.toggle-full-screen(); }
@@ -366,12 +366,15 @@ export component WindowTools inherits HorizontalLayout {
     }
 }
 
-// The bar at the top of the window: the app's logo and name, the children at the right, then the window buttons. Dragging it
+// The bar at the top of the window: the app's menu (the `menu` slot), its logo and name, the children at the right, then the
+// window buttons. Dragging it
 // anywhere else moves the window. A window places it after everything it has to cover. What goes in the middle (a search box, a
 // file name) is an element of the window's own, placed at `middle-x`, `middle-width` wide: centred on the window, `middle-room`
 // wide where there is that much.
 export component TitleBar inherits Rectangle {
-    // The app's logo, and its short name beside it ("Space").
+    // The app's menu button, at the far left. A window without one leaves it empty.
+    slot menu;
+    // The app's logo, and its full name beside it ("Rimelight Space").
     in property <image> logo;
     in property <string> app-name;
     in property <length> middle-room: 0px;
@@ -390,9 +393,11 @@ export component TitleBar inherits Rectangle {
     WindowDragArea { }
 
     start-group := HorizontalLayout {
-        x: Tokens.space-3;
+        x: Tokens.space-2;
         width: self.preferred-width;
         spacing: Tokens.space-2;
+
+        menu { }
 
         VerticalLayout {
             alignment: center;

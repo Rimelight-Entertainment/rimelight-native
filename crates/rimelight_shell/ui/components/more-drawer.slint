@@ -97,8 +97,10 @@ export component MoreDrawer inherits Rectangle {
     callback area-activated(int);
     // The footer. Each only reports its click; the shell opens the screen.
     callback about-clicked();
+    callback feedback-clicked();
     callback report-issue-clicked();
     callback settings-clicked();
+    callback quit-clicked();
 
     // True while the Language choices are listed under the Language row.
     property <bool> language-open: false;
@@ -242,11 +244,17 @@ export component MoreDrawer inherits Rectangle {
             background: Tokens.sidebar-divider;
         }
 
-        // Footer: About, Report Issue, Settings.
+        // Footer: About, Give Feedback, Report Issue, Settings, Quit.
         about-row := DrawerRow {
             icon: Icons.circle-question-mark;
             text: @tr("About");
             clicked => { root.about-clicked(); }
+        }
+
+        DrawerRow {
+            icon: Icons.message-circle;
+            text: @tr("Give Feedback");
+            clicked => { root.feedback-clicked(); }
         }
 
         report-row := DrawerRow {
@@ -259,6 +267,12 @@ export component MoreDrawer inherits Rectangle {
             icon: Icons.settings;
             text: @tr("Settings");
             clicked => { root.settings-clicked(); }
+        }
+
+        DrawerRow {
+            icon: Icons.power;
+            text: @tr("Quit");
+            clicked => { root.quit-clicked(); }
         }
     }
 }

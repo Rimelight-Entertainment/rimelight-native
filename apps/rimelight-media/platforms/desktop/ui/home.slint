@@ -8,7 +8,7 @@ import { Button } from "@rimelight_ui/components/button.slint";
 import { Select } from "@rimelight_ui/components/select.slint";
 import { RecentList } from "@rimelight_shell/components/recent-list.slint";
 import { Brand } from "brand.slint";
-import { MediaShell, TextDoc } from "state.slint";
+import { MediaShell } from "state.slint";
 
 export component HomePage inherits Rectangle {
     // The pane Home is in. It takes the focus before a button acts, so what the button opens opens there.
@@ -28,22 +28,16 @@ export component HomePage inherits Rectangle {
 
                 leading << Image { source: Brand.app-icon; width: 56px; height: 56px; }
 
-                FlexboxLayout {
-                    width: min(640px, root.width - 2 * Tokens.space-6);
+                HorizontalLayout {
                     alignment: center;
-                    spacing: Tokens.space-2;
-                    Button { label: "Open a file"; leading-icon: "folder-open"; click => { MediaShell.pane-focused(root.pane); MediaShell.open-file(); } }
-                    Button { label: "New canvas"; leading-icon: "brush"; variant: ButtonVariant.outline; click => { MediaShell.pane-focused(root.pane); MediaShell.new-canvas(1, "", "", false); } }
-                    Button { label: "New text file"; leading-icon: "file-plus"; variant: ButtonVariant.outline; click => { MediaShell.pane-focused(root.pane); TextDoc.new-doc(); } }
-                    Button { label: "Record the screen"; leading-icon: "rimelight:record"; variant: ButtonVariant.outline; disabled: MediaShell.recording; click => { MediaShell.record-screen("region"); } }
-                    Button { label: "Record your voice"; leading-icon: "mic"; variant: ButtonVariant.outline; click => { MediaShell.pane-focused(root.pane); MediaShell.go("voice"); } }
+                    Button { label: "Open a file"; leading-icon: "folder-open"; variant: ButtonVariant.outline; click => { MediaShell.pane-focused(root.pane); MediaShell.open-file(); } }
                 }
                 VerticalLayout {
                     width: min(640px, root.width - 2 * Tokens.space-6);
                     padding-top: Tokens.space-5;
                     RecentList {
                         recents: MediaShell.recents;
-                        empty-text: MediaShell.recents-kind == "all" ? "Files you open show up here." : "No recent files of this type.";
+                        empty-text: MediaShell.recents-kind == "all" ? "Recently opened files will show up here." : "No recent files of this type.";
                         file-kind-styles: {
                             picture: { top-colour: Tokens.extension-file-kind-picture, bottom-colour: #0284C7, glyph: Icons.image, styled: true },
                             video: { top-colour: Tokens.extension-file-kind-video, bottom-colour: #7C3AED, glyph: Icons.video, styled: true },

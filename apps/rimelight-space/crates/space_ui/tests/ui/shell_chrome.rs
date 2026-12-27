@@ -43,14 +43,9 @@ pub fn sf4_top_bar_status_bar_and_sidebar_sections_headless() {
     assert_eq!(
         actions,
         [
-            "Profile",
-            "About",
-            "Give Feedback",
-            "Report Issue",
-            "Settings",
-            "Sign out"
+            "Profile", "Sign out"
         ],
-        "the profile menu has the Profile, About, Give Feedback, Report Issue, Settings and Sign out rows"
+        "the profile menu has the Profile and Sign out rows"
     );
     drop(form);
 

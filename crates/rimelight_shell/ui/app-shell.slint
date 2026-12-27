@@ -29,7 +29,7 @@ import { Popover } from "@rimelight_ui/components/popover.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { TabStrip } from "@rimelight_ui/components/tabs.slint";
 import { Sidebar } from "@rimelight_ui/components/sidebar.slint";
-import { ProfileMenu, PresenceMark, UserPresence } from "@rimelight_shell/components/account-menu.slint";
+import { AppMenu, ProfileMenu, PresenceMark, UserPresence } from "@rimelight_shell/components/account-menu.slint";
 import { Rail } from "@rimelight_ui/components/rail.slint";
 import { CommandPalette } from "@rimelight_ui/components/command-palette.slint";
 import { TabBar } from "@rimelight_ui/components/tab-bar.slint";
@@ -281,24 +281,7 @@ export component ShellAccount inherits HorizontalLayout {
                 user-initials: Shell.user-initials;
                 presence <=> Shell.presence;
                 profile-clicked => { Shell.profile-clicked(); }
-                about-clicked => {
-                    Shell.about-open = true;
-                    Shell.about-clicked();
-                }
-                submit-feedback-clicked => {
-                    Shell.feedback-open = true;
-                    Shell.submit-feedback-clicked();
-                }
-                report-issue-clicked => {
-                    Shell.report-open = true;
-                    Shell.report-issue-clicked();
-                }
-                settings-clicked => {
-                    Shell.settings-open = true;
-                    Shell.settings-clicked();
-                }
                 sign-out-clicked => { Shell.sign-out-clicked(); }
-                quit-clicked => { Shell.quit-clicked(); }
 
                 trigger << Button {
                     width: root.control;
@@ -1514,6 +1497,8 @@ export component ShellWindow inherits FrameWindow {
             about-clicked => { root.pick-more-footer(0); }
             report-issue-clicked => { root.pick-more-footer(1); }
             settings-clicked => { root.pick-more-footer(2); }
+            feedback-clicked => { root.pick-more-footer(3); }
+            quit-clicked => { root.pick-more-footer(4); }
         }
 
         palette := CommandPalette {
@@ -1541,7 +1526,7 @@ export component ShellWindow inherits FrameWindow {
         }
     }
 
-    // A pick in the More panel's footer: 0 About, 1 Report Issue, 2 Settings.
+    // A pick in the More panel's footer: 0 About, 1 Report Issue, 2 Settings, 3 Give Feedback, 4 Quit.
     public function pick-more-footer(index: int) {
         Shell.drawer-open = false;
         if (index == 0) {
@@ -1550,9 +1535,14 @@ export component ShellWindow inherits FrameWindow {
         } else if (index == 1) {
             Shell.report-open = true;
             Shell.report-issue-clicked();
-        } else {
+        } else if (index == 2) {
             Shell.settings-open = true;
             Shell.settings-clicked();
+        } else if (index == 3) {
+            Shell.feedback-open = true;
+            Shell.submit-feedback-clicked();
+        } else {
+            Shell.quit-clicked();
         }
     }
 
@@ -1750,6 +1740,38 @@ export component ShellWindow inherits FrameWindow {
             app-name: root.app-name;
             middle-room: root.bar-full ? 360px : 0px;
 
+            menu << VerticalLayout {
+                alignment: center;
+                visible: !root.shell-hidden && !root.shell-blocked;
+                width: self.visible ? self.preferred-width : 0px;
+
+                app-menu := AppMenu {
+                    about-clicked => {
+                        app-menu.close();
+                        Shell.about-open = true;
+                        Shell.about-clicked();
+                    }
+                    submit-feedback-clicked => {
+                        app-menu.close();
+                        Shell.feedback-open = true;
+                        Shell.submit-feedback-clicked();
+                    }
+                    report-issue-clicked => {
+                        app-menu.close();
+                        Shell.report-open = true;
+                        Shell.report-issue-clicked();
+                    }
+                    settings-clicked => {
+                        app-menu.close();
+                        Shell.settings-open = true;
+                        Shell.settings-clicked();
+                    }
+                    quit-clicked => { app-menu.close(); Shell.quit-clicked(); }
+
+                    trigger << StatusButton { icon: "lucide:menu"; aria-label: "Menu"; tooltip: "Menu"; }
+                }
+            }
+
             HorizontalLayout {
                 spacing: Tokens.space-1;
 
@@ -1764,7 +1786,7 @@ export component ShellWindow inherits FrameWindow {
                 }
 
                 account := ShellAccount {
-                    visible: root.bar-full;
+                    visible: root.bar-full && Shell.user-name != "";
                     width: self.visible ? self.preferred-width : 0px;
                 }
             }

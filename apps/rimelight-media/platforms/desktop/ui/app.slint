@@ -57,6 +57,7 @@ import { FrameWindow, TitleBar, WindowTools, CastCtl, WindowCtl } from "@rimelig
 import { TextBody, TextTools, TextStatus } from "text_page.slint";
 import { AboutModal, CreditEntry, FeedbackDialog, ReportDialog } from "@rimelight_shell/about.slint";
 import { AppMenu } from "@rimelight_shell/components/account-menu.slint";
+import { StatusButton } from "@rimelight_shell/components/status-bar.slint";
 import { TabStrip } from "@rimelight_ui/components/tabs.slint";
 
 import { Button } from "@rimelight_ui/components/button.slint";
@@ -239,6 +240,7 @@ export component AppWindow inherits FrameWindow {
                     spacing: Tokens.space-1;
                     Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; icon: "house"; aria-label: "Home"; tooltip: "Home"; active: MediaShell.page == "home"; click => { MediaShell.go("home"); } }
                     Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; icon: "folder"; aria-label: "Files"; tooltip: "Files"; active: MediaShell.page == "files"; click => { MediaShell.go("files"); } }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "folder-open"; aria-label: "Open (Ctrl+O)"; tooltip: "Open (Ctrl+O)"; click => { MediaShell.open-file(); } }
                 }
                 if !MediaShell.split: Rectangle {
                     property <MediaPane> pane: MediaShell.panes[0];
@@ -248,7 +250,7 @@ export component AppWindow inherits FrameWindow {
                     strip := TabStrip {
                         x: 0px;
                         y: (parent.height - self.height) / 2;
-                        width: max(0px, min(self.content-width, parent.width - Tokens.size-control-md - Tokens.space-1));
+                        width: max(0px, min(self.content-width, parent.width));
                         tabs: parent.pane.tabs;
                         pinned-count: parent.pane.pinned-count;
                         active: parent.pane.active;
@@ -265,17 +267,6 @@ export component AppWindow inherits FrameWindow {
                         drag-dropped(index, x, y) => { MediaShell.tab-drag-dropped(x, y, self.area-x(x), self.area-y(y)); }
                         context-requested(index, x, y) => { root.show-tab-menu(parent.pane.id, index, x * 1px, y * 1px); }
                     }
-                    Button {
-                        x: strip.width + (strip.width > 0px ? Tokens.space-1 : 0px);
-                        y: (parent.height - self.height) / 2;
-                        width: Tokens.size-control-md;
-                        height: Tokens.size-control-md;
-                        variant: ButtonVariant.ghost;
-                        icon: "plus";
-                        aria-label: "New tab";
-                        tooltip: "New tab: pick a file on Home";
-                        click => { MediaShell.go("home"); }
-                    }
                 }
                 tools := HorizontalLayout {
                     x: parent.width - self.width - Tokens.space-2;
@@ -291,7 +282,6 @@ export component AppWindow inherits FrameWindow {
                     Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "camera"; aria-label: "Camera"; tooltip: "Camera"; active: MediaShell.page == "camera"; click => { MediaShell.go("camera"); } }
                     Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "brush"; aria-label: "Canvas (Ctrl+N): a new 1920 x 1080 white picture to draw on"; tooltip: "Canvas (Ctrl+N): a new 1920 x 1080 white picture to draw on"; click => { MediaShell.new-canvas(1, "", "", false); } }
                     Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "file-plus"; aria-label: "New text file"; tooltip: "New text file"; click => { TextDoc.new-doc(); } }
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "folder-open"; aria-label: "Open (Ctrl+O)"; tooltip: "Open (Ctrl+O)"; click => { MediaShell.open-file(); } }
                 }
                 Rectangle { y: parent.height - 1px; height: 1px; background: Tokens.border-subtle; }
             }
@@ -340,20 +330,15 @@ export component AppWindow inherits FrameWindow {
             select(id) => { MediaShell.tab-menu-picked(root.menu-tab, id); }
         }
 
-        // The title bar: the window's tools and the menu, then the window buttons.
+        // The title bar: the menu at the left, then the window's tools and the window buttons.
         title-bar := TitleBar {
             logo: Brand.logo;
-            app-name: "Media";
+            app-name: "Rimelight Media";
             middle-room: 480px;
 
-            WindowTools {
-                shortcuts-clicked => { ShortcutsCtl.open = true; }
-            }
-
-            VerticalLayout {
+            menu << VerticalLayout {
                 alignment: center;
-                // The help menu (the hamburger): About, Give Feedback, Report Issue and Settings, as in the other apps.
-                // The menu owns the hamburger button (the trigger).
+                // The app's menu (the hamburger): About, Give Feedback, Report Issue, Settings and Quit.
                 help-menu := AppMenu {
                     about-clicked => { help-menu.close(); about-modal.open(); }
                     submit-feedback-clicked => { help-menu.close(); feedback-dlg.open(); }
@@ -361,8 +346,12 @@ export component AppWindow inherits FrameWindow {
                     settings-clicked => { help-menu.close(); settings-modal.show(); root.settings-opened(); }
                     quit-clicked => { help-menu.close(); root.quit-clicked(); }
 
-                    trigger << Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "menu"; aria-label: "Menu"; tooltip: "Menu"; }
+                    trigger << StatusButton { icon: "lucide:menu"; aria-label: "Menu"; tooltip: "Menu"; }
                 }
+            }
+
+            WindowTools {
+                shortcuts-clicked => { ShortcutsCtl.open = true; }
             }
         }
 

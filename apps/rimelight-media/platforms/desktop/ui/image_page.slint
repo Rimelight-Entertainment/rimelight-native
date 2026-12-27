@@ -18,7 +18,7 @@ import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { ToolDivider, ToolbarRow } from "@rimelight_ui/components/toolbar.slint";
 import { ActionRow } from "@rimelight_shell/components/action-row.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
-import { PopoverAlign } from "@rimelight_design/generated/enums.slint";
+import { PopoverAlign, PopoverMode } from "@rimelight_design/generated/enums.slint";
 import { Viewer, ViewDoc, ViewLive, MediaShell } from "state.slint";
 
 component Swatch inherits Rectangle {
@@ -124,9 +124,10 @@ export component ImageTools inherits ToolbarRow {
     Rectangle { horizontal-stretch: 1; }
     // The canvas size: "1920 × 1080" opens the size flyout (below the bar).
     if root.d.canvas: Popover {
-        width: size-button.preferred-width;
         height: Tokens.size-control-md;
         aria-label: "Canvas size";
+        // Click only: opening on hover too made the panel flicker.
+        mode: PopoverMode.click;
         align: PopoverAlign.end;
         panel-width: 296px;
         trigger << size-button := Button {
@@ -199,7 +200,6 @@ export component ImageStatus inherits MediaStatusBar {
             spacing: Tokens.space-1;
             Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; icon: "rimelight:fit"; aria-label: "Fit to window (0)"; tooltip: "Fit to window (0)"; active: root.v.fit; size: Size.sm; click => { Viewer.live[root.slot].fit = true; Viewer.live[root.slot].pan-x = 0; Viewer.live[root.slot].pan-y = 0; } }
             Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; icon: "zoom-out"; aria-label: "Zoom out (-)"; tooltip: "Zoom out (-)"; size: Size.sm; click => { root.zoom-to(root.cur-scale / 1.25); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; icon: "zoom-in"; aria-label: "Zoom in (+)"; tooltip: "Zoom in (+)"; size: Size.sm; click => { root.zoom-to(root.cur-scale * 1.25); } }
             Rectangle {
                 width: 120px;
                 horizontal-stretch: 0;
@@ -225,7 +225,8 @@ export component ImageStatus inherits MediaStatusBar {
                 min-width: 44px;
                 horizontal-stretch: 0;
             }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; icon: "fullscreen"; aria-label: "Full screen (F11)"; tooltip: "Full screen (F11)"; size: Size.sm; click => { WindowCtl.toggle-full-screen(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; icon: "zoom-in"; aria-label: "Zoom in (+)"; tooltip: "Zoom in (+)"; size: Size.sm; click => { root.zoom-to(root.cur-scale * 1.25); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; icon: "maximize-2"; aria-label: "Full screen (F11)"; tooltip: "Full screen (F11)"; size: Size.sm; click => { WindowCtl.toggle-full-screen(); } }
         }
     }
 }

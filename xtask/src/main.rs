@@ -11,7 +11,7 @@ usage: cargo xtask <command>
 commands:
   dev             run an app in dev: space | media | personal | companion (see `cargo xtask dev`)
   gate quick      cargo fmt --check, clippy -D warnings
-  gate test       gate quick, then cargo test --workspace (lib, bins, tests, one thread), then doc tests
+  gate test       gate quick, then cargo nextest run (lib, bins, tests)
   gate targets    cargo check for installed targets: host, wasm32, android (cargo-ndk)
   ffmpeg          fetch the pinned FFmpeg build the apps link against into ffmpeg/current (Windows, once per machine)
   test            cargo nextest run --workspace; args after `--` go to nextest (see `cargo xtask test`)

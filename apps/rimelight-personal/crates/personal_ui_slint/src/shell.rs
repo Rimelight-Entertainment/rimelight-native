@@ -1736,7 +1736,7 @@ pub fn run(
                 _ => return,
             };
             if let Some(shell) = weak_shell.upgrade() {
-                shell.navigate(route);
+                shell.navigate(&route.path());
                 shell.open_add_form(id.as_str());
             }
         });

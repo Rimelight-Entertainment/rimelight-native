@@ -22,6 +22,8 @@ pub fn poster(_path: &Path, _fraction: f64, _max_side: u32) -> Result<Rgba, Medi
 }
 
 /// Sends a live picture as a stream a TV can play. Always an error on this platform.
+// The signature mirrors the FFmpeg backend's.
+#[allow(clippy::type_complexity)]
 pub fn stream_live(
     _out: Box<dyn Write + Send>,
     _stop: &AtomicBool,

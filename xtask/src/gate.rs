@@ -35,9 +35,10 @@ const WORKSPACE: &[&str] = &["--workspace"];
 const WORKSPACE: &[&str] = &["--workspace", "--exclude", "media_desktop"];
 
 /// Runs `cargo <command>` over [`WORKSPACE`], with `rest` after it.
-fn run_workspace(command: &str, rest: &[&str]) -> ExitCode {
-    let args: Vec<&str> = [command]
-        .into_iter()
+fn run_workspace(command: &[&str], rest: &[&str]) -> ExitCode {
+    let args: Vec<&str> = command
+        .iter()
+        .copied()
         .chain(WORKSPACE.iter().copied())
         .chain(rest.iter().copied())
         .collect();
@@ -69,7 +70,7 @@ fn quick() -> ExitCode {
     {
         return ExitCode::FAILURE;
     }
-    run_workspace("clippy", &["--all-targets", "--", "-D", "warnings"])
+    run_workspace(&["clippy"], &["--all-targets", "--", "-D", "warnings"])
 }
 
 fn test() -> ExitCode {
@@ -78,14 +79,8 @@ fn test() -> ExitCode {
     }
     // Every step selects the same packages, so all of them share one dependency build (decision 0043).
     // `--lib --bins --tests` leaves out the examples.
-    if run_workspace(
-        "test",
-        &["--lib", "--bins", "--tests", "--", "--test-threads=1"],
-    ) != ExitCode::SUCCESS
-    {
-        return ExitCode::FAILURE;
-    }
-    run_workspace("test", &["--doc"])
+    // nextest runs each test in its own process, in parallel; its timeout is in .config/nextest.toml.
+    run_workspace(&["nextest", "run"], &["--lib", "--bins", "--tests"])
 }
 
 fn targets() -> ExitCode {
@@ -95,7 +90,7 @@ fn targets() -> ExitCode {
     let mut skipped = Vec::new();
 
     // Host: the whole workspace for the toolchain's default target.
-    if run_workspace("check", &[]) == ExitCode::SUCCESS {
+    if run_workspace(&["check"], &[]) == ExitCode::SUCCESS {
         checked.push("host");
     } else {
         failed = true;

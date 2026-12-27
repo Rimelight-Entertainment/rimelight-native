@@ -41,6 +41,7 @@ xtask/
 ### Prerequisites
 
 - **Rust:** `v1.101.0`
+- **cargo-nextest:** runs the tests (`cargo install cargo-nextest --locked`)
 
 Turn on the repo's pre-commit hook once per clone. It runs `cargo fmt --check` and clippy (`-D warnings`) on staged Rust and Slint changes:
 

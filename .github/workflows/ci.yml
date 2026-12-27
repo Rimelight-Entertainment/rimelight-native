@@ -71,6 +71,10 @@ jobs:
       - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
       - name: Install slint-viewer (the gate compiles every app's Slint with it)
         run: cargo install slint-viewer --version 1.19.1 --locked
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: cargo-nextest
       - run: cargo run -p xtask -- gate test
 
   wasm:

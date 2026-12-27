@@ -115,11 +115,11 @@
 
 ## 3. Status
 
-### 3.3 Open questions
+### 3.1 Open questions
 
 | # | Question | Notes |
 |---|---|---|
 | Q1 |  |  |
 
-## TODO
+## 3.2 TODO
 -

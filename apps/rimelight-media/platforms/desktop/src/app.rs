@@ -697,10 +697,7 @@ fn page_title(app: &Rc<App>, page: Route) -> (String, String) {
     }
     let title = match page {
         Route::Image(slot)
-            if viewer::pic(app, slot).is_some_and(|pic| {
-                let canvas = pic.view.borrow().canvas;
-                canvas
-            }) =>
+            if viewer::pic(app, slot).is_some_and(|pic| pic.view.borrow().canvas) =>
         {
             "Canvas"
         }

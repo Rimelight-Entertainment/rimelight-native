@@ -211,6 +211,8 @@ impl Fitter {
 /// Sends a live picture to `out` as an MPEG transport stream (H.264, no sound), until `stop` is set or `out` fails: the TV went
 /// away. `grab` is called for each frame and draws it: a width, a height, and BGRA rows from the top. When it draws nothing the
 /// last picture stays.
+// `grab` hands each frame to a callback, so nothing is copied.
+#[allow(clippy::type_complexity)]
 pub fn stream_live(
     out: Box<dyn Write + Send>,
     stop: &AtomicBool,

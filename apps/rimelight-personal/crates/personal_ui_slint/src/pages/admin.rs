@@ -116,6 +116,8 @@ impl Admin {
         };
 
         let tags = TagsAdmin::new(transport.clone(), TAGS_PATH, notify.clone());
+        // Only native builds change it (saved filters).
+        #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
         let mut audit = AuditController::new(transport, AUDIT_PATH, notify);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = settings::settings_path() {

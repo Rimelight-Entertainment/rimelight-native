@@ -70,7 +70,10 @@ fn quick() -> ExitCode {
     {
         return ExitCode::FAILURE;
     }
-    run_workspace(&["clippy"], &["--all-targets", "--", "-D", "warnings"])
+    run_workspace(
+        &["clippy"],
+        &["--all-targets", "--keep-going", "--", "-D", "warnings"],
+    )
 }
 
 fn test() -> ExitCode {

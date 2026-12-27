@@ -18,14 +18,14 @@
 ```
 apps/rimelight-media/
 ├── apps/
-│   ├── desktop/                 # Native Windows/macOS/Linux entry point (personal_desktop)
-│   └── web/                     # WebAssembly entry point
+│   ├── desktop/
+│   └── web/
 └── README.md
 ```
 
 ### Prerequisites
 
-- **Rust:** `v1.100.1`
+- **Rust:** the version in [`rust-toolchain.toml`](../../rust-toolchain.toml)
 
 ### Build
 

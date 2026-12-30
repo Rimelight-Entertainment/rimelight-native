@@ -87,3 +87,4 @@ macro_rules! window {
 
 window!(app, companion_ui_slint, AppWindow);
 window!(lookup, companion_overlay_slint, LookupWindow);
+window!(tree, companion_tree_slint, TreeWindow);

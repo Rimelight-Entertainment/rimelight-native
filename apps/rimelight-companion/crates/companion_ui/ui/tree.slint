@@ -1,0 +1,290 @@
+// The passive tree of a Grand Crusade hero build: a window of its own, in the crate companion_tree_slint, answered by
+// src/tree.rs. The player only spends points here; the tree itself is game content. Its look is its own, dark in either theme.
+
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+export * from "shared.slint";
+
+export struct TreeNodeView {
+    id: string,
+    // From the middle of the tree, in the tree's own units.
+    x: float,
+    y: float,
+    radius: float,
+    start: bool,
+    // A notable, which has a second ring.
+    big: bool,
+    icon: string,
+    colour: color,
+    taken: bool,
+    // On the way to the node under the pointer.
+    on-path: bool,
+    name: string,
+    detail: string,
+}
+
+export struct TreeLabel {
+    x: float,
+    y: float,
+    text: string,
+    colour: color,
+}
+
+export struct TreeTotal {
+    name: string,
+    value: string,
+}
+
+export global PassiveTree {
+    in property <[TreeNodeView]> nodes;
+    in property <[TreeLabel]> labels;
+    // The lines as path commands in the tree's units: all of them, the taken ones, and the way to the node under the pointer.
+    in property <string> lines;
+    in property <string> taken-lines;
+    in property <string> path-lines;
+    in property <string> name;
+    in property <string> points;
+    in property <[TreeTotal]> totals;
+    in-out property <TreeNodeView> hovered;
+    in-out property <bool> hovering;
+
+    callback click(id: string);
+    callback hover(id: string);
+    callback reset();
+}
+
+component Lines inherits Path {
+    viewbox-x: -1000;
+    viewbox-y: -1000;
+    viewbox-width: 2000;
+    viewbox-height: 2000;
+}
+
+component Ring inherits Rectangle {
+    in property <length> radius;
+    width: self.radius * 2;
+    height: self.radius * 2;
+    border-radius: self.radius;
+}
+
+component Node inherits Rectangle {
+    in property <TreeNodeView> node;
+    // One unit of the tree on the screen.
+    in property <length> unit;
+
+    property <length> radius: root.node.radius * root.unit;
+    property <bool> lit: root.node.taken || root.node.start;
+    property <color> rim: root.lit ? #f2cd79 : root.node.on-path ? #8fd0ff : touch.has-hover ? #cbb58c : #6d5b40;
+
+    width: self.radius * 2.6;
+    height: self.radius * 2.6;
+
+    // The glow of a taken node.
+    if root.lit : Ring {
+        radius: root.radius * 1.3;
+        background: @radial-gradient(circle, #f2cd7970 0%, #f2cd7930 60%, transparent 100%);
+    }
+    if root.node.big : Ring {
+        radius: root.radius * 1.18;
+        border-width: max(1px, 2 * root.unit);
+        border-color: root.rim;
+    }
+    Ring {
+        radius: root.radius;
+        background: #17120d;
+        border-width: max(1px, (root.lit ? 6 : 4) * root.unit);
+        // A node's own colour, until it is taken or pointed at.
+        border-color: root.lit || root.node.on-path || touch.has-hover || root.node.start ? root.rim : root.node.colour;
+    }
+    Ring {
+        radius: root.radius * 0.76;
+        background: root.lit ? root.node.colour : root.node.colour.darker(0.45);
+        border-width: max(0.5px, 1.5 * root.unit);
+        border-color: #00000090;
+    }
+    Image {
+        width: root.radius * 0.9;
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: Icons.icon-for(root.node.icon);
+        colorize: #ffffff;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { PassiveTree.click(root.node.id); }
+        changed has-hover => {
+            if (self.has-hover) {
+                PassiveTree.hovered = root.node;
+                PassiveTree.hovering = true;
+                PassiveTree.hover(root.node.id);
+            } else {
+                PassiveTree.hovering = false;
+                PassiveTree.hover("");
+            }
+        }
+    }
+}
+
+export component TreeWindow inherits Window {
+    title: PassiveTree.name;
+    preferred-width: 1180px;
+    preferred-height: 820px;
+    min-width: 700px;
+    min-height: 500px;
+    background: #0b0908;
+
+    // 0 until the player zooms: the whole tree fits.
+    property <float> chosen-zoom: 0;
+    property <length> pan-x;
+    property <length> pan-y;
+    property <float> zoom: self.chosen-zoom > 0 ? self.chosen-zoom : min(canvas.width / 1px, canvas.height / 1px) / 1900;
+    property <length> unit: self.zoom * 1px;
+
+    HorizontalLayout {
+        canvas := Rectangle {
+            horizontal-stretch: 1;
+            clip: true;
+
+            drag := TouchArea {
+                property <length> from-x;
+                property <length> from-y;
+                property <length> middle-x: self.width / 2 + root.pan-x;
+                property <length> middle-y: self.height / 2 + root.pan-y;
+
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.down) {
+                        self.from-x = root.pan-x;
+                        self.from-y = root.pan-y;
+                    }
+                }
+                moved => {
+                    if (self.pressed) {
+                        root.pan-x = self.from-x + self.mouse-x - self.pressed-x;
+                        root.pan-y = self.from-y + self.mouse-y - self.pressed-y;
+                    }
+                }
+                scroll-event(event) => {
+                    if (event.delta-y == 0) {
+                        return reject;
+                    }
+                    // The point under the pointer stays there.
+                    let next = clamp(root.zoom * (event.delta-y > 0 ? 1.15 : 1 / 1.15), 0.25, 2.5);
+                    let by = next / root.zoom;
+                    root.pan-x += (self.mouse-x - self.middle-x) * (1 - by);
+                    root.pan-y += (self.mouse-y - self.middle-y) * (1 - by);
+                    root.chosen-zoom = next;
+                    accept
+                }
+
+                // The dial behind the tree.
+                for ring in [960, 830, 490, 150] : Rectangle {
+                    width: ring * 2 * root.unit;
+                    height: self.width;
+                    x: drag.middle-x - self.width / 2;
+                    y: drag.middle-y - self.height / 2;
+                    border-radius: self.width / 2;
+                    border-width: 1px;
+                    border-color: #c9a86a22;
+                    background: ring == 960 ? @radial-gradient(circle, #2b2118 0%, #17120e 55%, #0b0908 100%) : transparent;
+                }
+
+                for label in PassiveTree.labels : Text {
+                    x: drag.middle-x + label.x * root.unit - self.width / 2;
+                    y: drag.middle-y + label.y * root.unit - self.height / 2;
+                    text: label.text;
+                    color: label.colour;
+                    font-size: max(11px, 30 * root.unit);
+                    font-weight: 700;
+                    letter-spacing: 3 * root.unit;
+                }
+
+                Rectangle {
+                    x: drag.middle-x - self.width / 2;
+                    y: drag.middle-y - self.height / 2;
+                    width: 2000 * root.unit;
+                    height: self.width;
+
+                    Lines { commands: PassiveTree.lines; stroke: #57482f; stroke-width: max(1px, 6 * root.unit); }
+                    Lines { commands: PassiveTree.path-lines; stroke: #6fb8ee; stroke-width: max(1px, 7 * root.unit); }
+                    Lines { commands: PassiveTree.taken-lines; stroke: #f2cd7940; stroke-width: max(3px, 18 * root.unit); }
+                    Lines { commands: PassiveTree.taken-lines; stroke: #e8bd63; stroke-width: max(1.5px, 7 * root.unit); }
+                }
+
+                for node in PassiveTree.nodes : Node {
+                    x: drag.middle-x + node.x * root.unit - self.width / 2;
+                    y: drag.middle-y + node.y * root.unit - self.height / 2;
+                    node: node;
+                    unit: root.unit;
+                }
+            }
+
+            Rectangle {
+                x: 16px;
+                y: 16px;
+                width: points.preferred-width + 28px;
+                height: points.preferred-height + 16px;
+                background: #17120ee6;
+                border-color: #6d5b40;
+                border-width: 1px;
+                border-radius: 8px;
+                points := Text {
+                    text: @tr("Points {}", PassiveTree.points);
+                    color: #f2cd79;
+                    font-size: 18px;
+                    font-weight: 700;
+                }
+            }
+
+            if PassiveTree.hovering : Rectangle {
+                x: 16px;
+                y: parent.height - self.height - 16px;
+                width: 300px;
+                height: card.preferred-height;
+                background: #17120ef2;
+                border-color: PassiveTree.hovered.colour;
+                border-width: 1px;
+                border-radius: 8px;
+                card := VerticalLayout {
+                    padding: 14px;
+                    spacing: 6px;
+                    Text { text: PassiveTree.hovered.name; color: #f2cd79; font-size: 16px; font-weight: 700; wrap: word-wrap; }
+                    Text { text: PassiveTree.hovered.detail; color: #d9ccb2; font-size: 13px; wrap: word-wrap; }
+                }
+            }
+        }
+
+        Rectangle {
+            width: 250px;
+            background: #14100c;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text { text: @tr("Totals"); color: #f2cd79; font-size: 16px; font-weight: 700; }
+                if PassiveTree.totals.length == 0 : Text { text: @tr("Nothing taken yet."); color: #8d7f66; wrap: word-wrap; }
+                for total in PassiveTree.totals : HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: total.name; color: #c3b595; horizontal-stretch: 1; overflow: elide; }
+                    Text { text: total.value; color: #fff3d6; }
+                }
+                Rectangle { vertical-stretch: 1; }
+                Text {
+                    text: @tr("Scroll to zoom, drag to move, click a node to take it or give it back.");
+                    color: #8d7f66;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+                Button {
+                    label: @tr("Fit to window");
+                    click => { root.chosen-zoom = 0; root.pan-x = 0px; root.pan-y = 0px; }
+                }
+                Button {
+                    label: @tr("Give back every point");
+                    click => { PassiveTree.reset(); }
+                }
+            }
+        }
+    }
+}

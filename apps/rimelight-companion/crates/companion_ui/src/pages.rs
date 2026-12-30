@@ -73,6 +73,7 @@ pub fn show_again(ui: &AppWindow) {
     let global = ui.global::<Companion>();
     global.set_revision(global.get_revision().wrapping_add(1));
     crate::overlay::show_again();
+    crate::tree::show_again();
 }
 
 pub fn set_language(ui: &AppWindow, language: Language) {

@@ -1,7 +1,7 @@
 //! The player's Grand Crusade hero builds, and what a hero can pick from. A build is a level and a choice of abilities: four basic
-//! abilities with one modifier of each category, an ultimate and a Taler ability.
+//! abilities with one modifier of each category, an ultimate and a Taler ability. It also spends points in the passive tree.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -12,6 +12,9 @@ use crate::decks::OnShelf;
 
 /// How many basic abilities a build has.
 pub const BASICS: usize = 4;
+
+/// One passive point for every this many levels. Every hero tier reached gives one more.
+pub const LEVELS_PER_POINT: u32 = 5;
 
 /// A text of the content, by language code.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -121,6 +124,163 @@ pub struct BaseStat {
     order: (i64, i64),
 }
 
+/// What a passive node adds to a stat.
+#[derive(Clone, Debug)]
+pub struct Bonus {
+    /// The stat's id.
+    pub stat: String,
+    pub amount: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rank {
+    /// Where every tree begins. It costs no point.
+    Start,
+    Small,
+    Notable,
+}
+
+#[derive(Clone, Debug)]
+pub struct Node {
+    pub id: String,
+    pub rank: Rank,
+    pub name: Text,
+    /// The id of its sector's kind. Empty for the start.
+    pub sector: String,
+    /// Where it is, from the middle of the tree. `y` grows downwards.
+    pub x: f64,
+    pub y: f64,
+    pub bonuses: Vec<Bonus>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Sector {
+    pub name: Text,
+    /// `#rrggbb`, or empty.
+    pub colour: String,
+}
+
+/// A stat a node can add to.
+#[derive(Clone, Debug)]
+pub struct StatName {
+    /// The content's key, such as `crusade_stat.armour`.
+    pub key: String,
+    pub name: Text,
+    /// As [`BaseStat::unit`].
+    pub unit: String,
+    order: (i64, i64),
+}
+
+/// The passive tree: nodes and the lines between them.
+#[derive(Clone, Debug, Default)]
+pub struct Tree {
+    pub nodes: Vec<Node>,
+    /// Every line once, as the places of its two nodes in `nodes`.
+    pub links: Vec<(usize, usize)>,
+    pub sectors: BTreeMap<String, Sector>,
+    pub stats: BTreeMap<String, StatName>,
+    neighbours: Vec<Vec<usize>>,
+}
+
+impl Tree {
+    /// `links` name nodes by id. One to a node that isn't there is left out.
+    fn new(mut nodes: Vec<Node>, links: &[(String, String)]) -> Self {
+        nodes.sort_by(|a, b| a.id.cmp(&b.id));
+        let place = |id: &str| nodes.binary_search_by(|n| n.id.as_str().cmp(id)).ok();
+        let links: BTreeSet<(usize, usize)> = links
+            .iter()
+            .filter_map(|(a, b)| Some((place(a)?, place(b)?)))
+            .filter(|(a, b)| a != b)
+            .map(|(a, b)| (a.min(b), a.max(b)))
+            .collect();
+        let mut neighbours = vec![Vec::new(); nodes.len()];
+        for &(a, b) in &links {
+            neighbours[a].push(b);
+            neighbours[b].push(a);
+        }
+        Self {
+            nodes,
+            links: links.into_iter().collect(),
+            neighbours,
+            ..Self::default()
+        }
+    }
+
+    pub fn place(&self, id: &str) -> Option<usize> {
+        let found = self.nodes.binary_search_by(|n| n.id.as_str().cmp(id));
+        found.ok()
+    }
+
+    fn starts(&self) -> impl Iterator<Item = usize> + '_ {
+        let all = self.nodes.iter().enumerate();
+        all.filter(|(_, n)| n.rank == Rank::Start).map(|(i, _)| i)
+    }
+
+    /// The taken nodes that still lead back to a start. What the content no longer has, or no longer links, is left out.
+    pub fn connected(&self, taken: &BTreeSet<String>) -> BTreeSet<String> {
+        let mut out = BTreeSet::new();
+        let mut seen: Vec<bool> = vec![false; self.nodes.len()];
+        let mut next: Vec<usize> = self.starts().collect();
+        while let Some(at) = next.pop() {
+            for &to in &self.neighbours[at] {
+                if !seen[to] && taken.contains(&self.nodes[to].id) {
+                    seen[to] = true;
+                    out.insert(self.nodes[to].id.clone());
+                    next.push(to);
+                }
+            }
+        }
+        out
+    }
+
+    /// The fewest nodes to take to get `target`, ending with it. Empty when it is taken, None when nothing leads there.
+    pub fn path(&self, taken: &BTreeSet<String>, target: &str) -> Option<Vec<String>> {
+        let target = self.place(target)?;
+        let mut from: Vec<Option<usize>> = vec![None; self.nodes.len()];
+        let has = |i: usize| self.nodes[i].rank == Rank::Start || taken.contains(&self.nodes[i].id);
+        let mut next: VecDeque<usize> = (0..self.nodes.len()).filter(|&i| has(i)).collect();
+        if has(target) {
+            return Some(Vec::new());
+        }
+        while let Some(at) = next.pop_front() {
+            for &to in &self.neighbours[at] {
+                if has(to) || from[to].is_some() {
+                    continue;
+                }
+                from[to] = Some(at);
+                if to == target {
+                    let mut path = vec![self.nodes[to].id.clone()];
+                    let mut back = at;
+                    while !has(back) {
+                        path.push(self.nodes[back].id.clone());
+                        back = from[back]?;
+                    }
+                    path.reverse();
+                    return Some(path);
+                }
+                next.push_back(to);
+            }
+        }
+        None
+    }
+
+    /// What the taken nodes add up to, stat by stat in the content's order.
+    pub fn totals(&self, taken: &BTreeSet<String>) -> Vec<(&StatName, f64)> {
+        let mut sums: BTreeMap<&str, f64> = BTreeMap::new();
+        for node in self.nodes.iter().filter(|n| taken.contains(&n.id)) {
+            for bonus in &node.bonuses {
+                *sums.entry(&bonus.stat).or_default() += bonus.amount;
+            }
+        }
+        let named = sums.into_iter();
+        let mut out: Vec<_> = named
+            .filter_map(|(id, sum)| Some((self.stats.get(id)?, sum)))
+            .collect();
+        out.sort_by_key(|(stat, _)| stat.order);
+        out
+    }
+}
+
 /// Everything builds are made of.
 #[derive(Clone, Debug, Default)]
 pub struct Crusade {
@@ -129,6 +289,7 @@ pub struct Crusade {
     /// Every ability, in their order.
     pub abilities: Vec<Ability>,
     pub stats: Vec<BaseStat>,
+    pub tree: Tree,
     archetypes: BTreeMap<String, Text>,
 }
 
@@ -226,6 +387,71 @@ impl Crusade {
             .collect();
         stats.sort_by_key(|s| s.order);
 
+        let kind = |id: &str| types.get("Kind").and_then(|kinds| kinds.get(id));
+        let mut links = Vec::new();
+        let nodes = records("PassiveNode")
+            .filter(|(_, node)| node["retired"] != true)
+            .filter_map(|(id, node)| {
+                let rank = match node["rank"].as_str()? {
+                    "start" => Rank::Start,
+                    "small" => Rank::Small,
+                    "notable" => Rank::Notable,
+                    _ => return None,
+                };
+                let items = |field: &str| {
+                    let items = node[field].as_array().into_iter().flatten();
+                    items.map(|item| match item["value"].is_null() {
+                        true => item,
+                        false => &item["value"],
+                    })
+                };
+                links.extend(items("links").map(|l| (id.clone(), text_of(&l["node"]))));
+                Some(Node {
+                    id: id.clone(),
+                    rank,
+                    name: Text::read(&node["display_name"]),
+                    sector: text_of(&node["sector"]),
+                    x: number(&node["x"]) as f64,
+                    y: number(&node["y"]) as f64,
+                    // Two places, as every decimal of the pack says its own.
+                    bonuses: items("stats")
+                        .map(|b| Bonus {
+                            stat: text_of(&b["stat"]),
+                            amount: number(&b["amount"]) as f64 / 100.0,
+                        })
+                        .collect(),
+                })
+            })
+            .collect();
+        let mut tree = Tree::new(nodes, &links);
+        tree.sectors = tree
+            .nodes
+            .iter()
+            .filter_map(|node| {
+                let sector = kind(&node.sector)?;
+                let sector = Sector {
+                    name: Text::read(&sector["display_name"]),
+                    colour: text_of(&sector["colour"]),
+                };
+                Some((node.sector.clone(), sector))
+            })
+            .collect();
+        tree.stats = records("CrusadeStat")
+            .map(|(id, stat)| {
+                let of_kind = stat["kind"].as_str().and_then(kind);
+                let name = StatName {
+                    key: text_of(&stat["key"]),
+                    name: Text::read(&stat["display_name"]),
+                    unit: text_of(&stat["unit"]),
+                    order: (
+                        of_kind.map_or(0, |k| number(&k["sort_order"])),
+                        number(&stat["sort_order"]),
+                    ),
+                };
+                (id.clone(), name)
+            })
+            .collect();
+
         let archetypes = records("Kind")
             .map(|(id, kind)| (id.clone(), Text::read(&kind["display_name"])))
             .collect();
@@ -233,6 +459,7 @@ impl Crusade {
             heroes,
             abilities,
             stats,
+            tree,
             archetypes,
         }
     }
@@ -289,6 +516,9 @@ pub struct HeroBuild {
     pub ultimate: Option<String>,
     #[serde(default)]
     pub taler: Option<String>,
+    /// The ids of the passive nodes taken, without the start.
+    #[serde(default)]
+    pub passives: BTreeSet<String>,
 }
 
 impl HeroBuild {
@@ -338,6 +568,34 @@ impl HeroBuild {
         }
     }
 
+    /// How many passive points the build has: those of its level, and one for each tier its hero reached after the first.
+    pub fn points(&self, crusade: &Crusade) -> u32 {
+        let hero = self.hero.as_deref().and_then(|h| crusade.hero(h));
+        self.level / LEVELS_PER_POINT + hero.map_or(0, |hero| hero.tier_at(self.level))
+    }
+
+    /// A click on a node. A taken one is given back, with everything that only it led to. Another is taken with the nodes on the
+    /// way to it, when there are points for all of them. False when nothing changed.
+    pub fn toggle_passive(&mut self, crusade: &Crusade, id: &str) -> bool {
+        let tree = &crusade.tree;
+        let mut taken = tree.connected(&self.passives);
+        if taken.remove(id) {
+            self.passives = tree.connected(&taken);
+            return true;
+        }
+        match tree.path(&taken, id) {
+            Some(path)
+                if !path.is_empty()
+                    && taken.len() + path.len() <= self.points(crusade) as usize =>
+            {
+                taken.extend(path);
+                self.passives = taken;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Whether every slot and every modifier is picked, and nothing needs a higher level.
     pub fn finished(&self, crusade: &Crusade) -> bool {
         let Some(hero) = self.hero.as_deref().and_then(|h| crusade.hero(h)) else {
@@ -367,6 +625,89 @@ impl OnShelf for HeroBuild {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// start - a - b - c, and start - d - c.
+    fn tree() -> Tree {
+        let node = |id: &str, rank| Node {
+            id: id.to_owned(),
+            rank,
+            name: Text::default(),
+            sector: String::new(),
+            x: 0.0,
+            y: 0.0,
+            bonuses: Vec::new(),
+        };
+        let nodes = ["a", "b", "c", "d"].map(|id| node(id, Rank::Small));
+        let mut nodes = nodes.to_vec();
+        nodes.push(node("start", Rank::Start));
+        let links = [
+            ("start", "a"),
+            ("a", "b"),
+            ("b", "c"),
+            ("start", "d"),
+            ("d", "c"),
+        ];
+        let links = links.map(|(a, b)| (a.to_owned(), b.to_owned()));
+        Tree::new(nodes, &links)
+    }
+
+    fn crusade() -> Crusade {
+        Crusade {
+            tree: tree(),
+            ..Crusade::default()
+        }
+    }
+
+    #[test]
+    fn levels_and_tiers_both_give_points() {
+        let tiers = (0..=5).map(|tier| Tier {
+            tier,
+            level: tier * 20,
+            title: Text::default(),
+        });
+        let crusade = Crusade {
+            heroes: vec![Hero {
+                id: "hero".to_owned(),
+                name: Text::default(),
+                tiers: tiers.collect(),
+            }],
+            ..Crusade::default()
+        };
+        let mut build = HeroBuild::new("Test");
+        build.set_hero("hero");
+        assert_eq!(build.points(&crusade), 25);
+        build.level = 20;
+        assert_eq!(build.points(&crusade), 5);
+    }
+
+    fn taken(build: &HeroBuild) -> Vec<&str> {
+        build.passives.iter().map(String::as_str).collect()
+    }
+
+    #[test]
+    fn a_far_node_is_taken_by_the_shortest_way_when_there_are_points() {
+        let crusade = crusade();
+        let mut build = HeroBuild::new("Test");
+        build.level = LEVELS_PER_POINT;
+        assert!(
+            !build.toggle_passive(&crusade, "c"),
+            "one point isn't two nodes"
+        );
+        build.level = 2 * LEVELS_PER_POINT;
+        assert!(build.toggle_passive(&crusade, "c"));
+        assert_eq!(taken(&build), ["c", "d"]);
+    }
+
+    #[test]
+    fn giving_a_node_back_gives_back_what_only_it_led_to() {
+        let crusade = crusade();
+        let mut build = HeroBuild::new("Test");
+        build.toggle_passive(&crusade, "b");
+        build.toggle_passive(&crusade, "c");
+        assert_eq!(taken(&build), ["a", "b", "c"]);
+        build.toggle_passive(&crusade, "b");
+        assert_eq!(taken(&build), ["a"]);
+    }
 
     #[test]
     fn an_ability_moves_with_its_modifiers_instead_of_being_twice() {

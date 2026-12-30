@@ -44,6 +44,8 @@ export struct HeroBuildSheet {
     levels: [SelectItem],
     picks: [PickView],
     stats: [StatView],
+    // The passive points spent of those the level gives. Empty when the content has no tree.
+    passives: string,
 }
 
 export global HeroBuilds {
@@ -59,6 +61,7 @@ export global HeroBuilds {
     // `slot` counts the picks as the sheet shows them: the four basic abilities, the ultimate, the Taler ability.
     callback pick(route: string, slot: int, ability: string);
     callback modify(route: string, slot: int, category: int, modifier: string);
+    callback open-tree(route: string);
     callback duplicate(route: string);
     callback remove(route: string);
 }
@@ -215,6 +218,10 @@ export component HeroBuildPage inherits Rectangle {
                 HorizontalLayout {
                     alignment: start;
                     spacing: Tokens.space-2;
+                    if root.view.passives != "" : Button {
+                        label: @tr("Passive tree {}", root.view.passives);
+                        click => { HeroBuilds.open-tree(root.route); }
+                    }
                     Button {
                         label: @tr("Duplicate");
                         variant: ButtonVariant.outline;

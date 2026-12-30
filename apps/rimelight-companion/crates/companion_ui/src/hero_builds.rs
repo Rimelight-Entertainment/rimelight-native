@@ -27,7 +27,7 @@ fn on_shelf<T>(f: impl FnOnce(&mut Shelf<HeroBuild>) -> T) -> Option<T> {
     SHELF.with(|shelf| shelf.borrow_mut().as_mut().map(f))
 }
 
-fn build_at(route: &str) -> Option<HeroBuild> {
+pub fn build_at(route: &str) -> Option<HeroBuild> {
     match Route::parse(route) {
         Some(Route::HeroBuild(id)) => on_shelf(|shelf| shelf.get(&id).cloned())?,
         _ => None,
@@ -59,7 +59,7 @@ fn show_again(ui: &AppWindow) {
     global.set_revision(global.get_revision().wrapping_add(1));
 }
 
-fn change(ui: &AppWindow, route: &str, f: impl FnOnce(&mut HeroBuild)) {
+pub fn change(ui: &AppWindow, route: &str, f: impl FnOnce(&mut HeroBuild)) {
     let Some(Route::HeroBuild(id)) = Route::parse(route) else {
         return;
     };
@@ -158,6 +158,12 @@ pub fn start(ui: &AppWindow, folder: &Path, renamed: impl Fn() + 'static) {
     });
 
     let weak = ui.as_weak();
+    global.on_open_tree(move |route| {
+        if let Some(ui) = weak.upgrade() {
+            crate::tree::open(&ui, &route);
+        }
+    });
+    let weak = ui.as_weak();
     global.on_duplicate(move |route| {
         if let (Some(ui), Some(build)) = (weak.upgrade(), build_at(&route)) {
             let name = language()
@@ -181,6 +187,7 @@ pub fn start(ui: &AppWindow, folder: &Path, renamed: impl Fn() + 'static) {
             if let Some(ui) = weak.upgrade() {
                 show_again(&ui);
                 open(&ui, &Route::HeroBuilds);
+                crate::tree::show_again();
             }
         }
     });
@@ -218,6 +225,17 @@ fn option(value: &str, label: &str) -> SelectItem {
     }
 }
 
+/// What goes after a number of a stat with this unit.
+pub fn suffix(unit: &str) -> &'static str {
+    match unit {
+        "percent" => "%",
+        "seconds" => " s",
+        "meters" => " m",
+        "meters_per_second" => " m/s",
+        _ => "",
+    }
+}
+
 fn sheet(crusade: &Crusade, language: Language, build: &HeroBuild) -> HeroBuildSheet {
     let hero = build.hero.as_deref().and_then(|h| crusade.hero(h));
     let heroes = crusade.heroes.iter();
@@ -235,19 +253,20 @@ fn sheet(crusade: &Crusade, language: Language, build: &HeroBuild) -> HeroBuildS
     });
     let picks = hero.map_or_else(Vec::new, |hero| picks(crusade, language, hero, build));
     let stats = crusade.stats.iter().map(|stat| {
-        let unit = match stat.unit.as_str() {
-            "percent" => "%",
-            "seconds" => " s",
-            "meters" => " m",
-            "meters_per_second" => " m/s",
-            _ => "",
-        };
+        let unit = suffix(&stat.unit);
         StatView {
             name: stat.name.get(language).into(),
             value: format!("{}{unit}", stat.value).into(),
         }
     });
+    let tree = &crusade.tree;
+    let spent = tree.connected(&build.passives).len();
+    let passives = match tree.nodes.is_empty() {
+        true => String::new(),
+        false => format!("{spent} / {}", build.points(crusade)),
+    };
     HeroBuildSheet {
+        passives: passives.into(),
         known: true,
         name: build.name.as_str().into(),
         hero: build.hero.as_deref().unwrap_or_default().into(),

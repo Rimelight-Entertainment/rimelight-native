@@ -19,11 +19,12 @@ const WASM_TARGET: &str = "wasm32-unknown-unknown";
 const ANDROID_TARGET: &str = "aarch64-linux-android";
 
 /// The windows whose Slint the gate compiles: the directory with the build.rs and slint-project.json of each.
-const SLINT_APPS: [&str; 5] = [
+const SLINT_APPS: [&str; 6] = [
     "apps/rimelight-space/crates/space_ui_slint",
     "apps/rimelight-personal/crates/personal_ui_slint",
     "apps/rimelight-companion/crates/companion_ui_slint",
     "apps/rimelight-companion/crates/companion_overlay_slint",
+    "apps/rimelight-companion/crates/companion_tree_slint",
     "apps/rimelight-media/platforms/desktop",
 ];
 

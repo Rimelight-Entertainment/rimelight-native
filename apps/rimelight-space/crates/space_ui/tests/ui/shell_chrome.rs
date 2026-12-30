@@ -42,9 +42,7 @@ pub fn sf4_top_bar_status_bar_and_sidebar_sections_headless() {
         .collect();
     assert_eq!(
         actions,
-        [
-            "Profile", "Sign out"
-        ],
+        ["Profile", "Sign out"],
         "the profile menu has the Profile and Sign out rows"
     );
     drop(form);

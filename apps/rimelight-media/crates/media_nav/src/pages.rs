@@ -11,7 +11,7 @@ rimelight_shell::pages! {
     Page::new("/files", "Files", "folder-open") => Files,
     Page::new("/voice", "Voice recorder", "mic") => Voice,
     Page::new("/camera", "Camera", "camera") => Camera,
-    Page::new("/image/:slot", "Snip", "image").under("/files") => Image(slot) [slot],
-    Page::new("/player/:slot", "Audio", "audio-lines").under("/files") => Player(slot) [slot],
-    Page::new("/text/:slot", "Untitled", "file-text").under("/files") => Text(slot) [slot],
+    Page::new("/image/:slot", "Image", "image") => Image(slot) [slot],
+    Page::new("/player/:slot", "Audio or video", "audio-lines") => Player(slot) [slot],
+    Page::new("/text/:slot", "Text file", "file-text") => Text(slot) [slot],
 }

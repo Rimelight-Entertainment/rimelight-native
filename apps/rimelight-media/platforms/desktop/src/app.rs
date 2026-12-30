@@ -695,12 +695,15 @@ fn page_title(app: &Rc<App>, page: Route) -> (String, String) {
         let name = files::file_name(&path);
         return (name.clone(), name);
     }
+    // What a tab with no file is called.
     let title = match page {
         Route::Image(slot)
             if viewer::pic(app, slot).is_some_and(|pic| pic.view.borrow().canvas) =>
         {
             "Canvas"
         }
+        Route::Image(_) => "Snip",
+        Route::Text(_) => "Untitled",
         page => page.entry().map_or("", |entry| entry.title),
     };
     (title.to_string(), String::new())

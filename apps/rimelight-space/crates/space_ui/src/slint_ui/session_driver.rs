@@ -203,7 +203,9 @@ fn wire(
         if unreachable {
             retry_startup(a.clone(), s.clone(), w.clone());
         } else {
-            check(a.clone(), s.clone(), w.clone());
+            // The session is asked about only on coming back online: `/me` reads the database, which has a monthly allowance.
+            let verify = ui.get_connection() != ConnectionState::Connected;
+            check(a.clone(), s.clone(), w.clone(), verify);
         }
     });
     Session {
@@ -481,12 +483,15 @@ fn sign_out(api: Arc<ApiClient>, store: Arc<dyn SessionStore>, weak: Weak<AppWin
 }
 
 /// The periodic check: `health` for the connection, and `me` for a stored session. A 401 on `me` ends the session.
-fn check(api: Arc<ApiClient>, store: Arc<dyn SessionStore>, weak: Weak<AppWindow>) {
+fn check(api: Arc<ApiClient>, store: Arc<dyn SessionStore>, weak: Weak<AppWindow>, verify: bool) {
     spawn_task(move || async move {
         match api.health().await {
             Err(_) => post(&weak, Update::Online(false)),
             Ok(()) => {
                 post(&weak, Update::Online(true));
+                if !verify {
+                    return;
+                }
                 let Ok(Some(stored)) = store.load() else {
                     return;
                 };

@@ -22,7 +22,7 @@ use ehttp::Method;
 use rimelight_ui_kit::toast::{Tone, announce};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use slint::{ComponentHandle as _, SharedString, Timer, TimerMode};
+use slint::{ComponentHandle as _, SharedString};
 
 use crate::generated::{
     AccountView, AppWindow, AuthorView, BuildView, Builds, BuildsView, Companion, KnownRow,
@@ -33,8 +33,6 @@ use crate::{decks, guides};
 
 /// How long an answer is good for.
 const GOOD_FOR: Duration = Duration::from_secs(120);
-/// How often the app looks for something new.
-const LOOK_AGAIN: Duration = Duration::from_secs(600);
 /// The most notices Windows shows for one look.
 const AT_ONCE: usize = 3;
 /// The id Windows knows the app by.
@@ -68,7 +66,6 @@ struct State {
     news: News,
     /// Whether Windows shows what is new too.
     notices: bool,
-    _timer: Timer,
 }
 
 thread_local! {
@@ -503,8 +500,6 @@ fn with_tag(tags: &str, tag: &str, on: bool) -> String {
 /// Reads who is signed in and answers the pages. `folder` keeps what the bell shows. `renamed` runs when the name of a deck is
 /// known.
 pub fn start(ui: &AppWindow, server: &str, folder: &Path, renamed: impl Fn() + 'static) {
-    let timer = Timer::default();
-    timer.start(TimerMode::Repeated, LOOK_AGAIN, look_for_news);
     let state = State {
         site: Arc::new(Website::new(server)),
         kept: HashMap::new(),
@@ -513,7 +508,6 @@ pub fn start(ui: &AppWindow, server: &str, folder: &Path, renamed: impl Fn() + '
         renamed: Rc::new(renamed),
         news: News::load(folder),
         notices: true,
-        _timer: timer,
     };
     STATE.with(|cell| *cell.borrow_mut() = Some(state));
     wire_account(ui);

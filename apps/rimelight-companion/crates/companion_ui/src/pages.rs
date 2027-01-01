@@ -6,7 +6,6 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::{Arc, mpsc};
-use std::time::Duration;
 
 use companion_core::Language;
 use companion_core::notes::{Change, Kind, Notes, Release, Verdict};
@@ -20,8 +19,6 @@ use crate::generated::{
     ListData, RecordView, TableColumn, TableDataRow, TextRow, VersionView,
 };
 
-/// How often the app looks for a new version of the game.
-const LOOK_AGAIN: Duration = Duration::from_secs(600);
 /// The columns of a list beside the name.
 const COLUMNS: usize = 3;
 /// The changes Home shows of the newest version.
@@ -81,7 +78,7 @@ pub fn set_language(ui: &AppWindow, language: Language) {
     show_again(ui);
 }
 
-/// Shows the kept content at once, then looks for a newer one now and every ten minutes. `arrived` runs after new content is
+/// Shows the kept content at once, then looks for a newer one, and again when asked. `arrived` runs after new content is
 /// shown: titles come from it.
 pub fn start(ui: &AppWindow, store: Store, arrived: impl Fn() + 'static) {
     let store = Arc::new(store);
@@ -120,8 +117,8 @@ pub fn start(ui: &AppWindow, store: Store, arrived: impl Fn() + 'static) {
                     });
                 }
             });
-            let waited = woken.recv_timeout(LOOK_AGAIN);
-            if shown.is_err() || waited == Err(mpsc::RecvTimeoutError::Disconnected) {
+            // Nothing looks again on a timer: each look reads the database, which has a monthly allowance.
+            if shown.is_err() || woken.recv().is_err() {
                 return;
             }
         }

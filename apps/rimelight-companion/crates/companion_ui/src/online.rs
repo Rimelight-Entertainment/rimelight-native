@@ -198,6 +198,8 @@ fn take_news(ui: &AppWindow) {
         let (window, address) = (ui.as_weak(), item.address.clone());
         let clicked = move || {
             let _ = window.upgrade_in_event_loop(move |ui| {
+                // The window can be hidden in the tray.
+                let _ = ui.show();
                 #[cfg(windows)]
                 rimelight_platform::focus_window(ui.window());
                 open_news(&ui, &address);

@@ -6,6 +6,9 @@
 //! - `--route <path>`: the page shown at start, such as `/db/items`.
 //! - `rimelight-companion://<route>` (a copied link): the same, for that page.
 //! - `--theme <light|dark|system>`: the theme of this run.
+//! - `--background`: start in the tray, with no window.
+//!
+//! Closing the window keeps the app in the tray, unless `%LOCALAPPDATA%\Rimelight Companion\tray.txt` says `off`.
 //!
 //! `RIMELIGHT_COMPANION_SERVER` names another server than rimelight.com, for development. Its content is kept apart.
 //!
@@ -71,8 +74,14 @@ fn read_arguments(mut arguments: impl Iterator<Item = String>) -> Result<Start, 
         theme: None,
         version: env!("CARGO_PKG_VERSION"),
         updates: None,
+        tray: tray_setting(),
+        background: false,
     };
     while let Some(argument) = arguments.next() {
+        if argument == "--background" {
+            start.background = true;
+            continue;
+        }
         if let Some(route) = route_from_link(&argument) {
             // A link to a page this version doesn't have opens the app as it was.
             start.route = Some(route).filter(|route| is_route(route));
@@ -90,6 +99,20 @@ fn read_arguments(mut arguments: impl Iterator<Item = String>) -> Result<Start, 
         }
     }
     Ok(start)
+}
+
+/// "Keep running in the tray" when the window closes: on unless `tray.txt` says `off`. Only Windows has the tray.
+fn tray_setting() -> bool {
+    if !cfg!(windows) {
+        return false;
+    }
+    let Some(local) = std::env::var_os("LOCALAPPDATA") else {
+        return true;
+    };
+    let path = std::path::PathBuf::from(local)
+        .join("Rimelight Companion")
+        .join("tray.txt");
+    std::fs::read_to_string(path).map_or(true, |text| text.trim() != "off")
 }
 
 fn set_log_file() {

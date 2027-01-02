@@ -13,9 +13,10 @@ use companion_nav::{Area, Route, selected_row, side_bar};
 use rimelight_shell::desk::{PageHeader, SAVE_DELAY};
 use rimelight_shell::routes::{self, Routes};
 use rimelight_shell::tabs::action;
+use rimelight_shell::window_close::{CloseAction, CloseInputs, close_action};
 use rimelight_shell::workspace::{FileStore, MemoryStore, Store, app_data_folder, startup};
 use rimelight_ui_kit::theme::Mode;
-use rimelight_ui_kit::toast::{Toast, Tone};
+use rimelight_ui_kit::toast::{Toast, Tone, announce};
 use shell_glue::{TabHost, Tabs, Toasts, menu_items, start_clock, wire_tabs, wire_window_keys};
 use shell_nav::{NavHost, ShownArea, fill_rail, show_area, wire_nav};
 use slint::{
@@ -23,8 +24,8 @@ use slint::{
 };
 
 use crate::generated::{
-    AppWindow, CastCtl, CommandItem, Companion, Icons, Overlays, RailItem, SettingsState, Shell,
-    SidebarItem, SidebarItemKind, WindowCtl,
+    AppWindow, CastCtl, CommandItem, Companion, CompanionTray, Icons, Overlays, RailItem,
+    SettingsState, Shell, SidebarItem, SidebarItemKind, TrayAction, WindowCtl,
 };
 use crate::updates::{self, Updates};
 use crate::{decks, guides, hero_builds, online, overlay, pages, theme};
@@ -312,6 +313,100 @@ fn apply_language(ui: &AppWindow, language: Language) {
         .set_language(language.code().into());
     pages::set_language(ui, language);
     fill_areas(ui);
+    TRAY.with(|tray| {
+        if let Some(tray) = tray.borrow().as_ref() {
+            tray.set_tray_actions(tray_actions());
+        }
+    });
+}
+
+thread_local! {
+    /// The tray icon, kept while the app runs. `None` when the setting is off or the icon couldn't be made.
+    static TRAY: RefCell<Option<CompanionTray>> = const { RefCell::new(None) };
+    /// The first-close message shows once per run.
+    static TRAY_NOTICE: Cell<bool> = const { Cell::new(false) };
+}
+
+const TRAY_LOOKUP: &str = "lookup";
+const TRAY_SEARCH: &str = "search";
+
+/// The tray's Actions submenu, in the app's language.
+fn tray_actions() -> ModelRc<TrayAction> {
+    let language = pages::language();
+    let row = |id: &str, title: &str| TrayAction {
+        id: id.into(),
+        title: title.into(),
+        enabled: true,
+    };
+    ModelRc::new(VecModel::from(vec![
+        row(
+            TRAY_LOOKUP,
+            language.pick("Quick lookup", "Consulta rápida"),
+        ),
+        row(TRAY_SEARCH, language.pick("Search", "Pesquisar")),
+    ]))
+}
+
+fn show_main(ui: &AppWindow) {
+    let _ = ui.show();
+    ui.window().set_minimized(false);
+    #[cfg(windows)]
+    rimelight_platform::focus_window(ui.window());
+}
+
+/// Creates the tray icon (Windows): Open, the actions and Quit. `save` runs before the tray's Quit ends the app.
+fn start_tray(ui: &AppWindow, save: impl Fn() + 'static) {
+    if !cfg!(windows) {
+        return;
+    }
+    let Ok(tray) = CompanionTray::new() else {
+        return;
+    };
+    tray.set_tray_actions(tray_actions());
+    let weak = ui.as_weak();
+    tray.on_open_requested(move || {
+        if let Some(ui) = weak.upgrade() {
+            show_main(&ui);
+        }
+    });
+    let weak = ui.as_weak();
+    tray.on_action_requested(move |id| {
+        let Some(ui) = weak.upgrade() else { return };
+        match id.as_str() {
+            // Its own small window: the main one stays where it is.
+            TRAY_LOOKUP => ui.global::<Overlays>().invoke_open_lookup(),
+            TRAY_SEARCH => {
+                show_main(&ui);
+                ui.global::<Shell>().invoke_palette_requested();
+            }
+            _ => {}
+        }
+    });
+    tray.on_quit_requested(move || {
+        save();
+        let _ = slint::quit_event_loop();
+    });
+    if tray.show().is_ok() {
+        TRAY.with(|slot| *slot.borrow_mut() = Some(tray));
+    }
+}
+
+fn tray_live() -> bool {
+    TRAY.with(|tray| tray.borrow().is_some())
+}
+
+/// The first close into the tray says the app is still running (once per run).
+fn tray_notice() {
+    if TRAY_NOTICE.with(|told| told.replace(true)) {
+        return;
+    }
+    announce(
+        Tone::Info,
+        pages::language().pick(
+            "Rimelight Companion is still running in the system tray. Choose Quit there to close it.",
+            "O Rimelight Companion continua em execução na bandeja do sistema. Escolha Quit ali para fechá-lo.",
+        ),
+    );
 }
 
 /// The status bar clock: local time as HH:MM (24 hours).
@@ -358,6 +453,10 @@ pub struct Start {
     pub version: &'static str,
     /// New versions of an installed copy.
     pub updates: Option<Arc<dyn Updates>>,
+    /// Whether closing the window keeps the app in the tray.
+    pub tray: bool,
+    /// Start in the tray with no window (`--background`).
+    pub background: bool,
 }
 
 /// Whether `route` is a page of this app.
@@ -381,7 +480,11 @@ pub fn run(start: Start) -> Result<(), slint::PlatformError> {
                 rimelight_platform::focus_window(ui.window());
             });
         };
-        match rimelight_platform::acquire_single_instance("RimelightCompanion", true, show) {
+        match rimelight_platform::acquire_single_instance(
+            "RimelightCompanion",
+            !start.background,
+            show,
+        ) {
             Ok(Some(guard)) => Some(guard),
             Ok(None) => return Ok(()),
             Err(reason) => {
@@ -446,11 +549,33 @@ pub fn run(start: Start) -> Result<(), slint::PlatformError> {
     wire_window_keys(&ui, crate::keymap::WINDOW_SCOPE, |_| false);
     {
         let (tabs, prefs) = (tabs.clone(), prefs.clone());
+        let tray_setting = start.tray;
         ui.window().on_close_requested(move || {
             tabs.flush();
             prefs.save();
-            let _ = slint::quit_event_loop();
+            let inputs = CloseInputs {
+                tray_setting,
+                tray_available: tray_live(),
+                quitting: false,
+                main_window: true,
+            };
+            match close_action(inputs) {
+                CloseAction::HideToTray => tray_notice(),
+                CloseAction::Quit => {
+                    let _ = slint::quit_event_loop();
+                }
+                CloseAction::CloseWindow => {}
+            }
             CloseRequestResponse::HideWindow
+        });
+    }
+    if start.tray {
+        let (tabs, prefs) = (Rc::downgrade(&tabs), prefs.clone());
+        start_tray(&ui, move || {
+            if let Some(tabs) = tabs.upgrade() {
+                tabs.flush();
+            }
+            prefs.save();
         });
     }
     {
@@ -497,8 +622,14 @@ pub fn run(start: Start) -> Result<(), slint::PlatformError> {
         shell.navigate(route.as_deref().unwrap_or("/"));
     }
     rimelight_platform::center_window(&ui);
-    ui.show()?;
-    slint::run_event_loop_until_quit()
+    // With no tray icon the window always shows, so the app never runs with nothing to reach it.
+    if !start.background || !tray_live() {
+        ui.show()?;
+    }
+    let ran = slint::run_event_loop_until_quit();
+    // Dropping it takes the icon out of the tray.
+    TRAY.with(|tray| tray.borrow_mut().take());
+    ran
 }
 
 /// The theme, the language and the zoom: the status bar and the Settings dialog both change them.

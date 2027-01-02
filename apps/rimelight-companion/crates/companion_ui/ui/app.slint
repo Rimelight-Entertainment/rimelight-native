@@ -9,6 +9,7 @@ import { SidebarItem, SidebarItemStatus, SidebarItemLeading } from "@rimelight_u
 import { RailItem } from "@rimelight_design/generated/structs.slint";
 import { ShellWindow, ShellTile, TileArea, ShellZoom, ShellClock, SettingsModal, Shell } from "@rimelight_shell/app-shell.slint";
 import { StatusBar } from "@rimelight_shell/components/status-bar.slint";
+import { ShellTray, TrayAction } from "@rimelight_shell/components/tray.slint";
 import { ToastItem, CommandItem } from "@rimelight_design/generated/structs.slint";
 import { TabStripItem } from "@rimelight_ui/components/tabs.slint";
 import { MenuNav, MenuRow } from "@rimelight_ui/components/menu.slint";
@@ -30,6 +31,24 @@ export { CommandItem, ToastItem } from "@rimelight_design/generated/structs.slin
 export { AvatarItem } from "@rimelight_design/generated/structs.slint";
 export { KeyboardShortcutSection, KeyboardShortcutRow, KeyboardShortcutChord } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
 export * from "shared.slint";
+export { TrayAction } from "@rimelight_shell/components/tray.slint";
+
+// The desktop tray icon (Windows): the shared ShellTray with the app logo and name. The Rust side creates it.
+export component CompanionTray inherits ShellTray {
+    // Declared here so Rust can set them (inherited properties have no setters in the generated API).
+    in property <[TrayAction]> tray-actions;
+    actions: root.tray-actions;
+    tray-icon: @image-url("../../../assets/logo/logo_color.svg");
+    app-name: "Rimelight Companion";
+
+    // Rust sees only callbacks declared here, not the inherited ones.
+    callback open-requested();
+    callback action-requested(string);
+    callback quit-requested();
+    open => { root.open-requested(); }
+    action(id) => { root.action-requested(id); }
+    quit => { root.quit-requested(); }
+}
 
 import { Companion, HomePage, ListsPage, ListPage, RecordPage, NotesPage, VersionPage, LaterPage } from "pages.slint";
 import { MyDecksPage, DeckPage } from "decks.slint";
